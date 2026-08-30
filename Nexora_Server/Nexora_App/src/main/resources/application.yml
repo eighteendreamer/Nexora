@@ -42,6 +42,9 @@ spring:
           enabled: false
       discovery:
         enabled: false
+    # 禁用 Spring Cloud 版本兼容性检查
+    compatibility-verifier:
+      enabled: false
 
 # MyBatis-Flex
 mybatis-flex:
