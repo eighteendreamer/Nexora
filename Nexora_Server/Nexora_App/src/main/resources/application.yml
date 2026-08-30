@@ -1,0 +1,121 @@
+spring:
+  application:
+    name: nexora-server
+  
+  profiles:
+    active: dev
+  
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://localhost:5432/nexora
+    username: nexora
+    password: nexora_dev_password
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+  
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      database: 0
+      timeout: 5000
+      lettuce:
+        pool:
+          max-active: 20
+          max-idle: 10
+          min-idle: 5
+  
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+        namespace: dev
+        group: DEFAULT_GROUP
+      config:
+        server-addr: localhost:8848
+        namespace: dev
+        group: DEFAULT_GROUP
+        file-extension: yml
+
+# MyBatis-Flex
+mybatis-flex:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  mapper-locations:
+    - classpath*:/mapper/**/*.xml
+
+# Sa-Token
+sa-token:
+  token-name: Authorization
+  timeout: 2592000
+  is-concurrent: true
+  is-share: false
+  token-style: uuid
+  is-log: false
+
+# Server
+server:
+  port: 8080
+  compression:
+    enabled: true
+  http2:
+    enabled: true
+
+# Management
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,modulith
+  endpoint:
+    health:
+      show-details: when-authorized
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+# Logging
+logging:
+  level:
+    root: INFO
+    com.nexora: DEBUG
+    org.springframework.modulith: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] [%X{traceId}] %-5level %logger{36} - %msg%n"
+
+# OpenAPI
+springdoc:
+  api-docs:
+    enabled: true
+    path: /api/docs
+  swagger-ui:
+    enabled: true
+    path: /api/swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+  show-actuator: true
+  group-configs:
+    - group: core
+      display-name: "核心模块"
+      paths-to-match: /api/v1/tenant/**,/api/v1/organization/**,/api/v1/iam/**,/api/v1/system/**,/api/v1/audit/**
+    - group: project
+      display-name: "项目管理"
+      paths-to-match: /api/v1/projects/**,/api/v1/requirements/**,/api/v1/tasks/**,/api/v1/issues/**,/api/v1/testcases/**
+    - group: devops
+      display-name: "DevOps"
+      paths-to-match: /api/v1/servers/**,/api/v1/resources/**,/api/v1/cicd/**,/api/v1/deployments/**,/api/v1/artifacts/**
+    - group: observability
+      display-name: "可观测性"
+      paths-to-match: /api/v1/monitor/**,/api/v1/logs/**
+    - group: data
+      display-name: "数据平台"
+      paths-to-match: /api/v1/databases/**,/api/v1/reports/**,/api/v1/storage/**
+    - group: platform
+      display-name: "平台服务"
+      paths-to-match: /api/v1/notifications/**,/api/v1/billing/**,/api/v1/ai/**

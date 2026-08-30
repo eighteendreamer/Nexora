@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/nexora_dev
+    username: postgres
+    password: postgres
+  
+  data:
+    redis:
+      database: 0
+  
+  cloud:
+    nacos:
+      discovery:
+        namespace: dev
+      config:
+        namespace: dev
+
+logging:
+  level:
+    com.nexora: DEBUG
+    org.springframework.modulith: DEBUG
+    com.mybatisflex: DEBUG
+
+# 开发环境开启 DevTools
+spring.devtools:
+  restart:
+    enabled: true
+  livereload:
+    enabled: true
