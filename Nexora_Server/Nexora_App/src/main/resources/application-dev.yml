@@ -1,8 +1,8 @@
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/nexora_dev
-    username: postgres
-    password: postgres
+    username: nexora_dev
+    password: nexora_dev_password
   
   data:
     redis:
@@ -10,10 +10,10 @@ spring:
   
   cloud:
     nacos:
-      discovery:
-        namespace: dev
       config:
-        namespace: dev
+        enabled: false
+      discovery:
+        enabled: false
 
 logging:
   level:

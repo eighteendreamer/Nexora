@@ -215,7 +215,54 @@ docker-compose restart redis
 docker-compose logs redis
 ```
 
-### 问题 9：Nacos 连接失败
+### 问题 9：Nacos 配置导入错误
+
+**错误信息：**
+```
+No spring.config.import property has been defined
+Add a spring.config.import=nacos: property to your configuration.
+```
+
+**原因：**
+Spring Cloud Alibaba 2023 版本要求必须显式声明 `spring.config.import` 属性。
+
+**解决方案：**
+
+项目默认已禁用 Nacos，如果需要启用：
+
+**方法 1：本地开发（不使用 Nacos）**
+
+配置已默认禁用，无需修改。
+
+**方法 2：启用 Nacos**
+
+1. 确保 Nacos 服务运行：
+   ```bash
+   docker-compose up -d nacos
+   ```
+
+2. 修改 `application-dev.yml`：
+   ```yaml
+   spring:
+     config:
+       import: optional:nacos:application-dev.yml
+     cloud:
+       nacos:
+         config:
+           enabled: true
+           server-addr: localhost:8848
+         discovery:
+           enabled: true
+           server-addr: localhost:8848
+   ```
+
+3. 或使用 nacos profile：
+   ```bash
+   # 启动时添加 nacos profile
+   --spring.profiles.active=dev,nacos
+   ```
+
+### 问题 10：Nacos 连接失败
 
 **错误信息：**
 ```
@@ -241,7 +288,7 @@ Nacos config server is not running
 
 ## 编译问题
 
-### 问题 10：Kotlin 编译失败
+### 问题 11：Kotlin 编译失败
 
 **错误信息：**
 ```
@@ -269,7 +316,7 @@ Execution failed for task ':Nexora_Core:compileKotlin'
    .\gradlew.bat build
    ```
 
-### 问题 11：依赖下载失败
+### 问题 12：依赖下载失败
 
 **错误信息：**
 ```
@@ -301,7 +348,7 @@ allprojects {
 
 ## 测试问题
 
-### 问题 12：测试失败
+### 问题 13：测试失败
 
 **解决方案：**
 

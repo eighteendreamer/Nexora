@@ -5,6 +5,10 @@ spring:
   profiles:
     active: dev
   
+  # Nacos 配置导入（可选）
+  config:
+    import: optional:nacos:application-dev.yml
+  
   datasource:
     driver-class-name: org.postgresql.Driver
     url: jdbc:postgresql://localhost:5432/nexora
@@ -31,15 +35,13 @@ spring:
   
   cloud:
     nacos:
-      discovery:
-        server-addr: localhost:8848
-        namespace: dev
-        group: DEFAULT_GROUP
+      # 禁用 Nacos 配置导入检查
       config:
-        server-addr: localhost:8848
-        namespace: dev
-        group: DEFAULT_GROUP
-        file-extension: yml
+        enabled: false
+        import-check:
+          enabled: false
+      discovery:
+        enabled: false
 
 # MyBatis-Flex
 mybatis-flex:
