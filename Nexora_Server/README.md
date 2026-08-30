@@ -130,13 +130,13 @@ Nexora_Server/
 
 ## API 文档
 
-启动后访问: http://localhost:8080/api/swagger-ui.html
+启动后访问: http://localhost:8054/api/swagger-ui.html
 
 ## 监控端点
 
-- Health: http://localhost:8080/actuator/health
-- Metrics: http://localhost:8080/actuator/metrics
-- Modulith: http://localhost:8080/actuator/modulith
+- Health: http://localhost:8054/actuator/health
+- Metrics: http://localhost:8054/actuator/metrics
+- Modulith: http://localhost:8054/actuator/modulith
 
 ## License
 

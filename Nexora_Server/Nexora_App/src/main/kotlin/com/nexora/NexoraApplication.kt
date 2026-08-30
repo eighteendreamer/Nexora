@@ -16,8 +16,11 @@ import org.springframework.modulith.Modulith
     sharedModules = ["com.nexora.core"]
 )
 @SpringBootApplication
-class NexoraApplication
-
-fun main(args: Array<String>) {
-    runApplication<NexoraApplication>(*args)
+class NexoraApplication {
+    companion object {
+        @JvmStatic
+        fun main(args: Array<String>) {
+            runApplication<NexoraApplication>(*args)
+        }
+    }
 }

@@ -282,8 +282,8 @@ docker-compose up -d
 ## API 文档
 
 启动后访问：
-- Swagger UI: http://localhost:8080/api/swagger-ui.html
-- API Docs: http://localhost:8080/api/docs
+- Swagger UI: http://localhost:8054/api/swagger-ui.html
+- API Docs: http://localhost:8054/api/docs
 
 API 分组：
 - core: 核心模块
@@ -295,9 +295,9 @@ API 分组：
 
 ## 监控端点
 
-- Health: http://localhost:8080/actuator/health
-- Metrics: http://localhost:8080/actuator/metrics
-- Modulith: http://localhost:8080/actuator/modulith
+- Health: http://localhost:8054/actuator/health
+- Metrics: http://localhost:8054/actuator/metrics
+- Modulith: http://localhost:8054/actuator/modulith
 
 ## 下一步
 

@@ -60,7 +60,7 @@ sa-token:
 
 # Server
 server:
-  port: 8080
+  port: 8054
   compression:
     enabled: true
   http2:

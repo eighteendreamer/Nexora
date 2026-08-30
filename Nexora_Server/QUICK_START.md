@@ -40,7 +40,7 @@ docker-compose ps
 
 ### 健康检查
 
-访问: http://localhost:8080/api/health
+访问: http://localhost:8054/api/health
 
 预期响应：
 
@@ -58,13 +58,13 @@ docker-compose ps
 
 ### API 文档
 
-访问: http://localhost:8080/api/swagger-ui.html
+访问: http://localhost:8054/api/swagger-ui.html
 
 ### 监控端点
 
-- Health: http://localhost:8080/actuator/health
-- Metrics: http://localhost:8080/actuator/metrics
-- Modulith: http://localhost:8080/actuator/modulith
+- Health: http://localhost:8054/actuator/health
+- Metrics: http://localhost:8054/actuator/metrics
+- Modulith: http://localhost:8054/actuator/modulith
 
 ## 常用命令
 
@@ -199,7 +199,7 @@ scope: 模块名称
 
 ### 端口占用
 
-如果 8080 端口已被占用：
+如果 8054 端口已被占用：
 
 ```yaml
 # application.yml 或 application-dev.yml
