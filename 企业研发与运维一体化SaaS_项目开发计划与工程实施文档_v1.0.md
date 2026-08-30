@@ -42,10 +42,10 @@
 ## 2.1 后端
 
 - JDK 21
-- Kotlin
+- Java
 - Spring Boot 4
 - Spring Framework 7
-- Gradle Kotlin DSL
+- Maven
 - Spring Modulith
 - PF4J
 - MyBatis-Flex
@@ -103,8 +103,8 @@
 ## 2.5 测试
 
 - JUnit 5
-- Kotest
-- MockK
+- Mockito
+- AssertJ
 - Testcontainers
 - ArchUnit
 - Spring Modulith Test
@@ -280,7 +280,7 @@ module/
 │       ├── persistence/
 │       └── external/
 ├── infrastructure/
-└── ModuleConfiguration.kt
+└── ModuleConfiguration.java
 ```
 
 前端：
@@ -395,7 +395,7 @@ UI 风格：
 ## 业务
 
 - Spring Boot 4 工程
-- Gradle 多模块
+- Maven 多模块
 - Spring Modulith
 - Nacos
 - Redis
@@ -412,11 +412,11 @@ UI 风格：
 
 ## 技术
 
-- Kotlin
+- Java
 - JDK 21
 - Spring Boot 4
 - Spring Modulith
-- Gradle Kotlin DSL
+- Maven
 - MyBatis-Flex
 
 ## 验收
@@ -833,11 +833,11 @@ test_case_attachment
 
 定义：
 
-```kotlin
-interface TestProvider {
-    fun createRun(...)
-    fun getRun(...)
-    fun cancelRun(...)
+```java
+public interface TestProvider {
+    void createRun(...);
+    void getRun(...);
+    void cancelRun(...);
 }
 ```
 
@@ -1367,8 +1367,10 @@ R2
 
 统一：
 
-```kotlin
-interface StorageProvider
+```java
+public interface StorageProvider {
+    // ...
+}
 ```
 
 ---
@@ -1430,8 +1432,10 @@ PayPal
 
 统一：
 
-```kotlin
-interface PaymentProvider
+```java
+public interface PaymentProvider {
+    // ...
+}
 ```
 
 支付模块必须和订单/业务模块解耦。
@@ -3109,7 +3113,7 @@ Server E2E
 
 ```text
 □ 创建 Git Repository
-□ 创建 Gradle Kotlin DSL
+□ 创建 Maven 多模块项目
 □ 配置 JDK 21
 □ 配置 Spring Boot 4
 □ 配置 Spring Modulith

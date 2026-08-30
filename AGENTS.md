@@ -48,10 +48,10 @@
 ### 后端
 
 - JDK 21
-- Kotlin
+- Java
 - Spring Boot 4
 - Spring Framework 7
-- Gradle Kotlin DSL
+- Maven
 - Spring Modulith
 - PF4J
 - MyBatis-Flex
@@ -212,4 +212,4 @@
 
 ## 备注
 
-本仓库当前以设计文档为主，若后续补齐代码、Gradle、Vite、CI 配置，应以实际工程文件重新确认构建、测试与 lint 命令，禁止提前臆造。
+本仓库当前以设计文档为主，若后续补齐代码、Maven、Vite、CI 配置，应以实际工程文件重新确认构建、测试与 lint 命令，禁止提前臆造。
