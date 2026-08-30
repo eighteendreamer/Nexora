@@ -35,16 +35,11 @@ spring:
   
   cloud:
     nacos:
-      # 禁用 Nacos 配置导入检查
+      # 本地开发环境禁用 Nacos
       config:
         enabled: false
-        import-check:
-          enabled: false
       discovery:
         enabled: false
-    # 禁用 Spring Cloud 版本兼容性检查
-    compatibility-verifier:
-      enabled: false
 
 # MyBatis-Flex
 mybatis-flex:

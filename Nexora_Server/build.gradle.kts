@@ -2,11 +2,11 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
-    id("org.springframework.boot") version "3.4.0" apply false
-    id("io.spring.dependency-management") version "1.1.6" apply false
-    kotlin("jvm") version "2.0.21" apply false
-    kotlin("plugin.spring") version "2.0.21" apply false
-    kotlin("plugin.jpa") version "2.0.21" apply false
+    id("org.springframework.boot") version "4.0.0" apply false
+    id("io.spring.dependency-management") version "1.1.7" apply false
+    kotlin("jvm") version "2.2.21" apply false
+    kotlin("plugin.spring") version "2.2.21" apply false
+    kotlin("plugin.jpa") version "2.2.21" apply false
 }
 
 allprojects {
@@ -41,10 +41,11 @@ subprojects {
     }
 
     // 统一依赖版本管理
+    extra["springCloudVersion"] = "2025.1.0"
+    extra["springCloudAlibabaVersion"] = "2025.1.0.0"
     extra["springModulithVersion"] = "1.3.0"
     extra["mybatisFlexVersion"] = "1.10.3"
     extra["saTokenVersion"] = "1.39.0"
-    extra["nacosVersion"] = "2023.0.1.2"
     extra["kotestVersion"] = "5.9.1"
     extra["mockkVersion"] = "1.13.12"
     extra["testcontainersVersion"] = "1.20.2"

@@ -8,6 +8,8 @@ plugins {
 dependencyManagement {
     imports {
         mavenBom(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+        mavenBom("org.springframework.cloud:spring-cloud-dependencies:${property("springCloudVersion")}")
+        mavenBom("com.alibaba.cloud:spring-cloud-alibaba-dependencies:${property("springCloudAlibabaVersion")}")
     }
 }
 
@@ -42,14 +44,14 @@ dependencies {
     api("cn.dev33:sa-token-spring-boot3-starter:${property("saTokenVersion")}")
     api("cn.dev33:sa-token-redis-jackson:${property("saTokenVersion")}")
     
-    // Nacos（排除冲突的日志依赖）
-    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-config:${property("nacosVersion")}") {
+    // Nacos
+    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-config") {
         exclude(group = "org.slf4j", module = "slf4j-reload4j")
         exclude(group = "org.slf4j", module = "slf4j-log4j12")
         exclude(group = "log4j", module = "log4j")
         exclude(group = "ch.qos.reload4j", module = "reload4j")
     }
-    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-discovery:${property("nacosVersion")}") {
+    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-discovery") {
         exclude(group = "org.slf4j", module = "slf4j-reload4j")
         exclude(group = "org.slf4j", module = "slf4j-log4j12")
         exclude(group = "log4j", module = "log4j")
