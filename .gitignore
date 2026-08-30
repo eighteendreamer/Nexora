@@ -9,3 +9,10 @@
 /dataSources/
 /dataSources.local.xml
 .idea/
+.gradle/
+**/build/
+**/out/
+node_modules/
+dist/
+coverage/
+.vite/
