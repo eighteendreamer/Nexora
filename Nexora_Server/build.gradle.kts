@@ -50,6 +50,14 @@ subprojects {
     extra["testcontainersVersion"] = "1.20.2"
     extra["archunitVersion"] = "1.3.0"
 
+    // 全局排除冲突的日志依赖
+    configurations.all {
+        exclude(group = "org.slf4j", module = "slf4j-reload4j")
+        exclude(group = "org.slf4j", module = "slf4j-log4j12")
+        exclude(group = "log4j", module = "log4j")
+        exclude(group = "ch.qos.reload4j", module = "reload4j")
+    }
+
     dependencies {
         val implementation by configurations
         val testImplementation by configurations

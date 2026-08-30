@@ -105,7 +105,41 @@ Remove-Item -Recurse -Force .gradle
 
 ## 运行时问题
 
-### 问题 5：端口被占用
+### 问题 5：日志框架冲突
+
+**错误信息：**
+```
+LoggerFactory is not a Logback LoggerContext but Logback is on the classpath.
+Either remove Logback or the competing implementation 
+(class org.slf4j.reload4j.Reload4jLoggerFactory)
+```
+
+**原因：**
+某些依赖（如 MyBatis-Flex、Nacos、pf4j-spring）传递引入了 reload4j 或 slf4j-log4j12，与 Spring Boot 默认的 Logback 冲突。
+
+**解决方案：**
+
+已在项目中配置全局排除规则，如果仍有问题：
+
+1. 查看完整的依赖树：
+   ```bash
+   .\gradlew.bat :Nexora_App:dependencies --configuration runtimeClasspath > dependencies.txt
+   ```
+
+2. 搜索冲突的依赖：
+   ```bash
+   .\gradlew.bat :Nexora_App:dependencies --configuration runtimeClasspath | Select-String -Pattern "reload4j|slf4j-log4j12"
+   ```
+
+3. 在对应模块的 `build.gradle.kts` 中排除：
+   ```kotlin
+   api("com.example:some-library:1.0.0") {
+       exclude(group = "org.slf4j", module = "slf4j-reload4j")
+       exclude(group = "org.slf4j", module = "slf4j-log4j12")
+   }
+   ```
+
+### 问题 6：端口被占用
 
 **错误信息：**
 ```
@@ -131,7 +165,7 @@ netstat -ano | findstr :8080
 taskkill /PID <PID> /F
 ```
 
-### 问题 6：数据库连接失败
+### 问题 7：数据库连接失败
 
 **错误信息：**
 ```
@@ -161,7 +195,7 @@ Connection refused: localhost:5432
    docker-compose up -d
    ```
 
-### 问题 7：Redis 连接失败
+### 问题 8：Redis 连接失败
 
 **错误信息：**
 ```
@@ -181,7 +215,7 @@ docker-compose restart redis
 docker-compose logs redis
 ```
 
-### 问题 8：Nacos 连接失败
+### 问题 9：Nacos 连接失败
 
 **错误信息：**
 ```
@@ -207,7 +241,7 @@ Nacos config server is not running
 
 ## 编译问题
 
-### 问题 9：Kotlin 编译失败
+### 问题 10：Kotlin 编译失败
 
 **错误信息：**
 ```
@@ -235,7 +269,7 @@ Execution failed for task ':Nexora_Core:compileKotlin'
    .\gradlew.bat build
    ```
 
-### 问题 10：依赖下载失败
+### 问题 11：依赖下载失败
 
 **错误信息：**
 ```
@@ -267,7 +301,7 @@ allprojects {
 
 ## 测试问题
 
-### 问题 11：测试失败
+### 问题 12：测试失败
 
 **解决方案：**
 

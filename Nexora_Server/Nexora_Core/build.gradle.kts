@@ -22,8 +22,13 @@ dependencies {
     api("org.springframework.modulith:spring-modulith-starter-core:${property("springModulithVersion")}")
     api("org.springframework.modulith:spring-modulith-events-api:${property("springModulithVersion")}")
     
-    // MyBatis-Flex
-    api("com.mybatis-flex:mybatis-flex-spring-boot3-starter:${property("mybatisFlexVersion")}")
+    // MyBatis-Flex（排除冲突的日志依赖）
+    api("com.mybatis-flex:mybatis-flex-spring-boot3-starter:${property("mybatisFlexVersion")}") {
+        exclude(group = "org.slf4j", module = "slf4j-reload4j")
+        exclude(group = "org.slf4j", module = "slf4j-log4j12")
+        exclude(group = "log4j", module = "log4j")
+        exclude(group = "ch.qos.reload4j", module = "reload4j")
+    }
     
     // Database
     api("org.postgresql:postgresql")
@@ -37,9 +42,19 @@ dependencies {
     api("cn.dev33:sa-token-spring-boot3-starter:${property("saTokenVersion")}")
     api("cn.dev33:sa-token-redis-jackson:${property("saTokenVersion")}")
     
-    // Nacos
-    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-config:${property("nacosVersion")}")
-    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-discovery:${property("nacosVersion")}")
+    // Nacos（排除冲突的日志依赖）
+    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-config:${property("nacosVersion")}") {
+        exclude(group = "org.slf4j", module = "slf4j-reload4j")
+        exclude(group = "org.slf4j", module = "slf4j-log4j12")
+        exclude(group = "log4j", module = "log4j")
+        exclude(group = "ch.qos.reload4j", module = "reload4j")
+    }
+    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-discovery:${property("nacosVersion")}") {
+        exclude(group = "org.slf4j", module = "slf4j-reload4j")
+        exclude(group = "org.slf4j", module = "slf4j-log4j12")
+        exclude(group = "log4j", module = "log4j")
+        exclude(group = "ch.qos.reload4j", module = "reload4j")
+    }
     
     // OpenAPI
     api("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")
