@@ -24,8 +24,9 @@ dependencies {
     api("org.springframework.modulith:spring-modulith-starter-core:${property("springModulithVersion")}")
     api("org.springframework.modulith:spring-modulith-events-api:${property("springModulithVersion")}")
     
-    // MyBatis-Flex（排除冲突的日志依赖）
-    api("com.mybatis-flex:mybatis-flex-spring-boot3-starter:${property("mybatisFlexVersion")}") {
+    //  MyBatis（Spring Boot 4 官方版本）
+    // TODO: MyBatis-Flex 暂无 Spring Boot 4 支持，临时使用官方 MyBatis
+    api("org.mybatis.spring.boot:mybatis-spring-boot-starter:4.0.1") {
         exclude(group = "org.slf4j", module = "slf4j-reload4j")
         exclude(group = "org.slf4j", module = "slf4j-log4j12")
         exclude(group = "log4j", module = "log4j")
@@ -44,19 +45,20 @@ dependencies {
     api("cn.dev33:sa-token-spring-boot3-starter:${property("saTokenVersion")}")
     api("cn.dev33:sa-token-redis-jackson:${property("saTokenVersion")}")
     
-    // Nacos
-    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-config") {
-        exclude(group = "org.slf4j", module = "slf4j-reload4j")
-        exclude(group = "org.slf4j", module = "slf4j-log4j12")
-        exclude(group = "log4j", module = "log4j")
-        exclude(group = "ch.qos.reload4j", module = "reload4j")
-    }
-    api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-discovery") {
-        exclude(group = "org.slf4j", module = "slf4j-reload4j")
-        exclude(group = "org.slf4j", module = "slf4j-log4j12")
-        exclude(group = "log4j", module = "log4j")
-        exclude(group = "ch.qos.reload4j", module = "reload4j")
-    }
+    // Nacos（Spring Boot 4 兼容版本需要 Spring Cloud Alibaba 2025.1.0.0，暂时注释等待 Maven Central 同步）
+    // TODO: 取消注释以启用 Nacos
+    // api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-config") {
+    //     exclude(group = "org.slf4j", module = "slf4j-reload4j")
+    //     exclude(group = "org.slf4j", module = "slf4j-log4j12")
+    //     exclude(group = "log4j", module = "log4j")
+    //     exclude(group = "ch.qos.reload4j", module = "reload4j")
+    // }
+    // api("com.alibaba.cloud:spring-cloud-starter-alibaba-nacos-discovery") {
+    //     exclude(group = "org.slf4j", module = "slf4j-reload4j")
+    //     exclude(group = "org.slf4j", module = "slf4j-log4j12")
+    //     exclude(group = "log4j", module = "log4j")
+    //     exclude(group = "ch.qos.reload4j", module = "reload4j")
+    // }
     
     // OpenAPI
     api("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")
