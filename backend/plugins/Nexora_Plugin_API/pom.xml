@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.nexora</groupId>
+    <artifactId>nexora-backend</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>Nexora_Plugin_API</artifactId>
+  <name>Nexora_Plugin_API</name>
+  <description>Nexora 插件扩展接口模块</description>
+
+  <dependencies>
+    <!-- 所有模块共享 Nexora_Core 提供的平台基础能力（统一响应、异常、TraceId、审计、权限基础） -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Core</artifactId>
+    </dependency>
+  </dependencies>
+</project>

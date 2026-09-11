@@ -1,0 +1,188 @@
+# Nexora 应用配置
+# 依据：实施文档 §10 M00、§37 Redis 边界、§39 Nacos 边界、§45 返回规范
+# 原则（AGENTS.md）：可配置项不硬编码；会影响租户行为的配置需支持租户维度。
+
+server:
+  # 默认端口取 8086：本机开发环境的 8080/8081 已被 bigdata 容器占用
+  port: ${NEXORA_SERVER_PORT:8086}
+
+spring:
+  application:
+    name: nexora
+  datasource:
+    # 直连本机已有环境（用户决策：不另起 docker-compose）
+    url: jdbc:postgresql://${NEXORA_DB_HOST:127.0.0.1}:${NEXORA_DB_PORT:5432}/${NEXORA_DB_NAME:nexora}
+    username: ${NEXORA_DB_USER:postgres}
+    password: ${NEXORA_DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 5000
+      # 允许基础设施未就绪时应用仍可启动，便于本地排查
+      initialization-fail-timeout: -1
+  data:
+    redis:
+      host: ${NEXORA_REDIS_HOST:127.0.0.1}
+      port: ${NEXORA_REDIS_PORT:6379}
+      database: 0
+      timeout: 3s
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    schemas:
+      - public
+  cloud:
+    nacos:
+      # Nacos 默认关闭，本地无 Nacos 时不影响启动；需要时用 nacos profile 打开
+      discovery:
+        enabled: false
+        server-addr: ${NEXORA_NACOS_ADDR:127.0.0.1:8848}
+      config:
+        enabled: false
+        server-addr: ${NEXORA_NACOS_ADDR:127.0.0.1:8848}
+
+mybatis-flex:
+  global-config:
+    print-banner: false
+
+sa-token:
+  token-name: nexora-token
+  timeout: 2592000
+  is-concurrent: true
+  is-share: false
+  token-style: uuid
+  is-log: false
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+
+# 平台级配置：模块注册与 Feature Flag
+# 注意：影响租户业务行为的配置后续须下沉到 tenant_id 维度（AGENTS.md 配置与租户规则）
+nexora:
+  modules:
+    tenant:
+      artifact: Nexora_Tenant
+      display-name: 租户
+      order: 10
+    organization:
+      artifact: Nexora_Organization
+      display-name: 组织人员
+      order: 20
+    iam:
+      artifact: Nexora_IAM
+      display-name: 身份与访问管理
+      order: 30
+    system:
+      artifact: Nexora_System
+      display-name: 系统管理
+      order: 40
+    audit:
+      artifact: Nexora_Audit
+      display-name: 审计
+      order: 50
+    project:
+      artifact: Nexora_Project
+      display-name: 项目
+      order: 60
+    requirement:
+      artifact: Nexora_Requirement
+      display-name: 需求
+      order: 70
+    task:
+      artifact: Nexora_Task
+      display-name: 任务
+      order: 80
+    issue:
+      artifact: Nexora_Issue
+      display-name: 缺陷
+      order: 90
+    testcase:
+      artifact: Nexora_TestCase
+      display-name: 测试用例
+      order: 100
+    server:
+      artifact: Nexora_Server
+      display-name: 服务器
+      order: 110
+    resource:
+      artifact: Nexora_Resource
+      display-name: 资源发现
+      order: 120
+    monitor:
+      artifact: Nexora_Monitor
+      display-name: 监控
+      order: 130
+    log:
+      artifact: Nexora_Log
+      display-name: 日志
+      order: 140
+    cicd:
+      artifact: Nexora_CICD
+      display-name: 持续集成与交付
+      order: 150
+    deployment:
+      artifact: Nexora_Deployment
+      display-name: 部署
+      order: 160
+    artifact:
+      artifact: Nexora_Artifact
+      display-name: 制品
+      order: 170
+    database:
+      artifact: Nexora_Database
+      display-name: 数据库
+      order: 180
+    report:
+      artifact: Nexora_Report
+      display-name: 报表
+      order: 190
+    storage:
+      artifact: Nexora_Storage
+      display-name: 对象存储
+      order: 200
+    notification:
+      artifact: Nexora_Notification
+      display-name: 通知
+      order: 210
+    billing:
+      artifact: Nexora_Billing
+      display-name: 计费
+      order: 220
+    ai:
+      artifact: Nexora_AI
+      display-name: 人工智能
+      order: 230
+    plugin:
+      artifact: Nexora_Plugin_API
+      display-name: 插件
+      order: 240
+
+  features:
+    # 未显式配置的开关一律关闭，避免功能被意外放开
+    default-enabled: false
+    global:
+      # 第一阶段数据库查询默认只读（实施文档 §17、§27）
+      database-readonly: true
+      # 高危能力默认关闭，需按租户逐级放开
+      server-terminal: false
+      server-command: false
+      ai-ops: false
+      ai-sql: false
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId}] %logger{36} - %msg%n"

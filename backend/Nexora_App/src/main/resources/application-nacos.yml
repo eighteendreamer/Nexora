@@ -1,0 +1,29 @@
+# Nacos 3 接入配置（实施文档 §39）
+# 启用方式：--spring.profiles.active=nacos
+#
+# 边界说明（实施文档 §39）：Nacos 只负责 Service Discovery 与 Configuration。
+# 第一阶段是模块化单体，不要为了「看起来微服务化」而把内部模块大量注册上去。
+spring:
+  config:
+    # Spring Cloud Alibaba 的强制校验：开启 nacos config 时必须声明配置导入来源，
+    # 否则启动直接失败（报错提示 Add a spring.config.import=nacos: property）。
+    # 使用 optional: 前缀，保证 Nacos 中尚无该 dataId 时应用仍能正常启动。
+    import:
+      - optional:nacos:${spring.application.name}.yaml
+  cloud:
+    nacos:
+      discovery:
+        enabled: true
+        server-addr: ${NEXORA_NACOS_ADDR:127.0.0.1:8848}
+        namespace: ${NEXORA_NACOS_NAMESPACE:}
+        group: ${NEXORA_NACOS_GROUP:DEFAULT_GROUP}
+      config:
+        enabled: true
+        server-addr: ${NEXORA_NACOS_ADDR:127.0.0.1:8848}
+        namespace: ${NEXORA_NACOS_NAMESPACE:}
+        group: ${NEXORA_NACOS_GROUP:DEFAULT_GROUP}
+        file-extension: yaml
+
+logging:
+  level:
+    com.alibaba.nacos: INFO

@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.nexora</groupId>
+    <artifactId>nexora-backend</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>Nexora_App</artifactId>
+  <name>Nexora_App</name>
+  <description>Nexora 启动模块：聚合全部模块，产出可执行应用</description>
+
+  <dependencies>
+    <!-- 平台核心 -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Core</artifactId>
+    </dependency>
+
+    <!-- Core Modules -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Tenant</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Organization</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_IAM</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Audit</artifactId>
+    </dependency>
+
+    <!-- Business Modules -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Project</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Requirement</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Task</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Issue</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_TestCase</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Server</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Resource</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Monitor</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Log</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_CICD</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Deployment</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Artifact</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Database</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Report</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Storage</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Notification</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Billing</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_AI</artifactId>
+    </dependency>
+
+    <!-- Plugin Modules -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Plugin_API</artifactId>
+    </dependency>
+
+    <!-- Nacos 3：配置中心与服务发现（实施文档 §39，默认关闭，见 nacos profile） -->
+    <dependency>
+      <groupId>com.alibaba.cloud</groupId>
+      <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.alibaba.cloud</groupId>
+      <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
+    </dependency>
+
+    <!-- 测试 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.modulith</groupId>
+      <artifactId>spring-modulith-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit-junit5</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <mainClass>com.nexora.NexoraApplication</mainClass>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

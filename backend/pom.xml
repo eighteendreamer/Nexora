@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.0.8</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>com.nexora</groupId>
+  <artifactId>nexora-backend</artifactId>
+  <version>0.0.1-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <name>nexora-backend</name>
+  <description>Nexora 企业研发与运维一体化 SaaS - 后端（Modular Monolith）</description>
+
+  <properties>
+    <java.version>21</java.version>
+    <spring-modulith.version>2.0.8</spring-modulith.version>
+    <spring-cloud.version>2025.1.3</spring-cloud.version>
+    <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
+    <sa-token.version>1.46.0</sa-token.version>
+    <mybatis-flex.version>1.11.8</mybatis-flex.version>
+    <springdoc.version>3.0.3</springdoc.version>
+    <archunit.version>1.5.0</archunit.version>
+  </properties>
+
+  <modules>
+    <module>Nexora_Core</module>
+
+    <!-- Core Modules -->
+    <module>modules/Nexora_Tenant</module>
+    <module>modules/Nexora_Organization</module>
+    <module>modules/Nexora_IAM</module>
+    <module>modules/Nexora_System</module>
+    <module>modules/Nexora_Audit</module>
+
+    <!-- Business Modules -->
+    <module>modules/Nexora_Project</module>
+    <module>modules/Nexora_Requirement</module>
+    <module>modules/Nexora_Task</module>
+    <module>modules/Nexora_Issue</module>
+    <module>modules/Nexora_TestCase</module>
+    <module>modules/Nexora_Server</module>
+    <module>modules/Nexora_Resource</module>
+    <module>modules/Nexora_Monitor</module>
+    <module>modules/Nexora_Log</module>
+    <module>modules/Nexora_CICD</module>
+    <module>modules/Nexora_Deployment</module>
+    <module>modules/Nexora_Artifact</module>
+    <module>modules/Nexora_Database</module>
+    <module>modules/Nexora_Report</module>
+    <module>modules/Nexora_Storage</module>
+    <module>modules/Nexora_Notification</module>
+    <module>modules/Nexora_Billing</module>
+    <module>modules/Nexora_AI</module>
+
+    <!-- Plugin Modules -->
+    <module>plugins/Nexora_Plugin_API</module>
+
+    <!-- 启动模块，最后聚合 -->
+    <module>Nexora_App</module>
+  </modules>
+
+  <dependencyManagement>
+    <dependencies>
+      <!-- Spring Modulith：模块边界、依赖校验、模块测试 -->
+      <dependency>
+        <groupId>org.springframework.modulith</groupId>
+        <artifactId>spring-modulith-bom</artifactId>
+        <version>${spring-modulith.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+
+      <!-- Spring Cloud + Spring Cloud Alibaba（Nacos 3 配置与服务发现） -->
+      <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-dependencies</artifactId>
+        <version>${spring-cloud.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>com.alibaba.cloud</groupId>
+        <artifactId>spring-cloud-alibaba-dependencies</artifactId>
+        <version>${spring-cloud-alibaba.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+
+      <!-- Sa-Token：认证与权限 -->
+      <dependency>
+        <groupId>cn.dev33</groupId>
+        <artifactId>sa-token-bom</artifactId>
+        <version>${sa-token.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+
+      <!-- MyBatis-Flex：持久层（Boot 4 专用 starter） -->
+      <dependency>
+        <groupId>com.mybatis-flex</groupId>
+        <artifactId>mybatis-flex-spring-boot4-starter</artifactId>
+        <version>${mybatis-flex.version}</version>
+      </dependency>
+
+      <!-- OpenAPI 文档 -->
+      <dependency>
+        <groupId>org.springdoc</groupId>
+        <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        <version>${springdoc.version}</version>
+      </dependency>
+
+      <!-- 架构测试：Spring Boot BOM 不托管，需显式声明 -->
+      <dependency>
+        <groupId>com.tngtech.archunit</groupId>
+        <artifactId>archunit-junit5</artifactId>
+        <version>${archunit.version}</version>
+        <scope>test</scope>
+      </dependency>
+
+      <!-- 内部模块 -->
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Core</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Tenant</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Organization</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_IAM</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_System</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Audit</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Project</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Requirement</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Task</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Issue</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_TestCase</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Server</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Resource</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Monitor</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Log</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_CICD</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Deployment</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Artifact</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Database</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Report</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Storage</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Notification</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Billing</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_AI</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_Plugin_API</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.nexora</groupId>
+        <artifactId>Nexora_App</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-compiler-plugin</artifactId>
+          <configuration>
+            <release>${java.version}</release>
+            <parameters>true</parameters>
+          </configuration>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
+</project>
