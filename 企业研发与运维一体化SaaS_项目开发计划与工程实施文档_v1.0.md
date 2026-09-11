@@ -2002,9 +2002,9 @@ DELETE /api/v1/projects/{id}
 目标：
 
 - Repository
-- Gradle
+- Maven
 - Spring Boot
-- Kotlin
+- Java
 - Modulith
 - PostgreSQL
 - Redis
