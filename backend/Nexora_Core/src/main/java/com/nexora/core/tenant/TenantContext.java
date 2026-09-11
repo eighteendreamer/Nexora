@@ -52,6 +52,25 @@ public final class TenantContext {
         return tenantId;
     }
 
+    /**
+     * 获取当前租户主键。
+     *
+     * <p>平台内租户主键为自增 bigint，但上下文以字符串承载（便于未来支持
+     * 非数字租户标识）。转换逻辑集中在此，避免各模块各写一份解析与容错。
+     *
+     * @return 租户主键
+     * @throws NexoraException 缺少租户上下文或标识不是合法数字
+     */
+    public static long requireId() {
+        String tenantId = require();
+        try {
+            return Long.parseLong(tenantId);
+        } catch (NumberFormatException ex) {
+            throw new NexoraException(
+                    ErrorCode.TENANT_REQUIRED, "租户标识不是合法的主键：" + tenantId);
+        }
+    }
+
     /** 清理当前线程绑定，避免线程复用导致串租户。 */
     public static void clear() {
         HOLDER.remove();
