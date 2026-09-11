@@ -73,6 +73,13 @@ management:
 # 平台级配置：模块注册与 Feature Flag
 # 注意：影响租户业务行为的配置后续须下沉到 tenant_id 维度（AGENTS.md 配置与租户规则）
 nexora:
+  # 应用版本，由 Maven 资源过滤写入（spring-boot-starter-parent 已对 application*.yml 开启 filtering）
+  version: @project.version@
+
+  # 启动 Banner：应用就绪后在终端打印系统字符画与运行信息
+  banner:
+    enabled: true
+
   modules:
     tenant:
       artifact: Nexora_Tenant
