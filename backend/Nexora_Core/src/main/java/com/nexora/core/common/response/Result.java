@@ -2,6 +2,7 @@ package com.nexora.core.common.response;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.nexora.core.common.exception.ErrorCode;
+import com.nexora.core.common.exception.NexoraError;
 import com.nexora.core.trace.TraceContext;
 
 /**
@@ -47,12 +48,12 @@ public record Result<T>(String code, String message, T data, String traceId) {
     /**
      * 构造失败响应。
      *
-     * @param errorCode 错误码
+     * @param errorCode 错误码，平台级或模块级均可
      * @param message   覆盖默认文案，为空白时回退到错误码默认文案
      * @param <T>       业务数据类型
      * @return 失败响应
      */
-    public static <T> Result<T> failure(ErrorCode errorCode, String message) {
+    public static <T> Result<T> failure(NexoraError errorCode, String message) {
         String resolved = (message == null || message.isBlank()) ? errorCode.message() : message;
         return new Result<>(errorCode.code(), resolved, null, TraceContext.currentTraceId());
     }
@@ -60,11 +61,11 @@ public record Result<T>(String code, String message, T data, String traceId) {
     /**
      * 构造失败响应，使用错误码默认文案。
      *
-     * @param errorCode 错误码
+     * @param errorCode 错误码，平台级或模块级均可
      * @param <T>       业务数据类型
      * @return 失败响应
      */
-    public static <T> Result<T> failure(ErrorCode errorCode) {
+    public static <T> Result<T> failure(NexoraError errorCode) {
         return failure(errorCode, null);
     }
 

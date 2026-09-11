@@ -27,7 +27,7 @@ public class GlobalExceptionHandler {
     /** 业务异常：可预期，按 WARN 记录，不打印堆栈。 */
     @ExceptionHandler(NexoraException.class)
     public ResponseEntity<Result<Void>> handleNexoraException(NexoraException ex) {
-        ErrorCode errorCode = ex.getErrorCode();
+        NexoraError errorCode = ex.getErrorCode();
         log.warn("业务异常 code={} message={}", errorCode.code(), ex.getMessage());
         return ResponseEntity.status(errorCode.httpStatus())
                 .body(Result.failure(errorCode, ex.getMessage()));

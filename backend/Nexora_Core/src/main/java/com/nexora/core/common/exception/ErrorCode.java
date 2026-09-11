@@ -3,12 +3,16 @@ package com.nexora.core.common.exception;
 import org.springframework.http.HttpStatus;
 
 /**
- * 平台统一错误码。
+ * 平台级通用错误码。
  *
- * <p>与实施文档 §45「API 返回规范」对应：响应体中的 {@code code} 取自本枚举，
+ * <p>与实施文档 §45「API 返回规范」对应：响应体中的 {@code code} 取自错误码，
  * 成功统一为 {@code SUCCESS}，不返回裸 HTTP 状态码语义给前端。
+ *
+ * <p><strong>只放跨模块通用的错误码。</strong>业务模块自己的错误码应各自定义
+ * 实现 {@link NexoraError} 的枚举（例如 {@code TenantErrorCode}），
+ * 不要往这里堆（AGENTS.md：不把 Common 变成业务垃圾桶）。
  */
-public enum ErrorCode {
+public enum ErrorCode implements NexoraError {
 
     /** 成功。 */
     SUCCESS("SUCCESS", "success", HttpStatus.OK),
