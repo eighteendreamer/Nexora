@@ -11,8 +11,12 @@
 .idea/
 .gradle/
 **/build/
+**/target/
 **/out/
 node_modules/
 dist/
 coverage/
 .vite/
+
+# 工具工作数据（非项目源码）
+.workbuddy-ai/
