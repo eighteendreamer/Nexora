@@ -28,6 +28,11 @@
     <mybatis-flex.version>1.11.8</mybatis-flex.version>
     <springdoc.version>3.0.3</springdoc.version>
     <archunit.version>1.5.0</archunit.version>
+    <checkstyle.plugin.version>3.6.0</checkstyle.plugin.version>
+    <checkstyle.version>10.21.0</checkstyle.version>
+    <!-- 实施文档 §51：Controller 不超过 300 行、Service 不超过 500 行 -->
+    <checkstyle.controller.max-lines>300</checkstyle.controller.max-lines>
+    <checkstyle.service.max-lines>500</checkstyle.service.max-lines>
   </properties>
 
   <modules>
@@ -272,5 +277,75 @@
         </plugin>
       </plugins>
     </pluginManagement>
+
+    <plugins>
+      <!--
+        代码规范门禁（实施文档 §51「禁止屎山」工程规则）。
+
+        为什么用 Checkstyle 而不是 Spotless：
+        - 行数限制（Controller 300 / Service 500）只有 Checkstyle 的 FileLength 能实现，
+          Spotless 无行数规则。
+        - Spotless 的格式化价值留到批量产出新代码时再以 ratchetFrom 引入，
+          现在接入会对全部存量文件产生无逻辑变更的巨大 diff。
+
+        规则集刻意保持最小：不启用命名规则（测试代码大量使用中文方法名，
+        会全部误报），不启用 LineLength（存量未统一列宽）。
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-checkstyle-plugin</artifactId>
+        <version>${checkstyle.plugin.version}</version>
+        <dependencies>
+          <dependency>
+            <groupId>com.puppycrawl.tools</groupId>
+            <artifactId>checkstyle</artifactId>
+            <version>${checkstyle.version}</version>
+          </dependency>
+        </dependencies>
+        <executions>
+          <!-- 基础规则：格式硬伤与明确的坏味道 -->
+          <execution>
+            <id>checkstyle-base</id>
+            <phase>validate</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <configuration>
+              <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/checkstyle.xml</configLocation>
+              <includeTestSourceDirectory>false</includeTestSourceDirectory>
+              <consoleOutput>true</consoleOutput>
+            </configuration>
+          </execution>
+          <!-- Controller 行数上限 -->
+          <execution>
+            <id>checkstyle-controller-length</id>
+            <phase>validate</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <configuration>
+              <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/file-length.xml</configLocation>
+              <includes>**/*Controller.java</includes>
+              <propertyExpansion>maxFileLength=${checkstyle.controller.max-lines}</propertyExpansion>
+              <includeTestSourceDirectory>false</includeTestSourceDirectory>
+            </configuration>
+          </execution>
+          <!-- Service 行数上限 -->
+          <execution>
+            <id>checkstyle-service-length</id>
+            <phase>validate</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <configuration>
+              <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/file-length.xml</configLocation>
+              <includes>**/*Service.java</includes>
+              <propertyExpansion>maxFileLength=${checkstyle.service.max-lines}</propertyExpansion>
+              <includeTestSourceDirectory>false</includeTestSourceDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
   </build>
 </project>
