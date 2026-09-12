@@ -73,6 +73,7 @@
 | API | 3 个 Controller，共 21 个接口；请求/响应 DTO 15 个 |
 | 权限 | 12 个权限点声明在接口上（`tenant:*`），命名见 05-permission-matrix |
 | 对外契约 | `TenantQueryFacade` + `TenantSnapshot`（其它模块唯一可依赖的入口） |
+| 模块启停 | `TenantModuleGuardInterceptor`：模块禁用后写操作返回 `MODULE_DISABLED`，读操作放行（§4.3） |
 | 审计 | 租户创建/状态变更/开关变更均发审计事件，高危操作标记 `highRisk` |
 
 ### 关键设计决策
@@ -89,13 +90,29 @@
 | 类型 | 结果 |
 |---|---|
 | 单元测试 | `TenantTest` 19 个用例，状态机 9 种组合穷举 + 归档终态 + 过期正交 + 改名 |
-| 集成测试 | `TenantRepositoryIntegrationTest` 11 个用例，跑在独立 `nexora_test` 库 |
+| 仓储集成测试 | `TenantRepositoryIntegrationTest` 11 个用例，跑在独立 `nexora_test` 库 |
+| 接口集成测试 | `TenantApiIntegrationTest` 11 个用例，覆盖 HTTP 全链路与 §44/§45 契约 |
 | 架构测试 | `TenantArchitectureTest` 5 条规则（api 边界、领域层纯净、依赖倒置、Controller 不触达持久化） |
-| 全量构建 | `mvn -B clean install` 全绿，**65 个测试通过** |
+| 全量构建 | `mvn -B clean install` 全绿，**76 个测试通过** |
 | 数据库迁移 | 实测在 PostgreSQL 18.6 上执行成功，4 张表与约束正确建立 |
 
 集成测试重点覆盖**多租户隔离**：不同租户可用同名配置键、开关互不影响、
 成员软删除后仍可追溯、查询用户所属租户。
+
+接口集成测试覆盖错误码映射（校验失败 / 租户不存在 / 需二次确认 / 最后所有者 / 已归档）
+与模块启停守卫。
+
+### 编码阶段修正的设计
+
+`03-database-design.md` 第 6 节已同步更新：
+
+**默认值不落库，改为读取时动态解析。** 原设计「创建租户时写入默认配置」与
+本模块的 API 契约（`source` 区分 TENANT/PLATFORM/CODE）和 UI 设计
+（标注「未覆盖」）自相矛盾，且会导致平台默认值变更无法传导到未覆盖的租户——
+对 `database-readonly` 这类安全默认值不可接受。
+
+现 `tenant_setting` / `tenant_feature` 只存租户显式覆盖，默认值由 `TenantDefaults`
+在读取时合并。原计划的 `V101__tenant_default_settings.sql` 不再需要。
 
 ### 前后端联调
 
