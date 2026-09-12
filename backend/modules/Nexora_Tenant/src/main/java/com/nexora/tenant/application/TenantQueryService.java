@@ -17,7 +17,9 @@ import com.nexora.tenant.domain.repository.TenantFeatureRepository;
 import com.nexora.tenant.domain.repository.TenantMemberRepository;
 import com.nexora.tenant.domain.repository.TenantRepository;
 import com.nexora.tenant.domain.repository.TenantSettingRepository;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -109,13 +111,46 @@ public class TenantQueryService {
     // ------------------------------------------------------------ 配置
 
     /**
-     * 查询租户全部配置项（仅租户自身覆盖的部分）。
+     * 查询租户配置的完整生效视图：代码默认值 与 租户覆盖的并集。
+     *
+     * <p>返回的是<strong>解析后</strong>的结果而非租户表里的原始行——
+     * 前端需要一次拿到全部可配置项及其当前生效值与来源，
+     * 而不是自己去拼默认值与覆盖值。
      *
      * @param tenantId 租户标识
-     * @return 配置项列表
+     * @return 配置项列表，每项带来源
      */
-    public List<TenantSetting> listSettings(long tenantId) {
-        return settingRepository.findByTenant(tenantId);
+    public List<ResolvedSetting> listSettings(long tenantId) {
+        Map<String, ResolvedSetting> merged = new LinkedHashMap<>();
+        TenantDefaults.SETTINGS.forEach((key, fallback) -> merged.put(
+                key,
+                new ResolvedSetting(
+                        key,
+                        fallback.value(),
+                        fallback.type().name(),
+                        ResolvedSetting.ValueSource.CODE)));
+
+        for (TenantSetting setting : settingRepository.findByTenant(tenantId)) {
+            String key = setting.getKey().value();
+            merged.put(
+                    key,
+                    new ResolvedSetting(
+                            key,
+                            setting.getValue().raw(),
+                            setting.getValue().type().name(),
+                            ResolvedSetting.ValueSource.TENANT));
+        }
+        return List.copyOf(merged.values());
+    }
+
+    /**
+     * 统计租户实际覆盖的配置项数量（不含继承默认值的项）。
+     *
+     * @param tenantId 租户标识
+     * @return 覆盖数量
+     */
+    public long countOverriddenSettings(long tenantId) {
+        return settingRepository.countByTenant(tenantId);
     }
 
     /**
@@ -156,13 +191,39 @@ public class TenantQueryService {
     // ------------------------------------------------------------ 开关
 
     /**
-     * 查询租户全部开关。
+     * 查询租户开关的完整生效视图：代码默认值 与 租户覆盖的并集。
      *
      * @param tenantId 租户标识
-     * @return 开关列表
+     * @return 开关列表，每项带来源
      */
-    public List<TenantFeature> listFeatures(long tenantId) {
-        return featureRepository.findByTenant(tenantId);
+    public List<ResolvedFeature> listFeatures(long tenantId) {
+        Map<String, ResolvedFeature> merged = new LinkedHashMap<>();
+        TenantDefaults.FEATURES.forEach((key, fallback) -> merged.put(
+                key,
+                new ResolvedFeature(
+                        key, Boolean.TRUE.equals(fallback), null, ResolvedSetting.ValueSource.CODE)));
+
+        for (TenantFeature feature : featureRepository.findByTenant(tenantId)) {
+            String key = feature.getFeatureKey().value();
+            merged.put(
+                    key,
+                    new ResolvedFeature(
+                            key,
+                            feature.isEnabled(),
+                            feature.getConfig(),
+                            ResolvedSetting.ValueSource.TENANT));
+        }
+        return List.copyOf(merged.values());
+    }
+
+    /**
+     * 统计租户已启用的开关数量（按生效值计）。
+     *
+     * @param tenantId 租户标识
+     * @return 已启用数量
+     */
+    public long countEnabledFeatures(long tenantId) {
+        return listFeatures(tenantId).stream().filter(ResolvedFeature::enabled).count();
     }
 
     /**

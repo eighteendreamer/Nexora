@@ -252,29 +252,69 @@ core.tenant  1 ──── n  core.tenant_member
 
 ## 6. 数据初始化
 
-`V101__tenant_default_settings.sql` 在创建租户时由应用层写入默认配置，
-而非在迁移脚本中插入固定租户——迁移脚本只负责结构，不造业务数据。
+### 6.1 决策：默认值不落库，读取时动态解析
 
-应用层创建租户时写入的默认配置：
+**创建租户时不写入任何 `tenant_setting` / `tenant_feature` 行。**
+默认值由应用层的 `TenantDefaults` 在读取时解析并合并。
 
-| setting_key | value | value_type |
+> **这是编码阶段修正的设计。** 原稿写的是「创建租户时写入默认配置」，
+> 但那样会让本模块的 API 契约与 UI 设计自相矛盾：
+> - `04-api-contract.md` §3.4 定义了 `source` 字段区分 `TENANT` / `PLATFORM` / `CODE`
+> - `07-ui-pages.md` §4.3 要求「来源为平台默认的项以次要色标注，提示未覆盖」
+>
+> 如果每个租户在创建时就被写入了全部默认值，那么 `source` 永远是 `TENANT`，
+> 上面两处设计都失去意义。同时还会带来一个更实质的问题：
+> **平台默认值变更后无法传导到未显式覆盖的租户**——
+> 对安全相关的默认值（如 `database-readonly`）来说这是不可接受的。
+
+### 6.2 解析规则
+
+读取顺序（`04-api-contract.md` §3.4）：
+
+```
+租户覆盖（tenant_setting / tenant_feature）
+  ↓ 无记录
+平台默认值（M04 System 交付后接入，当前尚未实现）
+  ↓ 无配置
+代码默认值（TenantDefaults）
+```
+
+### 6.3 默认值清单
+
+配置项：
+
+| setting_key | 默认值 | value_type |
 |---|---|---|
 | `tenant.profile.timezone` | `Asia/Shanghai` | STRING |
 | `tenant.profile.locale` | `zh-CN` | STRING |
 | `tenant.security.session.timeout` | `2592000` | NUMBER |
 
-默认开关（全部关闭，按需开启）：
+功能开关：
 
-| feature_key | enabled |
+| feature_key | 默认值 |
 |---|---|
 | `server-terminal` | false |
 | `server-command` | false |
-| `database-readonly` | true |
+| `database-readonly` | **true** |
 | `ai-ops` | false |
 | `ai-sql` | false |
 
 > `database-readonly` 默认 `true`：§27 要求第一阶段数据库查询默认只读，
 > 这是安全默认值而非可选项。
+
+### 6.4 表内数据的实际形态
+
+因此 `tenant_setting` / `tenant_feature` 两张表**只存租户的显式覆盖**：
+
+- 新建租户后两表均为空
+- `GET /tenants/{id}/settings` 返回「代码默认值 ∪ 租户覆盖」的并集，每项带来源
+- `DELETE /tenants/{id}/settings/{key}` 删除覆盖行后，该项自动回退到默认值
+- 迁移脚本只负责结构，不造业务数据
+
+### 6.5 迁移脚本
+
+本模块只有一个结构迁移 `V100__tenant_core_tables.sql`。
+原稿规划的 `V101__tenant_default_settings.sql` **不再需要**——默认值不落库。
 
 ---
 

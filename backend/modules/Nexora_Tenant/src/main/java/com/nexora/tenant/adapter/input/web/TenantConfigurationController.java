@@ -50,7 +50,7 @@ public class TenantConfigurationController {
     // ------------------------------------------------------------ 配置
 
     /**
-     * 查询租户全部配置项。
+     * 查询租户配置的完整生效视图（默认值 与 覆盖值的并集，含来源）。
      *
      * @param tenantId 租户标识
      * @return 配置项列表
@@ -58,9 +58,9 @@ public class TenantConfigurationController {
     @Operation(summary = "查询租户配置")
     @RequiresPermission("tenant:setting:view")
     @GetMapping("/settings")
-    public Result<List<SettingResponse>> listSettings(@PathVariable long tenantId) {
+    public Result<List<ResolvedSettingResponse>> listSettings(@PathVariable long tenantId) {
         return Result.success(queryService.listSettings(tenantId).stream()
-                .map(SettingResponse::from)
+                .map(ResolvedSettingResponse::from)
                 .toList());
     }
 
@@ -120,7 +120,7 @@ public class TenantConfigurationController {
     // ------------------------------------------------------------ 开关
 
     /**
-     * 查询租户全部功能开关。
+     * 查询租户开关的完整生效视图（默认值 与 覆盖值的并集，含来源）。
      *
      * @param tenantId 租户标识
      * @return 开关列表
@@ -128,9 +128,9 @@ public class TenantConfigurationController {
     @Operation(summary = "查询租户功能开关")
     @RequiresPermission("tenant:feature:view")
     @GetMapping("/features")
-    public Result<List<FeatureResponse>> listFeatures(@PathVariable long tenantId) {
+    public Result<List<ResolvedFeatureResponse>> listFeatures(@PathVariable long tenantId) {
         return Result.success(queryService.listFeatures(tenantId).stream()
-                .map(FeatureResponse::from)
+                .map(ResolvedFeatureResponse::from)
                 .toList());
     }
 

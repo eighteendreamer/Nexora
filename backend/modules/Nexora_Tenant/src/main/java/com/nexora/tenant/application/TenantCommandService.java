@@ -120,9 +120,9 @@ public class TenantCommandService {
                 tenant.getId(), command.ownerUserId(), MemberType.OWNER, operatorId);
         memberRepository.save(owner);
 
-        writeDefaultSettings(tenant.getId(), operatorId);
-        writeDefaultFeatures(tenant.getId(), operatorId);
-
+        // 刻意不在创建时把默认配置/开关写成本租户的记录：
+        // 那样会让「租户覆盖」与「平台默认」无法区分，且平台默认值变更后
+        // 无法传导到未显式覆盖的租户。默认值统一由 TenantDefaults 在读取时解析。
         publish(tenant.pullDomainEvents());
         publish(owner.pullDomainEvents());
 
@@ -373,29 +373,6 @@ public class TenantCommandService {
                 .orElseThrow(() -> new NexoraException(
                         TenantErrorCode.TENANT_MEMBER_NOT_FOUND,
                         "租户 " + tenantId + " 中不存在生效成员 " + userId));
-    }
-
-    private void writeDefaultSettings(long tenantId, String operatorId) {
-        for (Map.Entry<String, TenantDefaults.SettingDefault> entry
-                : TenantDefaults.SETTINGS.entrySet()) {
-            TenantSetting setting = TenantSetting.create(
-                    tenantId,
-                    SettingKey.of(entry.getKey()),
-                    new SettingValue(entry.getValue().value(), entry.getValue().type()),
-                    operatorId);
-            settingRepository.save(setting);
-            // 初始化写入的配置属于租户创建的一部分，不单独产生配置变更事件
-            setting.pullDomainEvents();
-        }
-    }
-
-    private void writeDefaultFeatures(long tenantId, String operatorId) {
-        for (Map.Entry<String, Boolean> entry : TenantDefaults.FEATURES.entrySet()) {
-            TenantFeature feature = TenantFeature.create(
-                    tenantId, FeatureKey.of(entry.getKey()), entry.getValue(), null, operatorId);
-            featureRepository.save(feature);
-            feature.pullDomainEvents();
-        }
     }
 
     private void publish(List<Object> events) {

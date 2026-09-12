@@ -131,8 +131,8 @@ public class TenantController {
                 tenant.getUpdatedAt(),
                 queryService.listMembers(id).size(),
                 queryService.countActiveOwners(id),
-                queryService.listSettings(id).size(),
-                queryService.listFeatures(id).stream().filter(f -> f.isEnabled()).count());
+                queryService.countOverriddenSettings(id),
+                queryService.countEnabledFeatures(id));
         return Result.success(response);
     }
 
