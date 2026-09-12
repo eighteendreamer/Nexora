@@ -18,5 +18,8 @@ dist/
 coverage/
 .vite/
 
+# TypeScript 增量构建产物
+*.tsbuildinfo
+
 # 工具工作数据（非项目源码）
 .workbuddy-ai/
