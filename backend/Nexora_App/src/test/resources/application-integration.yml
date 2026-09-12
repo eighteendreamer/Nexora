@@ -1,0 +1,19 @@
+# 集成测试专用配置
+#
+# 使用独立的 nexora_test 库，与开发库 nexora 物理隔离。
+# 设计依据：docs/modules/Nexora_Tenant/09-test-plan.md 第 3.1 节
+# （日常开发用本地库避免拉镜像，CI 环境可切换为 Testcontainers）。
+spring:
+  datasource:
+    url: jdbc:postgresql://${NEXORA_DB_HOST:127.0.0.1}:${NEXORA_DB_PORT:5432}/${NEXORA_TEST_DB_NAME:nexora_test}
+    username: ${NEXORA_DB_USER:postgres}
+    password: ${NEXORA_DB_PASSWORD:postgres}
+  flyway:
+    # 测试库允许清理后重建，保证每次运行从干净结构开始
+    clean-disabled: false
+    baseline-on-migrate: true
+
+logging:
+  level:
+    com.nexora: INFO
+    org.springframework: WARN
