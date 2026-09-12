@@ -1,0 +1,30 @@
+# 统一编辑器基础格式。
+#
+# 本机 JDK/Maven 默认编码是 GBK，没有这份配置时不同 IDE 会写出不同编码与换行符，
+# 在 diff 里表现为整文件变更。成本极低，收益明确。
+#
+# 注意：不设置 max_line_length。存量代码未统一到某个列宽，
+# 且 Checkstyle 也刻意未启用 LineLength，避免制造大量无意义改动。
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.java]
+indent_style = space
+indent_size = 4
+
+[*.{ts,tsx,js,jsx,mjs,cjs,json,css,html,yml,yaml,xml}]
+indent_style = space
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{sh,bash}]
+indent_style = space
+indent_size = 2
