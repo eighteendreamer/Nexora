@@ -13,7 +13,7 @@
 | 阶段 | 模块 | 状态 |
 |---|---|---|
 | 1 | M00 基础工程 | ✅ 已完成 |
-| 2 | M01 Nexora_Tenant | 🟡 后端完成，前端未开始 |
+| 2 | M01 Nexora_Tenant | ✅ 前后端完成，联通已实测 |
 | 3 | M02 Nexora_Organization | ⬜ 未开始 |
 | 4 | M03 Nexora_IAM | ⬜ 未开始 |
 
@@ -116,8 +116,39 @@
 
 ### 前后端联调
 
-**未开始**。M01 前端页面（`07-ui-pages.md` 定义的 3 个页面/组件）尚未实现，
-前端工程 `frontend/` 仍为空。
+**已实测联通**（2026-09-12）：
+
+| 验证项 | 结果 |
+|---|---|
+| 前端页面可访问 | HTTP 200 |
+| 经 Vite 代理调用后端接口 | 成功（`/api/v1/tenants/mine` 返回统一响应体） |
+| 经代理创建租户 | 成功，返回 `id=1` |
+| 经代理查询列表 | 成功，返回分页结构 |
+
+> 注：`/tenants/mine` 返回空数组属预期——尚无登录流程（IAM 未实现），
+> 操作人解析为 `anonymous`，匹配不到成员关系。
+
+### 前端实现
+
+工程基座：Vite 8 + React 19 + TypeScript 5.9 + Tailwind CSS 4，
+路由 React Router 7、数据层 TanStack Query 5、状态 Zustand 5、表单 React Hook Form + Zod，
+组件库按 §35 使用 shadcn/ui（15 个组件）。
+
+| 文件 | 职责 |
+|---|---|
+| `src/lib/api-client.ts` | 统一 API 客户端，吸收 §45 响应体差异；`ApiError` 保留 code 与 traceId |
+| `src/components/data-state.tsx` | 四态封装（loading/error/empty/success），落实 §52 |
+| `src/modules/tenant/types.ts` | 与后端 DTO 一一对应的类型 |
+| `src/modules/tenant/api.ts` | 接口调用映射 |
+| `src/modules/tenant/hooks/use-tenants.ts` | TanStack Query 封装，集中管理 queryKey |
+| `src/modules/tenant/permissions.ts` | 12 个权限点常量，对齐 05-permission-matrix |
+| `src/modules/tenant/pages/TenantListPage.tsx` | 列表页（筛选、分页、新建） |
+| `src/modules/tenant/pages/TenantDetailPage.tsx` | 详情页（概览/配置/开关/成员 四 Tab） |
+| `src/modules/tenant/components/TenantSwitcher.tsx` | 顶栏租户切换器 |
+| `src/layouts/AppLayout.tsx` | 应用外壳（侧栏 + 顶栏 + 内容区） |
+
+**技术栈对齐说明**：shadcn CLI 当前默认已从 Radix UI 切换为 Base UI。
+本项目显式使用 `--base radix`，以对齐 §2.2 记载的 Radix UI 技术栈。
 
 ---
 
@@ -127,12 +158,12 @@
 
 | 项 | 说明 |
 |---|---|
-| 前端页面 | 租户列表、租户详情（4 个 Tab）、租户切换器 |
-| 前后端联调 | 依赖前端页面就绪 |
-| 权限实现 | `PermissionChecker` 的实现归 M03 IAM，当前接口已声明但无判定逻辑 |
+| 权限判定 | `PermissionChecker` 的实现归 M03 IAM，当前接口已声明但无判定逻辑；前端按钮显隐只是体验优化，不是安全边界 |
 | 审计落库 | `AuditEventPublisher` 当前为日志兜底实现，落库归 M05 Audit |
-| 用户存在性校验 | `AddTenantMemberCommand` 暂未校验用户是否存在于 IAM（M03 交付后接入 Facade） |
-| 租户上下文缓存 | 设计文档规划的 Redis 缓存与失效策略尚未实现 |
+| 用户存在性校验 | 添加成员时暂未校验用户是否存在于 IAM（M03 交付后接入 Facade） |
+| 租户上下文缓存 | 设计文档规划的 Redis 缓存与失效策略尚未实现。**刻意推迟**：当前无调用方（M02/M03 未建），且该缓存会承载访问控制判定，在无真实调用方时引入会平添陈旧风险 |
+| 登录与操作人 | 当前无登录流程，操作人统一解析为 `anonymous`，待 M03 IAM |
+| 前端单元测试 | 前端尚未引入测试框架（Vitest / Testing Library） |
 
 ### 全局
 
@@ -151,3 +182,26 @@
 | 应用端口 | 8086 | 8080/8081 已被本地容器占用 |
 
 来源：本机 `bigdata-major` 容器统一提供，**不需要另起 docker-compose**。
+
+### 常用命令
+
+```bash
+# 后端：构建与测试（须显式指定 JDK 21）
+cd backend && JAVA_HOME="E:/Jdk/jdk21" mvn -B clean install
+
+# 后端：启动（本机环境存在外来的 SERVER__PORT 变量会覆盖端口，需屏蔽）
+env -u SERVER__PORT -u SERVER__HOST java -jar backend/Nexora_App/target/Nexora_App-0.0.1-SNAPSHOT.jar
+
+# 前端：安装依赖、开发、构建
+cd frontend && npm install
+cd frontend && npm run dev      # http://localhost:5173，/api 自动代理到 8086
+cd frontend && npm run build
+```
+
+### 已知环境陷阱
+
+1. **`SERVER__PORT` 环境变量会劫持后端端口**。本机 shell 中存在该变量（疑似 IDE 所设），
+   Spring Boot 的宽松绑定会把它映射为 `server.port`，覆盖配置文件里的 8086。
+   启动前需 `env -u SERVER__PORT`，或命令行加 `--server.port=8086`（参数优先级更高）。
+2. **沙箱内存在 `http_proxy`**，本地端口会被代理拦截导致 502。
+   本地联调时 curl 需加 `--noproxy '*'`。
