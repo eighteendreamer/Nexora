@@ -12,6 +12,7 @@ import com.nexora.tenant.domain.model.TenantCode;
 import com.nexora.tenant.domain.model.TenantFeature;
 import com.nexora.tenant.domain.model.TenantMember;
 import com.nexora.tenant.domain.model.TenantName;
+import com.nexora.AbstractIntegrationTest;
 import com.nexora.tenant.domain.model.TenantSetting;
 import com.nexora.tenant.domain.repository.TenantFeatureRepository;
 import com.nexora.tenant.domain.repository.TenantMemberRepository;
@@ -22,7 +23,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -36,9 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
  * （数据源、Flyway、MyBatis-Flex 装配），而模块自身不应依赖启动模块。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@ActiveProfiles("integration")
 @Transactional
-class TenantRepositoryIntegrationTest {
+class TenantRepositoryIntegrationTest extends AbstractIntegrationTest {
 
     private static final String OPERATOR = "integration-test";
 

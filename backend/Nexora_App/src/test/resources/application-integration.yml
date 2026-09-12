@@ -3,6 +3,13 @@
 # 使用独立的 nexora_test 库，与开发库 nexora 物理隔离。
 # 设计依据：docs/modules/Nexora_Tenant/09-test-plan.md 第 3.1 节
 # （日常开发用本地库避免拉镜像，CI 环境可切换为 Testcontainers）。
+#
+# 数据源两种模式（由 com.nexora.TestcontainersConfiguration 控制）：
+#   1. 容器模式（默认，未设置 nexora.test.datasource）：
+#      Testcontainers 启动 postgres:18，@ServiceConnection 自动注入连接信息，
+#      下方 spring.datasource 配置被覆盖，无需关心。
+#   2. 本地模式（-Dnexora.test.datasource=local）：
+#      本配置生效，连接下方本地库。需本机已运行 Postgres 并提供 nexora_test 库。
 spring:
   datasource:
     url: jdbc:postgresql://${NEXORA_DB_HOST:127.0.0.1}:${NEXORA_DB_PORT:5432}/${NEXORA_TEST_DB_NAME:nexora_test}
