@@ -93,11 +93,7 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
   return qs ? `${path}?${qs}` : path;
 }
 
-async function request<T>(
-  method: string,
-  path: string,
-  options: RequestOptions = {},
-): Promise<T> {
+async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
   const response = await fetch(buildUrl(path, options.query), {
     method,
     headers: {
@@ -149,12 +145,10 @@ async function request<T>(
 const BASE = "/api/v1";
 
 export const api = {
-  get: <T>(path: string, options?: RequestOptions) =>
-    request<T>("GET", `${BASE}${path}`, options),
+  get: <T>(path: string, options?: RequestOptions) => request<T>("GET", `${BASE}${path}`, options),
   post: <T>(path: string, options?: RequestOptions) =>
     request<T>("POST", `${BASE}${path}`, options),
-  put: <T>(path: string, options?: RequestOptions) =>
-    request<T>("PUT", `${BASE}${path}`, options),
+  put: <T>(path: string, options?: RequestOptions) => request<T>("PUT", `${BASE}${path}`, options),
   patch: <T>(path: string, options?: RequestOptions) =>
     request<T>("PATCH", `${BASE}${path}`, options),
   delete: <T>(path: string, options?: RequestOptions) =>

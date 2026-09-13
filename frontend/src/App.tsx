@@ -33,9 +33,7 @@ export default function App() {
             {tenantRoutes}
             <Route
               path="*"
-              element={
-                <div className="text-sm text-muted-foreground">页面不存在（404）</div>
-              }
+              element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}
             />
           </Route>
         </Routes>

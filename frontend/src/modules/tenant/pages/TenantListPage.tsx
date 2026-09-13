@@ -231,9 +231,7 @@ function CreateTenantDialog({ open, onOpenChange }: CreateTenantDialogProps) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>新建租户</DialogTitle>
-          <DialogDescription>
-            租户编码创建后不可修改，请谨慎填写。
-          </DialogDescription>
+          <DialogDescription>租户编码创建后不可修改，请谨慎填写。</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">

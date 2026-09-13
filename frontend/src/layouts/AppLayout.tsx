@@ -15,9 +15,7 @@ interface NavItem {
   icon: typeof Building2;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { to: "/system/tenants", label: "租户管理", icon: Building2 },
-];
+const NAV_ITEMS: NavItem[] = [{ to: "/system/tenants", label: "租户管理", icon: Building2 }];
 
 export function AppLayout() {
   return (

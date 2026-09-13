@@ -32,8 +32,7 @@ export const tenantApi = {
   detail: (id: number) => api.get<TenantDetail>(`${BASE}/${id}`),
 
   /** 创建租户。编码已存在且未归档时返回既有租户（后端保证幂等）。 */
-  create: (payload: CreateTenantPayload) =>
-    api.post<Tenant>(BASE, { body: payload }),
+  create: (payload: CreateTenantPayload) => api.post<Tenant>(BASE, { body: payload }),
 
   /** 修改租户名称与到期时间。 */
   update: (id: number, payload: UpdateTenantPayload) =>
@@ -45,12 +44,7 @@ export const tenantApi = {
    * `confirmed` 必须显式传值——后端把它定义为必填，
    * 漏传会返回 VALIDATION_ERROR 而不是被当作未确认（实施文档 §58）。
    */
-  changeStatus: (
-    id: number,
-    action: TenantStatusAction,
-    reason: string,
-    confirmed: boolean,
-  ) =>
+  changeStatus: (id: number, action: TenantStatusAction, reason: string, confirmed: boolean) =>
     api.post<Tenant>(`${BASE}/${id}/${action}`, {
       body: { reason, confirmed },
     }),
@@ -67,8 +61,7 @@ export const tenantApi = {
     }),
 
   /** 删除配置覆盖，删除后回退到默认值。 */
-  deleteSetting: (id: number, key: string) =>
-    api.delete<boolean>(`${BASE}/${id}/settings/${key}`),
+  deleteSetting: (id: number, key: string) => api.delete<boolean>(`${BASE}/${id}/settings/${key}`),
 
   // ---------------------------------------------------------------- 开关
 
@@ -107,6 +100,5 @@ export const tenantApi = {
   mine: () => api.get<Tenant[]>(`${BASE}/mine`),
 
   /** 切换租户。 */
-  switchTo: (tenantId: number) =>
-    api.post<Tenant>(`${BASE}/switch`, { body: { tenantId } }),
+  switchTo: (tenantId: number) => api.post<Tenant>(`${BASE}/switch`, { body: { tenantId } }),
 };

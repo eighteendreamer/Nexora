@@ -63,7 +63,11 @@ export function TenantDetailPage() {
   const detail = useTenantDetail(tenantId);
 
   if (!Number.isFinite(tenantId) || tenantId <= 0) {
-    return <Alert variant="destructive"><AlertTitle>租户标识不合法</AlertTitle></Alert>;
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>租户标识不合法</AlertTitle>
+      </Alert>
+    );
   }
 
   return (
@@ -81,9 +85,7 @@ export function TenantDetailPage() {
             <div className="flex items-center gap-3">
               <h1 className="text-lg font-semibold">{detail.data.name}</h1>
               <TenantStatusBadge status={detail.data.status} expired={detail.data.expired} />
-              <span className="font-mono text-xs text-muted-foreground">
-                {detail.data.code}
-              </span>
+              <span className="font-mono text-xs text-muted-foreground">{detail.data.code}</span>
             </div>
 
             <Tabs defaultValue="overview">
@@ -185,11 +187,7 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
         </CardContent>
       </Card>
 
-      <StatusActionDialog
-        tenantId={tenantId}
-        action={action}
-        onClose={() => setAction(null)}
-      />
+      <StatusActionDialog tenantId={tenantId} action={action} onClose={() => setAction(null)} />
     </div>
   );
 }
@@ -208,8 +206,7 @@ function StatusActionDialog({
   const changeStatus = useChangeTenantStatus(tenantId);
 
   const apiError = changeStatus.error instanceof ApiError ? changeStatus.error : undefined;
-  const title =
-    action === "disable" ? "禁用租户" : action === "enable" ? "启用租户" : "归档租户";
+  const title = action === "disable" ? "禁用租户" : action === "enable" ? "启用租户" : "归档租户";
 
   return (
     <Dialog

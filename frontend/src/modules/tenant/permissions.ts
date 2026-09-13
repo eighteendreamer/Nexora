@@ -20,5 +20,4 @@ export const TENANT_PERMISSIONS = {
   MEMBER_MANAGE: "tenant:member:manage",
 } as const;
 
-export type TenantPermission =
-  (typeof TENANT_PERMISSIONS)[keyof typeof TENANT_PERMISSIONS];
+export type TenantPermission = (typeof TENANT_PERMISSIONS)[keyof typeof TENANT_PERMISSIONS];

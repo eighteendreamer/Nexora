@@ -31,11 +31,13 @@ export function TenantStatusBadge({ status, expired, className }: TenantStatusBa
     );
   }
 
-  const variant =
-    status === "ACTIVE" ? "default" : status === "DISABLED" ? "secondary" : "outline";
+  const variant = status === "ACTIVE" ? "default" : status === "DISABLED" ? "secondary" : "outline";
 
   return (
-    <Badge variant={variant} className={cn(status === "ARCHIVED" && "text-muted-foreground", className)}>
+    <Badge
+      variant={variant}
+      className={cn(status === "ARCHIVED" && "text-muted-foreground", className)}
+    >
       {STATUS_TEXT[status]}
     </Badge>
   );
