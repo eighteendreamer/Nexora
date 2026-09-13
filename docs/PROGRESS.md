@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-09-13
+**最后更新**：2026-09-14
 
 ---
 
@@ -14,7 +14,7 @@
 |---|---|---|
 | 1 | M00 基础工程 | ✅ 已完成 |
 | 2 | M01 Nexora_Tenant | ✅ 前后端完成，联通已实测 |
-| 3 | M02 Nexora_Organization | 🟡 设计文档完成，编码未开始 |
+| 3 | M02 Nexora_Organization | ✅ 后端完成（前端未开始） |
 | 4 | M03 Nexora_IAM | ⬜ 未开始 |
 
 后续顺序见 AGENTS.md「开发顺序」。**M01 完成后才进入 M02**，不按功能清单随意开工。
@@ -204,9 +204,43 @@ M00 原验收标准「CI 可执行 test/build」在编码阶段并未真正满�
 **补充了 `organization_invitation` 表。** §12 业务列表含「邀请加入企业」，
 但核心表清单未列出。邀请有状态、有效期、防重放要求，无持久化无法实现。
 
+### 后端实现（已完成）
+
+| 分层 | 内容 |
+|---|---|
+| 领域模型 | 13 个值对象（构造即校验）+ 6 个状态枚举 + 8 个聚合（充血模型）+ 23 个领域事件 |
+| 领域服务 | `DepartmentTreeService`（物化路径重建）、`DepartmentCyclePolicy`、`EmployeeNoUniquenessPolicy`、`PrimaryDepartmentPolicy`、`EmployeeStatusGuard` |
+| 持久化 | 8 个 MyBatis-Flex 实体 + Mapper + 仓储实现；`V200__organization_core_tables.sql`（8 张表） |
+| 应用层 | 命令/查询服务 + `OrganizationQueryFacade`（api 包只读快照） |
+| API | 6 个 Controller；权限点见 05-permission-matrix |
+| 隔离 | **双层隔离**：仓储层强制 `tenant_id` + `organization_id`（禁止只按 tenantId 查询企业内数据） |
+| 事件订阅 | 订阅 M01 `TenantCreatedEvent`，租户创建后自动建同名企业（设计 §8.1 / D33） |
+| 模块启停 | 守卫覆盖 `/api/v1/organizations/**` 与 `/api/v1/invitations/**` |
+
+### 测试与验证结果
+
+| 类型 | 结果 |
+|---|---|
+| 领域单测 | 145 个用例（聚合状态机、部门树算法含成环、值对象、领域服务） |
+| 仓储集成测试 | 31 个用例（`path` 前缀查子树、主部门部分唯一索引、同租户跨企业隔离） |
+| 接口集成测试 | 27 个用例（树组装、高危二次确认、必填校验、模块启停守卫） |
+| 架构测试 | 7 条规则（api 边界、领域层纯净、依赖倒置、不依赖 M01 内部实现） |
+| 订阅链路 | `TenantCreatedSubscriptionIntegrationTest` 端到端验证「建租户 → 自动建企业」 |
+| 全量构建 | `mvn -B clean install` 全绿，**287 个测试通过** |
+
+### 跨模块契约（本轮补充）
+
+M01 通过 Spring Modulith 命名接口暴露对外契约，M02 才得以合法依赖：
+
+- `com.nexora.tenant.api`（`@NamedInterface("api")`）：`TenantQueryFacade` 等
+- `com.nexora.tenant.domain.event`（`@NamedInterface("events")`）：集成事件契约
+
+父 pom 新增共享依赖 `spring-modulith-events-api`（BOM 托管），此前只引入
+`starter-core`、不含事件模块，`@ApplicationModuleListener` 不可用。
+
 ### 未开始
 
-编码阶段全部未开始：领域模型、数据库迁移（V200–V299）、后端 API、前端页面、测试。
+前端页面（`07-ui-pages.md` 设计已就绪）。
 
 ---
 
