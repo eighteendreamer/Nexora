@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
-import { DataState } from "@/components/data-state";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,22 +26,43 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { ApiError } from "@/lib/api-client";
 
 import { TenantStatusBadge } from "../components/TenantStatusBadge";
 import { useCreateTenant, useTenantList } from "../hooks/use-tenants";
 import { TENANT_PERMISSIONS } from "../permissions";
-import type { TenantStatus } from "../types";
+import type { Tenant, TenantStatus } from "../types";
 
 const ALL = "ALL";
+
+/** 列定义与组件状态无关，提到组件外避免每次渲染重建。 */
+const columns: DataTableColumn<Tenant>[] = [
+  { key: "code", header: "编码", className: "font-mono text-xs", cell: (tenant) => tenant.code },
+  { key: "name", header: "名称", cell: (tenant) => tenant.name },
+  {
+    key: "status",
+    header: "状态",
+    cell: (tenant) => <TenantStatusBadge status={tenant.status} expired={tenant.expired} />,
+  },
+  {
+    key: "expiredAt",
+    header: "到期时间",
+    className: "text-sm text-muted-foreground",
+    cell: (tenant) =>
+      tenant.expiredAt ? new Date(tenant.expiredAt).toLocaleDateString("zh-CN") : "不过期",
+  },
+  {
+    key: "actions",
+    header: "操作",
+    headClassName: "w-24 text-right",
+    className: "text-right",
+    cell: (tenant) => (
+      <Button variant="ghost" size="sm" asChild>
+        <Link to={`/system/tenants/${tenant.id}`}>查看</Link>
+      </Button>
+    ),
+  },
+];
 
 export function TenantListPage() {
   const [keyword, setKeyword] = useState("");
@@ -57,7 +78,6 @@ export function TenantListPage() {
   });
 
   const records = data?.records ?? [];
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <div className="space-y-4">
@@ -113,10 +133,12 @@ export function TenantListPage() {
         )}
       </div>
 
-      <DataState
+      <DataTable
+        columns={columns}
+        rows={records}
+        rowKey={(tenant) => tenant.id}
         loading={isLoading}
         error={error}
-        empty={records.length === 0}
         emptyText="还没有租户。创建第一个租户，开始使用 Nexora。"
         emptyAction={
           <Can permission={TENANT_PERMISSIONS.CREATE}>
@@ -124,68 +146,13 @@ export function TenantListPage() {
           </Can>
         }
         onRetry={() => void refetch()}
-      >
-        <div className="rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>编码</TableHead>
-                <TableHead>名称</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead>到期时间</TableHead>
-                <TableHead className="w-24 text-right">操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {records.map((tenant) => (
-                <TableRow key={tenant.id}>
-                  <TableCell className="font-mono text-xs">{tenant.code}</TableCell>
-                  <TableCell>{tenant.name}</TableCell>
-                  <TableCell>
-                    <TenantStatusBadge status={tenant.status} expired={tenant.expired} />
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {tenant.expiredAt
-                      ? new Date(tenant.expiredAt).toLocaleDateString("zh-CN")
-                      : "不过期"}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="ghost" size="sm" asChild>
-                      <Link to={`/system/tenants/${tenant.id}`}>查看</Link>
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between pt-2">
-            <span className="text-sm text-muted-foreground">
-              共 {data?.total ?? 0} 条 · 第 {page} / {totalPages} 页
-            </span>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((prev) => prev - 1)}
-              >
-                上一页
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= totalPages}
-                onClick={() => setPage((prev) => prev + 1)}
-              >
-                下一页
-              </Button>
-            </div>
-          </div>
-        )}
-      </DataState>
+        pagination={{
+          page,
+          pageSize: data?.pageSize ?? 20,
+          total: data?.total ?? 0,
+          onPageChange: setPage,
+        }}
+      />
 
       <CreateTenantDialog open={createOpen} onOpenChange={setCreateOpen} />
     </div>

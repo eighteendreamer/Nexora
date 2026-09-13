@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { DataState } from "@/components/data-state";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,14 +23,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -45,7 +38,7 @@ import {
   useTenantMembers,
   useTenantSettings,
 } from "../hooks/use-tenants";
-import type { TenantStatusAction } from "../types";
+import type { TenantMember, TenantSetting, TenantStatusAction } from "../types";
 
 /** 高危开关：开启前需要二次确认。与 05-permission-matrix.md §6 一致。 */
 const HIGH_RISK_FEATURES = new Set(["server-terminal", "server-command", "ai-sql"]);
@@ -281,94 +274,93 @@ function SettingsTab({ tenantId }: { tenantId: number }) {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
+  const columns: DataTableColumn<TenantSetting>[] = [
+    { key: "key", header: "配置键", className: "font-mono text-xs", cell: (item) => item.key },
+    {
+      key: "value",
+      header: "生效值",
+      cell: (item) =>
+        editingKey === item.key ? (
+          <Input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            className="h-8 max-w-64"
+          />
+        ) : (
+          item.value
+        ),
+    },
+    {
+      key: "source",
+      header: "来源",
+      headClassName: "w-28",
+      cell: (item) => (
+        <Badge variant={item.source === "TENANT" ? "default" : "outline"}>
+          {SOURCE_TEXT[item.source] ?? item.source}
+        </Badge>
+      ),
+    },
+    {
+      key: "actions",
+      header: "操作",
+      headClassName: "w-40 text-right",
+      className: "text-right",
+      cell: (item) =>
+        editingKey === item.key ? (
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setEditingKey(null)}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              disabled={putSetting.isPending}
+              onClick={() =>
+                putSetting.mutate(
+                  { key: item.key, value: draft, valueType: item.type },
+                  { onSuccess: () => setEditingKey(null) },
+                )
+              }
+            >
+              保存
+            </Button>
+          </div>
+        ) : (
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setEditingKey(item.key);
+                setDraft(item.value);
+              }}
+            >
+              修改
+            </Button>
+            {item.source === "TENANT" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+                onClick={() => deleteSetting.mutate(item.key)}
+              >
+                恢复默认
+              </Button>
+            )}
+          </div>
+        ),
+    },
+  ];
+
   return (
-    <DataState
+    <DataTable
+      columns={columns}
+      rows={settings.data ?? []}
+      rowKey={(item) => item.key}
       loading={settings.isLoading}
       error={settings.error}
-      empty={(settings.data ?? []).length === 0}
       emptyText="暂无可配置项"
       onRetry={() => void settings.refetch()}
-    >
-      <div className="rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>配置键</TableHead>
-              <TableHead>生效值</TableHead>
-              <TableHead className="w-28">来源</TableHead>
-              <TableHead className="w-40 text-right">操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(settings.data ?? []).map((item) => (
-              <TableRow key={item.key}>
-                <TableCell className="font-mono text-xs">{item.key}</TableCell>
-                <TableCell>
-                  {editingKey === item.key ? (
-                    <Input
-                      value={draft}
-                      onChange={(event) => setDraft(event.target.value)}
-                      className="h-8 max-w-64"
-                    />
-                  ) : (
-                    item.value
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Badge variant={item.source === "TENANT" ? "default" : "outline"}>
-                    {SOURCE_TEXT[item.source] ?? item.source}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right">
-                  {editingKey === item.key ? (
-                    <div className="flex justify-end gap-2">
-                      <Button variant="ghost" size="sm" onClick={() => setEditingKey(null)}>
-                        取消
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={putSetting.isPending}
-                        onClick={() =>
-                          putSetting.mutate(
-                            { key: item.key, value: draft, valueType: item.type },
-                            { onSuccess: () => setEditingKey(null) },
-                          )
-                        }
-                      >
-                        保存
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setEditingKey(item.key);
-                          setDraft(item.value);
-                        }}
-                      >
-                        修改
-                      </Button>
-                      {item.source === "TENANT" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-muted-foreground"
-                          onClick={() => deleteSetting.mutate(item.key)}
-                        >
-                          恢复默认
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </DataState>
+    />
   );
 }
 
@@ -472,49 +464,48 @@ function MembersTab({ tenantId }: { tenantId: number }) {
 
   const ownerCount = detail.data?.ownerCount ?? 0;
 
+  const columns: DataTableColumn<TenantMember>[] = [
+    {
+      key: "userId",
+      header: "用户标识",
+      className: "font-mono text-xs",
+      cell: (member) => member.userId,
+    },
+    {
+      key: "memberType",
+      header: "成员类型",
+      cell: (member) => {
+        const isLastOwner = member.memberType === "OWNER" && ownerCount <= 1;
+        return (
+          <>
+            <Badge variant={member.memberType === "OWNER" ? "default" : "outline"}>
+              {member.memberType}
+            </Badge>
+            {isLastOwner ? (
+              <span className="ml-2 text-xs text-muted-foreground">最后一个所有者，不可移除</span>
+            ) : null}
+          </>
+        );
+      },
+    },
+    {
+      key: "joinedAt",
+      header: "加入时间",
+      className: "text-sm text-muted-foreground",
+      cell: (member) => new Date(member.joinedAt).toLocaleString("zh-CN"),
+    },
+  ];
+
   return (
-    <DataState
+    <DataTable
+      columns={columns}
+      rows={members.data ?? []}
+      rowKey={(member) => member.userId}
       loading={members.isLoading}
       error={members.error}
-      empty={(members.data ?? []).length === 0}
       emptyText="该租户暂无成员。"
       onRetry={() => void members.refetch()}
-    >
-      <div className="rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>用户标识</TableHead>
-              <TableHead>成员类型</TableHead>
-              <TableHead>加入时间</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(members.data ?? []).map((member) => {
-              const isLastOwner = member.memberType === "OWNER" && ownerCount <= 1;
-              return (
-                <TableRow key={member.userId}>
-                  <TableCell className="font-mono text-xs">{member.userId}</TableCell>
-                  <TableCell>
-                    <Badge variant={member.memberType === "OWNER" ? "default" : "outline"}>
-                      {member.memberType}
-                    </Badge>
-                    {isLastOwner ? (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        最后一个所有者，不可移除
-                      </span>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {new Date(member.joinedAt).toLocaleString("zh-CN")}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
-    </DataState>
+    />
   );
 }
 
