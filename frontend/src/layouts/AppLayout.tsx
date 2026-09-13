@@ -3,21 +3,18 @@
  *
  * 布局遵循实施文档 §7「企业级、极简、高密度」，不使用装饰性渐变或大阴影。
  */
-import { Building2, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import { NavLink, Outlet } from "react-router-dom";
 
+import { useModules } from "@/app/use-modules";
 import { cn } from "@/lib/utils";
 import { TenantSwitcher } from "@/modules/tenant/components/TenantSwitcher";
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: typeof Building2;
-}
-
-const NAV_ITEMS: NavItem[] = [{ to: "/system/tenants", label: "租户管理", icon: Building2 }];
-
 export function AppLayout() {
+  // 菜单来自模块注册中心 + 后端模块启停状态，不再硬编码。
+  // 后端不可用时降级为「全部启用」，见 resolveNavItems。
+  const { navItems } = useModules();
+
   return (
     <div className="flex h-screen w-full bg-background text-foreground">
       <aside className="flex w-56 shrink-0 flex-col border-r">
@@ -26,7 +23,7 @@ export function AppLayout() {
           <span className="text-sm font-semibold tracking-wide">Nexora</span>
         </div>
         <nav className="flex-1 space-y-1 p-2">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
