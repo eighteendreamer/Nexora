@@ -264,6 +264,21 @@
     </dependencies>
   </dependencyManagement>
 
+  <!--
+    所有模块共享的运行时依赖。
+
+    Spring Modulith 事件支持（@ApplicationModuleListener）：实施文档 §4.2 规定
+    模块间通过 Domain Event 通信，订阅方以 @ApplicationModuleListener 接收。
+    该注解由 spring-modulith-events-api 提供（版本由 spring-modulith-bom 托管），
+    此前项目只引入了 starter-core，未包含事件模块，故首个订阅方（M02）接入时补齐。
+  -->
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.modulith</groupId>
+      <artifactId>spring-modulith-events-api</artifactId>
+    </dependency>
+  </dependencies>
+
   <build>
     <pluginManagement>
       <plugins>

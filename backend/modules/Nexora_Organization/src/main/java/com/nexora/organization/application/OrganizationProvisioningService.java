@@ -16,25 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
  * （设计决策 D33）。本类承载该能力的<strong>业务部分</strong>，
  * 与事件机制解耦，因此可独立测试、也可被运维脚本直接调用做历史数据补齐。
  *
- * <p><strong>为什么这里没有 {@code @ApplicationModuleListener}（未完成项）</strong>：
- * M01 的 {@code @ApplicationModule} 使用默认类型 {@code Type.CLOSED}，
- * 其 {@code com.nexora.tenant.domain.event} 与 {@code com.nexora.tenant.api}
- * 均属于<strong>未导出</strong>类型。一旦本模块引用 {@code TenantCreatedEvent}，
- * {@code ApplicationModules.verify()} 会直接判定为非法模块依赖并使构建失败
- * （已用探针验证，报错为
- * {@code Module 'organization' depends on non-exposed type ... within module 'tenant'!}）。
- *
- * <p>因此本模块<strong>刻意不</strong>引入该引用。补齐订阅需要 M01 侧二选一：
- * <ol>
- *   <li>给 {@code com.nexora.tenant.api} 加 {@code @NamedInterface("api")}，
- *       给 {@code com.nexora.tenant.domain.event} 加
- *       {@code @NamedInterface("events")}，并在 M01 的 {@code @ApplicationModule}
- *       上声明 {@code allowedDependencies = {"organization::events"}}；或</li>
- *   <li>把 M01 的 {@code @ApplicationModule} 改为 {@code Type.OPEN}。</li>
- * </ol>
- * 两者都需改动 M01，超出本次「不得修改其它模块」的约束，故以 TODO 记录。
- * 订阅接入后只需新增一个 5 行的监听器调用
- * {@link #provisionForTenant(long, String, String, String)}，本类无需改动。
+ * <p>事件订阅由 {@link com.nexora.organization.infrastructure.TenantCreatedEventListener}
+ * 承担——M01 已通过 {@code @NamedInterface} 暴露 {@code com.nexora.tenant.api} 与
+ * {@code com.nexora.tenant.domain.event}，跨模块依赖 {@code TenantCreatedEvent} 合法。
+ * 本类只承载业务部分，与事件机制解耦，因此可独立测试，也可被运维脚本直接调用做历史数据补齐。
  */
 @Service
 public class OrganizationProvisioningService {

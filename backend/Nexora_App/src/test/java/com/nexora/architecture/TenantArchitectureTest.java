@@ -25,12 +25,21 @@ class TenantArchitectureTest {
 
     private static final String TENANT = "com.nexora.tenant..";
 
-    /** 判定：属于 Tenant 模块，且不在 api 包下（即内部实现）。 */
+    /**
+     * 判定：属于 Tenant 模块，且不属于对外暴露的命名接口（即内部实现）。
+     *
+     * <p>对外暴露的命名接口有两个（见各自 package-info 的 {@code @NamedInterface}）：
+     * {@code com.nexora.tenant.api}（查询门面与快照）与
+     * {@code com.nexora.tenant.domain.event}（集成事件契约）。
+     * 其余包（domain.model / application / adapter / infrastructure）均为内部实现。
+     */
     private static final DescribedPredicate<JavaClass> TENANT内部实现 =
             DescribedPredicate.describe(
-                    "Tenant 模块的内部实现（api 包之外）",
+                    "Tenant 模块的内部实现（命名接口之外）",
                     javaClass -> javaClass.getPackageName().startsWith("com.nexora.tenant")
-                            && !javaClass.getPackageName().startsWith("com.nexora.tenant.api"));
+                            && !javaClass.getPackageName().startsWith("com.nexora.tenant.api")
+                            && !javaClass.getPackageName()
+                                    .startsWith("com.nexora.tenant.domain.event"));
 
     /**
      * 其它模块只能依赖 Tenant 的 api 包，不得引用其内部实现。

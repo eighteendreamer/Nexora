@@ -148,9 +148,10 @@ class OrganizationArchitectureTest {
     /**
      * 本模块不得依赖其它业务模块的内部实现。
      *
-     * <p>本模块需要 M01 的租户能力，但 M01 尚未导出其 api 包，因此当前
-     * <strong>完全没有</strong>引用 {@code com.nexora.tenant.*}。这条规则把
-     * 该现状固化为可执行约束：将来接线时必须走 api 包，而不是顺手引用内部类型。
+     * <p>本模块只允许依赖 M01 通过 {@code @NamedInterface} 暴露的两个命名接口：
+     * {@code com.nexora.tenant.api}（查询门面与快照）与
+     * {@code com.nexora.tenant.domain.event}（集成事件契约，用于订阅
+     * {@code TenantCreatedEvent} 自动建企业）。M01 的其余包一律不得触碰。
      */
     @ArchTest
     static final ArchRule 不得依赖Tenant模块内部实现 =
@@ -160,7 +161,9 @@ class OrganizationArchitectureTest {
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
-                            "com.nexora.tenant.domain..",
+                            "com.nexora.tenant.domain.model..",
+                            "com.nexora.tenant.domain.repository..",
+                            "com.nexora.tenant.domain.service..",
                             "com.nexora.tenant.application..",
                             "com.nexora.tenant.adapter..",
                             "com.nexora.tenant.infrastructure..");
