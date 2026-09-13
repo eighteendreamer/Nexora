@@ -5,18 +5,12 @@
  */
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { FormDialog } from "@/components/form/form-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -26,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApiError } from "@/lib/api-client";
 
 import { TenantStatusBadge } from "../components/TenantStatusBadge";
 import { useCreateTenant, useTenantList } from "../hooks/use-tenants";
@@ -159,6 +152,20 @@ export function TenantListPage() {
   );
 }
 
+/** 校验规则与后端 TenantCode 的 ^[a-z][a-z0-9-]{2,31}$ 保持一致。 */
+const createTenantSchema = z.object({
+  code: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{2,31}$/, "小写字母开头，可含小写字母、数字与连字符，长度 3–32"),
+  name: z.string().min(1, "请填写租户名称"),
+  ownerUserId: z.string().min(1, "请填写所有者用户标识"),
+});
+
+type CreateTenantValues = z.infer<typeof createTenantSchema>;
+
+/** 常量默认值，保证引用稳定（FormDialog 依赖它判断重置）。 */
+const CREATE_TENANT_DEFAULTS: CreateTenantValues = { code: "", name: "", ownerUserId: "" };
+
 interface CreateTenantDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -166,105 +173,56 @@ interface CreateTenantDialogProps {
 
 /** 新建租户对话框。对应 07-ui-pages.md §4.2。 */
 function CreateTenantDialog({ open, onOpenChange }: CreateTenantDialogProps) {
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
-  const [ownerUserId, setOwnerUserId] = useState("");
   const createTenant = useCreateTenant();
 
-  const error = createTenant.error;
-  const apiError = error instanceof ApiError ? error : undefined;
-
-  const reset = () => {
-    setCode("");
-    setName("");
-    setOwnerUserId("");
-    createTenant.reset();
-  };
-
-  const submit = () => {
-    createTenant.mutate(
-      { code, name, ownerUserId },
-      {
-        onSuccess: () => {
-          reset();
-          onOpenChange(false);
-        },
-      },
-    );
-  };
-
   return (
-    <Dialog
+    <FormDialog<CreateTenantValues>
       open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          reset();
-        }
-        onOpenChange(next);
-      }}
+      onOpenChange={onOpenChange}
+      title="新建租户"
+      description="租户编码创建后不可修改，请谨慎填写。"
+      schema={createTenantSchema}
+      defaultValues={CREATE_TENANT_DEFAULTS}
+      submitText="创建"
+      submitting={createTenant.isPending}
+      error={createTenant.error}
+      onSubmit={(values) => createTenant.mutate(values, { onSuccess: () => onOpenChange(false) })}
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>新建租户</DialogTitle>
-          <DialogDescription>租户编码创建后不可修改，请谨慎填写。</DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
+      {(form) => (
+        <>
           <div className="space-y-2">
             <Label htmlFor="tenant-code">租户编码</Label>
-            <Input
-              id="tenant-code"
-              value={code}
-              placeholder="acme"
-              onChange={(event) => setCode(event.target.value)}
-            />
+            <Input id="tenant-code" placeholder="acme" {...form.register("code")} />
             <p className="text-xs text-muted-foreground">
               小写字母开头，可含小写字母、数字与连字符，长度 3–32
             </p>
+            {form.formState.errors.code ? (
+              <p className="text-xs text-destructive">{form.formState.errors.code.message}</p>
+            ) : null}
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="tenant-name">租户名称</Label>
-            <Input
-              id="tenant-name"
-              value={name}
-              placeholder="ACME 科技"
-              onChange={(event) => setName(event.target.value)}
-            />
+            <Input id="tenant-name" placeholder="ACME 科技" {...form.register("name")} />
+            {form.formState.errors.name ? (
+              <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
+            ) : null}
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="tenant-owner">所有者用户标识</Label>
-            <Input
-              id="tenant-owner"
-              value={ownerUserId}
-              placeholder="u-10086"
-              onChange={(event) => setOwnerUserId(event.target.value)}
-            />
+            <Input id="tenant-owner" placeholder="u-10086" {...form.register("ownerUserId")} />
             <p className="text-xs text-muted-foreground">
               用户校验依赖 Nexora_IAM（M03），当前尚未接入
             </p>
+            {form.formState.errors.ownerUserId ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.ownerUserId.message}
+              </p>
+            ) : null}
           </div>
-
-          {apiError ? (
-            <p className="text-sm text-destructive">
-              {apiError.message}（{apiError.code}）
-            </p>
-          ) : null}
-        </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button
-            disabled={!code || !name || !ownerUserId || createTenant.isPending}
-            onClick={submit}
-          >
-            {createTenant.isPending ? "创建中…" : "创建"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      )}
+    </FormDialog>
   );
 }

@@ -7,24 +7,15 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 
+import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 import { TenantStatusBadge } from "../components/TenantStatusBadge";
@@ -195,74 +186,33 @@ function StatusActionDialog({
   action: TenantStatusAction | null;
   onClose: () => void;
 }) {
-  const [reason, setReason] = useState("");
   const changeStatus = useChangeTenantStatus(tenantId);
 
-  const apiError = changeStatus.error instanceof ApiError ? changeStatus.error : undefined;
   const title = action === "disable" ? "禁用租户" : action === "enable" ? "启用租户" : "归档租户";
 
   return (
-    <Dialog
+    <ConfirmDialog
       open={action !== null}
       onOpenChange={(open) => {
         if (!open) {
-          setReason("");
           changeStatus.reset();
           onClose();
         }
       }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            该操作属高危操作，需要填写原因并二次确认，操作记录会进入审计。
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-2">
-          <Label htmlFor="status-reason">操作原因</Label>
-          <Input
-            id="status-reason"
-            value={reason}
-            placeholder="例如：合同到期"
-            onChange={(event) => setReason(event.target.value)}
-          />
-        </div>
-
-        {apiError ? (
-          <p className="text-sm text-destructive">
-            {apiError.message}（{apiError.code}）
-          </p>
-        ) : null}
-
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            取消
-          </Button>
-          <Button
-            variant={action === "archive" ? "destructive" : "default"}
-            disabled={!reason || changeStatus.isPending}
-            onClick={() => {
-              if (!action) {
-                return;
-              }
-              changeStatus.mutate(
-                { action, reason, confirmed: true },
-                {
-                  onSuccess: () => {
-                    setReason("");
-                    onClose();
-                  },
-                },
-              );
-            }}
-          >
-            确认{title}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      title={title}
+      description="该操作属高危操作，需要填写原因并二次确认，操作记录会进入审计。"
+      destructive={action === "archive"}
+      requireReason
+      confirmText={`确认${title}`}
+      submitting={changeStatus.isPending}
+      error={changeStatus.error}
+      onConfirm={(reason) => {
+        if (!action) {
+          return;
+        }
+        changeStatus.mutate({ action, reason, confirmed: true }, { onSuccess: () => onClose() });
+      }}
+    />
   );
 }
 
@@ -420,39 +370,24 @@ function FeaturesTab({ tenantId }: { tenantId: number }) {
         })}
       </div>
 
-      <Dialog
+      <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => {
           if (!open) {
             setPending(null);
           }
         }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>确认开启高危能力</DialogTitle>
-            <DialogDescription>
-              即将开启 {pending?.key}。该能力会放开敏感操作，请确认已评估风险。
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPending(null)}>
-              取消
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (pending) {
-                  putFeature.mutate({ featureKey: pending.key, enabled: pending.next });
-                }
-                setPending(null);
-              }}
-            >
-              确认开启
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        title="确认开启高危能力"
+        description={`即将开启 ${pending?.key}。该能力会放开敏感操作，请确认已评估风险。`}
+        destructive
+        confirmText="确认开启"
+        onConfirm={() => {
+          if (pending) {
+            putFeature.mutate({ featureKey: pending.key, enabled: pending.next });
+          }
+          setPending(null);
+        }}
+      />
     </DataState>
   );
 }
