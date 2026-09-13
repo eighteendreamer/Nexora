@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { Can } from "@/app/permissions/Can";
 import { DataState } from "@/components/data-state";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +38,7 @@ import { ApiError } from "@/lib/api-client";
 
 import { TenantStatusBadge } from "../components/TenantStatusBadge";
 import { useCreateTenant, useTenantList } from "../hooks/use-tenants";
+import { TENANT_PERMISSIONS } from "../permissions";
 import type { TenantStatus } from "../types";
 
 const ALL = "ALL";
@@ -64,7 +66,9 @@ export function TenantListPage() {
           <h1 className="text-lg font-semibold">租户管理</h1>
           <p className="text-sm text-muted-foreground">平台级租户的创建、配置与生命周期管理</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>新建租户</Button>
+        <Can permission={TENANT_PERMISSIONS.CREATE}>
+          <Button onClick={() => setCreateOpen(true)}>新建租户</Button>
+        </Can>
       </div>
 
       <div className="flex items-center gap-3">
@@ -114,7 +118,11 @@ export function TenantListPage() {
         error={error}
         empty={records.length === 0}
         emptyText="还没有租户。创建第一个租户，开始使用 Nexora。"
-        emptyAction={<Button onClick={() => setCreateOpen(true)}>新建租户</Button>}
+        emptyAction={
+          <Can permission={TENANT_PERMISSIONS.CREATE}>
+            <Button onClick={() => setCreateOpen(true)}>新建租户</Button>
+          </Can>
+        }
         onRetry={() => void refetch()}
       >
         <div className="rounded-lg border">

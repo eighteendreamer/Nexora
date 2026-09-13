@@ -4,6 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
+import { PermissionProvider } from "@/app/permissions/PermissionProvider";
 import { AppLayout } from "@/layouts/AppLayout";
 import { tenantRoutes } from "@/modules/tenant/routes";
 
@@ -26,18 +27,20 @@ const queryClient = new QueryClient({
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route index element={<Navigate to="/system/tenants" replace />} />
-            {tenantRoutes}
-            <Route
-              path="*"
-              element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}
-            />
-          </Route>
-        </Routes>
-      </BrowserRouter>
+      <PermissionProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route index element={<Navigate to="/system/tenants" replace />} />
+              {tenantRoutes}
+              <Route
+                path="*"
+                element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}
+              />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </PermissionProvider>
     </QueryClientProvider>
   );
 }
