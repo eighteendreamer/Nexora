@@ -21,5 +21,40 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+
+    <!--
+      依赖 Nexora_Tenant：设计文档 01-module-design.md §4.1 要求本模块通过
+      TenantQueryFacade（com.nexora.tenant.api）校验租户状态，并在 §8.1 订阅
+      TenantCreatedEvent 自动创建同名企业。
+
+      TODO 当前无法在代码中引用 M01 的上述契约：M01 的 package-info 使用
+      @ApplicationModule 的默认类型 Type.CLOSED，因此 com.nexora.tenant.api
+      与 com.nexora.tenant.domain.event 都属于模块内部包，
+      Spring Modulith 的 verify() 会以
+      「depends on non-exposed type ... within module 'tenant'」直接拒绝。
+      解除阻塞需要 M01 侧做一处纯声明性改动（二选一，均属 M01 职责）：
+        1. 给 com.nexora.tenant.api 加 @NamedInterface("api")，并声明
+           @ApplicationModule(allowedDependencies = {"tenant::api"})；
+        2. 或把模块改为 @ApplicationModule(type = Type.OPEN)。
+      在此之前本模块不引用任何 com.nexora.tenant.* 类型，
+      对应能力以 OrganizationProvisioningService 端口 + 注释形式预留。
+      保留本依赖是为了让上述接线在 M01 改动后无需再调整构建配置。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Tenant</artifactId>
+    </dependency>
+
+    <!-- 测试 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.modulith</groupId>
+      <artifactId>spring-modulith-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

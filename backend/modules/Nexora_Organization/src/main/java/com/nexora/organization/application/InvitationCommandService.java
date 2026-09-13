@@ -1,0 +1,198 @@
+package com.nexora.organization.application;
+
+import com.nexora.core.common.exception.NexoraException;
+import com.nexora.organization.application.command.AcceptInvitationCommand;
+import com.nexora.organization.application.command.SendInvitationCommand;
+import com.nexora.organization.domain.OrganizationErrorCode;
+import com.nexora.organization.domain.model.Email;
+import com.nexora.organization.domain.model.Employee;
+import com.nexora.organization.domain.model.EmployeeStatus;
+import com.nexora.organization.domain.model.OrganizationInvitation;
+import com.nexora.organization.domain.repository.EmployeeRepository;
+import com.nexora.organization.domain.repository.OrganizationInvitationRepository;
+import com.nexora.organization.domain.repository.OrganizationRepository;
+import java.security.SecureRandom;
+import java.time.LocalDate;
+import java.util.Base64;
+import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 企业邀请写用例。
+ *
+ * <p>拆分自 {@code OrganizationCommandService}，理由见该类 Javadoc。
+ *
+ * <p>令牌是<strong>唯一</strong>的跨企业查询入口：接受邀请时用户尚未归属任何企业，
+ * 不应要求他先知道企业标识（{@code 04-api-contract.md} §7.4）。
+ * 令牌全局唯一且高熵，返回的聚合自带 {@code tenantId} / {@code organizationId}，
+ * 后续写入仍受双层隔离约束。
+ *
+ * <p>令牌只在创建时返回一次（设计决策 D27）：可重复查看的令牌等价于长期凭据，
+ * 一旦日志或界面泄露就无法追责。事件载荷亦刻意不含令牌（§2.6）。
+ */
+@Service
+public class InvitationCommandService {
+
+    /** 默认有效期天数。 */
+    private static final int DEFAULT_EXPIRES_IN_DAYS = 7;
+
+    /** 令牌随机字节数：32 字节 Base64URL 后为 43 字符，落在 {@code varchar(64)} 内。 */
+    private static final int TOKEN_BYTES = 32;
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final OrganizationRepository organizationRepository;
+    private final EmployeeRepository employeeRepository;
+    private final OrganizationInvitationRepository invitationRepository;
+    private final ApplicationEventPublisher eventPublisher;
+
+    public InvitationCommandService(
+            OrganizationRepository organizationRepository,
+            EmployeeRepository employeeRepository,
+            OrganizationInvitationRepository invitationRepository,
+            ApplicationEventPublisher eventPublisher) {
+        this.organizationRepository = organizationRepository;
+        this.employeeRepository = employeeRepository;
+        this.invitationRepository = invitationRepository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    /**
+     * 发出邀请。
+     *
+     * <p>{@code employeeId} 可空——允许先邀请再补档案（§7.1）。
+     *
+     * @param tenantId       租户标识
+     * @param organizationId 企业标识
+     * @param command        邀请命令
+     * @param operatorId     操作人
+     * @return 新建的邀请，令牌由调用方在响应中返回一次
+     */
+    @Transactional
+    public OrganizationInvitation sendInvitation(
+            long tenantId,
+            long organizationId,
+            SendInvitationCommand command,
+            String operatorId) {
+        organizationRepository
+                .findById(tenantId, organizationId)
+                .orElseThrow(() -> new NexoraException(
+                        OrganizationErrorCode.ORGANIZATION_NOT_FOUND,
+                        "企业不存在或不属于租户，id=" + organizationId))
+                .assertActive("发出邀请");
+
+        if (command.employeeId() != null) {
+            employeeRepository
+                    .findById(tenantId, organizationId, command.employeeId())
+                    .orElseThrow(() -> new NexoraException(
+                            OrganizationErrorCode.EMPLOYEE_NOT_FOUND,
+                            "员工不存在，id=" + command.employeeId()));
+        }
+
+        int expiresInDays = command.expiresInDays() == null
+                ? DEFAULT_EXPIRES_IN_DAYS
+                : command.expiresInDays();
+        OrganizationInvitation invitation = OrganizationInvitation.create(
+                tenantId,
+                organizationId,
+                command.employeeId(),
+                Email.of(command.email()),
+                newToken(),
+                expiresInDays,
+                operatorId);
+        invitationRepository.save(invitation);
+        publish(invitation.pullDomainEvents());
+        return invitation;
+    }
+
+    /**
+     * 撤销邀请。
+     *
+     * @param tenantId       租户标识
+     * @param organizationId 企业标识
+     * @param invitationId   邀请标识
+     * @param operatorId     操作人
+     * @return 撤销后的邀请
+     */
+    @Transactional
+    public OrganizationInvitation revokeInvitation(
+            long tenantId, long organizationId, long invitationId, String operatorId) {
+        OrganizationInvitation invitation = invitationRepository
+                .findById(tenantId, organizationId, invitationId)
+                .orElseThrow(() -> new NexoraException(
+                        OrganizationErrorCode.INVITATION_NOT_FOUND,
+                        "邀请不存在，id=" + invitationId));
+        invitation.revoke(operatorId);
+        invitationRepository.save(invitation);
+        publish(invitation.pullDomainEvents());
+        return invitation;
+    }
+
+    /**
+     * 接受邀请。
+     *
+     * <p>副作用：员工状态 {@code PENDING -> ACTIVE} 并回填 {@code user_id}
+     * （账号由 M03 IAM 提供），发布 {@code InvitationAcceptedEvent}（§7.4）。
+     *
+     * <p>过期与重复接受的校验<strong>不在本方法内重复实现</strong>：由
+     * {@link OrganizationInvitation#accept(String, String)} 内部的
+     * {@code assertPending()} 承载，包括惰性的过期判定。规则只有一处实现，
+     * 应用层只负责编排。
+     *
+     * <p>校验的<strong>顺序</strong>同样由聚合决定：邀请自身的状态跃迁先于员工侧写入执行。
+     * 否则「重复接受同一令牌」会被员工绑定冲突（{@code EMPLOYEE_ALREADY_BOUND}）抢先掩盖，
+     * 而调用方真正需要知道的是「这张邀请已经用过了」（{@code INVITATION_ALREADY_ACCEPTED}）。
+     * 员工侧后续若失败，事务回滚，前面在内存中完成的跃迁不会落库。
+     *
+     * @param command    接受命令
+     * @param operatorId 操作人
+     * @return 接受后的邀请
+     */
+    @Transactional
+    public OrganizationInvitation acceptInvitation(
+            AcceptInvitationCommand command, String operatorId) {
+        OrganizationInvitation invitation = invitationRepository
+                .findByToken(command.token())
+                .orElseThrow(() -> new NexoraException(
+                        OrganizationErrorCode.INVITATION_NOT_FOUND, "邀请令牌无效或已被清理"));
+        invitation.accept(command.userId(), operatorId);
+
+        Long employeeId = invitation.getEmployeeId();
+        if (employeeId != null) {
+            Employee employee = employeeRepository
+                    .findByTenantAndId(invitation.getTenantId(), employeeId)
+                    .orElseThrow(() -> new NexoraException(
+                            OrganizationErrorCode.EMPLOYEE_NOT_FOUND,
+                            "邀请关联的员工不存在，id=" + employeeId));
+            if (employee.getStatus() == EmployeeStatus.PENDING) {
+                employee.onboard(LocalDate.now(), operatorId);
+            }
+            employee.bindUser(command.userId(), operatorId);
+            employeeRepository.save(employee);
+            publish(employee.pullDomainEvents());
+        }
+
+        invitationRepository.save(invitation);
+        publish(invitation.pullDomainEvents());
+        return invitation;
+    }
+
+    /**
+     * 生成高熵邀请令牌。
+     *
+     * <p>禁止可预测的序列号：令牌本身即凭据，可预测意味着可以枚举他人企业的邀请。
+     *
+     * @return Base64URL 编码的 32 字节随机值
+     */
+    private static String newToken() {
+        byte[] bytes = new byte[TOKEN_BYTES];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private void publish(List<Object> events) {
+        events.forEach(eventPublisher::publishEvent);
+    }
+}
