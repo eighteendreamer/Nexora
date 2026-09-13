@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-09-12
+**最后更新**：2026-09-13
 
 ---
 
@@ -47,6 +47,23 @@
 - ArchUnit 全仓库规则 5 条通过
 - 实测启动成功，接口与 TraceId 透传正常
 - Flyway 实测兼容 PostgreSQL 18.6
+
+### 工程化基座（收口）
+
+M00 原验收标准「CI 可执行 test/build」在编码阶段并未真正满足：仓库无 CI、
+无任何代码规范工具、无 Testcontainers、前端基座缺 5 项。本轮统一收口：
+
+| 项 | 内容 |
+|---|---|
+| EditorConfig | 统一 UTF-8 / LF；Java 4 空格、前端 2 空格 |
+| 后端代码规范 | Checkstyle 10.21 + 最小规则集；Controller ≤ 300 行、Service ≤ 500 行门禁 |
+| Testcontainers | 集成测试默认走容器（`postgres:18`）；`-Dnexora.test.datasource=local` 回退本地库 |
+| 测试分组 | `@Tag` 分离 `integration` / `architecture`，支撑 §50 分段门禁 |
+| CI 流水线 | `.github/workflows/ci.yml`，8 个 job 按 §50 顺序 `needs` 串联（E2E 留占位） |
+| Maven Wrapper | 固定 4.0.0-rc-5，本地与 CI 使用同一构建工具 |
+| 前端规范 | ESLint 9（flat config）+ Prettier 3；修正 `typecheck` 空操作 |
+| 前端测试 | Vitest 5 + Testing Library；`api-client` / `data-state` 共 13 个用例 |
+| 前端基座 | 权限路由、Module Registry、DataTable、统一 Form、统一 Dialog |
 
 ---
 
@@ -94,6 +111,7 @@
 | 接口集成测试 | `TenantApiIntegrationTest` 11 个用例，覆盖 HTTP 全链路与 §44/§45 契约 |
 | 架构测试 | `TenantArchitectureTest` 5 条规则（api 边界、领域层纯净、依赖倒置、Controller 不触达持久化） |
 | 全量构建 | `mvn -B clean install` 全绿，**76 个测试通过** |
+| 前端单元测试 | Vitest **13 个用例**（`api-client` 8 + `data-state` 5） |
 | 数据库迁移 | 实测在 PostgreSQL 18.6 上执行成功，4 张表与约束正确建立 |
 
 集成测试重点覆盖**多租户隔离**：不同租户可用同名配置键、开关互不影响、
@@ -138,6 +156,12 @@
 |---|---|
 | `src/lib/api-client.ts` | 统一 API 客户端，吸收 §45 响应体差异；`ApiError` 保留 code 与 traceId |
 | `src/components/data-state.tsx` | 四态封装（loading/error/empty/success），落实 §52 |
+| `src/components/data-table.tsx` | 统一数据表格，内部复用 data-state 四态 + 可选分页 |
+| `src/components/form/form-dialog.tsx` | 统一表单对话框（useForm + zodResolver），关闭重置、成功关闭 |
+| `src/components/dialog/confirm-dialog.tsx` | 统一确认对话框，支持破坏性样式与「必填原因」（§58） |
+| `src/app/permissions/` | 权限上下文 + `usePermission` / `Can` / `RequirePermission`（默认 permissive） |
+| `src/app/module-registry.ts` + `use-modules.ts` | 前端模块注册中心，侧栏菜单对接后端模块启停接口 |
+| `src/modules/tenant/module.ts` | 租户模块自注册描述符 |
 | `src/modules/tenant/types.ts` | 与后端 DTO 一一对应的类型 |
 | `src/modules/tenant/api.ts` | 接口调用映射 |
 | `src/modules/tenant/hooks/use-tenants.ts` | TanStack Query 封装，集中管理 queryKey |
@@ -145,7 +169,7 @@
 | `src/modules/tenant/pages/TenantListPage.tsx` | 列表页（筛选、分页、新建） |
 | `src/modules/tenant/pages/TenantDetailPage.tsx` | 详情页（概览/配置/开关/成员 四 Tab） |
 | `src/modules/tenant/components/TenantSwitcher.tsx` | 顶栏租户切换器 |
-| `src/layouts/AppLayout.tsx` | 应用外壳（侧栏 + 顶栏 + 内容区） |
+| `src/layouts/AppLayout.tsx` | 应用外壳（侧栏菜单来自模块注册中心 + 顶栏 + 内容区） |
 
 **技术栈对齐说明**：shadcn CLI 当前默认已从 Radix UI 切换为 Base UI。
 本项目显式使用 `--base radix`，以对齐 §2.2 记载的 Radix UI 技术栈。
@@ -197,12 +221,13 @@
 | 用户存在性校验 | 添加成员时暂未校验用户是否存在于 IAM（M03 交付后接入 Facade） |
 | 租户上下文缓存 | 设计文档规划的 Redis 缓存与失效策略尚未实现。**刻意推迟**：当前无调用方（M02/M03 未建），且该缓存会承载访问控制判定，在无真实调用方时引入会平添陈旧风险 |
 | 登录与操作人 | 当前无登录流程，操作人统一解析为 `anonymous`，待 M03 IAM |
-| 前端单元测试 | 前端尚未引入测试框架（Vitest / Testing Library） |
+| 前端权限判定 | 权限路由默认 `permissive`（`can()` 恒为 true），待 M03 IAM 落地后注入真实权限并切 `strict` |
 
 ### 全局
 
 - `deploy/` 目录为空：docker-compose 暂未产出（用户决策，本地已有环境）
-- CI 流水线未配置（§50 定义的 Lint → Compile → Test → Architecture → Build 顺序）
+- E2E 主流程未实现：§49 的 E2E 从「登录」开始，依赖 M03 IAM，CI 中留 `workflow_dispatch` 占位
+- CI 流水线已在 `.github/workflows/ci.yml` 落地（§50 顺序），实际运行需推送至 GitHub 触发
 
 ---
 
@@ -223,6 +248,14 @@
 # 后端：构建与测试（须显式指定 JDK 21）
 cd backend && JAVA_HOME="E:/Jdk/jdk21" mvn -B clean install
 
+# 后端：代码规范门禁（Checkstyle）
+cd backend && JAVA_HOME="E:/Jdk/jdk21" mvn -B validate
+
+# 后端：按分组跑测试（集成测试默认走 Testcontainers；本地无 Docker 时回退本地库）
+cd backend && JAVA_HOME="E:/Jdk/jdk21" mvn -B test -Dgroups=integration
+cd backend && JAVA_HOME="E:/Jdk/jdk21" mvn -B test -Dgroups=architecture
+cd backend && JAVA_HOME="E:/Jdk/jdk21" mvn -B test -Dgroups=integration -Dnexora.test.datasource=local
+
 # 后端：启动（本机环境存在外来的 SERVER__PORT 变量会覆盖端口，需屏蔽）
 env -u SERVER__PORT -u SERVER__HOST java -jar backend/Nexora_App/target/Nexora_App-0.0.1-SNAPSHOT.jar
 
@@ -230,6 +263,10 @@ env -u SERVER__PORT -u SERVER__HOST java -jar backend/Nexora_App/target/Nexora_A
 cd frontend && npm install
 cd frontend && npm run dev      # http://localhost:5173，/api 自动代理到 8086
 cd frontend && npm run build
+
+# 前端：规范与测试
+cd frontend && npm run lint && npm run format:check && npm run typecheck
+cd frontend && npm run test
 ```
 
 ### 已知环境陷阱

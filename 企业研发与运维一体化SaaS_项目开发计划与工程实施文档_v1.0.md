@@ -3129,7 +3129,7 @@ Server E2E
 □ 配置 Audit
 □ 配置 ArchUnit
 □ 配置 Modulith Test
-□ 配置 Testcontainers
+☑ 配置 Testcontainers
 
 □ 创建 React
 □ 创建 TypeScript
@@ -3139,14 +3139,14 @@ Server E2E
 □ 创建 Router
 □ 创建 TanStack Query
 □ 创建 Zustand
-□ 创建权限路由
-□ 创建 Module Registry
+☑ 创建权限路由
+☑ 创建 Module Registry
 □ 创建 Layout
 □ 创建 Sidebar
-□ 创建 DataTable
-□ 创建统一 Form
-□ 创建统一 Dialog
-□ 创建统一 Empty/Error/Loading
+☑ 创建 DataTable
+☑ 创建统一 Form
+☑ 创建统一 Dialog
+☑ 创建统一 Empty/Error/Loading
 
 □ 创建 Docker Compose
 □ PostgreSQL
