@@ -1,0 +1,200 @@
+# Nexora CI —— PR 质量门禁
+#
+# 依据实施文档 §50 的门禁顺序，用 needs 严格串联，任一环节失败即阻断后续环节：
+#   Lint → Compile → Unit Test → Architecture Test → Integration Test → Frontend Test → Build
+#
+# E2E Smoke 本轮为占位（仅 workflow_dispatch 手动触发），不参与 needs 链：
+# §49 的 E2E 主流程从「登录」开始，而 M03 IAM 尚未实现、操作人恒为 anonymous，
+# 核心闭环无法覆盖，故本轮只留入口，待 M03 落地后补 Playwright 主流程。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# 同一分支/PR 的新推送取消上一次未完成的运行，避免排队积压
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------- Lint
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # 本机默认 JDK 是 17，CI 必须显式指定 21
+          java-version: "21"
+          cache: maven
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Backend Checkstyle
+        working-directory: backend
+        run: ./mvnw -B validate
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Frontend ESLint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Frontend Prettier check
+        working-directory: frontend
+        run: npm run format:check
+
+  # ---------------------------------------------------------------- Compile
+  compile:
+    name: Compile
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Compile backend
+        working-directory: backend
+        run: ./mvnw -B -DskipTests compile
+
+  # ---------------------------------------------------------------- Unit Test
+  unit-test:
+    name: Unit Test
+    needs: compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Run unit tests
+        working-directory: backend
+        run: ./mvnw -B test -DexcludedGroups=integration
+
+  # ------------------------------------------------------- Architecture Test
+  architecture-test:
+    name: Architecture Test
+    needs: unit-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Run architecture tests
+        working-directory: backend
+        run: ./mvnw -B test -Dgroups=architecture
+
+  # -------------------------------------------------------- Integration Test
+  integration-test:
+    name: Integration Test
+    needs: architecture-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # ubuntu-latest 自带 Docker，Testcontainers 可直接使用，无需 services 段。
+      # 容器镜像为 postgres:18（见 TestcontainersConfiguration）。
+      - name: Run integration tests (Testcontainers)
+        working-directory: backend
+        run: ./mvnw -B test -Dgroups=integration
+
+  # ---------------------------------------------------------- Frontend Test
+  frontend-test:
+    name: Frontend Test
+    needs: integration-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Frontend unit tests (Vitest)
+        working-directory: frontend
+        run: npm run test
+      - name: Frontend typecheck
+        working-directory: frontend
+        run: npm run typecheck
+
+  # ---------------------------------------------------------------- Build
+  build:
+    name: Build
+    needs: frontend-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Package backend
+        working-directory: backend
+        run: ./mvnw -B -DskipTests package
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+  # ------------------------------------------------------------ E2E Smoke
+  e2e-smoke:
+    name: E2E Smoke (placeholder)
+    # 占位：本轮不实现，仅手动触发，且不参与 needs 链
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Placeholder
+        run: |
+          echo "E2E Smoke 本轮为占位。"
+          echo "§49 的 E2E 主流程从「登录」开始，M03 IAM 未实现、操作人恒为 anonymous，"
+          echo "核心流程无法覆盖。待 M03 落地后再补 Playwright 主流程。"
