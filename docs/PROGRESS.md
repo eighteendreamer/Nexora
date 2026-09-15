@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-09-14
+**最后更新**：2026-09-15
 
 ---
 
@@ -14,7 +14,7 @@
 |---|---|---|
 | 1 | M00 基础工程 | ✅ 已完成 |
 | 2 | M01 Nexora_Tenant | ✅ 前后端完成，联通已实测 |
-| 3 | M02 Nexora_Organization | ✅ 后端完成（前端未开始） |
+| 3 | M02 Nexora_Organization | ✅ 前后端完成（未联调实测） |
 | 4 | M03 Nexora_IAM | ⬜ 未开始 |
 
 后续顺序见 AGENTS.md「开发顺序」。**M01 完成后才进入 M02**，不按功能清单随意开工。
@@ -238,9 +238,43 @@ M01 通过 Spring Modulith 命名接口暴露对外契约，M02 才得以合法�
 父 pom 新增共享依赖 `spring-modulith-events-api`（BOM 托管），此前只引入
 `starter-core`、不含事件模块，`@ApplicationModuleListener` 不可用。
 
-### 未开始
+### 前端实现（已完成）
 
-前端页面（`07-ui-pages.md` 设计已就绪）。
+| 文件 / 目录 | 职责 |
+|---|---|
+| `modules/organization/types.ts` | 与后端 DTO 一一对应的类型（含请求/响应布尔字段命名差异） |
+| `modules/organization/api.ts` | 接口映射，路径与 method 对齐 6 个 Controller |
+| `modules/organization/permissions.ts` | 14 个权限点，对齐 05-permission-matrix |
+| `modules/organization/lib/tree.ts` | 部门树纯函数（组树、展平、后代集合、防成环候选父节点） |
+| `modules/organization/hooks/*` | 6 个 TanStack Query 封装，queryKey 集中定义 |
+| `modules/organization/components/*` | 状态徽标、部门树、部门/员工表单、移动对话框、归属面板、团队/岗位/邀请面板 |
+| `modules/organization/pages/*` | 企业列表 / 企业详情（5 Tab）/ 部门树 / 员工列表 / 员工详情 / 接受邀请 |
+| `app/module-registry.ts` + `App.tsx` | 注册组织模块与路由；`/invitations/:token` 置于 AppLayout 之外 |
+
+复用 M00/M01 建立的基座：`DataState` 四态、`DataTable`、`FormDialog`、`ConfirmDialog`、
+`Can` / `RequirePermission`（默认 permissive）。
+
+### 前端测试与验证
+
+| 项 | 结果 |
+|---|---|
+| 契约层测试 | 11 个用例（路径 / method / 请求体 / 无请求体端点） |
+| 部门树纯函数测试 | 7 个用例（组树、排序、孤儿节点、展平、后代、防成环） |
+| 前端全量测试 | `npm run test` **31 通过**（M01 基线 13 + M02 新增 18） |
+| 静态检查 | `lint` 0 error（3 条既有 shadcn 警告）、`typecheck` 通过、`format:check` 通过、`build` 成功 |
+
+### 前端与设计稿的偏差（后端契约暂缺）
+
+| 设计期望 | 实际处理 | 原因 |
+|---|---|---|
+| 部门树节点显示员工数徽标 | 不显示 | `DepartmentTreeResponse` 无 `employeeCount` |
+| 企业列表显示部门数 / 在职人数 | 不显示 | `OrganizationResponse` 无统计字段（仅详情接口有） |
+| 接受邀请页展示企业名称 / 邀请人 / 过期时间 | 仅展示令牌并要求填写账号标识 | 后端无按 token 查询邀请详情的接口（决策 D27） |
+| 企业详情 4 个 Tab | 增加「邀请」为第 5 个 Tab | 后端已有 invitations 子资源 |
+
+### 未完成事项
+
+**前后端未联调实测**：本轮只跑了前端单测与静态检查，未启动后端做端到端联调。
 
 ---
 
