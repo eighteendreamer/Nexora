@@ -1,0 +1,173 @@
+/**
+ * 员工新建 / 修改对话框。
+ *
+ * 工号创建后不可修改（后端 `UpdateEmployeeRequest` 不含 employeeNo），编辑态置为禁用。
+ * 邮箱为可空字段，但填了就必须合法——后端 `@Email` 会拒绝。
+ */
+import { z } from "zod";
+
+import { FormDialog } from "@/components/form/form-dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+import { useCreateEmployee, useUpdateEmployee } from "../hooks/use-employees";
+import type { Employee } from "../types";
+
+const employeeSchema = z.object({
+  employeeNo: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,32}$/, "工号仅允许字母、数字、下划线、连字符，长度 1–32"),
+  name: z.string().min(1, "请填写员工姓名").max(32, "姓名不能超过 32 个字符"),
+  email: z.union([z.literal(""), z.email("邮箱格式不合法")]),
+  phone: z.string().max(32, "手机号不能超过 32 个字符"),
+  positionId: z.string(),
+});
+
+type EmployeeFormValues = z.infer<typeof employeeSchema>;
+
+function toOptionalNumber(value: string | undefined): number | undefined {
+  const trimmed = (value ?? "").trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+interface EmployeeFormDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  organizationId: number;
+  /** 编辑时传入；新增时不传。 */
+  employee?: Employee | null;
+  /**
+   * 岗位是否只读。
+   *
+   * 员工离职后不可再变更岗位（02-domain-model.md §6.4）。此时把岗位输入置为禁用，
+   * react-hook-form 仍会带上原始 `positionId` 提交，因此不会误清空既有岗位。
+   */
+  positionReadOnly?: boolean;
+}
+
+export function EmployeeFormDialog({
+  open,
+  onOpenChange,
+  organizationId,
+  employee,
+  positionReadOnly = false,
+}: EmployeeFormDialogProps) {
+  const isEdit = Boolean(employee);
+  const createEmployee = useCreateEmployee(organizationId);
+  const updateEmployee = useUpdateEmployee(organizationId, employee?.id ?? 0);
+  const mutation = isEdit ? updateEmployee : createEmployee;
+
+  return (
+    <FormDialog<EmployeeFormValues>
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isEdit ? "修改员工档案" : "新增员工"}
+      description={
+        isEdit
+          ? "工号不可修改。离职后档案只读（联系方式除外）。"
+          : "新增后初始状态为「待入职」，办理入职后转为「在职」。"
+      }
+      schema={employeeSchema}
+      defaultValues={{
+        employeeNo: employee?.employeeNo ?? "",
+        name: employee?.name ?? "",
+        email: employee?.email ?? "",
+        phone: employee?.phone ?? "",
+        positionId: employee?.positionId != null ? String(employee.positionId) : "",
+      }}
+      submitText={isEdit ? "保存" : "创建"}
+      submitting={mutation.isPending}
+      error={mutation.error}
+      onSubmit={(values) => {
+        const email = values.email.trim();
+        const phone = values.phone.trim();
+        const positionId = toOptionalNumber(values.positionId);
+        if (isEdit) {
+          updateEmployee.mutate(
+            {
+              name: values.name,
+              email: email || undefined,
+              phone: phone || undefined,
+              positionId,
+            },
+            { onSuccess: () => onOpenChange(false) },
+          );
+          return;
+        }
+        createEmployee.mutate(
+          {
+            employeeNo: values.employeeNo,
+            name: values.name,
+            email: email || undefined,
+            phone: phone || undefined,
+            positionId,
+          },
+          { onSuccess: () => onOpenChange(false) },
+        );
+      }}
+    >
+      {(form) => (
+        <>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="employee-no">工号</Label>
+              <Input
+                id="employee-no"
+                placeholder="E1001"
+                disabled={isEdit}
+                {...form.register("employeeNo")}
+              />
+              {form.formState.errors.employeeNo ? (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.employeeNo.message}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="employee-name">姓名</Label>
+              <Input id="employee-name" placeholder="张三" {...form.register("name")} />
+              {form.formState.errors.name ? (
+                <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
+              ) : null}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="employee-email">邮箱</Label>
+              <Input id="employee-email" placeholder="可空" {...form.register("email")} />
+              {form.formState.errors.email ? (
+                <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>
+              ) : null}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="employee-phone">手机号</Label>
+              <Input id="employee-phone" placeholder="可空" {...form.register("phone")} />
+              {form.formState.errors.phone ? (
+                <p className="text-xs text-destructive">{form.formState.errors.phone.message}</p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="employee-position">岗位 id</Label>
+            <Input
+              id="employee-position"
+              inputMode="numeric"
+              placeholder="可空"
+              disabled={positionReadOnly}
+              {...form.register("positionId")}
+            />
+            <p className="text-xs text-muted-foreground">
+              {positionReadOnly ? "员工已离职，不可变更岗位" : "岗位在「岗位」页签维护"}
+            </p>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}

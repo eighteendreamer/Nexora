@@ -6,6 +6,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { PermissionProvider } from "@/app/permissions/PermissionProvider";
 import { AppLayout } from "@/layouts/AppLayout";
+import { invitationRoute, organizationRoutes } from "@/modules/organization/routes";
 import { tenantRoutes } from "@/modules/tenant/routes";
 
 /**
@@ -30,9 +31,12 @@ export default function App() {
       <PermissionProvider>
         <BrowserRouter>
           <Routes>
+            {/* 接受邀请不套后台外壳：被邀请人此时可能还没有账号 */}
+            {invitationRoute}
             <Route element={<AppLayout />}>
               <Route index element={<Navigate to="/system/tenants" replace />} />
               {tenantRoutes}
+              {organizationRoutes}
               <Route
                 path="*"
                 element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}
