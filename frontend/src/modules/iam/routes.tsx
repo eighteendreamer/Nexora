@@ -14,6 +14,7 @@ import { RequirePermission } from "@/app/permissions/RequirePermission";
 import { LoginPage } from "./pages/LoginPage";
 import { RoleDetailPage } from "./pages/RoleDetailPage";
 import { RoleListPage } from "./pages/RoleListPage";
+import { UserDetailPage } from "./pages/UserDetailPage";
 import { UserListPage } from "./pages/UserListPage";
 import { IAM_PERMISSIONS } from "./permissions";
 
@@ -28,6 +29,14 @@ export const iamRoutes = (
       element={
         <RequirePermission permission={IAM_PERMISSIONS.USER_VIEW}>
           <UserListPage />
+        </RequirePermission>
+      }
+    />
+    <Route
+      path="system/iam/users/:userId"
+      element={
+        <RequirePermission permission={IAM_PERMISSIONS.USER_VIEW}>
+          <UserDetailPage />
         </RequirePermission>
       }
     />
