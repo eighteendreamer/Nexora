@@ -8,7 +8,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { PermissionProvider } from "@/app/permissions/PermissionProvider";
 import { AppLayout } from "@/layouts/AppLayout";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
-import { loginRoute } from "@/modules/iam/routes";
+import { iamRoutes, loginRoute } from "@/modules/iam/routes";
 import { invitationRoute, organizationRoutes } from "@/modules/organization/routes";
 import { tenantRoutes } from "@/modules/tenant/routes";
 
@@ -57,6 +57,7 @@ function AuthenticatedApp() {
             <Route index element={<Navigate to="/system/tenants" replace />} />
             {tenantRoutes}
             {organizationRoutes}
+            {iamRoutes}
             <Route
               path="*"
               element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}
