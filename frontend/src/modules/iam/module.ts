@@ -1,4 +1,4 @@
-import { ShieldCheck, Users } from "lucide-react";
+import { ShieldCheck, UserCircle, Users } from "lucide-react";
 
 import type { FrontendModule } from "@/app/module-registry";
 
@@ -16,5 +16,6 @@ export const iamModule: FrontendModule = {
   navItems: [
     { to: "/system/iam/users", label: "用户账号", icon: Users },
     { to: "/system/iam/roles", label: "角色权限", icon: ShieldCheck },
+    { to: "/profile", label: "我的资料", icon: UserCircle },
   ],
 };

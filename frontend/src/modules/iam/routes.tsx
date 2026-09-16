@@ -12,6 +12,7 @@ import { Route } from "react-router-dom";
 import { RequirePermission } from "@/app/permissions/RequirePermission";
 
 import { LoginPage } from "./pages/LoginPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { RoleDetailPage } from "./pages/RoleDetailPage";
 import { RoleListPage } from "./pages/RoleListPage";
 import { UserDetailPage } from "./pages/UserDetailPage";
@@ -24,6 +25,7 @@ export const loginRoute = <Route path="login" element={<LoginPage />} />;
 /** 挂在 AppLayout 内的管理路由。 */
 export const iamRoutes = (
   <>
+    <Route path="profile" element={<ProfilePage />} />
     <Route
       path="system/iam/users"
       element={
