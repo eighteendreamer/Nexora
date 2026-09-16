@@ -69,6 +69,8 @@ export interface Permission {
 
 /** 菜单节点（/auth/me 与菜单树）。 */
 export interface MenuNode {
+  /** 菜单标识。配置角色菜单可见性时提交的就是它。 */
+  id: number;
   code: string;
   name: string;
   path: string | null;

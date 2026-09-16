@@ -16,7 +16,6 @@ import com.nexora.iam.application.command.ChangeOwnPasswordCommand;
 import com.nexora.iam.application.command.LoginCommand;
 import com.nexora.iam.application.query.CurrentUserProfile;
 import com.nexora.iam.application.query.LoginResult;
-import com.nexora.iam.application.query.MenuTreeNode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -111,7 +110,7 @@ public class AuthController {
                         UserProfileResponse.from(profile.user()),
                         profile.roles().stream().map(RoleBriefResponse::from).toList(),
                         List.copyOf(profile.permissions()),
-                        profile.menus().stream().map(AuthController::toMenuNode).toList()));
+                        profile.menus().stream().map(MenuNodeResponse::from).toList()));
     }
 
     /**
@@ -132,11 +131,4 @@ public class AuthController {
         return Result.success(null);
     }
 
-    private static MenuNodeResponse toMenuNode(MenuTreeNode node) {
-        return new MenuNodeResponse(
-                node.code(),
-                node.name(),
-                node.path(),
-                node.children().stream().map(AuthController::toMenuNode).toList());
-    }
 }

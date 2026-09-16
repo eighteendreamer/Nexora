@@ -5,7 +5,6 @@ import com.nexora.core.security.RequiresPermission;
 import com.nexora.iam.adapter.input.web.dto.MenuNodeResponse;
 import com.nexora.iam.adapter.input.web.dto.PermissionResponse;
 import com.nexora.iam.application.RoleQueryService;
-import com.nexora.iam.application.query.MenuTreeNode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
@@ -58,14 +57,7 @@ public class PermissionController {
     @GetMapping("/menus/tree")
     public Result<List<MenuNodeResponse>> menuTree() {
         return Result.success(
-                queryService.menuTree().stream().map(PermissionController::toMenuNode).toList());
+                queryService.menuTree().stream().map(MenuNodeResponse::from).toList());
     }
 
-    private static MenuNodeResponse toMenuNode(MenuTreeNode node) {
-        return new MenuNodeResponse(
-                node.code(),
-                node.name(),
-                node.path(),
-                node.children().stream().map(PermissionController::toMenuNode).toList());
-    }
 }

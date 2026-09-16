@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { MenuPermissionTree } from "../components/MenuPermissionTree";
 import { PermissionTree } from "../components/PermissionTree";
 import { RoleScopeBadge } from "../components/RoleScopeBadge";
 import {
@@ -43,6 +44,7 @@ import {
   useMenuTree,
   usePermissions,
   useRemoveInheritance,
+  useReplaceRoleMenus,
   useReplaceRolePermissions,
   useRoleDetail,
   useRoleList,
@@ -70,13 +72,16 @@ export function RoleDetailPage() {
   const updateRole = useUpdateRole(roleId);
   const deleteRole = useDeleteRole(roleId);
   const replacePermissions = useReplaceRolePermissions(roleId);
+  const replaceMenus = useReplaceRoleMenus(roleId);
   const addInheritance = useAddInheritance(roleId);
   const removeInheritance = useRemoveInheritance(roleId);
 
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [savePermissionsOpen, setSavePermissionsOpen] = useState(false);
+  const [saveMenusOpen, setSaveMenusOpen] = useState(false);
   const [draftPermissions, setDraftPermissions] = useState<string[]>([]);
+  const [draftMenus, setDraftMenus] = useState<number[]>([]);
   const [parentToAdd, setParentToAdd] = useState(PICK);
 
   const granted = useMemo(() => detail.data?.permissions ?? [], [detail.data]);
@@ -84,6 +89,7 @@ export function RoleDetailPage() {
   // 服务端数据到达后初始化编辑态（全量替换语义要求先拿到完整集合）
   useEffect(() => {
     setDraftPermissions(detail.data ? [...detail.data.permissions] : []);
+    setDraftMenus(detail.data ? [...detail.data.menuIds] : []);
   }, [detail.data]);
 
   const candidateParents = useMemo(() => {
@@ -109,6 +115,10 @@ export function RoleDetailPage() {
     draftPermissions.length !== granted.length || granted.some((code) => !draftSet.has(code));
 
   const menuCount = (detail.data?.menuIds ?? []).length;
+  const draftMenuSet = new Set(draftMenus);
+  const menusChanged =
+    draftMenus.length !== menuCount ||
+    (detail.data?.menuIds ?? []).some((id) => !draftMenuSet.has(id));
 
   return (
     <div className="space-y-4">
@@ -171,32 +181,36 @@ export function RoleDetailPage() {
 
               <TabsContent value="menus">
                 <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">菜单可见性</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <Alert>
-                      <AlertTitle>暂不可配置（后端契约缺口）</AlertTitle>
-                      <p className="text-sm text-muted-foreground">
-                        菜单树接口 `GET /iam/menus/tree` 只返回 code / name / path，
-                        <strong>没有菜单 id</strong>；而保存菜单需要 id 列表。 在补上 id
-                        之前，这里提供不了正确的配置入口。
+                  <CardHeader className="flex-row items-start justify-between">
+                    <div>
+                      <CardTitle className="text-sm">菜单可见性</CardTitle>
+                      <p className="text-xs text-muted-foreground">
+                        只决定「谁能看见」，不决定能做什么——能力仍由权限点决定。
+                        保存为全量替换：未勾选的菜单会从该角色移除。
                       </p>
-                    </Alert>
-
-                    <div className="text-sm">
-                      <p className="text-muted-foreground">当前角色已关联 {menuCount} 个菜单。</p>
-                      <ul className="mt-2 space-y-1">
-                        {(menuTree.data ?? []).map((node) => (
-                          <li key={node.code} className="flex items-center gap-2">
-                            <span>{node.name}</span>
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {node.code}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
                     </div>
+                    <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                      <Button
+                        size="sm"
+                        disabled={!menusChanged || replaceMenus.isPending}
+                        onClick={() => setSaveMenusOpen(true)}
+                      >
+                        保存菜单
+                      </Button>
+                    </Can>
+                  </CardHeader>
+                  <CardContent>
+                    {(menuTree.data ?? []).length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        菜单尚未初始化。菜单由 M04 System 维护，当前无数据时无法配置。
+                      </p>
+                    ) : (
+                      <MenuPermissionTree
+                        nodes={menuTree.data ?? []}
+                        selected={draftMenuSet}
+                        onChange={setDraftMenus}
+                      />
+                    )}
                   </CardContent>
                 </Card>
               </TabsContent>
@@ -351,6 +365,27 @@ export function RoleDetailPage() {
                 replacePermissions.mutate(
                   { permissions: draftPermissions, confirmed: true },
                   { onSuccess: () => setSavePermissionsOpen(false) },
+                )
+              }
+            />
+
+            <ConfirmDialog
+              open={saveMenusOpen}
+              onOpenChange={(open) => {
+                if (!open) {
+                  replaceMenus.reset();
+                  setSaveMenusOpen(false);
+                }
+              }}
+              title="保存菜单可见性"
+              description={`将「${detail.data.role.name}」的可见菜单替换为 ${draftMenus.length} 项。`}
+              confirmText="确认保存"
+              submitting={replaceMenus.isPending}
+              error={replaceMenus.error}
+              onConfirm={() =>
+                replaceMenus.mutate(
+                  { menuIds: draftMenus },
+                  { onSuccess: () => setSaveMenusOpen(false) },
                 )
               }
             />
