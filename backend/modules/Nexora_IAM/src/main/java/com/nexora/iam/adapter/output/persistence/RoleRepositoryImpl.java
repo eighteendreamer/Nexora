@@ -1,0 +1,149 @@
+package com.nexora.iam.adapter.output.persistence;
+
+import static com.nexora.iam.adapter.output.persistence.entity.table.RoleEntityTableDef.ROLE_ENTITY;
+
+import com.mybatisflex.core.query.QueryWrapper;
+import com.nexora.iam.adapter.output.persistence.entity.RoleEntity;
+import com.nexora.iam.adapter.output.persistence.mapper.RoleMapper;
+import com.nexora.iam.domain.model.Role;
+import com.nexora.iam.domain.model.RoleCode;
+import com.nexora.iam.domain.model.RoleName;
+import com.nexora.iam.domain.model.RoleScope;
+import com.nexora.iam.domain.model.RoleStatus;
+import com.nexora.iam.domain.repository.RoleRepository;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.stereotype.Repository;
+
+/**
+ * 角色仓储实现（MyBatis-Flex）。
+ *
+ * <p><strong>内置角色可见性</strong>：7 个内置角色存放在 {@code tenant_id = 0}
+ * （平台保留），因此按标识 / 编码查询与批量查询的过滤条件是
+ * {@code tenant_id IN (tenantId, 0)}——既能看到自己的自定义角色与平台内置角色，
+ * 又看不到其它租户的角色。
+ */
+@Repository
+public class RoleRepositoryImpl implements RoleRepository {
+
+    private final RoleMapper roleMapper;
+
+    public RoleRepositoryImpl(RoleMapper roleMapper) {
+        this.roleMapper = roleMapper;
+    }
+
+    @Override
+    public Role save(Role role) {
+        RoleEntity entity = toEntity(role);
+        if (entity.getId() == null) {
+            roleMapper.insert(entity);
+            role.assignId(entity.getId());
+        } else {
+            roleMapper.update(entity);
+        }
+        return role;
+    }
+
+    @Override
+    public Optional<Role> findById(long tenantId, long roleId) {
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ROLE_ENTITY.ID.eq(roleId))
+                .and(ROLE_ENTITY.TENANT_ID.in(visibleTenants(tenantId)));
+        return Optional.ofNullable(roleMapper.selectOneByQuery(wrapper))
+                .map(RoleRepositoryImpl::toDomain);
+    }
+
+    @Override
+    public Optional<Role> findByCode(long tenantId, RoleCode code) {
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ROLE_ENTITY.TENANT_ID.in(visibleTenants(tenantId)))
+                .and(ROLE_ENTITY.CODE.eq(code.value()));
+        return Optional.ofNullable(roleMapper.selectOneByQuery(wrapper))
+                .map(RoleRepositoryImpl::toDomain);
+    }
+
+    @Override
+    public boolean existsByCode(long tenantId, RoleCode code) {
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ROLE_ENTITY.TENANT_ID.in(visibleTenants(tenantId)))
+                .and(ROLE_ENTITY.CODE.eq(code.value()));
+        return roleMapper.selectCountByQuery(wrapper) > 0L;
+    }
+
+    @Override
+    public List<Role> findAll(long tenantId, RoleScope scope) {
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ROLE_ENTITY.TENANT_ID.in(visibleTenants(tenantId)));
+        if (scope != null) {
+            wrapper.and(ROLE_ENTITY.SCOPE.eq(scope.name()));
+        }
+        wrapper.orderBy(ROLE_ENTITY.SCOPE.asc(), ROLE_ENTITY.CODE.asc());
+        return roleMapper.selectListByQuery(wrapper).stream()
+                .map(RoleRepositoryImpl::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<Role> findByIds(long tenantId, Collection<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return List.of();
+        }
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ROLE_ENTITY.ID.in(roleIds))
+                .and(ROLE_ENTITY.TENANT_ID.in(visibleTenants(tenantId)));
+        return roleMapper.selectListByQuery(wrapper).stream()
+                .map(RoleRepositoryImpl::toDomain)
+                .toList();
+    }
+
+    @Override
+    public void delete(long tenantId, long roleId) {
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ROLE_ENTITY.ID.eq(roleId))
+                .and(ROLE_ENTITY.TENANT_ID.eq(tenantId));
+        roleMapper.deleteByQuery(wrapper);
+    }
+
+    /** 可见租户：本租户 + 平台保留（内置角色）。 */
+    private static List<Long> visibleTenants(long tenantId) {
+        return tenantId == Role.PLATFORM_TENANT_ID
+                ? List.of(Role.PLATFORM_TENANT_ID)
+                : List.of(tenantId, Role.PLATFORM_TENANT_ID);
+    }
+
+    private static RoleEntity toEntity(Role role) {
+        RoleEntity entity = new RoleEntity();
+        entity.setId(role.getId());
+        entity.setTenantId(role.getTenantId());
+        entity.setCode(role.getCode().value());
+        entity.setName(role.getName().value());
+        entity.setScope(role.getScope().name());
+        entity.setDescription(role.getDescription());
+        entity.setBuiltIn(role.isBuiltIn());
+        entity.setStatus(role.getStatus().name());
+        entity.setVersion(role.getVersion());
+        entity.setCreatedAt(role.getCreatedAt());
+        entity.setCreatedBy(role.getCreatedBy());
+        entity.setUpdatedAt(role.getUpdatedAt());
+        entity.setUpdatedBy(role.getUpdatedBy());
+        return entity;
+    }
+
+    private static Role toDomain(RoleEntity entity) {
+        return Role.rehydrate(
+                entity.getId(),
+                entity.getTenantId(),
+                RoleCode.of(entity.getCode()),
+                RoleName.of(entity.getName()),
+                RoleScope.valueOf(entity.getScope()),
+                entity.getDescription(),
+                Boolean.TRUE.equals(entity.getBuiltIn()),
+                RoleStatus.valueOf(entity.getStatus()),
+                entity.getVersion() == null ? 0L : entity.getVersion(),
+                entity.getCreatedAt(),
+                entity.getCreatedBy(),
+                entity.getUpdatedAt(),
+                entity.getUpdatedBy());
+    }
+}

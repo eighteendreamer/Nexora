@@ -21,5 +21,40 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+
+    <!--
+      依赖 Nexora_Tenant：设计文档 01-module-design.md §4.1 允许本模块通过
+      com.nexora.tenant.api 校验租户可访问性，并在 §9.1 订阅
+      com.nexora.tenant.domain.event.TenantCreatedEvent 建立租户首个 TENANT_OWNER 分配。
+      两者都是 M01 已通过 @NamedInterface 导出的命名接口（api / events），
+      属实施文档 §4.2 允许的 Public API 与 Domain Event 通信。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Tenant</artifactId>
+    </dependency>
+
+    <!--
+      依赖 Nexora_Organization：设计文档 01-module-design.md §4.1 允许本模块通过
+      com.nexora.organization.api 取部门子树（DEPARTMENT_AND_SUB 数据范围），
+      并在 §9.2/§9.3 订阅 M02 的 EmployeeResignedEvent / DepartmentMovedEvent /
+      DepartmentDisabledEvent。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Organization</artifactId>
+    </dependency>
+
+    <!-- 测试 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.modulith</groupId>
+      <artifactId>spring-modulith-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>
