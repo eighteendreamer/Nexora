@@ -15,7 +15,7 @@
 | 1 | M00 基础工程 | ✅ 已完成 |
 | 2 | M01 Nexora_Tenant | ✅ 前后端完成，联通已实测 |
 | 3 | M02 Nexora_Organization | ✅ 前后端完成（未联调实测） |
-| 4 | M03 Nexora_IAM | ✅ 后端完成（前端未开始） |
+| 4 | M03 Nexora_IAM | ✅ 前后端完成（未联调实测） |
 
 后续顺序见 AGENTS.md「开发顺序」。**M01 完成后才进入 M02**，不按功能清单随意开工。
 
@@ -403,7 +403,8 @@ cd frontend && npm run test
 
 | 项 | 说明 |
 |---|---|
-| **M03 前端** | 未开始（`07-ui-pages.md` 设计已就绪） |
+| 前后端联调 | 按用户要求暂不做 |
+| M03 前端 | ✅ 已完成（登录 / 用户列表与详情 / 角色列表与详情 / 我的资料） |
 | **权限拦截默认关闭** | `nexora.iam.permission-enforcement-enabled` 默认 `false`。机制已实现且有测试，但 M01/M02 接口都标了 `@RequiresPermission` 而其测试无登录态，一启用就全 403。待登录链路端到端接通后置 `true` |
 | 部门移动/停用事件订阅 | 设计稿要求它们失效部门级数据范围缓存，但当前 `EffectivePermissionResolver` 每次直接查库、**尚未引入缓存**，订阅了也是空转。待引入缓存时一并补上 |
 | `CurrentOperatorResolver` 三份副本 | D49 只完成了 Core 侧上提，M01/M02 模块内的旧副本尚未清理 |
