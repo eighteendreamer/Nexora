@@ -154,7 +154,11 @@ public record UserRole(
         }
         return switch (scopeType) {
             case PLATFORM, TENANT -> true;
-            case ORGANIZATION -> organizationId == 0L || this.scopeId == organizationId;
+            // 企业级分配必须「有企业上下文且匹配」才生效。
+            // 刻意不用「organizationId == 0 视为通配」：那会让不带企业路径的接口
+            // （如 /api/v1/iam/users）把所有企业级权限都算进来，属静默越权。
+            // 宁可少放行，也不要在拿不到企业维度时误放行。
+            case ORGANIZATION -> organizationId > 0L && this.scopeId == organizationId;
         };
     }
 
