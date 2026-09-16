@@ -93,12 +93,40 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
   return qs ? `${path}?${qs}` : path;
 }
 
+/**
+ * 认证令牌持有者。
+ *
+ * <p>刻意用模块级变量 + setter，而不是让 api-client 直接 import 会话 store：
+ * store 会调用 api（登录、/me），api 再 import store 就形成循环依赖，
+ * 在 Vite 的 ESM 下会表现为「store 尚未初始化」的运行时错误。
+ * 由会话层单向注入令牌，依赖方向清晰。
+ */
+let authToken: string | null = null;
+
+/** 后端 Sa-Token 的令牌请求头名，与 application.yml 的 `sa-token.token-name` 一致。 */
+export const AUTH_TOKEN_HEADER = "nexora-token";
+
+/**
+ * 设置认证令牌。传 {@code null} 表示清除（登出或会话失效）。
+ *
+ * @param token 令牌
+ */
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+}
+
+/** 读取当前令牌，供会话层判断是否已登录。 */
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
 async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
   const response = await fetch(buildUrl(path, options.query), {
     method,
     headers: {
       Accept: "application/json",
       ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(authToken === null ? {} : { [AUTH_TOKEN_HEADER]: authToken }),
       ...options.headers,
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
