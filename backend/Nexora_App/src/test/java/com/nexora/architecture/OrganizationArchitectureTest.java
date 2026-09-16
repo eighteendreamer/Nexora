@@ -30,13 +30,22 @@ class OrganizationArchitectureTest {
 
     private static final String ORGANIZATION = "com.nexora.organization..";
 
-    /** 判定：属于 Organization 模块，且不在 api 包下（即内部实现）。 */
+    /**
+     * 判定：属于 Organization 模块，且不属于对外暴露的命名接口（即内部实现）。
+     *
+     * <p>对外暴露的命名接口有两个（见各自 package-info 的 {@code @NamedInterface}）：
+     * {@code com.nexora.organization.api}（查询门面与快照）与
+     * {@code com.nexora.organization.domain.event}（集成事件契约）。
+     * 其余包（domain.model / application / adapter / infrastructure）均为内部实现。
+     */
     private static final DescribedPredicate<JavaClass> ORGANIZATION内部实现 =
             DescribedPredicate.describe(
-                    "Organization 模块的内部实现（api 包之外）",
+                    "Organization 模块的内部实现（命名接口之外）",
                     javaClass -> javaClass.getPackageName().startsWith("com.nexora.organization")
                             && !javaClass.getPackageName()
-                                    .startsWith("com.nexora.organization.api"));
+                                    .startsWith("com.nexora.organization.api")
+                            && !javaClass.getPackageName()
+                                    .startsWith("com.nexora.organization.domain.event"));
 
     /**
      * 其它模块只能依赖 Organization 的 api 包，不得引用其内部实现。
