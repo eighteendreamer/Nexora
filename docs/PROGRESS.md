@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-09-15
+**最后更新**：2026-09-16
 
 ---
 
@@ -15,7 +15,7 @@
 | 1 | M00 基础工程 | ✅ 已完成 |
 | 2 | M01 Nexora_Tenant | ✅ 前后端完成，联通已实测 |
 | 3 | M02 Nexora_Organization | ✅ 前后端完成（未联调实测） |
-| 4 | M03 Nexora_IAM | ⬜ 未开始 |
+| 4 | M03 Nexora_IAM | ✅ 后端完成（前端未开始） |
 
 后续顺序见 AGENTS.md「开发顺序」。**M01 完成后才进入 M02**，不按功能清单随意开工。
 
@@ -344,3 +344,68 @@ cd frontend && npm run test
    启动前需 `env -u SERVER__PORT`，或命令行加 `--server.port=8086`（参数优先级更高）。
 2. **沙箱内存在 `http_proxy`**，本地端口会被代理拦截导致 502。
    本地联调时 curl 需加 `--noproxy '*'`。
+
+---
+
+## 五、M03 Nexora_IAM
+
+> 依据：实施文档 §13（M03 IAM）。设计文档：`docs/modules/Nexora_IAM/01-09`（2254 行）。
+
+### 后端实现（已完成）
+
+| 分层 | 内容 |
+|---|---|
+| 领域模型 | 8 个聚合（User / Role / Permission / Menu + 4 张关系表）、值对象、`IamErrorCode`（29 个错误码）、17 个领域事件 |
+| 领域服务 | `EffectivePermissionResolver`（有效权限展开，含继承）、`RoleInheritancePolicy`（防成环）、`PermissionGrantPolicy`（授权上限）、`DataScopeResolver`、`PasswordPolicy`、`LoginAttemptPolicy` |
+| 持久化 | 8 实体 + Mapper + 仓储实现；`V300__iam_core_tables.sql`（8 张表） |
+| 应用层 | 9 个命令/查询服务 + `IamQueryFacade` |
+| API | 5 个 Controller（Auth / User / Role / Permission / UserRole）+ 22 个 DTO |
+| 权限判定 | `PermissionCheckerImpl`（全平台唯一实现，拒绝时发 `PermissionDeniedEvent`）、`RequiresPermissionInterceptor` |
+| 认证 | Sa-Token 1.46.0 会话 + Redis；BCrypt 密码散列 |
+| 初始化 | `IamBootstrapInitializer`：扫描 `@RequiresPermission` + 本模块目录，幂等注册权限点；`BuiltInRoleProvisioner`：平台模板 + 新租户复制 |
+| 事件订阅 | M01 `TenantCreatedEvent` → 建内置角色 + 分配 `TENANT_OWNER`；M02 `EmployeeResignedEvent` → 停用账号 |
+
+### 关键设计决策
+
+| 决策 | 选择 | 理由 |
+|---|---|---|
+| 是否引入 Casbin | 不引入 | 其 policy 模型表达不了「部门子树」数据范围；且会形成两套权限真相 |
+| 权限点/菜单是否带 `tenant_id` | 不带 | 它们是代码契约的一部分，随发布更新；带租户会出现「同码不同义」 |
+| 数据范围挂在哪 | 挂在「角色分配」上 | 同一 `ORG_ADMIN`，A 企业只看本部门、B 企业能看全企业 |
+| 数据范围是否由 IAM 生成 SQL | 否，只给快照 | 否则 IAM 要知道所有业务表结构，模块边界破裂 |
+| 权限点如何注册 | 扫描 `@RequiresPermission` | 权限点定义权在业务模块，注解已是唯一声明位置 |
+
+### 测试与验证
+
+| 类型 | 数量 | 结果 |
+|---|---|---|
+| 领域单测（模块内） | 42 | 全绿 |
+| 架构测试 | 10 条规则 | 全绿 |
+| API 集成测试 | 9 | 全绿 |
+| 仓储集成测试 | 12 | 全绿 |
+| 初始化器集成测试 | 7 | 全绿 |
+| **全量** | **367** | **BUILD SUCCESS**（Core 17 / Tenant 19 / Organization 145 / IAM 42 / App 144） |
+
+覆盖重点：角色继承成环、有效权限展开（含企业隔离）、数据范围解析、授权上限、
+登录失败锁定与到期自动解除、**响应不含密码散列**、权限拒绝发事件、跨租户隔离。
+
+### 编码阶段发现并修复的缺陷
+
+1. **企业级权限过度授权**（由测试发现）：`UserRole.effectiveIn` 原把
+   `organizationId == 0` 当通配，导致不带企业路径的接口把所有企业级权限算进来，
+   `ORG_ADMIN` 能管理全租户用户。已收紧为「必须有企业上下文且匹配」。
+2. **`TenantProvisioningService` 无人调用**：写好了却没有任何事件订阅者，
+   租户创建后不会建立所有者分配。已由 `TenantCreatedListener` 接线。
+3. **设计文档与 schema 冲突**：`06-event-contract.md` §3.1 原写「允许 userId 不存在时先建分配」，
+   但 `iam_user_role.user_id` 的外键使其无法写入。已改为「查不到账号则跳过并记日志」。
+
+### 未完成事项
+
+| 项 | 说明 |
+|---|---|
+| **M03 前端** | 未开始（`07-ui-pages.md` 设计已就绪） |
+| **权限拦截默认关闭** | `nexora.iam.permission-enforcement-enabled` 默认 `false`。机制已实现且有测试，但 M01/M02 接口都标了 `@RequiresPermission` 而其测试无登录态，一启用就全 403。待登录链路端到端接通后置 `true` |
+| 部门移动/停用事件订阅 | 设计稿要求它们失效部门级数据范围缓存，但当前 `EffectivePermissionResolver` 每次直接查库、**尚未引入缓存**，订阅了也是空转。待引入缓存时一并补上 |
+| `CurrentOperatorResolver` 三份副本 | D49 只完成了 Core 侧上提，M01/M02 模块内的旧副本尚未清理 |
+| 登录期租户解析 | 设计稿的登录请求体只有 `username/password`，但登录名租户内唯一，故实现用 `X-Tenant-Id` 请求头承载租户——**需评审确认** |
+| 前后端联调 | 按用户要求暂不做 |
