@@ -112,6 +112,35 @@ public class Role {
         return create(PLATFORM_TENANT_ID, code, name, scope, description, true, operatorId);
     }
 
+    /**
+     * 为指定租户创建内置角色副本。
+     *
+     * <p>内置角色在平台保留租户（{@code tenant_id = 0}）下是<strong>模板</strong>；
+     * 新租户创建时把模板复制一份到自己名下，之后租户可自行裁剪权限点
+     * （{@code 05-permission-matrix.md} §3.2、决策 D16）。
+     *
+     * <p>之所以复制而不是直接引用平台模板：{@code iam_role} 的仓储查询都带
+     * {@code tenantId}，若分配指向平台模板行，租户侧解析角色时会查不到，
+     * 权限静默失效。
+     *
+     * @param tenantId    目标租户
+     * @param code        角色编码
+     * @param name        角色名称
+     * @param scope       作用域
+     * @param description 描述，可为 {@code null}
+     * @param operatorId  操作人
+     * @return 新建的内置角色聚合
+     */
+    public static Role createBuiltInForTenant(
+            long tenantId,
+            RoleCode code,
+            RoleName name,
+            RoleScope scope,
+            String description,
+            String operatorId) {
+        return create(tenantId, code, name, scope, description, true, operatorId);
+    }
+
     @SuppressWarnings("checkstyle:ParameterNumber")
     private static Role create(
             Long tenantId,
