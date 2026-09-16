@@ -12,6 +12,7 @@ import { Route } from "react-router-dom";
 import { RequirePermission } from "@/app/permissions/RequirePermission";
 
 import { LoginPage } from "./pages/LoginPage";
+import { RoleDetailPage } from "./pages/RoleDetailPage";
 import { RoleListPage } from "./pages/RoleListPage";
 import { UserListPage } from "./pages/UserListPage";
 import { IAM_PERMISSIONS } from "./permissions";
@@ -35,6 +36,14 @@ export const iamRoutes = (
       element={
         <RequirePermission permission={IAM_PERMISSIONS.ROLE_VIEW}>
           <RoleListPage />
+        </RequirePermission>
+      }
+    />
+    <Route
+      path="system/iam/roles/:roleId"
+      element={
+        <RequirePermission permission={IAM_PERMISSIONS.ROLE_VIEW}>
+          <RoleDetailPage />
         </RequirePermission>
       }
     />

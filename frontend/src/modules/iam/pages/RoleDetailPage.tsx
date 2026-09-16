@@ -1,0 +1,425 @@
+/**
+ * 角色详情页 `/system/iam/roles/:roleId`。
+ *
+ * <p>对应 {@code 07-ui-pages.md} §4.5，四个 Tab：权限点 / 菜单权限 / 继承 / 基本信息。
+ *
+ * <p>权限点是**全量替换**语义：一次提交一个完整集合，比逐个增删更容易审计与回滚。
+ * 保存前二次确认——改一个角色的权限点会同时改变**所有持有该角色的人**的权限。
+ *
+ * <p><strong>菜单权限暂不可配置</strong>：后端 `GET /iam/menus/tree` 返回的
+ * {@code MenuNodeResponse} 只有 {@code code / name / path / children}，**没有菜单 id**；
+ * 而保存菜单需要 {@code menuIds: number[]}。前端无法把树节点映射成 id，
+ * 因此本 Tab 只展示现状并说明原因，不提供会写错的入口。
+ * 修复方向是给该 DTO 补 {@code id} 字段（属后端改动，见交付说明）。
+ */
+import { useEffect, useMemo, useState } from "react";
+import { useParams } from "react-router-dom";
+import { z } from "zod";
+
+import { Can } from "@/app/permissions/Can";
+import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
+import { DataState } from "@/components/data-state";
+import { FormDialog } from "@/components/form/form-dialog";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+import { PermissionTree } from "../components/PermissionTree";
+import { RoleScopeBadge } from "../components/RoleScopeBadge";
+import {
+  useAddInheritance,
+  useDeleteRole,
+  useMenuTree,
+  usePermissions,
+  useRemoveInheritance,
+  useReplaceRolePermissions,
+  useRoleDetail,
+  useRoleList,
+  useUpdateRole,
+} from "../hooks/use-roles";
+import { IAM_PERMISSIONS } from "../permissions";
+
+const PICK = "PICK";
+
+const updateSchema = z.object({
+  name: z.string().min(1, "请填写角色名称").max(32, "名称不能超过 32 个字符"),
+  description: z.string().max(512, "描述不能超过 512 个字符"),
+});
+
+type UpdateFormValues = z.infer<typeof updateSchema>;
+
+export function RoleDetailPage() {
+  const params = useParams<{ roleId: string }>();
+  const roleId = Number(params.roleId);
+
+  const detail = useRoleDetail(roleId);
+  const allPermissions = usePermissions();
+  const menuTree = useMenuTree();
+  const allRoles = useRoleList();
+  const updateRole = useUpdateRole(roleId);
+  const deleteRole = useDeleteRole(roleId);
+  const replacePermissions = useReplaceRolePermissions(roleId);
+  const addInheritance = useAddInheritance(roleId);
+  const removeInheritance = useRemoveInheritance(roleId);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [savePermissionsOpen, setSavePermissionsOpen] = useState(false);
+  const [draftPermissions, setDraftPermissions] = useState<string[]>([]);
+  const [parentToAdd, setParentToAdd] = useState(PICK);
+
+  const granted = useMemo(() => detail.data?.permissions ?? [], [detail.data]);
+
+  // 服务端数据到达后初始化编辑态（全量替换语义要求先拿到完整集合）
+  useEffect(() => {
+    setDraftPermissions(detail.data ? [...detail.data.permissions] : []);
+  }, [detail.data]);
+
+  const candidateParents = useMemo(() => {
+    const current = detail.data?.role;
+    if (!current) {
+      return [];
+    }
+    const existing = new Set(detail.data?.parentRoles.map((role) => role.id) ?? []);
+    // 排除自身：后端也会拒绝自环，前端提前过滤是体验优化
+    return (allRoles.data ?? []).filter((role) => role.id !== current.id && !existing.has(role.id));
+  }, [allRoles.data, detail.data]);
+
+  if (!Number.isFinite(roleId) || roleId <= 0) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>角色标识不合法</AlertTitle>
+      </Alert>
+    );
+  }
+
+  const draftSet = new Set(draftPermissions);
+  const permissionsChanged =
+    draftPermissions.length !== granted.length || granted.some((code) => !draftSet.has(code));
+
+  const menuCount = (detail.data?.menuIds ?? []).length;
+
+  return (
+    <div className="space-y-4">
+      <DataState
+        loading={detail.isLoading}
+        error={detail.error}
+        empty={!detail.data}
+        emptyText="角色不存在"
+        onRetry={() => void detail.refetch()}
+        skeletonRows={3}
+      >
+        {detail.data ? (
+          <>
+            <div className="flex items-center gap-3">
+              <h1 className="text-lg font-semibold">{detail.data.role.name}</h1>
+              <RoleScopeBadge scope={detail.data.role.scope} />
+              {detail.data.role.builtIn ? <Badge variant="outline">内置</Badge> : null}
+              <span className="font-mono text-xs text-muted-foreground">
+                {detail.data.role.code}
+              </span>
+            </div>
+
+            <Tabs defaultValue="permissions">
+              <TabsList>
+                <TabsTrigger value="permissions">权限点</TabsTrigger>
+                <TabsTrigger value="menus">菜单权限</TabsTrigger>
+                <TabsTrigger value="inheritance">继承</TabsTrigger>
+                <TabsTrigger value="basic">基本信息</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="permissions">
+                <Card>
+                  <CardHeader className="flex-row items-start justify-between">
+                    <div>
+                      <CardTitle className="text-sm">权限点</CardTitle>
+                      <p className="text-xs text-muted-foreground">
+                        保存为全量替换：未勾选的权限点会被移除。
+                        该变更影响所有持有此角色的用户，因此需要二次确认。
+                      </p>
+                    </div>
+                    <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                      <Button
+                        size="sm"
+                        disabled={!permissionsChanged || replacePermissions.isPending}
+                        onClick={() => setSavePermissionsOpen(true)}
+                      >
+                        保存权限点
+                      </Button>
+                    </Can>
+                  </CardHeader>
+                  <CardContent>
+                    <PermissionTree
+                      permissions={allPermissions.data ?? []}
+                      selected={draftPermissions}
+                      onChange={setDraftPermissions}
+                    />
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="menus">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-sm">菜单可见性</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <Alert>
+                      <AlertTitle>暂不可配置（后端契约缺口）</AlertTitle>
+                      <p className="text-sm text-muted-foreground">
+                        菜单树接口 `GET /iam/menus/tree` 只返回 code / name / path，
+                        <strong>没有菜单 id</strong>；而保存菜单需要 id 列表。 在补上 id
+                        之前，这里提供不了正确的配置入口。
+                      </p>
+                    </Alert>
+
+                    <div className="text-sm">
+                      <p className="text-muted-foreground">当前角色已关联 {menuCount} 个菜单。</p>
+                      <ul className="mt-2 space-y-1">
+                        {(menuTree.data ?? []).map((node) => (
+                          <li key={node.code} className="flex items-center gap-2">
+                            <span>{node.name}</span>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {node.code}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="inheritance">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-sm">继承的父角色</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <p className="text-xs text-muted-foreground">
+                      子角色继承父角色的全部权限点。禁止成环——候选列表已排除自身，
+                      后端还会再校验一次间接成环。
+                    </p>
+
+                    {detail.data.parentRoles.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">未继承任何角色。</p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {detail.data.parentRoles.map((role) => (
+                          <li key={role.id} className="flex items-center gap-2 text-sm">
+                            <span>{role.name}</span>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              {role.code}
+                            </span>
+                            <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-muted-foreground"
+                                disabled={removeInheritance.isPending}
+                                onClick={() => removeInheritance.mutate(role.id)}
+                              >
+                                解除
+                              </Button>
+                            </Can>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <Select value={parentToAdd} onValueChange={setParentToAdd}>
+                        <SelectTrigger className="w-64">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={PICK}>选择父角色…</SelectItem>
+                          {candidateParents.map((role) => (
+                            <SelectItem key={role.id} value={String(role.id)}>
+                              {role.name}（{role.code}）
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={parentToAdd === PICK || addInheritance.isPending}
+                          onClick={() =>
+                            addInheritance.mutate(Number(parentToAdd), {
+                              onSuccess: () => setParentToAdd(PICK),
+                            })
+                          }
+                        >
+                          添加继承
+                        </Button>
+                      </Can>
+                    </div>
+
+                    {addInheritance.error ? (
+                      <p className="text-xs text-destructive">
+                        添加失败：{String(addInheritance.error)}
+                      </p>
+                    ) : null}
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="basic" className="space-y-3">
+                <Card>
+                  <CardHeader className="flex-row items-center justify-between">
+                    <CardTitle className="text-sm">基本信息</CardTitle>
+                    <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                      <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+                        修改
+                      </Button>
+                    </Can>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <p className="text-xs text-muted-foreground">角色编码</p>
+                      <p className="font-mono">{detail.data.role.code}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">作用域</p>
+                      <p>{detail.data.role.scope}</p>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="text-xs text-muted-foreground">描述</p>
+                      <p>{detail.data.role.description ?? "—"}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">已授予限点数</p>
+                      <p>{granted.length}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">可见菜单数</p>
+                      <p>{menuCount}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {detail.data.role.builtIn ? (
+                  <Card className="border-dashed">
+                    <CardContent className="pt-6 text-sm text-muted-foreground">
+                      内置角色不可删除，也不可修改编码与作用域；其权限点可以被裁剪。
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <Card className="border-destructive/40">
+                    <CardHeader>
+                      <CardTitle className="text-sm text-destructive">高危操作</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                        <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
+                          删除角色
+                        </Button>
+                      </Can>
+                    </CardContent>
+                  </Card>
+                )}
+              </TabsContent>
+            </Tabs>
+
+            <ConfirmDialog
+              open={savePermissionsOpen}
+              onOpenChange={(open) => {
+                if (!open) {
+                  replacePermissions.reset();
+                  setSavePermissionsOpen(false);
+                }
+              }}
+              title="保存权限点"
+              description={`将「${detail.data.role.name}」的权限点替换为 ${draftPermissions.length} 项。所有持有该角色的用户权限会立即随之变化。`}
+              confirmText="确认保存"
+              submitting={replacePermissions.isPending}
+              error={replacePermissions.error}
+              onConfirm={() =>
+                replacePermissions.mutate(
+                  { permissions: draftPermissions, confirmed: true },
+                  { onSuccess: () => setSavePermissionsOpen(false) },
+                )
+              }
+            />
+
+            <FormDialog<UpdateFormValues>
+              key={editOpen ? "open" : "closed"}
+              open={editOpen}
+              onOpenChange={setEditOpen}
+              title="修改角色"
+              description="角色编码与作用域不可修改。"
+              schema={updateSchema}
+              defaultValues={{
+                name: detail.data.role.name,
+                description: detail.data.role.description ?? "",
+              }}
+              submitText="保存"
+              submitting={updateRole.isPending}
+              error={updateRole.error}
+              onSubmit={(values) =>
+                updateRole.mutate(
+                  { name: values.name, description: values.description.trim() || undefined },
+                  { onSuccess: () => setEditOpen(false) },
+                )
+              }
+            >
+              {(form) => (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="iam-role-edit-name">角色名称</Label>
+                    <Input id="iam-role-edit-name" {...form.register("name")} />
+                    {form.formState.errors.name ? (
+                      <p className="text-xs text-destructive">
+                        {form.formState.errors.name.message}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="iam-role-edit-desc">描述</Label>
+                    <Input
+                      id="iam-role-edit-desc"
+                      placeholder="可空"
+                      {...form.register("description")}
+                    />
+                  </div>
+                </>
+              )}
+            </FormDialog>
+
+            <ConfirmDialog
+              open={deleteOpen}
+              onOpenChange={(open) => {
+                if (!open) {
+                  deleteRole.reset();
+                  setDeleteOpen(false);
+                }
+              }}
+              title="删除角色"
+              description={`删除「${detail.data.role.name}」会移除所有用户对该角色的持有关系，此操作不可撤销。`}
+              destructive
+              confirmText="确认删除"
+              submitting={deleteRole.isPending}
+              error={deleteRole.error}
+              onConfirm={() => {
+                deleteRole.mutate(true, { onSuccess: () => setDeleteOpen(false) });
+              }}
+            />
+          </>
+        ) : null}
+      </DataState>
+    </div>
+  );
+}
