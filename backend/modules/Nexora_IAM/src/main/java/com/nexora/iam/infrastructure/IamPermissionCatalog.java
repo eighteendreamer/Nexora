@@ -37,7 +37,9 @@ public final class IamPermissionCatalog {
      * @param scope              作用域
      * @param description        描述
      * @param iamPermissions     默认获得的 {@code iam:*} 权限点
-     * @param crossModulePrefixes 默认获得的跨模块权限点前缀（如 {@code tenant:}）
+     * @param crossModulePrefixes 默认获得的跨模块权限点匹配串。按 {@code code.startsWith(entry)}
+     *                            匹配，因此既可以写前缀（{@code tenant:} 表示该模块全部权限点），
+     *                            也可以写完整编码（{@code system:menu:view} 表示只给这一个）
      */
     public record BuiltInRoleDefinition(
             String code,
@@ -64,14 +66,22 @@ public final class IamPermissionCatalog {
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
 
-    private static final List<String> TENANT_LEVEL_CROSS = List.of("tenant:", "organization:");
+    private static final List<String> TENANT_LEVEL_CROSS =
+            List.of("tenant:", "organization:", "system:config:", "system:dictionary:",
+                    "system:custom-field:", "system:menu:view");
     private static final List<String> ORG_LEVEL_CROSS = List.of("organization:");
 
     /**
      * 内置角色（{@code 05-permission-matrix.md} §3.2 与 §4）。
      *
-     * <p>跨模块前缀是**第一阶段的默认授权**：新租户的所有者若拿不到
-     * {@code tenant:*} / {@code organization:*}，装好系统后什么都做不了。
+     * <p>跨模块匹配是**第一阶段的默认授权**：新租户的所有者若拿不到
+     * {@code tenant:*} / {@code organization:*} / {@code system:config:*}，
+     * 装好系统后什么都做不了。
+     *
+     * <p><strong>新增模块时必须同步这里</strong>：权限点由各模块声明、由本模块统一注册，
+     * 但「哪些角色默认拿到它」是本模块的事。只加 {@code @RequiresPermission}
+     * 而没同步本表，会出现「权限点注册了但没人有」——**不报错**，
+     * 只是平台管理员进不去新模块的管理页。`IamPermissionCatalogTest` 会守住这条。
      * 平台模板（{@code tenant_id = 0}）在启动时建立，新租户创建时复制一份到自己名下。
      */
     public static final List<BuiltInRoleDefinition> BUILT_IN_ROLES =
@@ -82,7 +92,7 @@ public final class IamPermissionCatalog {
                             RoleScope.PLATFORM,
                             "平台运营方，拥有全部权限",
                             ALL_IAM,
-                            List.of("tenant:", "organization:", "iam:")),
+                            List.of("tenant:", "organization:", "iam:", "system:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",

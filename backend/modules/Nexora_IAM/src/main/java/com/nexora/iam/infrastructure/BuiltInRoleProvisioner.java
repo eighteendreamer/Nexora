@@ -114,11 +114,16 @@ public class BuiltInRoleProvisioner {
      * <p>= 显式列出的 {@code iam:*} + 命中跨模块前缀的权限点；并只保留**已注册**的权限点，
      * 否则外键约束会拒绝写入。
      *
+     * <p>{@code public static} 而非私有实例方法：`IamPermissionCatalogTest` 要用同一套
+     * 匹配逻辑校验「每个已注册权限点至少被一个内置角色持有」。测试里另写一份匹配规则
+     * 就等于两套实现，而这条测试的意义正是守住「角色默认值与权限点注册同步」，
+     * 用错逻辑的测试会给出虚假的安心。
+     *
      * @param definition      角色定义
      * @param registeredCodes 已注册的权限点编码
      * @return 权限点列表
      */
-    private List<PermissionCode> resolvePermissions(
+    public static List<PermissionCode> resolvePermissions(
             IamPermissionCatalog.BuiltInRoleDefinition definition, Set<String> registeredCodes) {
         Set<String> selected = new LinkedHashSet<>(definition.iamPermissions());
         for (String candidate : registeredCodes) {
