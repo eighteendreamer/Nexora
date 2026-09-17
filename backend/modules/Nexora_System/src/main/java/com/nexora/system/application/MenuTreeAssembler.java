@@ -20,10 +20,14 @@ import java.util.Map;
  * 的菜单维护树，管理员正要看到一个还没挂子菜单的空目录——剪掉它，管理员就
  * 再也找不到自己刚建的那个目录了。
  *
- * <p>刻意做成包级工具而非 Spring Bean：它没有依赖、没有状态，
+ * <p>刻意做成无状态工具而非 Spring Bean：它没有依赖、没有状态，
  * 注册成 Bean 只会让调用方多一层注入。
+ *
+ * <p><strong>{@code public} 而非包级</strong>：{@code MenuCatalogFacadeImpl} 位于
+ * {@code infrastructure}（它需要缓存），也要组装同一棵树。让那份实现自己再写一遍
+ * 拼树规则，等于把「孤儿节点怎么处理」这条规则复制到两处，迟早不一致。
  */
-final class MenuTreeAssembler {
+public final class MenuTreeAssembler {
 
     /** 同级排序：先排序值，再主键，保证结果稳定可断言。 */
     private static final Comparator<Menu> ORDER =
@@ -42,7 +46,7 @@ final class MenuTreeAssembler {
      * @param menus 菜单扁平列表
      * @return 根节点列表
      */
-    static List<MenuTreeNode> build(List<Menu> menus) {
+    public static List<MenuTreeNode> build(List<Menu> menus) {
         if (menus == null || menus.isEmpty()) {
             return List.of();
         }

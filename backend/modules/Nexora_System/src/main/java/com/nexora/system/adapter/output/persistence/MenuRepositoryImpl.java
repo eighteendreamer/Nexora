@@ -21,8 +21,16 @@ import org.springframework.stereotype.Repository;
  *
  * <p>按 {@code code} 做「存在即更新、不存在即插入」：{@code code} 是跨模块引用的稳定标识，
  * 也是唯一键；这样菜单随发布重建（甚至换 id）不会打断 M03 已建立的角色-菜单关联。
+ *
+ * <p><strong>必须显式指定 bean 名</strong>：M03 也有一份同名的
+ * {@code com.nexora.iam.adapter.output.persistence.MenuRepositoryImpl}（菜单迁到本模块前的
+ * 旧实现），两个 {@code @Repository} 用默认 bean 名会得到同一个名字
+ * {@code menuRepositoryImpl}，组件扫描直接抛 {@code ConflictingBeanDefinitionException}
+ * ——应用根本起不来。这与 M02/M03 对 {@code ModuleConfiguration}、
+ * {@code CurrentOperatorResolver} 的处理是同一类问题、同一套解法：
+ * <strong>后加入的模块负责消歧</strong>。请勿把这个名字「清理」掉。
  */
-@Repository
+@Repository("systemMenuRepositoryImpl")
 public class MenuRepositoryImpl implements MenuRepository {
 
     private final MenuMapper menuMapper;
