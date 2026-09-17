@@ -136,14 +136,9 @@ public class IamQueryFacadeImpl implements IamQueryFacade {
 
     private static MenuSnapshot toMenuSnapshot(MenuTreeNode node) {
         return new MenuSnapshot(
-                node.id(),
-                node.parentId(),
                 node.code(),
                 node.name(),
-                node.type(),
                 node.path(),
-                node.permissionCode(),
-                node.sortOrder(),
                 node.children().stream().map(IamQueryFacadeImpl::toMenuSnapshot).toList());
     }
 }

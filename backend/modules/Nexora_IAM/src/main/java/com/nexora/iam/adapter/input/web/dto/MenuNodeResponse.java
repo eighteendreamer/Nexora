@@ -4,22 +4,21 @@ import com.nexora.iam.application.query.MenuTreeNode;
 import java.util.List;
 
 /**
- * 菜单节点响应（嵌套）。
+ * 菜单节点响应（嵌套），用于 {@code GET /auth/me} 的可见菜单树。
  *
- * <p>只含「谁能看见」所需的字段；图标、展示配置归 M04 System。
+ * <p><strong>不带 {@code id}</strong>：跨模块与前后端引用菜单一律用 {@code code}。
+ * 菜单标识会随菜单重建变化，用它做关联的配置（如 {@code PUT /roles/{id}/menus}）
+ * 会在重建后静默失效——那正是这次迁移要消除的问题。
  *
- * <p><strong>必须带 {@code id}</strong>：角色配置菜单可见性时提交的是 {@code menuIds}
- * （见 04-api-contract.md §4 的 PUT /roles/{id}/menus），前端只有拿到 id 才能把树节点
- * 映射成可提交的集合。早期版本漏了这个字段，导致菜单权限在前端根本无法配置。
+ * <p>完整菜单目录（图标、排序、国际化 key）请走 M04 的
+ * {@code GET /api/v1/system/menus/tree}；这里只回答「这个人能看见哪些」。
  *
- * @param id       菜单标识
  * @param code     菜单编码
  * @param name     菜单名称
- * @param path     前端路由，可为 {@code null}
+ * @param path     前端路由，目录类为 {@code null}
  * @param children 直接下级
  */
-public record MenuNodeResponse(
-        Long id, String code, String name, String path, List<MenuNodeResponse> children) {
+public record MenuNodeResponse(String code, String name, String path, List<MenuNodeResponse> children) {
 
     public MenuNodeResponse {
         children = children == null ? List.of() : List.copyOf(children);
@@ -33,7 +32,6 @@ public record MenuNodeResponse(
      */
     public static MenuNodeResponse from(MenuTreeNode node) {
         return new MenuNodeResponse(
-                node.id(),
                 node.code(),
                 node.name(),
                 node.path(),

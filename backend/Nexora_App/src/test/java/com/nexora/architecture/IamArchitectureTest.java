@@ -129,9 +129,11 @@ class IamArchitectureTest {
     /**
      * IAM 不得依赖其它业务模块的内部实现。
      *
-     * <p>允许的三个命名接口：{@code tenant::api}、{@code tenant::events}、
-     * {@code organization::api}（见 {@code 01-module-design.md} §4.1）。
-     * 其余包（含 M02 的 domain.event，尚未导出）一律不得触碰。
+     * <p>允许的命名接口：{@code tenant::api}、{@code tenant::events}、
+     * {@code organization::api}（见 {@code 01-module-design.md} §4.1），
+     * 以及 {@code system::api}（菜单目录迁至 M04 后，本模块经
+     * {@code MenuCatalogFacade} 读取菜单，见 {@code Nexora_System/01-module-design.md} §2.1）。
+     * 其余包（含各模块的 domain.event，除已导出的命名接口外）一律不得触碰。
      */
     @ArchTest
     static final ArchRule 不得依赖其它模块内部实现 =
@@ -152,7 +154,13 @@ class IamArchitectureTest {
                             "com.nexora.organization.domain.service..",
                             "com.nexora.organization.application..",
                             "com.nexora.organization.adapter..",
-                            "com.nexora.organization.infrastructure..");
+                            "com.nexora.organization.infrastructure..",
+                            "com.nexora.system.domain.model..",
+                            "com.nexora.system.domain.repository..",
+                            "com.nexora.system.domain.service..",
+                            "com.nexora.system.application..",
+                            "com.nexora.system.adapter..",
+                            "com.nexora.system.infrastructure..");
 
     /**
      * 安全规则：api 包的只读快照不得含密码字段。

@@ -67,10 +67,13 @@ export interface Permission {
   highRisk: boolean;
 }
 
-/** 菜单节点（/auth/me 与菜单树）。 */
+/** 菜单节点（/auth/me 的可见菜单树）。 */
 export interface MenuNode {
-  /** 菜单标识。配置角色菜单可见性时提交的就是它。 */
-  id: number;
+  /**
+   * 菜单编码。跨模块引用的稳定标识，配置角色菜单可见性时提交的就是它。
+   *
+   * 刻意不用菜单 id：id 会随菜单重建变化，拿它关联的配置会在重建后静默失效。
+   */
   code: string;
   name: string;
   path: string | null;
@@ -119,7 +122,8 @@ export interface CurrentUser {
 export interface RoleDetail {
   role: Role;
   permissions: string[];
-  menuIds: number[];
+  /** 可见菜单编码。菜单目录归 M04，按编码关联后菜单重建不会打断角色配置。 */
+  menuCodes: string[];
   parentRoles: Role[];
 }
 
@@ -177,7 +181,8 @@ export interface ReplaceRolePermissionsPayload {
 }
 
 export interface ReplaceRoleMenusPayload {
-  menuIds: number[];
+  /** 菜单编码集合（全量替换）。 */
+  menuCodes: string[];
 }
 
 export interface AssignRolePayload {

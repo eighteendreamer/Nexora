@@ -5,6 +5,7 @@ import static com.nexora.iam.adapter.output.persistence.entity.table.RoleMenuEnt
 import com.mybatisflex.core.query.QueryWrapper;
 import com.nexora.iam.adapter.output.persistence.entity.RoleMenuEntity;
 import com.nexora.iam.adapter.output.persistence.mapper.RoleMenuMapper;
+import com.nexora.iam.domain.model.MenuCode;
 import com.nexora.iam.domain.repository.RoleMenuRepository;
 import java.time.Instant;
 import java.util.Collection;
@@ -17,6 +18,8 @@ import org.springframework.stereotype.Repository;
  * 角色-菜单可见性仓储实现（MyBatis-Flex）。
  *
  * <p>与角色-权限点同理，采用<strong>全量替换</strong>语义。
+ *
+ * <p>存的是菜单编码而不是菜单标识（决策 D1）：菜单目录归 M04，编码不随菜单重建变化。
  */
 @Repository
 public class RoleMenuRepositoryImpl implements RoleMenuRepository {
@@ -28,38 +31,39 @@ public class RoleMenuRepositoryImpl implements RoleMenuRepository {
     }
 
     @Override
-    public void replace(long tenantId, long roleId, Collection<Long> menuIds) {
+    public void replace(long tenantId, long roleId, Collection<MenuCode> menuCodes) {
         roleMenuMapper.deleteByQuery(QueryWrapper.create()
                 .where(ROLE_MENU_ENTITY.TENANT_ID.eq(tenantId))
                 .and(ROLE_MENU_ENTITY.ROLE_ID.eq(roleId)));
-        if (menuIds == null || menuIds.isEmpty()) {
+        if (menuCodes == null || menuCodes.isEmpty()) {
             return;
         }
         Instant now = Instant.now();
-        Set<Long> distinct = new LinkedHashSet<>(menuIds);
-        for (Long menuId : distinct) {
+        Set<MenuCode> distinct = new LinkedHashSet<>(menuCodes);
+        for (MenuCode menuCode : distinct) {
             RoleMenuEntity entity = new RoleMenuEntity();
             entity.setTenantId(tenantId);
             entity.setRoleId(roleId);
-            entity.setMenuId(menuId);
+            entity.setMenuCode(menuCode.value());
             entity.setCreatedAt(now);
             roleMenuMapper.insert(entity);
         }
     }
 
     @Override
-    public List<Long> findMenuIdsByRole(long tenantId, long roleId) {
+    public List<MenuCode> findMenuCodesByRole(long tenantId, long roleId) {
         QueryWrapper wrapper = QueryWrapper.create()
                 .where(ROLE_MENU_ENTITY.TENANT_ID.eq(tenantId))
                 .and(ROLE_MENU_ENTITY.ROLE_ID.eq(roleId));
         return roleMenuMapper.selectListByQuery(wrapper).stream()
-                .map(RoleMenuEntity::getMenuId)
+                .map(RoleMenuEntity::getMenuCode)
                 .distinct()
+                .map(MenuCode::of)
                 .toList();
     }
 
     @Override
-    public List<Long> findMenuIdsByRoles(long tenantId, Collection<Long> roleIds) {
+    public List<MenuCode> findMenuCodesByRoles(long tenantId, Collection<Long> roleIds) {
         if (roleIds == null || roleIds.isEmpty()) {
             return List.of();
         }
@@ -67,8 +71,9 @@ public class RoleMenuRepositoryImpl implements RoleMenuRepository {
                 .where(ROLE_MENU_ENTITY.TENANT_ID.eq(tenantId))
                 .and(ROLE_MENU_ENTITY.ROLE_ID.in(roleIds));
         return roleMenuMapper.selectListByQuery(wrapper).stream()
-                .map(RoleMenuEntity::getMenuId)
+                .map(RoleMenuEntity::getMenuCode)
                 .distinct()
+                .map(MenuCode::of)
                 .toList();
     }
 }

@@ -7,18 +7,19 @@
 
 ## 1. 聚合划分
 
-本模块划分为 **8 个聚合**。
+本模块划分为 **7 个聚合**。
 
 | 聚合根 | 标识 | 一致性边界内的不变式 |
 |---|---|---|
 | `User` | userId | 登录名在租户内唯一；状态流转合法；密码必须散列存储 |
 | `Role` | roleId | 角色编码在租户内唯一；继承关系不得成环；作用域决定可授予范围 |
 | `Permission` | permissionCode | 编码全局唯一；平台级元数据，不可被租户改写 |
-| `Menu` | menuId | 编码全局唯一；树形结构；平台级元数据 |
 | `UserRole` | (userId, roleId, scopeId) | 同一三元组不重复；作用域必须与角色作用域匹配 |
 | `RolePermission` | (roleId, permissionCode) | 同一对不重复；权限点必须已注册 |
-| `RoleMenu` | (roleId, menuId) | 同一对不重复 |
+| `RoleMenu` | (roleId, menuCode) | 同一对不重复；菜单编码必须真实存在（经 M04 门面校验） |
 | `RoleInheritance` | (childRoleId, parentRoleId) | 不得成环；子角色作用域不得高于父角色 |
+
+> `Menu` 聚合已随决策 D1 迁至 M04，见 §5。
 
 > **关系表单独成聚合**的理由与 M02 相同：一个用户可能被授予多个角色、
 > 一个角色可能挂很多权限点，若塞进 `User` / `Role` 聚合，
@@ -188,29 +189,33 @@ public class Role {
 
 ---
 
-## 5. 聚合：Menu（菜单）
+## 5. 菜单（**已迁至 M04**）
 
-### 5.1 属性
+菜单是**平台元数据**，不是权限数据。自 M04 决策 D1 起，菜单目录（结构、编码、路由、
+图标、国际化 key、排序、类型）整体归 `Nexora_System` 的 `core.sys_menu`，
+见 `Nexora_System/02-domain-model.md` §2。本模块**不再有 Menu 聚合**。
 
-| 属性 | 类型 | 说明 |
-|---|---|---|
-| id | `MenuId` | 主键 |
-| parentId | `MenuId` | 上级菜单，可空 |
-| code | `MenuCode` | 编码，全局唯一 |
-| name | `String` | 名称 |
-| type | `MenuType` | DIRECTORY / MENU / BUTTON |
-| path | `String` | 前端路由，可空 |
-| permissionCode | `PermissionCode` | 关联权限点，可空（目录类无） |
-| sortOrder | `int` | 同级排序 |
+### 5.1 本模块保留的部分
 
-### 5.2 与权限的关系
+| 数据 | 归属 |
+|---|---|
+| 菜单目录本身 | **M04**（`MenuCatalogFacade` 对外提供读取） |
+| 角色 → 可见菜单（按 `menu_code` 关联） | 本模块（`iam_role_menu`） |
+| 用户可见菜单树 | 本模块按角色与权限裁剪 M04 的菜单树后产出 |
 
-菜单是**权限点的可视化载体**：
+本模块保留的唯一菜单相关类型是 `MenuCode` 值对象（见 §8）：它只校验编码格式，
+是 `iam_role_menu` 的关联键。「编码是否存在」由写入用例经 `MenuCatalogFacade` 判断——
+本模块没有菜单清单，也就无法自己回答这个问题。
 
-- `MENU` / `BUTTON` 类型必须有 `permissionCode`
-- 用户能看到某菜单 ⟺ 其角色集合包含该菜单的 `permissionCode`
+### 5.2 可见性判定
 
-**本模块只管「谁能看见」，不管「长什么样」**——图标、排序展示、前端路由注册归 M04 System。
+菜单是**权限点的可视化载体**，判定规则（`VisibleMenuAssembler`）：
+
+- 菜单挂了权限点 → 该权限点在用户的有效权限集合内即可见
+- 角色-菜单映射里显式勾选过该编码 → 可见（允许在权限点之外做额外裁剪）
+- 目录（无权限点）→ 仅当有可见下级时才出现在树里
+- 父节点不可见时整棵子树一并丢弃：下级脱离父级出现在侧栏顶层，
+  用户既找不到位置，也无从判断这是配置错误
 
 ---
 
@@ -260,7 +265,16 @@ A 企业的人可能只能看本部门，B 企业的人能看全企业——范�
 |---|---|
 | tenantId | 归属 |
 | roleId | 角色 |
-| menuId | 菜单 |
+| menuCode | 菜单编码（**不是菜单标识**） |
+
+**不变式**
+
+1. `(tenantId, roleId, menuCode)` 唯一
+2. 菜单编码必须真实存在——由写入用例经 `MenuCatalogFacade#findByCode` 校验
+
+> **为什么按编码而不是标识**（M04 决策 D1）：菜单目录归 M04，菜单重建或换 id 时
+> 按标识关联的角色配置会静默失效——某个角色凭空少一个菜单，改的人完全不知道。
+> 代价是没有外键保护，因此第 2 条不变式必须由写入路径强制，不能省。
 
 ### 7.3 RoleInheritance
 
@@ -293,7 +307,7 @@ A 企业的人可能只能看本部门，B 企业的人能看全企业——范�
 | `RoleCode` | `^[A-Z][A-Z0-9_]{1,31}$`（角色编码用大写下划线，与内置角色一致） |
 | `RoleName` | 去空白后 1–32 字符 |
 | `PermissionCode` | `^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*){1,2}$` |
-| `MenuCode` | `^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)*$` |
+| `MenuCode` | `^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)*$`。**本模块只保留编码校验**：菜单目录归 M04，本值对象是 `iam_role_menu` 的关联键，不携带任何结构信息 |
 | 各 `*Status` / `*Scope` / `*Type` | 枚举 |
 
 **设计原则**：值对象构造即校验，非法值无法被构造出来。
@@ -307,8 +321,9 @@ A 企业的人可能只能看本部门，B 企业的人能看全企业——范�
 | `UserStatus` | ACTIVE / DISABLED / LOCKED |
 | `RoleScope` | PLATFORM / TENANT / ORGANIZATION |
 | `RoleStatus` | ACTIVE / DISABLED |
-| `MenuType` | DIRECTORY / MENU / BUTTON |
 | `DataScopeType` | ALL / ORGANIZATION / DEPARTMENT_AND_SUB / DEPARTMENT / SELF / CUSTOM |
+
+> `MenuType`（DIRECTORY / MENU / BUTTON）随菜单目录迁至 M04，本模块已无该枚举。
 
 ---
 
@@ -382,15 +397,18 @@ public interface PermissionRepository {
     void register(Collection<Permission> permissions);
 }
 
-public interface MenuRepository {
-    Optional<Menu> findById(long menuId);
-    List<Menu> findAll();
-    List<Menu> findByCodes(Collection<MenuCode> codes);
+public interface RoleMenuRepository {
+    void replace(long tenantId, long roleId, Collection<MenuCode> menuCodes);
+    List<MenuCode> findMenuCodesByRole(long tenantId, long roleId);
+    List<MenuCode> findMenuCodesByRoles(long tenantId, Collection<Long> roleIds);
 }
 ```
 
-**注意所有租户级仓储方法都带 `tenantId`**；平台级元数据（`Permission`、`Menu`）不带，
+**注意所有租户级仓储方法都带 `tenantId`**；平台级元数据（`Permission`）不带，
 因为它们是代码契约（见 §4.2）。
+
+`MenuRepository` 已随菜单目录迁至 M04 删除；本模块需要菜单时经
+`com.nexora.system.api.MenuCatalogFacade` 读取，不再自建仓储。
 
 ---
 
@@ -428,5 +446,5 @@ public interface MenuRepository {
 | D14 | 登录失败锁定阈值 | 5 次 / 锁 15 分钟 | 可配置 |
 | D15 | 权限点是否支持通配符（`project:*`） | 不支持，必须显式 | 支持 |
 | D16 | 内置角色权限是否可裁剪 | 可裁剪 | 不可改 |
-| D17 | 菜单是否需要前端路由字段 | 需要（`path`） | 只存 code，路由归 M04 |
+| D17 | 菜单是否需要前端路由字段 | ~~需要（`path`）~~ **已由 M04 决策 D1 取代**：菜单目录整体归 M04，本模块不再持有 `path` | — |
 | D18 | 有效权限集合缓存位置 | Redis | 本地 Caffeine |

@@ -3,32 +3,21 @@ package com.nexora.iam.api;
 import java.util.List;
 
 /**
- * 菜单只读快照（嵌套结构）。
+ * 用户可见菜单快照（嵌套结构）。
  *
- * <p>本模块只管「谁能看见」，不管「长什么样」——图标、排序展示、前端路由注册
- * 归 M04 System。{@code path} 只作为路由标识透出。
+ * <p><strong>这是「谁能看见」的结果，不是菜单目录</strong>：菜单目录（结构、路由、图标、
+ * 国际化 key）的权威来源是 M04 的 {@code MenuCatalogFacade}，本模块按角色与权限裁剪后
+ * 才产出这份快照。需要完整菜单树时请直接依赖 M04 的门面。
  *
- * @param id             菜单标识
- * @param parentId       上级菜单标识，可为 {@code null}
- * @param code           菜单编码
- * @param name           菜单名称
- * @param type           类型：DIRECTORY / MENU / BUTTON
- * @param path           前端路由，可为 {@code null}
- * @param permissionCode 关联权限点，目录类为 {@code null}
- * @param sortOrder      同级排序
- * @param children       直接下级
+ * <p>不带菜单标识：跨模块引用菜单一律用 {@code code}——标识会随菜单重建变化，
+ * 拿它做关联的配置会在重建后静默失效。
+ *
+ * @param code     菜单编码
+ * @param name     菜单名称
+ * @param path     前端路由，目录类为 {@code null}
+ * @param children 直接下级
  */
-@SuppressWarnings("checkstyle:ParameterNumber")
-public record MenuSnapshot(
-        long id,
-        Long parentId,
-        String code,
-        String name,
-        String type,
-        String path,
-        String permissionCode,
-        int sortOrder,
-        List<MenuSnapshot> children) {
+public record MenuSnapshot(String code, String name, String path, List<MenuSnapshot> children) {
 
     public MenuSnapshot {
         children = children == null ? List.of() : List.copyOf(children);

@@ -3,6 +3,7 @@ package com.nexora.iam;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -63,6 +64,25 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
         String json =
                 mockMvc.perform(
                                 post("/api/v1/iam/users")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(body))
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        return ((Number) JsonPath.read(json, "$.data.id")).longValue();
+    }
+
+    private long createRole() throws Exception {
+        String code = "R" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        String body =
+                """
+                {"code":"%s","name":"菜单迁移测试角色","scope":"TENANT"}
+                """
+                        .formatted(code);
+        String json =
+                mockMvc.perform(
+                                post("/api/v1/iam/roles")
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(body))
                         .andExpect(status().isCreated())
@@ -248,6 +268,54 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                                 .content(body))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("IAM_USERNAME_DUPLICATED"));
+    }
+
+    @Test
+    @DisplayName("角色菜单按编码全量替换，菜单重建不影响已有配置")
+    void 角色菜单按编码全量替换() throws Exception {
+        long roleId = createRole();
+
+        // 菜单编码取自 M04 的菜单目录（启动时已幂等补齐）
+        String menus =
+                """
+                {"menuCodes":["system","system:menus"]}
+                """;
+        mockMvc.perform(
+                        put("/api/v1/iam/roles/" + roleId + "/menus")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(menus))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"));
+
+        // 回读：提交的是编码，读出来也必须是编码——不是菜单标识
+        mockMvc.perform(get("/api/v1/iam/roles/" + roleId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.menuCodes.length()").value(2))
+                .andExpect(jsonPath("$.data.menuCodes[0]").value("system"))
+                .andExpect(jsonPath("$.data.menuCodes[1]").value("system:menus"));
+
+        // 全量替换语义：提交空集合即清空
+        mockMvc.perform(
+                        put("/api/v1/iam/roles/" + roleId + "/menus")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"menuCodes\":[]}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/iam/roles/" + roleId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.menuCodes").isEmpty());
+    }
+
+    @Test
+    @DisplayName("提交不存在的菜单编码返回 IAM_MENU_NOT_FOUND")
+    void 不存在的菜单编码被拒绝() throws Exception {
+        long roleId = createRole();
+
+        mockMvc.perform(
+                        put("/api/v1/iam/roles/" + roleId + "/menus")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"menuCodes\":[\"no-such-menu\"]}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("IAM_MENU_NOT_FOUND"));
     }
 
     @Test

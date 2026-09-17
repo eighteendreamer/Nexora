@@ -45,6 +45,18 @@
       <artifactId>Nexora_Organization</artifactId>
     </dependency>
 
+    <!--
+      依赖 Nexora_System：菜单目录的权威来源已迁至 M04（决策 D1，菜单是平台元数据
+      而非权限数据）。本模块的角色-菜单关联按 menu_code 建立，写入时经
+      com.nexora.system.api.MenuCatalogFacade 校验编码存在；/auth/me 的可见菜单树
+      也以它返回的菜单树为底、再按角色与权限裁剪。
+      M04 只依赖 Nexora_Core，因此 M03 → M04 是单向依赖，不构成循环。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+
     <!-- 测试 -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

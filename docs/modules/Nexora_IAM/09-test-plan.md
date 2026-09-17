@@ -146,6 +146,8 @@
 | `GET_users_无权限返回FORBIDDEN` | 权限链路 |
 | `POST_users_reset_password_未确认返回CONFIRMATION_REQUIRED` | 高危管控 |
 | `PUT_roles_permissions_全量替换生效` | 替换语义 |
+| `PUT_roles_menus_按编码全量替换生效` | 替换语义 + **关联键是编码**（M04 决策 D1） |
+| `PUT_roles_menus_编码不存在返回IAM_MENU_NOT_FOUND` | 无外键后的一致性由写入校验保证 |
 | `POST_roles_inherit_成环返回ROLE_INHERITANCE_CYCLE` | 成环防护 |
 | `DELETE_roles_built_in返回ROLE_BUILT_IN_IMMUTABLE` | 内置保护 |
 | `模块禁用后写操作返回MODULE_DISABLED` | 模块启停守卫 |

@@ -44,10 +44,12 @@ Nexora_IAM/src/main/resources/db/migration/iam/
 |---|---|---|
 | `iam_user` / `iam_role` / `iam_user_role` / `iam_role_permission` / `iam_role_menu` / `iam_role_inheritance` | 是 | 租户私有数据 |
 | **`iam_permission`** | **否** | 权限点是**代码契约的一部分**，随发布更新，不由租户定义 |
-| **`iam_menu`** | **否** | 菜单是平台级元数据；「角色能看见哪些菜单」才带租户 |
 
-> 这一取舍必须评审确认：若将来允许租户自定义权限点或菜单，需要改为带 `tenant_id`，
+> 这一取舍必须评审确认：若将来允许租户自定义权限点，需要改为带 `tenant_id`，
 > 那会带来「同码不同义」的治理成本，本稿刻意不做。
+>
+> 菜单目录原先也在此列（`iam_menu`），自 M04 决策 D1 起已整体迁至
+> `core.sys_menu`（同样不带 `tenant_id`）。本模块只保留按 `menu_code` 关联的可见性。
 
 ---
 
@@ -157,38 +159,14 @@ COMMENT ON COLUMN core.iam_permission.high_risk IS
 **为什么用编码作主键**：权限点是被**引用**的对象（角色-权限、菜单-权限、代码里的注解），
 用稳定编码作主键可避免「自增 id 在不同环境不一致」导致的策略错配。
 
-### 3.4 `core.iam_menu`（平台级，无 `tenant_id`）
+### 3.4 `core.iam_menu`（**已删除**）
 
-```sql
-CREATE TABLE core.iam_menu (
-    id              bigserial    PRIMARY KEY,
-    parent_id       bigint,
-    code            varchar(96)  NOT NULL,
-    name            varchar(64)  NOT NULL,
-    type            varchar(16)  NOT NULL,
-    path            varchar(255),
-    permission_code varchar(96),
-    sort_order      int          NOT NULL DEFAULT 0,
-    created_at      timestamptz  NOT NULL DEFAULT now(),
-    updated_at      timestamptz  NOT NULL DEFAULT now(),
-    CONSTRAINT fk_iam_menu_parent
-        FOREIGN KEY (parent_id) REFERENCES core.iam_menu (id),
-    CONSTRAINT uk_iam_menu_code UNIQUE (code),
-    CONSTRAINT ck_iam_menu_type CHECK (type IN ('DIRECTORY', 'MENU', 'BUTTON')),
-    CONSTRAINT ck_iam_menu_permission_required
-        CHECK (type = 'DIRECTORY' OR permission_code IS NOT NULL)
-);
+菜单目录自 M04 决策 D1 起归 `Nexora_System` 的 `core.sys_menu`
+（见 `Nexora_System/03-database-design.md`）。原表由
+`V301__iam_role_menu_by_code.sql` 删除，本模块不再保留一份结构。
 
-CREATE INDEX idx_iam_menu_parent ON core.iam_menu (parent_id);
-CREATE INDEX idx_iam_menu_permission ON core.iam_menu (permission_code);
-
-COMMENT ON TABLE core.iam_menu IS
-    '菜单（实施文档 §13 菜单权限）。只管「谁能看见」，图标/展示配置归 M04 System';
-COMMENT ON COLUMN core.iam_menu.path IS '前端路由；目录类可为空';
-```
-
-**`ck_iam_menu_permission_required`**：`MENU` / `BUTTON` 必须有权限点，否则「看不见」
-就无从判定。这类约束落在库上比写在业务代码里可靠。
+> **为什么必须删而不是留着不用**：留着就是第二个菜单真相——两处都存结构，
+> 迟早有人写进去，然后「菜单到底是哪份」变成需要考古的问题。
 
 ### 3.5 `core.iam_user_role`
 
@@ -263,23 +241,40 @@ COMMENT ON TABLE core.iam_role_permission IS '角色-权限（实施文档 §13�
 
 ### 3.7 `core.iam_role_menu`
 
+V300 建表后由 `V301__iam_role_menu_by_code.sql` 改造为按编码关联，当前形态：
+
 ```sql
 CREATE TABLE core.iam_role_menu (
     id         bigserial   PRIMARY KEY,
     tenant_id  bigint      NOT NULL,
     role_id    bigint      NOT NULL,
-    menu_id    bigint      NOT NULL,
+    menu_code  varchar(96) NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by varchar(64),
     CONSTRAINT fk_iam_role_menu_role
         FOREIGN KEY (role_id) REFERENCES core.iam_role (id) ON DELETE CASCADE,
-    CONSTRAINT fk_iam_role_menu_menu
-        FOREIGN KEY (menu_id) REFERENCES core.iam_menu (id) ON DELETE CASCADE,
-    CONSTRAINT uk_iam_role_menu UNIQUE (tenant_id, role_id, menu_id)
+    CONSTRAINT uk_iam_role_menu UNIQUE (tenant_id, role_id, menu_code)
 );
 
-COMMENT ON TABLE core.iam_role_menu IS '角色-菜单可见性（实施文档 §13 菜单权限）';
+COMMENT ON TABLE core.iam_role_menu IS
+    '角色-菜单可见性（实施文档 §13 菜单权限）。按 menu_code 关联，'
+    '菜单目录的权威来源是 M04 的 core.sys_menu';
 ```
+
+**为什么是 `menu_code` 而不是 `menu_id`**（M04 决策 D1）：菜单重建或换 id 时，
+按标识关联的角色配置会静默失效。编码是稳定标识。
+
+**为什么不建 `menu_code -> core.sys_menu(code)` 外键**：
+
+1. 跨模块外键让两个模块的迁移互相牵制（M04 改菜单表要先停 M03）；
+2. 菜单被删除会变成「角色配置级联丢失」——而设计意图恰恰是菜单变化不打断角色配置。
+
+一致性改由写入时经 `MenuCatalogFacade#findByCode` 校验编码存在来保证，
+并由 `IamApiIntegrationTest` 守住（提交不存在的编码返回 `IAM_MENU_NOT_FOUND`）。
+
+**迁移的兼容性说明**：`V301` 是新增加的脚本，不回改已应用的 `V300`（Flyway checksum 校验
+会让所有已迁移环境起不来）。由于版本号按模块分段（M03 用 V3xx），后补的迁移版本号必然
+小于已应用的 M04 迁移（V4xx），因此 `spring.flyway.out-of-order` 必须为 `true`。
 
 ### 3.8 `core.iam_role_inheritance`
 
@@ -315,16 +310,15 @@ COMMENT ON COLUMN core.iam_role_inheritance.child_role_id IS
 
 ```
 core.iam_user ──┬── n core.iam_user_role ──► iam_role ──┬── n core.iam_role_permission ──► iam_permission
-                │                                        ├── n core.iam_role_menu        ──► iam_menu
+                │                                        ├── n core.iam_role_menu        ──► sys_menu（按 code，跨模块无外键）
                 │                                        └── n core.iam_role_inheritance（自关联成 DAG）
                 └── （账号与 M02 的 employee.user_id 弱关联，不建外键）
-
-core.iam_permission ── 0..n core.iam_menu（菜单挂在权限点上，可选）
 ```
 
-**跨模块关联**：`iam_user.id` 会被 M02 的 `employee.user_id` 引用，但
-**不建外键**（§4.2 禁止跨模块 Entity 引用）；一致性由事件（`UserCreatedEvent`）与
-应用层校验保证。
+**跨模块关联**：`iam_user.id` 会被 M02 的 `employee.user_id` 引用，
+`iam_role_menu.menu_code` 会被 M04 的 `sys_menu.code` 解释，但都
+**不建外键**（§4.2 禁止跨模块 Entity 引用）；一致性由事件（`UserCreatedEvent`）、
+Facade 校验（`MenuCatalogFacade#findByCode`）与应用层保证。
 
 ---
 
@@ -338,9 +332,9 @@ core.iam_permission ── 0..n core.iam_menu（菜单挂在权限点上，可�
 | 角色列表按作用域筛选 | `idx_iam_role_tenant_scope` |
 | **取用户在某作用域下的角色**（权限判定热路径） | `idx_iam_user_role_user` + `idx_iam_user_role_scope` |
 | 取角色的权限点 | `uk_iam_role_permission` |
+| 取角色的可见菜单编码 / 批量取多个角色的（组装可见菜单树） | `uk_iam_role_menu`（`tenant_id, role_id, menu_code`） |
 | 查某权限点被哪些角色引用（删除前校验） | `idx_iam_role_permission_permission` |
 | 展开角色继承（向上/向下） | `idx_iam_role_inheritance_child` / `_parent` |
-| 菜单树组装 | `idx_iam_menu_parent` |
 
 > **权限判定是每个请求的热路径**：`idx_iam_user_role_user` 必须命中；
 > 有效权限集合进 Redis 缓存（见 `02-domain-model.md` §12），不允许每次请求全量展开。
@@ -354,10 +348,11 @@ core.iam_permission ── 0..n core.iam_menu（菜单挂在权限点上，可�
 | 表 | 初始化内容 | 方式 |
 |---|---|---|
 | `iam_permission` | 各模块声明的权限点（幂等 upsert） | 应用启动时扫描 + upsert |
-| `iam_menu` | 平台内置菜单树 | 迁移脚本或启动同步 |
 | `iam_role` | 7 个内置角色（`PLATFORM_ADMIN`、`TENANT_*`、`ORG_*`），`built_in = true` | 迁移脚本 |
 | `iam_role_permission` | 内置角色的默认权限点（见 `05-permission-matrix.md`） | 迁移脚本 |
-| `iam_user` / `iam_user_role` | **不预置任何账号** | — |
+| `iam_user` / `iam_user_role` / `iam_role_menu` | **不预置任何数据** | — |
+
+> 菜单初始数据自决策 D1 起由 M04 的 `SystemBootstrapInitializer` 写入 `core.sys_menu`。
 
 > 与 M01/M02 的教训一致：**不要在创建时把「看起来该有的」数据全部写入**。
 > 账号必须由真实流程产生；只有「代码契约的一部分」（权限点、内置角色）才预置。
@@ -368,7 +363,7 @@ core.iam_permission ── 0..n core.iam_menu（菜单挂在权限点上，可�
 
 | 编号 | 决策 | 本稿选择 | 备选 |
 |---|---|---|---|
-| D19 | 权限点/菜单是否带 `tenant_id` | 不带（平台级元数据） | 带，允许租户自定义 |
+| D19 | 权限点是否带 `tenant_id` | 不带（平台级元数据） | 带，允许租户自定义 |
 | D20 | `iam_permission` 主键 | 业务编码 | 自增 id + 唯一编码 |
 | D21 | 数据范围存 JSON 字符串 | 是（`data_scope_value`） | 拆独立关联表 |
 | D22 | 是否用逻辑删除 | 不用，用 `status` | 加 `deleted` 位 |

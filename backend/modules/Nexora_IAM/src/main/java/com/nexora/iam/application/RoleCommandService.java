@@ -11,14 +11,13 @@ import com.nexora.iam.domain.IamErrorCode;
 import com.nexora.iam.domain.event.RoleDeletedEvent;
 import com.nexora.iam.domain.event.RoleInheritanceChangedEvent;
 import com.nexora.iam.domain.event.RolePermissionChangedEvent;
-import com.nexora.iam.domain.model.Menu;
+import com.nexora.iam.domain.model.MenuCode;
 import com.nexora.iam.domain.model.Permission;
 import com.nexora.iam.domain.model.PermissionCode;
 import com.nexora.iam.domain.model.Role;
 import com.nexora.iam.domain.model.RoleCode;
 import com.nexora.iam.domain.model.RoleName;
 import com.nexora.iam.domain.model.RoleScope;
-import com.nexora.iam.domain.repository.MenuRepository;
 import com.nexora.iam.domain.repository.PermissionRepository;
 import com.nexora.iam.domain.repository.RoleInheritanceRepository;
 import com.nexora.iam.domain.repository.RoleMenuRepository;
@@ -28,6 +27,7 @@ import com.nexora.iam.domain.repository.UserRoleRepository;
 import com.nexora.iam.domain.service.EffectivePermissionResolver;
 import com.nexora.iam.domain.service.PermissionGrantPolicy;
 import com.nexora.iam.domain.service.RoleInheritancePolicy;
+import com.nexora.system.api.MenuCatalogFacade;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +55,7 @@ public class RoleCommandService {
     private final RoleInheritanceRepository roleInheritanceRepository;
     private final UserRoleRepository userRoleRepository;
     private final PermissionRepository permissionRepository;
-    private final MenuRepository menuRepository;
+    private final MenuCatalogFacade menuCatalogFacade;
     private final PermissionGrantPolicy permissionGrantPolicy;
     private final RoleInheritancePolicy roleInheritancePolicy;
     private final EffectivePermissionResolver effectivePermissionResolver;
@@ -70,7 +70,7 @@ public class RoleCommandService {
             RoleInheritanceRepository roleInheritanceRepository,
             UserRoleRepository userRoleRepository,
             PermissionRepository permissionRepository,
-            MenuRepository menuRepository,
+            MenuCatalogFacade menuCatalogFacade,
             PermissionGrantPolicy permissionGrantPolicy,
             RoleInheritancePolicy roleInheritancePolicy,
             EffectivePermissionResolver effectivePermissionResolver,
@@ -82,7 +82,7 @@ public class RoleCommandService {
         this.roleInheritanceRepository = roleInheritanceRepository;
         this.userRoleRepository = userRoleRepository;
         this.permissionRepository = permissionRepository;
-        this.menuRepository = menuRepository;
+        this.menuCatalogFacade = menuCatalogFacade;
         this.permissionGrantPolicy = permissionGrantPolicy;
         this.roleInheritancePolicy = roleInheritancePolicy;
         this.effectivePermissionResolver = effectivePermissionResolver;
@@ -233,6 +233,11 @@ public class RoleCommandService {
     /**
      * 全量替换角色可见的菜单。
      *
+     * <p><strong>按编码提交、按编码校验</strong>（决策 D1）：菜单目录的权威来源是
+     * M04 的 {@code MenuCatalogFacade}，本模块只持有编码引用，因此这里逐个向门面
+     * 确认编码真实存在——本模块没有菜单清单，也就无法「顺手」校验。
+     * 逐个查而不是先拉全量：菜单树在 M04 侧有缓存，逐个查不会多打库。
+     *
      * @param tenantId   租户标识
      * @param roleId     角色标识
      * @param command    替换命令
@@ -243,24 +248,20 @@ public class RoleCommandService {
     public void replaceMenus(
             long tenantId, long roleId, ReplaceRoleMenusCommand command, String operatorId) {
         requireRole(tenantId, roleId);
-        List<Long> menuIds = command.menuIds();
-        if (!menuIds.isEmpty()) {
-            Map<Long, Menu> existing = menuRepository.findAll().stream()
-                    .collect(Collectors.toMap(Menu::id, Function.identity()));
-            for (Long menuId : menuIds) {
-                if (!existing.containsKey(menuId)) {
-                    throw new NexoraException(
-                            IamErrorCode.IAM_MENU_NOT_FOUND, "菜单不存在，id=" + menuId);
-                }
+        List<MenuCode> menuCodes = command.menuCodes().stream().map(MenuCode::of).toList();
+        for (MenuCode menuCode : menuCodes) {
+            if (menuCatalogFacade.findByCode(menuCode.value()).isEmpty()) {
+                throw new NexoraException(
+                        IamErrorCode.IAM_MENU_NOT_FOUND, "菜单不存在，code=" + menuCode.value());
             }
         }
-        roleMenuRepository.replace(tenantId, roleId, menuIds);
+        roleMenuRepository.replace(tenantId, roleId, menuCodes);
         CommandSupport.audit(
                 auditPublisher,
                 "iam.role.menus.replace",
                 String.valueOf(roleId),
                 false,
-                "角色可见菜单变更为 " + menuIds.size() + " 项");
+                "角色可见菜单变更为 " + menuCodes.size() + " 项");
     }
 
     /**

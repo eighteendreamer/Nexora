@@ -7,6 +7,10 @@ import java.time.Instant;
 
 /**
  * 角色-菜单可见性持久化实体，对应 {@code core.iam_role_menu}。
+ *
+ * <p>关联键是 {@code menu_code} 而不是 {@code menu_id}（决策 D1）：菜单目录归 M04，
+ * 按编码关联后菜单重建不会打断已有角色配置。刻意不建外键——跨模块外键会让
+ * 两个模块的迁移互相牵制。
  */
 @Table(value = "iam_role_menu", schema = "core")
 public class RoleMenuEntity {
@@ -18,7 +22,7 @@ public class RoleMenuEntity {
 
     private Long roleId;
 
-    private Long menuId;
+    private String menuCode;
 
     private Instant createdAt;
 
@@ -48,12 +52,12 @@ public class RoleMenuEntity {
         this.roleId = roleId;
     }
 
-    public Long getMenuId() {
-        return menuId;
+    public String getMenuCode() {
+        return menuCode;
     }
 
-    public void setMenuId(Long menuId) {
-        this.menuId = menuId;
+    public void setMenuCode(String menuCode) {
+        this.menuCode = menuCode;
     }
 
     public Instant getCreatedAt() {

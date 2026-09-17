@@ -2,7 +2,9 @@
  * 菜单权限树（多选）。
  *
  * <p>菜单只决定「谁能看见」，不决定能做什么——能力仍由权限点决定。
- * 勾选结果是菜单 **id** 集合，对应后端 {@code PUT /roles/{id}/menus} 的全量替换语义。
+ * 勾选结果是菜单 **code** 集合，对应后端 `PUT /roles/{id}/menus` 的全量替换语义。
+ *
+ * <p>刻意不用菜单 id：id 会随菜单重建变化，用它保存的角色配置会在重建后静默失效。
  *
  * <p>父节点勾选不会自动勾选子节点：菜单的可见性是逐项的，目录可见但子项不可见
  * 是合法配置（例如只放行「组织人员」下的企业列表，不放行员工页）。
@@ -14,8 +16,8 @@ import type { MenuNode } from "../types";
 
 interface MenuPermissionTreeProps {
   nodes: MenuNode[];
-  selected: ReadonlySet<number>;
-  onChange: (next: number[]) => void;
+  selected: ReadonlySet<string>;
+  onChange: (next: string[]) => void;
   disabled?: boolean;
   depth?: number;
 }
@@ -27,15 +29,15 @@ export function MenuPermissionTree({
   disabled = false,
   depth = 0,
 }: MenuPermissionTreeProps) {
-  const toggle = (id: number, checked: boolean) => {
+  const toggle = (code: string, checked: boolean) => {
     if (disabled) {
       return;
     }
     const next = new Set(selected);
     if (checked) {
-      next.add(id);
+      next.add(code);
     } else {
-      next.delete(id);
+      next.delete(code);
     }
     onChange([...next]);
   };
@@ -43,7 +45,7 @@ export function MenuPermissionTree({
   return (
     <ul className="space-y-1">
       {nodes.map((node) => (
-        <li key={node.id}>
+        <li key={node.code}>
           <label
             className={cn(
               "flex items-center gap-2 rounded-md py-1 pr-2 text-sm",
@@ -54,9 +56,9 @@ export function MenuPermissionTree({
             <input
               type="checkbox"
               className="size-4"
-              checked={selected.has(node.id)}
+              checked={selected.has(node.code)}
               disabled={disabled}
-              onChange={(event) => toggle(node.id, event.target.checked)}
+              onChange={(event) => toggle(node.code, event.target.checked)}
             />
             <span>{node.name}</span>
             <span className="font-mono text-xs text-muted-foreground">{node.code}</span>

@@ -2,15 +2,13 @@ package com.nexora.iam.application;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.iam.application.query.RoleDetail;
-import com.nexora.iam.application.query.MenuTreeNode;
 import com.nexora.iam.domain.IamErrorCode;
-import com.nexora.iam.domain.model.Menu;
+import com.nexora.iam.domain.model.MenuCode;
 import com.nexora.iam.domain.model.Permission;
 import com.nexora.iam.domain.model.PermissionCode;
 import com.nexora.iam.domain.model.Role;
 import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.model.UserRole;
-import com.nexora.iam.domain.repository.MenuRepository;
 import com.nexora.iam.domain.repository.PermissionRepository;
 import com.nexora.iam.domain.repository.RoleInheritanceRepository;
 import com.nexora.iam.domain.repository.RoleMenuRepository;
@@ -26,6 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>权限点是<strong>只读</strong>的：它是代码契约，不提供写接口（决策 D28），
  * 因此本服务只暴露查询。
+ *
+ * <p><strong>菜单目录不在这里查</strong>（决策 D1）：菜单是平台元数据，
+ * 权威来源是 M04 的 {@code MenuCatalogFacade}，角色配置界面要菜单树时直接调
+ * {@code GET /api/v1/system/menus/tree}。本模块不再转发一份——
+ * 转发会让「菜单只有一个权威来源」重新变成两个入口，且转发出去的树必然要
+ * 自己再拼一次节点，等于把 M04 的拼树规则复制到 M03。
  */
 @Service
 @Transactional(readOnly = true)
@@ -36,7 +40,6 @@ public class RoleQueryService {
     private final RoleMenuRepository roleMenuRepository;
     private final RoleInheritanceRepository roleInheritanceRepository;
     private final PermissionRepository permissionRepository;
-    private final MenuRepository menuRepository;
     private final UserRoleRepository userRoleRepository;
 
     @SuppressWarnings("checkstyle:ParameterNumber")
@@ -46,14 +49,12 @@ public class RoleQueryService {
             RoleMenuRepository roleMenuRepository,
             RoleInheritanceRepository roleInheritanceRepository,
             PermissionRepository permissionRepository,
-            MenuRepository menuRepository,
             UserRoleRepository userRoleRepository) {
         this.roleRepository = roleRepository;
         this.rolePermissionRepository = rolePermissionRepository;
         this.roleMenuRepository = roleMenuRepository;
         this.roleInheritanceRepository = roleInheritanceRepository;
         this.permissionRepository = permissionRepository;
-        this.menuRepository = menuRepository;
         this.userRoleRepository = userRoleRepository;
     }
 
@@ -69,7 +70,7 @@ public class RoleQueryService {
     }
 
     /**
-     * 查询角色详情（基本信息 + 权限点 + 菜单 + 父角色）。
+     * 查询角色详情（基本信息 + 权限点 + 菜单编码 + 父角色）。
      *
      * @param tenantId 租户标识
      * @param roleId   角色标识
@@ -82,10 +83,13 @@ public class RoleQueryService {
                 rolePermissionRepository.findByRole(tenantId, roleId).stream()
                         .map(PermissionCode::value)
                         .toList();
-        List<Long> menuIds = roleMenuRepository.findMenuIdsByRole(tenantId, roleId);
+        List<String> menuCodes =
+                roleMenuRepository.findMenuCodesByRole(tenantId, roleId).stream()
+                        .map(MenuCode::value)
+                        .toList();
         List<Long> parentIds = roleInheritanceRepository.findParents(tenantId, roleId);
         return new RoleDetail(
-                role, permissions, menuIds, roleRepository.findByIds(tenantId, parentIds));
+                role, permissions, menuCodes, roleRepository.findByIds(tenantId, parentIds));
     }
 
     /**
@@ -101,16 +105,6 @@ public class RoleQueryService {
         }
         String expected = resource.trim();
         return all.stream().filter(permission -> expected.equals(permission.resource())).toList();
-    }
-
-    /**
-     * 查询完整菜单树，供角色配置界面选择。
-     *
-     * @return 菜单树（根节点列表）
-     */
-    public List<MenuTreeNode> menuTree() {
-        List<Menu> menus = menuRepository.findAll();
-        return MenuTreeAssembler.build(menus);
     }
 
     /**

@@ -196,6 +196,9 @@ public class RoleController {
     /**
      * 替换角色菜单可见性（全量替换）。
      *
+     * <p>提交的是菜单编码，编码取自 M04 的
+     * {@code GET /api/v1/system/menus/tree}（决策 D1）。
+     *
      * @param roleId      角色标识
      * @param request     替换请求
      * @param httpRequest 原始请求
@@ -211,7 +214,7 @@ public class RoleController {
         commandService.replaceMenus(
                 WebSupport.resolveTenantId(httpRequest),
                 roleId,
-                new ReplaceRoleMenusCommand(request.menuIds()),
+                new ReplaceRoleMenusCommand(request.menuCodes()),
                 operatorResolver.resolve());
         return Result.success(null);
     }

@@ -6,11 +6,9 @@
  * <p>权限点是**全量替换**语义：一次提交一个完整集合，比逐个增删更容易审计与回滚。
  * 保存前二次确认——改一个角色的权限点会同时改变**所有持有该角色的人**的权限。
  *
- * <p><strong>菜单权限暂不可配置</strong>：后端 `GET /iam/menus/tree` 返回的
- * {@code MenuNodeResponse} 只有 {@code code / name / path / children}，**没有菜单 id**；
- * 而保存菜单需要 {@code menuIds: number[]}。前端无法把树节点映射成 id，
- * 因此本 Tab 只展示现状并说明原因，不提供会写错的入口。
- * 修复方向是给该 DTO 补 {@code id} 字段（属后端改动，见交付说明）。
+ * <p>菜单权限同样按**编码**全量替换：菜单目录的权威来源是 M04 System
+ * （`GET /system/menus/tree`），保存时提交 `menuCodes`。刻意不用菜单 id——
+ * id 会随菜单重建变化，用它保存的配置会在重建后静默失效。
  */
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -81,7 +79,7 @@ export function RoleDetailPage() {
   const [savePermissionsOpen, setSavePermissionsOpen] = useState(false);
   const [saveMenusOpen, setSaveMenusOpen] = useState(false);
   const [draftPermissions, setDraftPermissions] = useState<string[]>([]);
-  const [draftMenus, setDraftMenus] = useState<number[]>([]);
+  const [draftMenus, setDraftMenus] = useState<string[]>([]);
   const [parentToAdd, setParentToAdd] = useState(PICK);
 
   const granted = useMemo(() => detail.data?.permissions ?? [], [detail.data]);
@@ -89,7 +87,7 @@ export function RoleDetailPage() {
   // 服务端数据到达后初始化编辑态（全量替换语义要求先拿到完整集合）
   useEffect(() => {
     setDraftPermissions(detail.data ? [...detail.data.permissions] : []);
-    setDraftMenus(detail.data ? [...detail.data.menuIds] : []);
+    setDraftMenus(detail.data ? [...detail.data.menuCodes] : []);
   }, [detail.data]);
 
   const candidateParents = useMemo(() => {
@@ -114,11 +112,11 @@ export function RoleDetailPage() {
   const permissionsChanged =
     draftPermissions.length !== granted.length || granted.some((code) => !draftSet.has(code));
 
-  const menuCount = (detail.data?.menuIds ?? []).length;
+  const menuCount = (detail.data?.menuCodes ?? []).length;
   const draftMenuSet = new Set(draftMenus);
   const menusChanged =
     draftMenus.length !== menuCount ||
-    (detail.data?.menuIds ?? []).some((id) => !draftMenuSet.has(id));
+    (detail.data?.menuCodes ?? []).some((code) => !draftMenuSet.has(code));
 
   return (
     <div className="space-y-4">
@@ -200,7 +198,11 @@ export function RoleDetailPage() {
                     </Can>
                   </CardHeader>
                   <CardContent>
-                    {(menuTree.data ?? []).length === 0 ? (
+                    {menuTree.error ? (
+                      <p className="text-sm text-destructive">
+                        菜单目录加载失败：{String(menuTree.error)}
+                      </p>
+                    ) : (menuTree.data ?? []).length === 0 ? (
                       <p className="text-sm text-muted-foreground">
                         菜单尚未初始化。菜单由 M04 System 维护，当前无数据时无法配置。
                       </p>
@@ -384,7 +386,7 @@ export function RoleDetailPage() {
               error={replaceMenus.error}
               onConfirm={() =>
                 replaceMenus.mutate(
-                  { menuIds: draftMenus },
+                  { menuCodes: draftMenus },
                   { onSuccess: () => setSaveMenusOpen(false) },
                 )
               }

@@ -355,11 +355,11 @@ cd frontend && npm run test
 
 | 分层 | 内容 |
 |---|---|
-| 领域模型 | 8 个聚合（User / Role / Permission / Menu + 4 张关系表）、值对象、`IamErrorCode`（29 个错误码）、17 个领域事件 |
+| 领域模型 | 7 个聚合（User / Role / Permission + 4 张关系表）、值对象、`IamErrorCode`（29 个错误码）、17 个领域事件。**菜单聚合已迁出**：菜单目录归 M04，本模块只保留 `MenuCode` 值对象作为关联键 |
 | 领域服务 | `EffectivePermissionResolver`（有效权限展开，含继承）、`RoleInheritancePolicy`（防成环）、`PermissionGrantPolicy`（授权上限）、`DataScopeResolver`、`PasswordPolicy`、`LoginAttemptPolicy` |
-| 持久化 | 8 实体 + Mapper + 仓储实现；`V300__iam_core_tables.sql`（8 张表） |
+| 持久化 | 7 实体 + Mapper + 仓储实现；`V300__iam_core_tables.sql`（原 8 张表）+ `V301__iam_role_menu_by_code.sql`（`iam_role_menu` 改按 `menu_code` 关联、删除 `iam_menu`） |
 | 应用层 | 9 个命令/查询服务 + `IamQueryFacade` |
-| API | 5 个 Controller（Auth / User / Role / Permission / UserRole）+ 22 个 DTO |
+| API | 5 个 Controller（Auth / User / Role / Permission / UserRole）+ 21 个 DTO。菜单树接口已删除，改由 M04 的 `GET /api/v1/system/menus/tree` 提供 |
 | 权限判定 | `PermissionCheckerImpl`（全平台唯一实现，拒绝时发 `PermissionDeniedEvent`）、`RequiresPermissionInterceptor` |
 | 认证 | Sa-Token 1.46.0 会话 + Redis；BCrypt 密码散列 |
 | 初始化 | `IamBootstrapInitializer`：扫描 `@RequiresPermission` + 本模块目录，幂等注册权限点；`BuiltInRoleProvisioner`：平台模板 + 新租户复制 |
@@ -371,6 +371,8 @@ cd frontend && npm run test
 |---|---|---|
 | 是否引入 Casbin | 不引入 | 其 policy 模型表达不了「部门子树」数据范围；且会形成两套权限真相 |
 | 权限点/菜单是否带 `tenant_id` | 不带 | 它们是代码契约的一部分，随发布更新；带租户会出现「同码不同义」 |
+| 菜单目录归属（决策 D1） | 迁到 M04 System | 菜单是**平台元数据**而不是权限数据。原先 `iam_menu` 既存结构又存权限绑定，「图标/展示配置归 M04」这条边界无法落地——两处都存结构就是两个菜单真相 |
+| 角色-菜单关联键 | `menu_code`（原 `menu_id`） | 菜单重建或换 id 不会打断已有角色配置。代价是失去外键保护，一致性改由写入时经 `MenuCatalogFacade` 校验编码存在来保证 |
 | 数据范围挂在哪 | 挂在「角色分配」上 | 同一 `ORG_ADMIN`，A 企业只看本部门、B 企业能看全企业 |
 | 数据范围是否由 IAM 生成 SQL | 否，只给快照 | 否则 IAM 要知道所有业务表结构，模块边界破裂 |
 | 权限点如何注册 | 扫描 `@RequiresPermission` | 权限点定义权在业务模块，注解已是唯一声明位置 |
@@ -381,13 +383,14 @@ cd frontend && npm run test
 |---|---|---|
 | 领域单测（模块内） | 42 | 全绿 |
 | 架构测试 | 10 条规则 | 全绿 |
-| API 集成测试 | 9 | 全绿 |
+| API 集成测试 | 11 | 全绿（含菜单编码替换 2 条） |
 | 仓储集成测试 | 12 | 全绿 |
 | 初始化器集成测试 | 7 | 全绿 |
-| **全量** | **367** | **BUILD SUCCESS**（Core 17 / Tenant 19 / Organization 145 / IAM 42 / App 144） |
+| **全量** | **385** | **BUILD SUCCESS**（Core 17 / Tenant 19 / Organization 145 / IAM 42 / System 12 / App 150） |
 
 覆盖重点：角色继承成环、有效权限展开（含企业隔离）、数据范围解析、授权上限、
-登录失败锁定与到期自动解除、**响应不含密码散列**、权限拒绝发事件、跨租户隔离。
+登录失败锁定与到期自动解除、**响应不含密码散列**、权限拒绝发事件、跨租户隔离、
+**角色菜单按编码全量替换（含不存在编码被拒）**。
 
 ### 编码阶段发现并修复的缺陷
 
@@ -409,4 +412,5 @@ cd frontend && npm run test
 | 部门移动/停用事件订阅 | 设计稿要求它们失效部门级数据范围缓存，但当前 `EffectivePermissionResolver` 每次直接查库、**尚未引入缓存**，订阅了也是空转。待引入缓存时一并补上 |
 | `CurrentOperatorResolver` 三份副本 | D49 只完成了 Core 侧上提，M01/M02 模块内的旧副本尚未清理 |
 | 登录期租户解析 | 设计稿的登录请求体只有 `username/password`，但登录名租户内唯一，故实现用 `X-Tenant-Id` 请求头承载租户——**需评审确认** |
+| **角色配置页读菜单目录的权限** | 菜单树改从 M04 的 `GET /api/v1/system/menus/tree` 读取，该接口要 `system:menu:view`。目前只有 `PLATFORM_ADMIN` 与 `TENANT_OWNER` 持有它——而这两者正好是仅有的持有 `iam:role:manage`（能改菜单配置）的角色，因此**保存路径不受影响**；但只读角色（如 `TENANT_ADMIN` 持有 `iam:role:view`）打开该 Tab 会看到「菜单目录加载失败」。需要人工确认：是给只读角色补 `system:menu:view`，还是在该 Tab 上按 `iam:role:manage` 控制显隐 |
 | 前后端联调 | 按用户要求暂不做 |

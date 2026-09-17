@@ -6,15 +6,18 @@ import java.util.List;
 /**
  * 角色详情响应。
  *
+ * <p>菜单用<strong>编码</strong>而不是标识：菜单目录归 M04，
+ * 按编码关联后菜单重建不会打断角色配置。
+ *
  * @param role        角色本身
  * @param permissions 已授予的权限点
- * @param menuIds     可见菜单标识
+ * @param menuCodes   可见菜单编码
  * @param parentRoles 父角色（继承来源）
  */
 public record RoleDetailResponse(
         RoleResponse role,
         List<String> permissions,
-        List<Long> menuIds,
+        List<String> menuCodes,
         List<RoleResponse> parentRoles) {
 
     /**
@@ -27,7 +30,7 @@ public record RoleDetailResponse(
         return new RoleDetailResponse(
                 RoleResponse.from(detail.role()),
                 List.copyOf(detail.permissions()),
-                List.copyOf(detail.menuIds()),
+                List.copyOf(detail.menuCodes()),
                 detail.parentRoles().stream().map(RoleResponse::from).toList());
     }
 }

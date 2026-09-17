@@ -33,6 +33,11 @@ spring:
     baseline-on-migrate: true
     schemas:
       - public
+    # 允许乱序执行：版本号按模块分段（M01 V1xx / M02 V2xx / M03 V3xx / M04 V4xx），
+    # 于是「某个模块后补一条迁移」的版本号必然小于已应用的其它模块迁移。
+    # 关掉它会让所有已迁移到 V4xx 的环境在下次启动时校验失败、直接起不来——
+    # 而那条迁移本身是完全安全的（各模块迁移之间无先后依赖）。
+    out-of-order: true
   cloud:
     nacos:
       # Nacos 默认关闭，本地无 Nacos 时不影响启动；需要时用 nacos profile 打开

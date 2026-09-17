@@ -119,6 +119,11 @@ GET /api/v1/iam/auth/me
 }
 ```
 
+> `menus` 是**裁剪结果**：底树来自 M04 的 `MenuCatalogFacade`（菜单目录的唯一权威来源），
+> 本模块按用户的有效权限点与角色显式勾选的菜单编码过滤，并剪掉没有可见下级的目录。
+> 不带菜单标识——跨模块与前后端引用菜单一律用 `code`。
+```
+
 **这是前端启动时的唯一引导接口**：一次拿到身份、权限与可见菜单。
 
 ### 2.4 自助改密
@@ -195,6 +200,16 @@ DELETE /api/v1/iam/roles/{roleId}/inherit/{parentRoleId}
 { "permissions": ["project:view", "project:create", "project:update"] }
 ```
 
+替换可见菜单请求（**全量替换**）：
+
+```json
+{ "menuCodes": ["system", "system:menus"] }
+```
+
+> 提交的是菜单**编码**而不是标识（M04 决策 D1）：菜单重建或换 id 不会打断已有角色配置。
+> 编码取自 M04 的 `GET /api/v1/system/menus/tree`；提交不存在的编码返回
+> `IAM_MENU_NOT_FOUND`。
+
 **说明**
 
 - `PUT .../permissions` 是**全量替换**而非增量：权限集合的正确性靠「一次提交一个完整集合」
@@ -205,11 +220,10 @@ DELETE /api/v1/iam/roles/{roleId}/inherit/{parentRoleId}
 
 ---
 
-## 5. 权限点与菜单
+## 5. 权限点
 
 ```
 GET /api/v1/iam/permissions?resource=project
-GET /api/v1/iam/menus/tree
 ```
 
 `GET /permissions` 响应（**只读**：权限点是代码契约，不提供写接口）：
@@ -220,7 +234,10 @@ GET /api/v1/iam/menus/tree
 ]
 ```
 
-`GET /menus/tree` 返回嵌套结构，供角色配置界面选择。
+> **菜单树不在本模块**（M04 决策 D1）：菜单是平台元数据，权威来源是 M04，
+> 接口为 `GET /api/v1/system/menus/tree`（权限点 `system:menu:view`），
+> 返回嵌套结构供角色配置界面选择。原先的 `GET /iam/menus/tree` 已删除——
+> 转发一份只会让「菜单只有一个权威来源」重新变成两个入口。
 
 ---
 
@@ -289,9 +306,16 @@ public interface IamQueryFacade {
 | `POST /users/{id}/reset-password` | `iam:user:reset-password`（高危） |
 | `GET /roles`、`GET /roles/{id}` | `iam:role:view` |
 | `POST/PATCH/DELETE /roles*`、`PUT .../permissions`、`PUT .../menus`、继承变更 | `iam:role:manage` |
-| `GET /permissions`、`GET /menus/tree` | `iam:role:view` |
+| `GET /permissions` | `iam:role:view` |
 | `GET /users/{id}/roles` | `iam:user:view` |
 | `POST/DELETE /users/{id}/roles` | `iam:role:assign` |
+| （菜单树 `GET /api/v1/system/menus/tree`，属 M04） | `system:menu:view` |
+
+> 角色配置界面读菜单目录走 M04 的接口，因此需要 `system:menu:view`。
+> 当前只有 `PLATFORM_ADMIN`（`system:` 前缀）与 `TENANT_OWNER`（显式配置）持有它，
+> 而这两者正好是仅有的持有 `iam:role:manage` 的角色，保存路径不受影响；
+> 仅具 `iam:role:view` 的角色打开该 Tab 会读不到目录，**待评审确认**处置方式
+> （补权限点，或按 `iam:role:manage` 控制该 Tab 的显隐）。
 
 ---
 
