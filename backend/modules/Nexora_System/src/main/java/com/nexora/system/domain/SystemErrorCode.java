@@ -14,6 +14,9 @@ public enum SystemErrorCode implements NexoraError {
     /** 菜单不存在。 */
     MENU_NOT_FOUND("SYS_MENU_NOT_FOUND", "菜单不存在", HttpStatus.NOT_FOUND),
 
+    /** 菜单编码格式不合法。 */
+    MENU_CODE_INVALID("SYS_MENU_CODE_INVALID", "菜单编码格式不合法", HttpStatus.BAD_REQUEST),
+
     /** 菜单编码已被占用。 */
     MENU_CODE_DUPLICATED("SYS_MENU_CODE_DUPLICATED", "菜单编码已存在", HttpStatus.CONFLICT),
 
