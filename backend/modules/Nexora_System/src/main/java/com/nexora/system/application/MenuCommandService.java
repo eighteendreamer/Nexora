@@ -1,5 +1,6 @@
 package com.nexora.system.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.system.application.command.CreateMenuCommand;
@@ -92,8 +93,9 @@ public class MenuCommandService {
                 command.visible());
         Menu saved = menuRepository.save(menu);
         publish(saved, ACTION_CREATE);
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.menu.create",
                 String.valueOf(saved.id()),
                 false,
@@ -126,8 +128,9 @@ public class MenuCommandService {
                 command.visible() == null ? menu.visible() : command.visible());
         Menu saved = menuRepository.save(updated);
         publish(saved, ACTION_UPDATE);
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.menu.update",
                 String.valueOf(menuId),
                 false,
@@ -147,7 +150,7 @@ public class MenuCommandService {
      */
     @Transactional
     public void deleteMenu(long menuId, DeleteMenuCommand command) {
-        SystemCommandSupport.requireConfirmed(command.confirmed(), "删除菜单");
+        CommandSupport.requireConfirmed(command.confirmed(), "删除菜单");
         Menu menu = requireMenu(menuId);
         if (menuRepository.hasChildren(menuId)) {
             throw new NexoraException(
@@ -159,8 +162,9 @@ public class MenuCommandService {
         // 自动清理会静默改变别人的权限（06-event-contract.md §2.2）
         eventPublisher.publishEvent(
                 MenuCatalogChangedEvent.of(menuId, menu.code().value(), ACTION_DELETE));
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.menu.delete",
                 String.valueOf(menuId),
                 true,

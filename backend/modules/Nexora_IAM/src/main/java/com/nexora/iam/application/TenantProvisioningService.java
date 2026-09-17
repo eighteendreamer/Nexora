@@ -1,5 +1,6 @@
 package com.nexora.iam.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.iam.domain.event.DataScopeChangedEvent;
 import com.nexora.iam.domain.event.RoleAssignedEvent;
@@ -114,6 +115,7 @@ public class TenantProvisioningService {
         eventPublisher.publishEvent(DataScopeChangedEvent.of(tenantId, userId, tenantId));
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.role.assign.tenant-owner",
                 String.valueOf(ownerRole.getId()),
                 false,

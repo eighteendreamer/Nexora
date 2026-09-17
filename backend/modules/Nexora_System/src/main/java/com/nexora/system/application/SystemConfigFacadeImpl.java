@@ -1,8 +1,7 @@
 package com.nexora.system.application;
 
 import com.nexora.core.common.exception.NexoraException;
-import com.nexora.system.api.ConfigOrigin;
-import com.nexora.system.api.ResolvedConfig;
+import com.nexora.core.config.ResolvedConfig;
 import com.nexora.system.api.SystemConfigFacade;
 import com.nexora.system.domain.model.ConfigKey;
 import com.nexora.system.domain.model.SystemConfig;
@@ -19,8 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
  * 本类不写「先查租户再查平台」。一旦这里也写一份，回落就有了第二处实现，
  * 迟早出现「有的调用方会回落、有的不会」——而这类 bug 只在特定租户下复现，极难排查。
  *
- * <p>实现放在 {@code application} 而非 {@code api}：api 包是对外契约，只允许依赖 JDK
- * 类型，转换逻辑必须在包外（与 M03 的 {@code IamQueryFacadeImpl} 同一取舍）。
+ * <p>实现放在 {@code application} 而非 {@code api}：api 包是对外契约，只承载接口与
+ * 契约类型，转换与兜底逻辑必须在包外（与 M03 的 {@code IamQueryFacadeImpl} 同一取舍）。
+ *
+ * <p>{@link ResolvedConfig} 已上提到 {@code com.nexora.core.config}，api 与 domain
+ * 引用的是同一个类型，因此本类不再需要按全限定名区分两份同名类型。
  */
 @Service
 @Transactional(readOnly = true)
@@ -68,17 +70,14 @@ public class SystemConfigFacadeImpl implements SystemConfigFacade {
     /**
      * 按「租户覆盖优先、否则平台默认」解析配置。
      *
-     * <p>返回类型写成全限定名：本类同时面对
-     * {@code com.nexora.system.api.ResolvedConfig}（对外契约）与
-     * {@code com.nexora.system.domain.model.ResolvedConfig}（领域解析结果），
-     * 两者同名但分属不同层——导入其中一个，另一个就只能全限定。
+     * <p>返回的 {@link ResolvedConfig} 来自 {@code com.nexora.core.config}，
+     * 与门面对外暴露的是同一个类型——领域解析结果与对外契约不再需要两套同名类型。
      *
      * @param tenantId 租户标识
      * @param key      配置键
-     * @return 领域解析结果，键格式非法或两处都未配置时为空
+     * @return 解析结果，键格式非法或两处都未配置时为空
      */
-    private Optional<com.nexora.system.domain.model.ResolvedConfig<SystemConfig>> resolve(
-            long tenantId, String key) {
+    private Optional<ResolvedConfig<SystemConfig>> resolve(long tenantId, String key) {
         ConfigKey configKey = parseKey(key);
         if (configKey == null) {
             return Optional.empty();
@@ -133,21 +132,17 @@ public class SystemConfigFacadeImpl implements SystemConfigFacade {
     }
 
     /**
-     * 把领域解析结果转成对外契约类型。
+     * 把领域解析结果转成对外取值。
      *
-     * <p>来源用 {@code isTenantOverride()} 判断而不是比较枚举：领域的
-     * {@code ConfigOrigin} 不允许泄漏到 api 包，比较它就必然要引用它。
+     * <p>来源直接取 {@code resolved.origin()}：两侧共用 Core 的 {@code ConfigOrigin}，
+     * 不必再靠 {@code isTenantOverride()} 反推（那是两份同名枚举时代的规避写法）。
      *
-     * @param resolved 领域解析结果
+     * @param resolved 解析结果
      * @param value    已按目标类型转换的取值
      * @param <T>      值类型
-     * @return 对外契约的带来源取值
+     * @return 带来源的取值
      */
-    private static <T> ResolvedConfig<T> toApi(
-            com.nexora.system.domain.model.ResolvedConfig<SystemConfig> resolved, T value) {
-        return new ResolvedConfig<>(
-                value,
-                resolved.isTenantOverride() ? ConfigOrigin.TENANT : ConfigOrigin.PLATFORM_DEFAULT,
-                resolved.sourceTenantId());
+    private static <T> ResolvedConfig<T> toApi(ResolvedConfig<SystemConfig> resolved, T value) {
+        return new ResolvedConfig<>(value, resolved.origin(), resolved.sourceTenantId());
     }
 }

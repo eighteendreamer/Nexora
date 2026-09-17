@@ -3,6 +3,7 @@ package com.nexora.tenant.adapter.input.web;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.PageResult;
 import com.nexora.core.common.response.Result;
+import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.security.RequiresPermission;
 import com.nexora.core.tenant.TenantContext;
 import com.nexora.tenant.adapter.input.web.dto.ChangeTenantStatusRequest;

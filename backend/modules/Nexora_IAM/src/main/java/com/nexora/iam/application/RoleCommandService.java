@@ -1,5 +1,6 @@
 package com.nexora.iam.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.iam.application.command.CreateRoleCommand;
@@ -118,6 +119,7 @@ public class RoleCommandService {
         CommandSupport.publish(eventPublisher, role.pullDomainEvents());
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.role.create",
                 String.valueOf(role.getId()),
                 false,
@@ -180,6 +182,7 @@ public class RoleCommandService {
                 RoleDeletedEvent.of(tenantId, roleId, role.getCode().value()));
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.role.delete",
                 String.valueOf(roleId),
                 true,
@@ -224,6 +227,7 @@ public class RoleCommandService {
         eventPublisher.publishEvent(RolePermissionChangedEvent.of(tenantId, roleId));
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.role.permissions.replace",
                 String.valueOf(roleId),
                 true,
@@ -258,6 +262,7 @@ public class RoleCommandService {
         roleMenuRepository.replace(tenantId, roleId, menuCodes);
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.role.menus.replace",
                 String.valueOf(roleId),
                 false,
@@ -290,6 +295,7 @@ public class RoleCommandService {
                 RoleInheritanceChangedEvent.of(tenantId, roleId, parentRoleId));
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.role.inheritance.add",
                 String.valueOf(roleId),
                 false,
@@ -314,6 +320,7 @@ public class RoleCommandService {
                 RoleInheritanceChangedEvent.of(tenantId, roleId, parentRoleId));
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.role.inheritance.remove",
                 String.valueOf(roleId),
                 false,

@@ -1,6 +1,7 @@
 package com.nexora.iam.application;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.iam.application.command.CreateUserCommand;
@@ -85,6 +86,7 @@ public class UserCommandService {
         CommandSupport.publish(eventPublisher, user.pullDomainEvents());
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.user.create",
                 String.valueOf(user.getId()),
                 false,
@@ -137,7 +139,7 @@ public class UserCommandService {
         userRepository.save(user);
         CommandSupport.publish(eventPublisher, user.pullDomainEvents());
         CommandSupport.audit(
-                auditPublisher, "iam.user.disable", String.valueOf(userId), true, command.reason());
+                auditPublisher, "iam", "iam.user.disable", String.valueOf(userId), true, command.reason());
         StpUtil.logout(userId);
         return user;
     }
@@ -158,7 +160,7 @@ public class UserCommandService {
         userRepository.save(user);
         CommandSupport.publish(eventPublisher, user.pullDomainEvents());
         CommandSupport.audit(
-                auditPublisher, "iam.user.enable", String.valueOf(userId), false, "启用账号");
+                auditPublisher, "iam", "iam.user.enable", String.valueOf(userId), false, "启用账号");
         return user;
     }
 
@@ -180,7 +182,7 @@ public class UserCommandService {
         userRepository.save(user);
         CommandSupport.publish(eventPublisher, user.pullDomainEvents());
         CommandSupport.audit(
-                auditPublisher, "iam.user.unlock", String.valueOf(userId), false, "解锁账号");
+                auditPublisher, "iam", "iam.user.unlock", String.valueOf(userId), false, "解锁账号");
         return user;
     }
 
@@ -209,6 +211,7 @@ public class UserCommandService {
         CommandSupport.publish(eventPublisher, user.pullDomainEvents());
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.user.reset-password",
                 String.valueOf(userId),
                 true,

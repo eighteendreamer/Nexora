@@ -1,5 +1,6 @@
 package com.nexora.iam.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.iam.application.command.AssignRoleCommand;
@@ -127,6 +128,7 @@ public class RoleAssignmentCommandService {
                 DataScopeChangedEvent.of(tenantId, userId, command.scopeId()));
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.role.assign",
                 String.valueOf(role.getId()),
                 role.isPlatformScope(),
@@ -157,6 +159,7 @@ public class RoleAssignmentCommandService {
                 DataScopeChangedEvent.of(tenantId, assignment.userId(), assignment.scopeId()));
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.role.revoke",
                 String.valueOf(assignment.roleId()),
                 false,

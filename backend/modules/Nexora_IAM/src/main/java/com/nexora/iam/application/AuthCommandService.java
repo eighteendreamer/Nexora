@@ -1,6 +1,7 @@
 package com.nexora.iam.application;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
@@ -126,6 +127,7 @@ public class AuthCommandService {
                 UserLoggedInEvent.of(tenantId, user.getId(), user.getUsername().value()));
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.auth.login",
                 String.valueOf(user.getId()),
                 false,
@@ -159,7 +161,7 @@ public class AuthCommandService {
         StpUtil.logout();
         eventPublisher.publishEvent(UserLoggedOutEvent.of(tenantId, userId));
         CommandSupport.audit(
-                auditPublisher, "iam.auth.logout", String.valueOf(userId), false, "登出成功");
+                auditPublisher, "iam", "iam.auth.logout", String.valueOf(userId), false, "登出成功");
     }
 
     /**
@@ -186,7 +188,7 @@ public class AuthCommandService {
         userRepository.save(user);
         CommandSupport.publish(eventPublisher, user.pullDomainEvents());
         CommandSupport.audit(
-                auditPublisher, "iam.auth.password.change", String.valueOf(userId), false, "自助改密");
+                auditPublisher, "iam", "iam.auth.password.change", String.valueOf(userId), false, "自助改密");
         StpUtil.logout(userId);
     }
 
@@ -208,6 +210,7 @@ public class AuthCommandService {
         eventPublisher.publishEvent(UserLoginFailedEvent.of(tenantId, rawUsername, reason));
         CommandSupport.audit(
                 auditPublisher,
+                "iam",
                 "iam.auth.login.failed",
                 rawUsername,
                 false,

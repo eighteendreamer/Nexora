@@ -7,12 +7,18 @@
  * 其它模块只能依赖这两个命名接口，不得引用 domain.model / application /
  * adapter / infrastructure 下的任何类型。
  *
- * <p><strong>本包只依赖 JDK 类型</strong>（与 M01 / M02 / M03 的 api 包一致）：
- * 领域模型一旦被其它模块直接引用，本模块的重构就会变成跨模块的破坏性变更。
- * 因此 {@link com.nexora.system.api.ResolvedConfig} 与
- * {@link com.nexora.system.api.ConfigOrigin} 是<strong>本包自己的契约类型</strong>，
- * 由 {@code application} / {@code infrastructure} 中的门面实现把领域对象转换过来，
- * 而不是把 {@code com.nexora.system.domain.model} 下的同名类型直接暴露出去。
+ * <p><strong>本包不暴露领域内部类型</strong>：领域模型一旦被其它模块直接引用，
+ * 本模块的重构就会变成跨模块的破坏性变更。因此本包只暴露门面接口、快照
+ * （如 {@link com.nexora.system.api.MenuSnapshot}）与共享契约类型。
+ *
+ * <p>{@link com.nexora.core.config.ResolvedConfig} 与
+ * {@link com.nexora.core.config.ConfigOrigin} 定义在 {@code Nexora_Core}，
+ * 由本包与 {@code com.nexora.system.domain.model} <strong>共同引用同一份</strong>。
+ * 这两个类型曾在本包与 {@code domain.model} 下各定义一份（同名同实现，
+ * 调用方只能靠全限定名区分），现已上提到 Core：Core 是所有模块都能依赖的
+ * 平台基础层，api 包引用它不违反「模块只暴露 api」的边界；
+ * 而两份同名类型并存本身才是设计瑕疵——转换代码不得不写全限定名，
+ * 且两侧一旦各自演进就会出现「同一个值被归到不同来源」。
  *
  * <p><strong>所有配置读取必须走本包的门面</strong>：这是「两级配置的回落逻辑
  * 只有一处实现」的落地手段。若允许各模块直接查表，回落语义迟早各写一套，

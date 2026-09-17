@@ -1,5 +1,6 @@
 package com.nexora.system.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.system.application.command.DisableModuleCommand;
@@ -58,8 +59,9 @@ public class ModuleCommandService {
         ModuleRegistration registration = requireModule(moduleName);
         ModuleRegistration saved = moduleRegistrationRepository.save(registration.toggle(true));
         eventPublisher.publishEvent(ModuleToggledEvent.of(moduleName, true));
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.module.enable",
                 moduleName,
                 false,
@@ -81,14 +83,15 @@ public class ModuleCommandService {
      */
     @Transactional
     public ModuleRegistration disableModule(String moduleName, DisableModuleCommand command) {
-        SystemCommandSupport.requireConfirmed(command.confirmed(), "停用模块");
+        CommandSupport.requireConfirmed(command.confirmed(), "停用模块");
         ModuleRegistration registration = requireModule(moduleName);
         // 显式先断言一次：核心模块在写入前就失败，错误信息也更明确
         registration.assertCanDisable();
         ModuleRegistration saved = moduleRegistrationRepository.save(registration.toggle(false));
         eventPublisher.publishEvent(ModuleToggledEvent.of(moduleName, false));
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.module.disable",
                 moduleName,
                 true,

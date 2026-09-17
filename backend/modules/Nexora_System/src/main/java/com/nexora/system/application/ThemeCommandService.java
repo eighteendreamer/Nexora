@@ -1,5 +1,6 @@
 package com.nexora.system.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.system.application.command.UpdateThemeCommand;
@@ -84,8 +85,9 @@ public class ThemeCommandService {
                 defined.withTenant(tenantId).update(command.name(), variables));
         eventPublisher.publishEvent(ThemeChangedEvent.of(tenantId, code.value()));
         // 审计只记变量键：取值是颜色，本身不敏感，但没必要把整份变量抄进审计
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.theme.update",
                 code.value(),
                 false,

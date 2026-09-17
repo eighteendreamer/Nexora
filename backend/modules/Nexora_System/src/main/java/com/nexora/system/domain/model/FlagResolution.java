@@ -1,5 +1,7 @@
 package com.nexora.system.domain.model;
 
+import com.nexora.core.config.ConfigOrigin;
+
 /**
  * 功能开关的判定结果。
  *

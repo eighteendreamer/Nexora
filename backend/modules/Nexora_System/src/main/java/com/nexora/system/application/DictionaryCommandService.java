@@ -1,5 +1,6 @@
 package com.nexora.system.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.system.application.command.CreateDictionaryItemCommand;
@@ -75,8 +76,9 @@ public class DictionaryCommandService {
                 null, tenantId, code, command.name(), normalize(command.description()), false);
         DictionaryType saved = dictionaryRepository.saveType(type);
         publish(tenantId, saved.code().value());
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.dictionary.type.create",
                 String.valueOf(saved.id()),
                 false,
@@ -109,8 +111,9 @@ public class DictionaryCommandService {
                 type.builtIn());
         DictionaryType saved = dictionaryRepository.saveType(updated);
         publish(tenantId, saved.code().value());
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.dictionary.type.update",
                 String.valueOf(typeId),
                 false,
@@ -132,13 +135,14 @@ public class DictionaryCommandService {
      */
     @Transactional
     public void deleteType(long tenantId, long typeId, DeleteDictionaryTypeCommand command) {
-        SystemCommandSupport.requireConfirmed(command.confirmed(), "删除字典类型");
+        CommandSupport.requireConfirmed(command.confirmed(), "删除字典类型");
         DictionaryType type = requireType(tenantId, typeId);
         type.assertDeletable();
         dictionaryRepository.deleteType(tenantId, typeId);
         publish(tenantId, type.code().value());
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.dictionary.type.delete",
                 String.valueOf(typeId),
                 true,
@@ -177,8 +181,9 @@ public class DictionaryCommandService {
                 command.enabled() == null || command.enabled());
         DictionaryItem saved = dictionaryRepository.saveItem(item);
         publish(tenantId, type.code().value());
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.dictionary.item.create",
                 String.valueOf(saved.id()),
                 false,
@@ -216,8 +221,9 @@ public class DictionaryCommandService {
                 command.enabled() == null ? item.enabled() : command.enabled());
         DictionaryItem saved = dictionaryRepository.saveItem(updated);
         publish(tenantId, type.code().value());
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.dictionary.item.update",
                 String.valueOf(itemId),
                 false,
@@ -239,8 +245,9 @@ public class DictionaryCommandService {
         DictionaryItem item = requireItem(tenantId, type, itemId);
         dictionaryRepository.deleteItem(tenantId, itemId);
         publish(tenantId, type.code().value());
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.dictionary.item.delete",
                 String.valueOf(itemId),
                 false,

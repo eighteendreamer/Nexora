@@ -16,9 +16,10 @@ import java.time.Instant;
  * 「平台默认」——改平台默认要失效<strong>所有租户</strong>的相关缓存，
  * 只失效一个租户会留下脏数据，而受影响最多的恰恰是继承平台默认的那群租户。
  *
- * <p>{@code origin} 用字符串而不是 {@code ConfigOrigin} 枚举：本包是对外导出的
- * 集成契约（{@code @NamedInterface("events")}），只依赖 JDK 类型才不会把领域内部
- * 类型泄漏给订阅方。
+ * <p>{@code origin} 用字符串而不是 {@code com.nexora.core.config.ConfigOrigin} 枚举：
+ * 本包是对外导出的集成契约（{@code @NamedInterface("events")}），
+ * 载荷保持「只由 JDK 类型构成」才能让订阅方在不依赖任何平台类型的前提下反序列化，
+ * 也让事件的 JSON 形态不会随枚举重构而变。取值见 {@code TENANT} / {@code PLATFORM_DEFAULT}。
  *
  * @param tenantId   租户标识，{@code 0} 表示平台默认
  * @param key        配置键

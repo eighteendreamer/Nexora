@@ -1,7 +1,7 @@
 package com.nexora.system.application.query;
 
-import com.nexora.system.domain.model.ConfigOrigin;
-import com.nexora.system.domain.model.ResolvedConfig;
+import com.nexora.core.config.ConfigOrigin;
+import com.nexora.core.config.ResolvedConfig;
 import com.nexora.system.domain.model.SystemConfig;
 
 /**

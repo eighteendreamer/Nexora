@@ -2,8 +2,8 @@ package com.nexora.system.domain.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nexora.core.config.ConfigOrigin;
 import com.nexora.system.domain.model.ConfigKey;
-import com.nexora.system.domain.model.ConfigOrigin;
 import com.nexora.system.domain.model.ConfigValueType;
 import com.nexora.system.domain.model.FeatureFlag;
 import com.nexora.system.domain.model.FlagCode;

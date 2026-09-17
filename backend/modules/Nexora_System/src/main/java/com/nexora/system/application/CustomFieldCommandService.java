@@ -1,5 +1,6 @@
 package com.nexora.system.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.tenant.TenantContext;
@@ -99,8 +100,9 @@ public class CustomFieldCommandService {
                 command.enabled() == null || command.enabled());
         CustomFieldDefinition saved = customFieldRepository.saveDefinition(definition);
         publish(saved, ACTION_CREATE);
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.custom-field.create",
                 String.valueOf(saved.id()),
                 false,
@@ -143,8 +145,9 @@ public class CustomFieldCommandService {
                 command.enabled() == null ? definition.enabled() : command.enabled());
         CustomFieldDefinition saved = customFieldRepository.saveDefinition(updated);
         publish(saved, ACTION_UPDATE);
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.custom-field.update",
                 String.valueOf(fieldId),
                 false,
@@ -167,7 +170,7 @@ public class CustomFieldCommandService {
     @Transactional
     public void deleteDefinition(
             long tenantId, long fieldId, DeleteCustomFieldDefinitionCommand command) {
-        SystemCommandSupport.requireConfirmed(command.confirmed(), "删除自定义字段定义");
+        CommandSupport.requireConfirmed(command.confirmed(), "删除自定义字段定义");
         CustomFieldDefinition definition = requireDefinition(tenantId, fieldId);
         long affected = customFieldRepository.countValues(tenantId, fieldId);
         customFieldRepository.deleteDefinition(tenantId, fieldId);
@@ -179,8 +182,9 @@ public class CustomFieldCommandService {
                 TenantContext.get(),
                 affected);
         publish(definition, ACTION_DELETE);
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.custom-field.delete",
                 String.valueOf(fieldId),
                 true,
@@ -217,8 +221,9 @@ public class CustomFieldCommandService {
             definition.assertValueAcceptable(entry.getValue());
         }
         customFieldRepository.replaceValues(tenantId, entityType, command.entityId(), values);
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.custom-field.values.replace",
                 entityType + ":" + command.entityId(),
                 false,

@@ -1,14 +1,15 @@
 package com.nexora.system.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.config.ConfigOrigin;
+import com.nexora.core.config.ResolvedConfig;
 import com.nexora.system.application.command.SetSystemConfigCommand;
 import com.nexora.system.domain.SystemErrorCode;
 import com.nexora.system.domain.event.ConfigChangedEvent;
 import com.nexora.system.domain.model.ConfigKey;
-import com.nexora.system.domain.model.ConfigOrigin;
 import com.nexora.system.domain.model.ConfigValueType;
-import com.nexora.system.domain.model.ResolvedConfig;
 import com.nexora.system.domain.model.SystemConfig;
 import com.nexora.system.domain.repository.SystemConfigRepository;
 import com.nexora.system.domain.service.ConfigResolver;
@@ -101,8 +102,9 @@ public class SystemConfigCommandService {
         ConfigOrigin origin = originOf(tenantId);
         eventPublisher.publishEvent(ConfigChangedEvent.of(tenantId, key.value(), origin.name()));
         // 审计只记键与来源：配置值可能是第三方 Key，落进审计就等于泄露
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.config.set",
                 key.value(),
                 false,
@@ -138,8 +140,9 @@ public class SystemConfigCommandService {
         ConfigOrigin origin = originOf(tenantId);
         eventPublisher.publishEvent(
                 ConfigChangedEvent.of(tenantId, configKey.value(), origin.name()));
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.config.delete",
                 configKey.value(),
                 false,

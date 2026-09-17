@@ -1,8 +1,8 @@
 package com.nexora.system.application;
 
+import com.nexora.core.config.ResolvedConfig;
 import com.nexora.system.application.query.SystemConfigView;
 import com.nexora.system.domain.model.ConfigKey;
-import com.nexora.system.domain.model.ResolvedConfig;
 import com.nexora.system.domain.model.SystemConfig;
 import com.nexora.system.domain.repository.SystemConfigRepository;
 import com.nexora.system.domain.service.ConfigResolver;

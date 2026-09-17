@@ -1,5 +1,6 @@
 package com.nexora.system.api;
 
+import com.nexora.core.config.ResolvedConfig;
 import java.util.Optional;
 
 /**

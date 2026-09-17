@@ -1,6 +1,7 @@
 package com.nexora.tenant.adapter.input.web;
 
 import com.nexora.core.common.response.Result;
+import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.security.RequiresPermission;
 import com.nexora.tenant.adapter.input.web.dto.AddMemberRequest;
 import com.nexora.tenant.adapter.input.web.dto.MemberResponse;

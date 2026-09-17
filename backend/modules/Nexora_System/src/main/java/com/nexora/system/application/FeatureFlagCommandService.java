@@ -1,9 +1,10 @@
 package com.nexora.system.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
+import com.nexora.core.config.ConfigOrigin;
 import com.nexora.system.application.command.SetFeatureFlagCommand;
 import com.nexora.system.domain.event.FeatureFlagChangedEvent;
-import com.nexora.system.domain.model.ConfigOrigin;
 import com.nexora.system.domain.model.FeatureFlag;
 import com.nexora.system.domain.model.FlagCode;
 import com.nexora.system.domain.repository.FeatureFlagRepository;
@@ -66,8 +67,9 @@ public class FeatureFlagCommandService {
                 : ConfigOrigin.TENANT;
         eventPublisher.publishEvent(
                 FeatureFlagChangedEvent.of(tenantId, code.value(), command.enabled()));
-        SystemCommandSupport.audit(
+        CommandSupport.audit(
                 auditPublisher,
+                "system",
                 "system.feature-flag.set",
                 code.value(),
                 false,

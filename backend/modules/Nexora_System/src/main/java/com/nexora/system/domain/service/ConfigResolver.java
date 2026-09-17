@@ -1,12 +1,12 @@
 package com.nexora.system.domain.service;
 
+import com.nexora.core.config.ConfigOrigin;
+import com.nexora.core.config.ResolvedConfig;
 import com.nexora.system.domain.model.ConfigKey;
-import com.nexora.system.domain.model.ConfigOrigin;
 import com.nexora.system.domain.model.ConfigValueType;
 import com.nexora.system.domain.model.FeatureFlag;
 import com.nexora.system.domain.model.FlagCode;
 import com.nexora.system.domain.model.FlagResolution;
-import com.nexora.system.domain.model.ResolvedConfig;
 import com.nexora.system.domain.model.SystemConfig;
 import com.nexora.system.domain.repository.FeatureFlagRepository;
 import com.nexora.system.domain.repository.SystemConfigRepository;
