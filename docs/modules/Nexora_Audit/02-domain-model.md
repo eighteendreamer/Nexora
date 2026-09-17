@@ -162,7 +162,7 @@ public enum AuditResult {
 | 端口调用，`success = true` | `SUCCEEDED` | 现有 14 个命令服务的全部调用 |
 | 端口调用，`success = false` | `FAILED` | 目前无调用点，为将来预留 |
 | `PermissionDeniedEvent` 订阅 | **`DENIED`** | 权限拒绝的唯一来源 |
-| 高危操作未二次确认 | `DENIED` | 由 `CONFIRMATION_REQUIRED` 的拒绝路径产生（**需查证**：当前该拒绝是否发事件，若不发则第一阶段可能缺这条） |
+| 高危操作未二次确认 | `DENIED` | 由 `CONFIRMATION_REQUIRED` 的拒绝路径产生（**已查证：当前该路径既不发事件、也不写审计** —— `CommandSupport.requireConfirmed` 只抛异常；故第一阶段 `DENIED` 只有「权限拒绝」一条来源 → 见 [10-open-questions.md](10-open-questions.md) Q12） |
 
 > **`DENIED` 只从事件订阅来，不从端口来**，因为拒绝发生在拦截器/校验层，
 > 那里没有命令服务、拿不到 `AuditEventPublisher`（`01-module-design.md` §4.4）。
@@ -227,7 +227,7 @@ public record AuditTenant(long id, boolean resolved) {
 |---|---|---|
 | `USER` | 有登录态（Sa-Token 有 loginId） | 管理员停用用户 |
 | `SYSTEM` | 无登录态，但在应用进程内（命令服务被定时任务/初始化器调用） | 启动初始化器建内置角色 |
-| `AGENT` | 来自 Agent 通道（**需查证**：Agent 回调是否携带可识别标识） | Agent 执行 SSH 命令 |
+| `AGENT` | 来自 Agent 通道（**已查证：项目未规定 Agent 身份标识形态，M10 未交付**；建议标识取自网关认证而非 Agent 自报 → 见 [10-open-questions.md](10-open-questions.md) Q13） | Agent 执行 SSH 命令 |
 | `ANONYMOUS` | 无登录态且无法归类 | 登录失败（尚未登录） |
 
 ### 6.2 解析顺序
@@ -351,7 +351,7 @@ public record AuditQueryWindow(
 会把当月分区切开——而 PostgreSQL 的分区 detach 是**整分区**操作，
 无法只归档一半。因此可归档的条件是 `rangeEnd < now - onlineDays`。
 
-**按租户配置的保留期与按月分区的冲突（**需查证**）**：
+**按租户配置的保留期与按月分区的冲突（**已查证：项目未规定处置方式** → 见 [10-open-questions.md](10-open-questions.md) Q14）**：
 租户 A 设 30 天、租户 B 设 365 天，而两者数据在**同一个按月分区**里，
 无法只 detach 租户 A 的那部分。本稿的处理：
 

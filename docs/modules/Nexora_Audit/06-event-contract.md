@@ -188,7 +188,7 @@ M05 按 `02-domain-model.md` §5.2 归并为 `0` + `actorType = ANONYMOUS`。
 
 因此 `AuditWriteFailedEvent` 的消费方**必须能在不写库的前提下处理它**：
 M12 记为指标、M13 记为日志、M20 发通知。这是本模块唯一要求
-「订阅方不得写库」的事件（**需查证** M12/M13 的实现是否满足，属它们的交付范围）。
+「订阅方不得写库」的事件（**已查证：M12/M13 尚未交付，无法查证；该约束是 M05 单方要求，需在 M12/M13 设计时显式移交** → 见 [10-open-questions.md](10-open-questions.md) Q10）。
 
 ### 4.3 `AuditArchiveCompletedEvent`
 
