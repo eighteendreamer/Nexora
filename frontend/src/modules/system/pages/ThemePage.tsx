@@ -8,9 +8,13 @@
  * <p>预览直接用编辑中的草稿值渲染，而不是等保存后刷新：管理员要的是「改完长什么样」
  * 的即时反馈，否则每次都得先保存再回滚。
  *
- * <p><strong>已知契约缺口</strong>：`GET/PUT /system/themes` 在
- * `04-api-contract.md` §9 有定义，但后端目前只有 `ThemeEntity` 与启动时写入默认主题，
- * 尚无对应 Controller。接口落地前本页会进入错误态（错误态会展示 traceId，便于定位）。
+ * <p>后端已交付 `GET /system/themes`（平台默认主题 ∪ 租户覆盖，同码租户优先）与
+ * `PUT /system/themes/{themeCode}`（契约 §9.1）。因此：
+ *
+ * - 新租户打开本页看到的是启动时写入的平台默认主题，不会是空列表；
+ * - 保存写的是<strong>本租户的覆盖</strong>，平台默认主题不受影响；
+ * - 变量键必须与后端 `ThemeVariables.ALLOWED_KEYS` 一致（本页取自 `types.ts` 的
+ *   `THEME_VARIABLE_KEYS`），越界会被后端拒绝为 `SYS_THEME_VARIABLE_NOT_ALLOWED`。
  */
 import { useState } from "react";
 

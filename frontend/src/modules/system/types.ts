@@ -133,6 +133,13 @@ export interface FeatureFlag {
   platformEnabled: boolean;
   /** 最终是否生效。 */
   effective: boolean;
+  /**
+   * 说明（租户级优先，未配置时回落平台级），两处都没有时为 null。
+   *
+   * 取值规则与 `enabled` 同源：否则界面会出现「开关值来自租户、说明来自平台」
+   * 这种自相矛盾的展示。
+   */
+  description: string | null;
 }
 
 // ------------------------------------------------------------ 字典

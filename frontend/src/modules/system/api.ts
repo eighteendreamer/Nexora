@@ -1,22 +1,16 @@
 /**
  * Nexora_System 接口调用。
  *
- * 与后端 8 个 Controller 及 `docs/modules/Nexora_System/04-api-contract.md` 对应。
+ * 与后端 9 个 Controller 及 `docs/modules/Nexora_System/04-api-contract.md` 对应。
  * 本文件只做「路径 + 入参 + 返回类型」映射，不含业务判断。
  *
- * 与契约文档的偏差（以后端实现为准，均已在后端注释中标注为待评审项）：
+ * **租户一律取自服务端上下文**（契约 §1.2 决策 D30）：本文件所有调用都不传
+ * `tenantId`，查询参数与请求体都不传。把租户做成可自由传入的参数，等于任何持有
+ * `system:config:view` 的租户管理员都能读写别的租户的配置与主题（跨租户越权），
+ * 而这类越权不会报错，只会静默串数据。
  *
- * 1. `GET /configs` 只接受 `prefix`，**没有 `tenantId` 参数**；
- *    `DELETE /configs/{key}` 同样不接受 `tenantId`。契约 §4.1/§4.3 的示例带了
- *    `tenantId`，但后端刻意把它去掉了——做成可自由传入的参数，等于任何持有
- *    `system:config:view` 的租户管理员都能读别的租户的配置（跨租户越权）。
- *    租户一律取自 `TenantContext`。这里如实跟随后端，不传该参数。
- * 2. `PUT /feature-flags/{code}` 的请求体是 `{ enabled, description }`，
- *    不含契约示例里的 `tenantId`，理由同上。
- *
- * 另：`GET/PUT /system/themes` 目前后端**没有对应 Controller**（只有
- * `ThemeEntity` 与启动时的默认主题写入），本文件按契约 §9 的路径实现，
- * 接口落地前主题页会进入错误态。
+ * 契约里尚未交付的接口（国际化、文件配置，见契约 §9）本文件**不实现**：
+ * 先写一个必然 404 的调用，只会让页面进入错误态，比暂时不提供更糟。
  */
 import { api } from "@/lib/api-client";
 

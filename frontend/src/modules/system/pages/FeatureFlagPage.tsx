@@ -12,10 +12,10 @@
  * - 平台硬关时租户开关**禁用并提示**「平台已全局关闭，租户配置不生效」
  *   （后端决策 D41），而不是让他改完才发现没用。
  *
- * <p>说明：后端 `FeatureFlagResponse` 只有
- * `code / enabled / origin / platformEnabled / effective`，没有 `description`，
- * 因此设计稿里的「说明」列无法渲染（平台开关的权威定义在
- * `nexora.features.global` 配置文件里），这里以「来源」列代替。
+ * <p>列集合与设计稿一致（编码 / 说明 / 平台值 / 租户值 / 最终生效 / 操作）。
+ * 曾经因为响应缺 `description` 而以「来源」列代替「说明」列——说明字段补齐后
+ * 恢复设计稿的列，「来源」列随之移除：它的信息（是否继承平台）已经由
+ * 「租户值」列的「未配置（继承平台）」与「最终生效」列表达，留着只是重复。
  */
 import { Can } from "@/app/permissions/Can";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -23,7 +23,6 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/lib/api-client";
 
-import { ConfigOriginBadge } from "../components/ConfigOriginBadge";
 import { useFeatureFlagList, useSetFeatureFlag } from "../hooks/use-feature-flags";
 import { SYSTEM_PERMISSIONS } from "../permissions";
 import type { FeatureFlag } from "../types";
@@ -47,6 +46,16 @@ export function FeatureFlagPage() {
       cell: (row) => row.code,
     },
     {
+      key: "description",
+      header: "说明",
+      cell: (row) =>
+        row.description ? (
+          <span className="text-sm">{row.description}</span>
+        ) : (
+          <span className="text-xs text-muted-foreground">未填写说明</span>
+        ),
+    },
+    {
       key: "platformEnabled",
       header: "平台值",
       headClassName: "w-24",
@@ -66,12 +75,6 @@ export function FeatureFlagPage() {
         ) : (
           <span className="text-sm">{enabledText(row.enabled)}</span>
         ),
-    },
-    {
-      key: "origin",
-      header: "来源",
-      headClassName: "w-28",
-      cell: (row) => <ConfigOriginBadge origin={row.origin} />,
     },
     {
       key: "effective",

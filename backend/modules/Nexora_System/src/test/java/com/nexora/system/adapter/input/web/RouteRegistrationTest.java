@@ -22,6 +22,8 @@ import com.nexora.system.application.ModuleCommandService;
 import com.nexora.system.application.ModuleQueryService;
 import com.nexora.system.application.SystemConfigCommandService;
 import com.nexora.system.application.SystemConfigQueryService;
+import com.nexora.system.application.ThemeCommandService;
+import com.nexora.system.application.ThemeQueryService;
 import com.nexora.system.domain.repository.CustomFieldRepository;
 import com.nexora.system.domain.repository.CustomStatusRepository;
 import com.nexora.system.domain.repository.CustomTagRepository;
@@ -43,7 +45,7 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 路由契约测试：控制器注册出来的路由必须与 04-api-contract.md §2–§8 一致。 */
+/** 路由契约测试：控制器注册出来的路由必须与 04-api-contract.md §2–§9 一致。 */
 class RouteRegistrationTest {
 
     @Configuration
@@ -97,6 +99,11 @@ class RouteRegistrationTest {
         CustomTagController customTagController() {
             return new CustomTagController(mock(CustomTagRepository.class));
         }
+
+        @Bean
+        ThemeController themeController() {
+            return new ThemeController(mock(ThemeCommandService.class), mock(ThemeQueryService.class));
+        }
     }
 
     @Test
@@ -148,7 +155,9 @@ class RouteRegistrationTest {
                 "GET /api/v1/system/custom-statuses",
                 "POST /api/v1/system/custom-statuses",
                 "GET /api/v1/system/custom-tags",
-                "POST /api/v1/system/custom-tags");
+                "POST /api/v1/system/custom-tags",
+                "GET /api/v1/system/themes",
+                "PUT /api/v1/system/themes/{themeCode}");
         List<String> missing = expected.stream().filter(route -> !routes.contains(route)).toList();
         assertTrue(missing.isEmpty(), "缺失路由：" + missing + "；实际注册：" + routes);
         context.close();

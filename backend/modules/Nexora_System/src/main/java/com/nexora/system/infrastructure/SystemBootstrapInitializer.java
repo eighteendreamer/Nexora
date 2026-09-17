@@ -16,13 +16,15 @@ import com.nexora.system.domain.model.MenuCode;
 import com.nexora.system.domain.model.MenuType;
 import com.nexora.system.domain.model.ModuleRegistration;
 import com.nexora.system.domain.model.SystemConfig;
+import com.nexora.system.domain.model.Theme;
+import com.nexora.system.domain.model.ThemeCode;
+import com.nexora.system.domain.model.ThemeVariables;
 import com.nexora.system.domain.repository.DictionaryRepository;
 import com.nexora.system.domain.repository.FeatureFlagRepository;
 import com.nexora.system.domain.repository.MenuRepository;
 import com.nexora.system.domain.repository.ModuleRegistrationRepository;
 import com.nexora.system.domain.repository.SystemConfigRepository;
-import java.sql.Timestamp;
-import java.time.Instant;
+import com.nexora.system.domain.repository.ThemeRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +33,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,19 +72,27 @@ public class SystemBootstrapInitializer {
 
     private static final Logger log = LoggerFactory.getLogger(SystemBootstrapInitializer.class);
 
-    /** 初始化操作人，便于在审计与数据里与人工操作区分。 */
-    private static final String SYSTEM_OPERATOR = "system";
-
     /** 平台保留租户标识，承载平台默认值。 */
     private static final long PLATFORM_TENANT_ID = SystemConfig.PLATFORM_TENANT_ID;
 
     /** 默认主题编码与变量（变量取值遵循 {@code 07-ui-pages.md} §1 的设计基线）。 */
     private static final String DEFAULT_THEME_CODE = "default";
 
-    private static final String DEFAULT_THEME_VARIABLES =
-            "{\"primaryColor\":\"#111827\",\"textColorBase\":\"#1F2937\","
-                    + "\"textColor2\":\"#6B7280\",\"borderColor\":\"#E5E7EB\","
-                    + "\"borderRadius\":\"6px\"}";
+    private static final String DEFAULT_THEME_NAME = "默认主题";
+
+    /**
+     * 默认主题变量。
+     *
+     * <p>用 {@code Map} 而不是拼 JSON 字符串：落库时会经过
+     * {@code ThemeVariables} 的白名单校验，键名写错在<strong>启动时</strong>就会失败，
+     * 而不是等到前端把这段 JSON 直接写进内联样式才发现。
+     */
+    private static final Map<String, String> DEFAULT_THEME_VARIABLES = Map.of(
+            "primaryColor", "#111827",
+            "textColorBase", "#1F2937",
+            "textColor2", "#6B7280",
+            "borderColor", "#E5E7EB",
+            "borderRadius", "6px");
 
     /**
      * 平台默认系统参数清单。
@@ -134,9 +143,10 @@ public class SystemBootstrapInitializer {
     /**
      * 菜单初始数据：本模块自己的页面入口。
      *
-     * <p>只登记<strong>已有接口</strong>的页面。主题 / 国际化 / 文件配置的页面在
+     * <p>只登记<strong>已有接口</strong>的页面。国际化 / 文件配置的页面在
      * {@code 07-ui-pages.md} 里已设计，但接口尚未交付——先登记菜单会造出一个点进去
-     * 必然报错的入口，比暂时不显示更糟。它们的接口落地时在这里补一行即可。
+     * 必然报错的入口，比暂时不显示更糟。它们的接口落地时在这里补一行即可
+     * （主题接口本轮已交付，故已登记）。
      */
     private static final List<MenuSeed> INITIAL_MENUS = List.of(
             new MenuSeed("system", null, "系统管理", MenuType.DIRECTORY,
@@ -156,14 +166,17 @@ public class SystemBootstrapInitializer {
                     "system:dictionary:view", 50, true),
             new MenuSeed("system:custom-fields", "system", "自定义字段", MenuType.MENU,
                     "/system/custom-fields", "ListPlus", "menu.system.customFields",
-                    "system:custom-field:view", 60, true));
+                    "system:custom-field:view", 60, true),
+            new MenuSeed("system:themes", "system", "主题", MenuType.MENU,
+                    "/system/themes", "Palette", "menu.system.themes",
+                    "system:config:view", 70, true));
 
     private final SystemConfigRepository systemConfigRepository;
     private final FeatureFlagRepository featureFlagRepository;
     private final DictionaryRepository dictionaryRepository;
     private final MenuRepository menuRepository;
     private final ModuleRegistrationRepository moduleRegistrationRepository;
-    private final JdbcTemplate jdbcTemplate;
+    private final ThemeRepository themeRepository;
     private final ModuleRegistry moduleRegistry;
     private final FeatureFlagProperties featureFlagProperties;
     private final SysRedisCache cache;
@@ -176,7 +189,7 @@ public class SystemBootstrapInitializer {
      * @param dictionaryRepository          字典仓储
      * @param menuRepository                菜单仓储
      * @param moduleRegistrationRepository  模块注册仓储
-     * @param jdbcTemplate                  JDBC 模板（仅用于写 jsonb 列，见 {@link #ensureDefaultTheme()}）
+     * @param themeRepository               主题仓储
      * @param moduleRegistry                模块注册中心（M00）
      * @param featureFlagProperties         平台开关配置（M00）
      * @param cache                         配置读缓存
@@ -188,7 +201,7 @@ public class SystemBootstrapInitializer {
             DictionaryRepository dictionaryRepository,
             MenuRepository menuRepository,
             ModuleRegistrationRepository moduleRegistrationRepository,
-            JdbcTemplate jdbcTemplate,
+            ThemeRepository themeRepository,
             ModuleRegistry moduleRegistry,
             FeatureFlagProperties featureFlagProperties,
             SysRedisCache cache) {
@@ -197,7 +210,7 @@ public class SystemBootstrapInitializer {
         this.dictionaryRepository = dictionaryRepository;
         this.menuRepository = menuRepository;
         this.moduleRegistrationRepository = moduleRegistrationRepository;
-        this.jdbcTemplate = jdbcTemplate;
+        this.themeRepository = themeRepository;
         this.moduleRegistry = moduleRegistry;
         this.featureFlagProperties = featureFlagProperties;
         this.cache = cache;
@@ -328,44 +341,23 @@ public class SystemBootstrapInitializer {
     /**
      * 补齐默认主题（不覆盖已有值）。
      *
-     * <p><strong>这里用 {@code JdbcTemplate} 写裸 SQL，而不是走 {@code ThemeMapper}</strong>，
-     * 原因有两个：
-     * <ol>
-     *   <li>领域层还没有 {@code ThemeRepository}（主题的接口尚未交付），而本次交付不允许
-     *       改动 {@code domain/}；</li>
-     *   <li>{@code sys_theme.variables} 是 {@code jsonb}，实体把它映射为 {@code String}，
-     *       MyBatis-Flex 会按 {@code varchar} 绑定参数，PostgreSQL 直接拒绝
-     *       （{@code column "variables" is of type jsonb but expression is of type
-     *       character varying}）。这里用 {@code ?::jsonb} 显式转型。</li>
-     * </ol>
-     * 待主题的领域模型与仓储补齐后，本方法应改回走仓储。
+     * <p>走 {@link ThemeRepository} 而不是裸 SQL：主题的领域模型与仓储本轮已交付，
+     * 经仓储写入会顺带过一遍 {@code ThemeVariables} 的白名单校验——默认主题的变量键
+     * 若拼错，启动时就报错，而不是留到前端把非法键写进内联样式。
      *
      * @return 是否新建
      */
     private boolean ensureDefaultTheme() {
-        Integer existing = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM core.sys_theme WHERE tenant_id = ? AND theme_code = ?",
-                Integer.class,
-                PLATFORM_TENANT_ID,
-                DEFAULT_THEME_CODE);
-        if (existing != null && existing > 0) {
+        ThemeCode code = ThemeCode.of(DEFAULT_THEME_CODE);
+        if (themeRepository.find(PLATFORM_TENANT_ID, code).isPresent()) {
             return false;
         }
-        Timestamp now = Timestamp.from(Instant.now());
-        jdbcTemplate.update(
-                "INSERT INTO core.sys_theme"
-                        + " (tenant_id, theme_code, name, variables, is_default,"
-                        + "  created_at, created_by, updated_at, updated_by)"
-                        + " VALUES (?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?)",
+        themeRepository.save(Theme.of(
                 PLATFORM_TENANT_ID,
-                DEFAULT_THEME_CODE,
-                "默认主题",
-                DEFAULT_THEME_VARIABLES,
-                true,
-                now,
-                SYSTEM_OPERATOR,
-                now,
-                SYSTEM_OPERATOR);
+                code,
+                DEFAULT_THEME_NAME,
+                ThemeVariables.of(DEFAULT_THEME_VARIABLES),
+                true));
         return true;
     }
 

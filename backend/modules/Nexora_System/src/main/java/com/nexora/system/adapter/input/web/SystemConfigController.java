@@ -30,12 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>对应 {@code 04-api-contract.md} §4，权限见 §11。
  *
- * <p><strong>租户标识一律取自 {@link TenantContext}，不接受请求参数自报</strong>：
- * 契约 §4.1 的示例里带了 {@code tenantId} 查询参数，但那是「平台管理员查看某个租户」
- * 的场景；把它做成可自由传入的参数，等于任何持有 {@code system:config:view} 的
- * 租户管理员都能读取别的租户的配置（跨租户越权）。平台默认（{@code tenantId = 0}）
- * 由平台管理员自身的上下文天然命中，不需要额外参数。
- * <strong>此点与契约 §4.1 示例存在偏差，需评审确认</strong>：若确需跨租户查看，
+ * <p><strong>租户标识一律取自 {@link TenantContext}，不接受任何客户端输入</strong>
+ * （契约 §1.2 决策 D30）：把 {@code tenantId} 做成可自由传入的查询参数，等于任何持有
+ * {@code system:config:view} 的租户管理员都能读取、甚至改写别的租户的配置（跨租户越权），
+ * 而这类越权不会报错，只会静默串数据。平台默认（{@code tenantId = 0}）由平台管理员
+ * 自身的上下文天然命中，不需要额外参数。若确需「平台管理员查看指定租户」，
  * 应另开一个受平台级权限保护、且带审计的接口，而不是放宽本接口。
  *
  * <p>响应一律带 {@code origin} 与 {@code platformValue}：没有它们，管理员改完配置

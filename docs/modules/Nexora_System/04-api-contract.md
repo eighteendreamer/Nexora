@@ -20,13 +20,20 @@
 | 规则 | 说明 |
 |---|---|
 | DTO 与领域模型分离 | 请求/响应 DTO 不暴露领域实体（§44） |
-| 租户上下文 | 所有读写都带 `TenantContext`，**不接受请求体自报租户** |
-| 两级配置 | 读取返回**含来源标记**（见 §3.2）；写入显式指定 `tenantId`（`0` = 平台默认） |
+| 租户上下文 | **租户一律取自服务端上下文（`TenantContext`），任何接口都不接受客户端指定 `tenantId`**——查询参数、请求体、请求头都不行 |
+| 两级配置 | 读取返回**含来源标记**（见 §4.2）；写入落到「服务端上下文给出的租户」（`0` = 平台默认，由平台管理员自身的上下文命中） |
 | 校验 | 写接口使用 Jakarta Validation |
 | 审计 | 配置变更、模块启停、Feature Flag 变更、字段定义变更均审计 |
 | 布尔字段 | 装箱类型 + `@NotNull`，避免漏传被静默当作 false |
 | 高危操作 | 关闭模块、删除字段定义、删除字典类型需 `confirmed: true` |
 | 敏感配置 | 读取返回掩码；写入仅接受 `vault://` 引用（见 §4.4） |
+
+**为什么租户只能来自服务端上下文（决策 D30）**：把 `tenantId` 做成可自由传入的参数，
+等于任何持有 `system:config:view` 的租户管理员都能读取、甚至改写**别的租户**的配置与主题
+（跨租户越权）。这类越权不会报错，只会静默串数据，事后也难从日志里看出来。
+平台默认值（`tenantId = 0`）由平台管理员自身的上下文天然命中，不需要额外参数；
+若将来确需「平台管理员查看指定租户」，应另开一个受平台级权限保护、且带审计的接口，
+而不是放宽现有接口。
 
 ### 1.3 本模块错误码
 
@@ -116,8 +123,10 @@ POST /api/v1/system/modules/{moduleName}/disable
 ### 4.1 查询
 
 ```
-GET /api/v1/system/configs?tenantId=0&prefix=storage.
+GET /api/v1/system/configs?prefix=storage.
 ```
+
+租户取自服务端上下文（§1.2）；**没有 `tenantId` 查询参数**。
 
 响应（**带来源标记**）：
 
@@ -154,8 +163,11 @@ GET /api/v1/system/configs?tenantId=0&prefix=storage.
 
 ```
 PUT    /api/v1/system/configs/{key}     设置（含租户覆盖）
-DELETE /api/v1/system/configs/{key}?tenantId=7   删除租户覆盖 → 回落平台默认
+DELETE /api/v1/system/configs/{key}     删除租户覆盖 → 回落平台默认
 ```
+
+两者都**不接受 `tenantId` 参数**（§1.2）：写的是「调用方自己这个租户」的覆盖，
+删的也是「调用方自己这个租户」的覆盖。
 
 写入请求：`{ "value": "10485760", "valueType": "NUMBER", "description": "……" }`
 
@@ -170,11 +182,14 @@ DELETE /api/v1/system/configs/{key}?tenantId=7   删除租户覆盖 → 回落�
 ## 5. Feature Flag
 
 ```
-GET /api/v1/system/feature-flags?tenantId=7
+GET /api/v1/system/feature-flags
 PUT /api/v1/system/feature-flags/{code}
 ```
 
-写入请求：`{ "tenantId": 7, "enabled": true, "description": "……" }`
+两者都**不接受 `tenantId`**（§1.2）：读的是「调用方自己这个租户」的判定结果，
+写的是「调用方自己这个租户」的覆盖值。
+
+写入请求：`{ "enabled": true, "description": "……" }`
 
 响应额外带**最终判定结果**：
 
@@ -184,13 +199,17 @@ PUT /api/v1/system/feature-flags/{code}
   "enabled": true,
   "origin": "TENANT",
   "platformEnabled": false,
-  "effective": false
+  "effective": false,
+  "description": "AI 助手"
 }
 ```
 
 **`effective` 是本接口的重点**：平台硬关时即使租户配置为 `true`，`effective` 也是 `false`。
 把「配置值」与「最终是否生效」分开返回，管理界面才能明确告诉管理员
 「你开了，但平台关了，所以不生效」——否则他会反复改配置并怀疑系统有 bug。
+
+`enabled` 为 `null` 表示该租户未配置，此时看 `platformEnabled` 与 `origin`。
+`description` 是开关的说明，取值规则与 `enabled` 同源：**租户级优先，未配置时回落平台级**。
 
 ---
 
@@ -201,11 +220,14 @@ GET    /api/v1/system/dictionaries
 POST   /api/v1/system/dictionaries
 GET    /api/v1/system/dictionaries/{typeId}/items
 POST   /api/v1/system/dictionaries/{typeId}/items
-PATCH  /api/v1/system/dictionary-items/{itemId}
-DELETE /api/v1/system/dictionary-items/{itemId}
+PATCH  /api/v1/system/dictionary-items/{itemId}?typeId={typeId}
+DELETE /api/v1/system/dictionary-items/{itemId}?typeId={typeId}
 DELETE /api/v1/system/dictionaries/{typeId}?confirmed=true
 ```
 
+- 项级操作（`PATCH` / `DELETE`）**必须同时给出所属类型 `typeId`**：仓储没有
+  「按项标识直查」的方法，只能按类型列出后定位；顺带还能确认这个项确实属于
+  该类型与本租户，避免拿着别的租户的 `itemId` 来改或删
 - 内置字典类型（`builtIn = true`）不可删除 → `SYS_DICTIONARY_BUILT_IN_IMMUTABLE`
 - 删除字典类型会连带删除其所有项（外键 CASCADE），需二次确认
 
@@ -276,8 +298,52 @@ GET /api/v1/system/file-configs
 PUT /api/v1/system/file-configs/{key}
 ```
 
-主题变量**只允许白名单内的键**（如 `primaryColor`、`borderRadius`），
-越界返回 `SYS_THEME_VARIABLE_NOT_ALLOWED`。不支持任意 CSS —— 那是注入风险。
+> 交付状态：主题的两条接口**已交付**；国际化与文件配置的四条接口**尚未交付**
+> （无 Controller），调用方不要依赖。
+
+### 9.1 主题
+
+主题是两级配置：`tenantId = 0` 为平台默认主题，租户可覆盖成自己的品牌主题。
+`GET` 返回「平台默认主题 ∪ 租户覆盖」，**同码时租户优先**；租户取自服务端上下文（§1.2）。
+
+响应：
+
+```json
+[
+  {
+    "themeCode": "default",
+    "name": "默认主题",
+    "variables": { "primaryColor": "#111827", "borderRadius": "6px" },
+    "isDefault": true
+  }
+]
+```
+
+`PUT` 请求体：`{ "name": "品牌主题", "variables": { "primaryColor": "#2563EB" } }`
+
+- `name` 可省略（省略即沿用原名）；`variables` **必填**——漏传时宁可报错，
+  也不接受被静默当成「清空所有变量」
+- `variables` 为空对象或某个键的值为空串，都表示「该变量沿用设计基线」
+- **只能覆盖已存在的主题编码**：契约不提供新建主题的接口，未知编码返回
+  `SYS_THEME_NOT_FOUND`。主题是「平台定义的展示契约」，开放新建会让编码失去约束
+- 不支持删除主题：删掉会让租户的主题页变成空列表，而平台默认主题仍然存在，
+  语义上「删除」只是「恢复继承」——需要时再补接口
+
+**主题变量只允许白名单内的键**，越界返回 `SYS_THEME_VARIABLE_NOT_ALLOWED`：
+
+| 白名单键 | 含义 |
+|---|---|
+| `primaryColor` | 主色 |
+| `textColorBase` | 正文颜色 |
+| `textColor2` | 次要文字颜色 |
+| `borderColor` | 边框颜色 |
+| `borderRadius` | 圆角 |
+
+**不支持任意 CSS —— 那是注入风险**：这些取值会被前端直接写进内联样式，
+放行任意键就等于让持有 `system:config:manage` 的人改写任意元素的观感
+（隐藏告警、伪装按钮），而这类问题在代码评审里看不出来。
+白名单的权威定义在后端 `ThemeVariables.ALLOWED_KEYS`，
+必须与前端 `types.ts` 的 `THEME_VARIABLE_KEYS` 保持一致。
 
 ---
 
@@ -351,3 +417,5 @@ public interface MenuCatalogFacade {
 | D27 | 敏感配置是否允许界面写入 | 仅接受 `vault://` 引用 | 允许明文（否决） |
 | D28 | 模块启停接口是否要求被操作模块的权限 | 不要求（避免死结） | 要求 |
 | D29 | 菜单是否提供改码接口 | 不提供 | 提供（会打断角色配置） |
+| D30 | 配置类接口是否接受客户端指定 `tenantId` | **不接受**，一律取服务端上下文 | 接受（跨租户越权，否决） |
+| D31 | 主题是否支持任意 CSS | 不支持，只开放白名单变量（§9.1） | 支持（注入风险） |

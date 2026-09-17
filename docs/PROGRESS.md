@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-09-16
+**最后更新**：2026-09-17
 
 ---
 
@@ -16,6 +16,7 @@
 | 2 | M01 Nexora_Tenant | ✅ 前后端完成，联通已实测 |
 | 3 | M02 Nexora_Organization | ✅ 前后端完成（未联调实测） |
 | 4 | M03 Nexora_IAM | ✅ 前后端完成（未联调实测） |
+| 5 | M04 Nexora_System | ✅ 前后端完成，契约缺口已收口（未联调实测） |
 
 后续顺序见 AGENTS.md「开发顺序」。**M01 完成后才进入 M02**，不按功能清单随意开工。
 
@@ -414,3 +415,118 @@ cd frontend && npm run test
 | 登录期租户解析 | 设计稿的登录请求体只有 `username/password`，但登录名租户内唯一，故实现用 `X-Tenant-Id` 请求头承载租户——**需评审确认** |
 | **角色配置页读菜单目录的权限** | 菜单树改从 M04 的 `GET /api/v1/system/menus/tree` 读取，该接口要 `system:menu:view`。目前只有 `PLATFORM_ADMIN` 与 `TENANT_OWNER` 持有它——而这两者正好是仅有的持有 `iam:role:manage`（能改菜单配置）的角色，因此**保存路径不受影响**；但只读角色（如 `TENANT_ADMIN` 持有 `iam:role:view`）打开该 Tab 会看到「菜单目录加载失败」。需要人工确认：是给只读角色补 `system:menu:view`，还是在该 Tab 上按 `iam:role:manage` 控制显隐 |
 | 前后端联调 | 按用户要求暂不做 |
+
+---
+
+## 七、M04 Nexora_System
+
+> 依据：实施文档 §14（M04 System）。设计文档：`docs/modules/Nexora_System/01-09`（2230 行）。
+> 本轮是 M04 交付后的**契约收口**：修掉三处「契约与实现不一致」，并补齐主题的整条链路。
+
+### 后端实现
+
+| 分层 | 内容 |
+|---|---|
+| 领域模型 | 值对象 `MenuCode` / `ConfigKey` / `FlagCode` / `DictionaryCode` / `CustomFieldCode` / `ThemeCode` / `ThemeVariables`；聚合 `Menu` / `ModuleRegistration` / `SystemConfig` / `FeatureFlag` / `DictionaryType` / `DictionaryItem` / `CustomFieldDefinition` / `CustomFieldValue` / `CustomStatus` / `CustomTag` / `Theme` |
+| 领域服务 | `ConfigResolver`：**全模块唯一的回落实现**，平台默认（`tenant_id = 0`）+ 租户覆盖 |
+| 持久化 | 13 个实体 + Mapper + 仓储实现；迁移 `V400`–`V404`（V404 放宽配置键字符集以支持 kebab-case） |
+| 应用层 | 12 个用例服务 + 本轮新增 `ThemeQueryService` / `ThemeCommandService` |
+| API | 9 个 Controller（本轮新增 `ThemeController`）；权限点见 `05-permission-matrix.md` |
+| 对外契约 | `SystemConfigFacade` / `FeatureFlagFacade` / `DictionaryFacade` / `CustomFieldFacade` / `MenuCatalogFacade` |
+| 缓存 | 3 个 Cached 仓储装饰器 + `SysCacheInvalidationListener`（事件 → 缓存键的完整映射表） |
+| 初始化 | `SystemBootstrapInitializer`：平台默认参数/开关、内置字典、默认主题、模块注册、菜单初始数据；幂等且**不覆盖已有值** |
+| 模块启停 | `SystemModuleGuardInterceptor` 覆盖 `/api/v1/system/**`：停用后写操作 `MODULE_DISABLED`、读操作放行 |
+
+### 本轮收口：三处契约与实现不一致
+
+**1. 主题页没有后端 Controller —— 已补齐整条链路**
+
+契约 §9 定义了 `GET /system/themes` 与 `PUT /system/themes/{themeCode}`，但后端此前只有
+`ThemeEntity`、`core.sys_theme` 与启动时写入默认主题。本轮补齐：
+
+| 层 | 新增 |
+|---|---|
+| 领域 | `ThemeCode`（编码值对象）、`ThemeVariables`（**白名单不变式**）、`Theme`（两级聚合）、`ThemeRepository`、`ThemeChangedEvent` |
+| 应用 | `ThemeQueryService`（平台默认 ∪ 租户覆盖，同码租户优先）、`ThemeCommandService`（只覆盖已有主题，未知编码 `SYS_THEME_NOT_FOUND`） |
+| API | `ThemeController` + `ThemeResponse` / `UpdateThemeRequest`；权限 `system:config:view` / `system:config:manage` |
+| 持久化 | `ThemeRepositoryImpl` + `JsonbStringTypeHandler`（见下） |
+| 初始化 | `ensureDefaultTheme()` 由裸 SQL 改回走仓储；菜单初始数据补 `system:themes` |
+
+白名单是**主色 / 正文色 / 次要文字色 / 边框色 / 圆角**五个键，定义在
+`ThemeVariables.ALLOWED_KEYS`，越界抛 `SYS_THEME_VARIABLE_NOT_ALLOWED`。
+校验放在**值对象构造器**里而不是应用服务里：只要拿得到 `ThemeVariables` 就一定是白名单内的键，
+不存在「某条写入路径忘了校验」的可能；读取侧同样过一遍，手工改库塞进去的越界键也不会被放行给前端
+（那些值会被前端直接写进内联样式，放开等于任意 CSS 注入）。
+
+**2. 契约文档与实现不一致（改文档）—— 已修正**
+
+后端 `GET/DELETE /configs` 与 `PUT /feature-flags/{code}` 刻意不接受 `tenantId`
+（防止跨租户越权），而契约 §4/§5 的示例仍带 `?tenantId=`。已修正为与实现一致，
+并在 §1.2 写明原则、新增决策 D30：
+
+> **租户一律取自服务端上下文（`TenantContext`），任何接口都不接受客户端指定 `tenantId`**
+> ——查询参数、请求体、请求头都不行。
+
+顺带修正的同类问题：
+
+| 位置 | 问题 | 处理 |
+|---|---|---|
+| §4.1 / §4.3 / §5 | 示例带 `tenantId` 查询参数 / 请求体字段 | 去掉，并说明租户来源 |
+| §1.2 | 交叉引用写成「见 §3.2」，实际内容在 §4.2 | 改为 §4.2 |
+| §1.2 | 「写入显式指定 `tenantId`」与实现相反 | 改为「写入落到服务端上下文给出的租户」 |
+| §5 | 响应示例缺 `description` | 补上并说明取值规则 |
+| §6 | `PATCH/DELETE /dictionary-items/{itemId}` 未写必填的 `typeId` | 补上并说明理由 |
+| §9 | 未标注 i18n / file-configs 接口尚未交付 | 明确标注「尚未交付」 |
+| §9 | 主题一节只有一句白名单说明 | 重写为 §9.1：请求/响应形状、只覆盖不新建、白名单键表 |
+| `07-ui-pages.md` §7 | 「恢复默认」按钮写成 `DELETE /configs/{key}?tenantId=x` | 去掉 `tenantId` |
+| §12 | 新增 D30（租户来源）、D31（主题不支持任意 CSS） | — |
+
+**3. `FeatureFlagResponse` 缺 `description` —— 已补齐**
+
+领域模型 `FeatureFlag` 本来就有 `description`，但响应 DTO 没带出来，导致前端开关页
+渲染不出设计稿（`07-ui-pages.md` §4.4）里的「说明」列。链路：`FlagResolution` 增加
+`description` → `ConfigResolver` 填充 → `FeatureFlagResponse` 透出。
+**取值规则与 `enabled` 同源**（租户级优先，未配置或说明为空时回落平台级）：
+两者若各取一处，界面会出现「开关值来自租户、说明来自平台」这种自相矛盾的展示。
+
+前端同步：`types.ts` 的 `FeatureFlag` 加 `description`；开关页恢复设计稿的列集合
+（编码 / 说明 / 平台值 / 租户值 / 最终生效 / 操作），并**移除此前用来代替「说明」的「来源」列**
+——它的信息已由「租户值」列的「未配置（继承平台）」与「最终生效」列表达。
+
+### 顺手修掉的其它不一致
+
+| 项 | 说明 |
+|---|---|
+| **自定义字段的 `jsonb` 写入实际是坏的** | `sys_custom_field_definition.options/validation` 是 `jsonb`，而 MyBatis 默认按 `varchar` 绑定 `String` 参数，PostgreSQL 拒绝隐式转换。**实测复现**：创建带选项的单选字段报 `column "options" is of type jsonb but expression is of type character varying`。已用同一个 `JsonbStringTypeHandler` 修复并补集成测试 |
+| `ThemeChangedEvent` 有契约无实现 | `06-event-contract.md` §2 已定义，代码里没有。已补 |
+| 前端导航有 `/system/themes`，后端菜单初始数据没有 | 已补 `system:themes` 菜单项（`system:config:view`） |
+| `07-ui-pages.md` §4.4 的「说明」列渲染不出 | 见上（第 3 处） |
+
+### 测试与验证结果
+
+| 类型 | 数量 | 结果 |
+|---|---|---|
+| 领域单测（模块内） | 16 | 全绿（`ConfigResolverTest` 10 + `ThemeVariablesTest` 6） |
+| 路由契约测试 | 2 | 全绿（期望路由表已含 §9 的两条） |
+| 集成测试（新增） | 7 | 全绿（主题 HTTP 全链路 6 + 自定义字段 jsonb 往返 1） |
+| 前端契约测试（新增） | 6 | 全绿（含「所有调用都不传 `tenantId`」） |
+| **全量后端** | **398** | **BUILD SUCCESS**（Core 17 / Tenant 19 / Organization 145 / IAM 42 / **System 18** / **App 157**） |
+| 前端全量 | **41** | `npm run test` 通过（原 35 + 新增 6） |
+| 静态检查 | — | Checkstyle 0 error；lint 0 error（3 条既有 shadcn 警告）；typecheck / format:check / build 通过 |
+
+主题的集成测试**必须跑真实数据库**：`sys_theme.variables` 是 `jsonb`，
+`varchar` → `jsonb` 的绑定失败在单元测试与内存桩里永远看不见（M01 就是因此把同类列
+从 `jsonb` 降成了 `text`）。因此新增 `JsonbStringTypeHandler`
+（`setObject(..., Types.OTHER)`，不引用驱动私有类 `PGobject`）并写往返用例锁定。
+
+### 未完成事项
+
+| 项 | 说明 |
+|---|---|
+| 前后端联调 | 按用户要求暂不做；本轮只跑单测与静态检查 |
+| 国际化 / 文件配置接口 | 契约 §9 已定义但**无 Controller**（契约中已标注「尚未交付」）。前端 `api.ts` 刻意不实现这两个调用 |
+| 主题读缓存 | `06-event-contract.md` §5 给出映射 `ThemeChangedEvent → nexora:sys:theme:{tenantId}`，但主题读路径**尚未引入缓存**，因此 `SysCacheKeys` 与 `SysCacheInvalidationListener` 里刻意没加对应行（加了就是一行永不生效的死代码）。待主题读缓存落地时一并补 |
+| `ThemeChangedEvent` 暂无订阅者 | 事件已按契约发布，但既无本模块缓存可失效、前端 SSE 推送也未实现（决策 D38 规划中） |
+| 主题白名单未含「字号档位」 | `07-ui-pages.md` §4.7 提到「字号档位」，但设计基线（§7）只定了颜色与圆角，前端也没有对应渲染。开放一个没有渲染实现的变量，管理员改了看不到效果，比不提供更糟，故暂不开放 |
+| 平台默认主题的 `created_by` | 默认主题改走仓储后不再写 `created_by`（原裸 SQL 写 `system`），与菜单/字典/参数等其它启动数据的处理一致（均为 `null`）。如需区分「系统写入」与「人工写入」，应统一在仓储层支持操作人，而不是只在主题一处特殊处理 |
+

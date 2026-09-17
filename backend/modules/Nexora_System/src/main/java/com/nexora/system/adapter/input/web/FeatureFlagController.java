@@ -28,9 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>对应 {@code 04-api-contract.md} §5，权限见 §11。
  *
- * <p><strong>租户标识一律取自 {@link TenantContext}</strong>：契约 §5 的写入请求体示例里
- * 带了 {@code tenantId}，本实现刻意不接收——写接口只接受上下文或路径参数里的租户
- * （契约 §1.2），放进请求体迟早会被透传成跨租户写入。
+ * <p><strong>租户标识一律取自 {@link TenantContext}</strong>（契约 §1.2 决策 D30）：
+ * 查询参数与请求体都不接受 {@code tenantId}，放进请求体迟早会被透传成跨租户写入。
  *
  * <p><strong>响应必须带 {@code effective}</strong>：平台硬关时租户配置可能是
  * {@code true} 而 {@code effective} 是 {@code false}。把「配置值」与「最终是否生效」

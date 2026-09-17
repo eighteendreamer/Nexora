@@ -164,7 +164,7 @@ frontend/src/modules/system/
 | 前端行为 | 对应后端契约 |
 |---|---|
 | 来源徽标 | `GET /configs` 返回的 `origin` |
-| 「恢复默认」按钮 | `DELETE /configs/{key}?tenantId=x` |
+| 「恢复默认」按钮 | `DELETE /configs/{key}`（租户取自服务端上下文，不接受 `tenantId` 参数，见 `04-api-contract.md` §1.2） |
 | 显示继承值 | 响应里的 `platformValue` |
 | 开关的「最终生效」列 | `GET /feature-flags` 返回的 `effective` |
 | 敏感配置只接受 vault 引用 | `SYS_CONFIG_SENSITIVE_NOT_ALLOWED` |

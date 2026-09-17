@@ -142,34 +142,58 @@ public class ConfigResolver {
     /**
      * 解析功能开关的完整判定结果（含「配置值」与「最终是否生效」）。
      *
+     * <p>说明（{@code description}）与 {@code enabled} <strong>同源</strong>：
+     * 租户级优先、未配置时回落平台级。两者若各取一处，界面会出现
+     * 「开关值来自租户、说明来自平台」这种自相矛盾的展示。
+     *
      * @param tenantId 租户标识
      * @param code     开关编码
      * @return 判定结果
      */
     public FlagResolution resolveFlag(long tenantId, FlagCode code) {
-        boolean platformEnabled =
-                flagRepository.find(PLATFORM_TENANT_ID, code).map(FeatureFlag::enabled).orElse(false);
+        Optional<FeatureFlag> platform = flagRepository.find(PLATFORM_TENANT_ID, code);
+        boolean platformEnabled = platform.map(FeatureFlag::enabled).orElse(false);
+        Optional<FeatureFlag> tenantLevel = tenantId == PLATFORM_TENANT_ID
+                ? Optional.empty()
+                : flagRepository.find(tenantId, code);
 
         // 平台硬关：租户配置无法覆盖
         if (!platformEnabled) {
-            Boolean tenantEnabled =
-                    tenantId == PLATFORM_TENANT_ID
-                            ? null
-                            : flagRepository.find(tenantId, code).map(FeatureFlag::enabled).orElse(null);
             return new FlagResolution(
-                    code, tenantEnabled, false, false, ConfigOrigin.PLATFORM_DEFAULT);
+                    code,
+                    tenantLevel.map(FeatureFlag::enabled).orElse(null),
+                    false,
+                    false,
+                    ConfigOrigin.PLATFORM_DEFAULT,
+                    descriptionOf(tenantLevel, platform));
         }
 
-        if (tenantId == PLATFORM_TENANT_ID) {
-            return new FlagResolution(code, null, true, true, ConfigOrigin.PLATFORM_DEFAULT);
-        }
-
-        Optional<FeatureFlag> tenantLevel = flagRepository.find(tenantId, code);
         if (tenantLevel.isEmpty()) {
-            // 租户未配置 → 回落平台默认（平台已开，故生效）
-            return new FlagResolution(code, null, true, true, ConfigOrigin.PLATFORM_DEFAULT);
+            // 平台自身读取，或租户未配置 → 回落平台默认（平台已开，故生效）
+            return new FlagResolution(
+                    code,
+                    null,
+                    true,
+                    true,
+                    ConfigOrigin.PLATFORM_DEFAULT,
+                    descriptionOf(tenantLevel, platform));
         }
+        FeatureFlag tenantFlag = tenantLevel.get();
         return new FlagResolution(
-                code, tenantLevel.get().enabled(), true, tenantLevel.get().enabled(), ConfigOrigin.TENANT);
+                code,
+                tenantFlag.enabled(),
+                true,
+                tenantFlag.enabled(),
+                ConfigOrigin.TENANT,
+                descriptionOf(tenantLevel, platform));
+    }
+
+    /** 说明取自与生效值同一条记录：租户级优先，未配置或说明为空时回落平台级。 */
+    private static String descriptionOf(
+            Optional<FeatureFlag> tenantLevel, Optional<FeatureFlag> platform) {
+        return tenantLevel
+                .map(FeatureFlag::description)
+                .filter(description -> description != null && !description.isBlank())
+                .orElseGet(() -> platform.map(FeatureFlag::description).orElse(null));
     }
 }

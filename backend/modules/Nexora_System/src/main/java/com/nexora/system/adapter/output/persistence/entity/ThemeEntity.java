@@ -1,8 +1,10 @@
 package com.nexora.system.adapter.output.persistence.entity;
 
+import com.mybatisflex.annotation.Column;
 import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
+import com.nexora.system.adapter.output.persistence.JsonbStringTypeHandler;
 import java.time.Instant;
 
 /**
@@ -10,9 +12,13 @@ import java.time.Instant;
  *
  * <p>复合主键 {@code (tenant_id, theme_code)}。
  *
- * <p>{@code variables} 是 {@code jsonb}，按 M03 的先例映射为 {@code String}：
- * 主题变量只做白名单校验后整体透传给前端，领域层不需要结构化解析它，
- * 引入 JSON 类型转换只会多一层无收益的映射。
+ * <p>{@code variables} 是 {@code jsonb}，映射为 {@code String}：主题变量经白名单校验后
+ * 整体透传给前端，领域层不需要按列查询它，引入 JSON 类型转换只会多一层无收益的映射。
+ *
+ * <p><strong>{@code variables} 必须显式指定 {@link JsonbStringTypeHandler}</strong>：
+ * MyBatis 默认的 {@code StringTypeHandler} 会把参数声明成 {@code varchar}，
+ * 而 PostgreSQL 不允许 {@code varchar} 隐式转 {@code jsonb}，写入会直接报
+ * 「column "variables" is of type jsonb but expression is of type character varying」。
  */
 @Table(value = "sys_theme", schema = "core")
 public class ThemeEntity {
@@ -25,7 +31,8 @@ public class ThemeEntity {
 
     private String name;
 
-    /** 主题变量 JSON 对象，仅允许白名单内的键，由应用层校验。 */
+    /** 主题变量 JSON 对象，仅允许白名单内的键，由领域层校验。 */
+    @Column(typeHandler = JsonbStringTypeHandler.class)
     private String variables;
 
     private Boolean isDefault;
