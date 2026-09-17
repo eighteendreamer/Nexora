@@ -17,6 +17,7 @@
 | 3 | M02 Nexora_Organization | ✅ 前后端完成（未联调实测） |
 | 4 | M03 Nexora_IAM | ✅ 前后端完成（未联调实测） |
 | 5 | M04 Nexora_System | ✅ 前后端完成，契约缺口已收口（未联调实测） |
+| 6 | M05 Nexora_Audit | 📝 设计文档完成（9 份），待评审后编码 |
 
 后续顺序见 AGENTS.md「开发顺序」。**M01 完成后才进入 M02**，不按功能清单随意开工。
 
@@ -529,4 +530,133 @@ cd frontend && npm run test
 | `ThemeChangedEvent` 暂无订阅者 | 事件已按契约发布，但既无本模块缓存可失效、前端 SSE 推送也未实现（决策 D38 规划中） |
 | 主题白名单未含「字号档位」 | `07-ui-pages.md` §4.7 提到「字号档位」，但设计基线（§7）只定了颜色与圆角，前端也没有对应渲染。开放一个没有渲染实现的变量，管理员改了看不到效果，比不提供更糟，故暂不开放 |
 | 平台默认主题的 `created_by` | 默认主题改走仓储后不再写 `created_by`（原裸 SQL 写 `system`），与菜单/字典/参数等其它启动数据的处理一致（均为 `null`）。如需区分「系统写入」与「人工写入」，应统一在仓储层支持操作人，而不是只在主题一处特殊处理 |
+
+---
+
+## 八、M05 Nexora_Audit
+
+> 依据：实施文档 §15（M05 Audit）、§4（模块化原则）、§36（数据库总体分区）、§38（ES 边界）、
+> §57（Secrets）、§60（日志生命周期）。参考项目：1Panel / Harbor（§9 模块总表）。
+> 本轮为**设计阶段**：产出 9 份设计文档，**未写任何 Java / TS 代码**，未改动已有文件（除本进度文档）。
+
+### 设计文档
+
+`docs/modules/Nexora_Audit/` 下 9 份，共 **3765 行**，标注 **116 项**待评审决策（D1–D116）：
+
+| 文档 | 行数 | 重点内容 |
+|---|---|---|
+| `01-module-design.md` | 682 | 写入路径与可靠性、只增不改、租户与平台级隔离、敏感值二次防护、分区与索引特征 |
+| `02-domain-model.md` | 464 | `AuditLog` / `AuditArchiveBatch` 两个聚合、脱敏与归一领域服务、只 append 的仓储 |
+| `03-database-design.md` | 585 | `core.audit_log` 按月 RANGE 分区、3 个索引、敏感值库层 CHECK、归档批次表 |
+| `04-api-contract.md` | 460 | 查询 / 详情 / 视角 / 统计 / 导出 / 归档接口；**明确声明不提供修改与删除接口** |
+| `05-permission-matrix.md` | 249 | `audit:*` 四个权限点、平台级权限边界、M03 `IamPermissionCatalog` 必做改动 |
+| `06-event-contract.md` | 344 | 端口 vs 领域事件的机制澄清、只订阅 `PermissionDeniedEvent`、防重复落库 |
+| `07-ui-pages.md` | 331 | 6 个页面（审计/登录/高危/拒绝/平台级/归档）、详情抽屉、导出确认 |
+| `08-reference-projects.md` | 215 | Harbor 领域模型 + 1Panel 信息架构（GPL-3.0，仅借鉴不复制）、一致性检查 |
+| `09-test-plan.md` | 435 | 「不丢」的两条对立用例、分区裁剪 `EXPLAIN` 断言、不可变性的架构测试 |
+
+### §15 业务范围（原文）
+
+```text
+登录日志 / 登录失败 / 操作日志 / 权限拒绝 / API 调用
+高危操作 / SSH 命令 / 部署操作 / 文件操作 / 数据库查询
+```
+
+高危操作必须二次确认：删除服务器、重启服务器、删除容器、停止项目、回滚部署、删除制品、执行数据库查询。
+
+### 与已有代码的对齐（设计基线来自实际代码，不是记忆）
+
+| 事实 | 位置 | 对设计的影响 |
+|---|---|---|
+| 审计载体是 **Core 的端口**（同步方法调用），不是领域事件 | `Nexora_Core` `AuditEventPublisher` | 决定了写入路径的事务语义（D1） |
+| 14 个命令服务已在调用 `CommandSupport.audit(...)` | M01–M04 | M05 **不改任何调用点**，只提供端口实现 |
+| 端口用 `@ConditionalOnMissingBean` 注册兜底 | `NexoraCoreConfiguration` | M05 只需声明自己的 Bean，**Core 一行不用改** |
+| `AuditEvent.tenantId` 是 `String` 且**可为 null** | `AuditEvent` | 需归一为 `bigint`（无法解析 → `0` 平台级） |
+| `AuditEvent` **没有 IP / traceId / operatorId** | `AuditEvent` | M05 侧补全（不改 Core 契约，决策 D3） |
+| `success` 在 `CommandSupport.audit` 里**硬编码为 true** | `CommandSupport` | 落库映射为三态 `result`，`DENIED` 只来自事件订阅 |
+| 权限拒绝**只发事件、不调审计端口** | `PermissionCheckerImpl.publishDenied` | M05 必须订阅 `PermissionDeniedEvent`（唯一订阅） |
+| 仓库无任何分区表先例 | 全部迁移脚本 | M05 是第一个使用 `PARTITION BY RANGE` 的模块 |
+
+### 最关键的设计决策
+
+**D1｜审计写入用独立事务（`REQUIRES_NEW`），不是与业务共事务。**
+
+`AuditEventPublisher` 是同步端口，调用点在业务 `@Transactional` 内。
+真实代码里 `AuthCommandService.login()` 在记录「登录失败」后**抛异常回滚**——
+若审计与业务共事务，**登录失败审计会随回滚一起消失**，而它恰恰是 §15 的第一类需求。
+因此偏差方向被定为「**宁可多记，不可漏记**」：业务回滚不影响审计，审计失败降级到
+`NEXORA_AUDIT` 结构化日志 + 指标 + 进程内事件（不依赖 DB，因为 DB 可能正是故障源）。
+
+**D2｜只增不改靠「没有方法 + 没有列 + 架构测试」三层，不靠约定。**
+
+仓储只有 `append` 一个写方法；表**没有 `updated_at` / `updated_by`**
+（与 M01–M04 的通用约定刻意不同）；架构测试断言「仓储不得有 update/delete 方法」。
+归档是唯一的删除手段，且走**分区 `DETACH`**（不是行级 `DELETE`），
+由状态机强制「先校验再删」，并**自身产生审计记录**。
+
+**D3｜M05 只订阅 `PermissionDeniedEvent` 一个事件，其余一律不订阅。**
+
+M03/M04 的事件契约写着「M05 订阅本模块全部事件」——这与代码事实不符：
+登录、改密、角色变更**已经**走了端口。若再订阅 `UserLoggedInEvent`，
+同一次登录会落**两条**审计（`iam.auth.login` + `USER_LOGGED_IN`），
+且「审计条数」指标永久翻倍。权限拒绝是唯一例外，因为它发生在**拦截器**里，
+那里没有命令服务、拿不到 `AuditEventPublisher`。
+**需要同步修正 M03/M04 的事件契约文档**（详见 `06-event-contract.md` §6.2）。
+
+### 其它关键决策（摘要）
+
+| 决策 | 选择 |
+|---|---|
+| Schema | `core`（与 M01–M04 一致；`core` 的 schema 注释已含「审计（M01-M05）」） |
+| 迁移号段 | **V500–V599**，目录 `db/migration/audit/`（与 M03=V3xx、M04=V4xx 的分段约定一致） |
+| 错误码 | `AuditErrorCode` 定义在本模块 `com.nexora.audit.domain`，不堆进 Core |
+| 分区 | 按月 RANGE，**建 DEFAULT 分区兜底 + 非空告警**（不丢 > 整齐） |
+| 索引 | **只建 3 个**（写入是常态、查询是例外，每个索引都是写放大） |
+| 查询纪律 | **必须带时间范围，上限 90 天**，用错误码把分区纪律变成契约 |
+| 敏感值防护 | 四层：应用脱敏（锚定键值形态）+ 截断 + **库层 CHECK** + 架构测试 |
+| 脱敏边界 | 裸关键词「密码」与 `vault://` 引用**不脱敏**（过度脱敏会让 detail 信息量归零） |
+| 租户隔离 | 接口**一律不接受客户端传 `tenantId`**（沿用 M04 决策 D30）；平台级查询另开受控接口 |
+| 平台级审计 | `tenant_id = 0`；租户管理员不可见；平台方跨租户查询**自身留痕且标 `highRisk`** |
+| 保留期 | Hot 180 天 / Archive ≥ 3 年（**需查证**，实施文档未规定审计保留期）；走 M04 两级配置 |
+| ES | 第一阶段**不引入**；PG 为唯一权威，ES 第二阶段做只读副本（§38） |
+| 数据范围 | **不接入**（`audit_log` 无 `organization_id`，且历史记录的部门归属无法正确反推） |
+| 缓存 | **刻意不缓存**（冷路径 + 强一致：「刚发生的事查不到」是审计最常见的用法） |
+
+### 需要同步修改的其它模块（编码时必做）
+
+| 模块 | 改动 | 原因 |
+|---|---|---|
+| M03 `IamPermissionCatalog` | `PLATFORM_ADMIN` 补 `audit:`；`TENANT_LEVEL_CROSS` 补 `audit:log:view`；`TENANT_OWNER` 单独补 `audit:log:export` | 否则「权限点注册了但没人有」——管理员进不去审计页且**不报错**（M04 已踩过） |
+| M03 `06-event-contract.md` §4 | 「M05 订阅本模块全部事件」→ 仅 `PermissionDeniedEvent` | 避免同一次登录落两条审计 |
+| M04 `06-event-contract.md` §4 | 「M05 订阅本模块全部事件」→ **不订阅** | 同上 |
+| M00 Core | **无需改动** | `@ConditionalOnMissingBean` 已支持替换兜底实现 |
+
+### 未完成事项
+
+| 项 | 说明 |
+|---|---|
+| 编码 | 本轮为设计阶段，**未写任何代码**，`backend/modules/Nexora_Audit/` 仍只有 `pom.xml` 与 `package-info.java` |
+| 设计评审 | 116 项决策待评审；其中 D1（事务边界）、D2（Schema 归属）、D3（补全 `AuditEvent` 缺口的方式）为**阻塞项** |
+| 前后端联调 | 未开始（无实现） |
+| `STREAM` 通道 | API 调用 / SSH / 部署 / 文件 / 数据库查询审计**只定接口不实现**（无真实量级数据，不凭空造批量参数） |
+| ES 检索副本 | 第二阶段（§38） |
+| 对象存储归档 | 依赖 M19 Storage（P2，未交付）；第一阶段导出到本地/挂载路径 |
+| 自动归档调度 | 只提供幂等运维脚本，未引入调度器（定时任务选型**需查证**） |
+
+### 需查证事项（未编造，已标注）
+
+| # | 事项 |
+|---|---|
+| 1 | **审计保留期数字**：§59 给的是监控数据、§60 给的是日志，**均非审计**。本稿按 §60 的 180 天上取为 Hot、按行业惯例取 Archive 3 年 |
+| 2 | **§36 的 `audit` schema** 是否意味着「审计必须物理隔离」（独立备份/权限）？本稿选了 `core`（决策 D2） |
+| 3 | **「API 调用」审计的范围**：§15 列了但未说明是全量还是采样。本稿默认关闭，由 Feature Flag 控制 |
+| 4 | **定时任务选型**：§46 是否规划 Quartz / Spring Scheduling？影响归档调度 |
+| 5 | **实际审计量级**：影响分区粒度（月 vs 天）与是否上 ES |
+| 6 | **导出上限 100,000 行** 是否合理 |
+| 7 | **`AuditContextFilter` 的顺序**：必须在租户/登录态解析之后，否则操作人与租户兜底解析取不到值 |
+| 8 | **DB 账号是否可授予「无 DELETE 权限」**（不可变性的库层防线之一） |
+| 9 | **`ck_audit_log_time_order` 的 5 分钟** 是否足以吸收集群时钟偏差 |
+| 10 | **M12/M13 是否能在不写库的前提下处理 `AuditWriteFailedEvent`**（该事件的订阅方不得写库） |
+| 11 | **`AuditEvent` 是否应改由 Core 扩展**（加 IP/traceId/operatorId）：本稿选 M05 侧补全，代价是 14 个调用点不动、收益是 Core 保持纯领域契约 |
+| 12 | **§15 高危操作未二次确认时是否发事件**：若不发，`DENIED` 的这条来源第一阶段会缺 |
 
