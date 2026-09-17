@@ -331,7 +331,7 @@ public interface ModuleRegistrationRepository {
 
 | 值对象 | 约束 |
 |---|---|
-| `ConfigKey` | `^[a-z][a-z0-9.]{2,127}$`，点分命名空间（如 `storage.upload.max-size`） |
+| `ConfigKey` | `^[a-z][a-z0-9.-]{2,127}$`，点分命名空间（如 `storage.upload.max-size`） |
 | `FlagCode` | `^[a-z][a-z0-9._-]{2,63}$` |
 | `MenuCode` | `^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)*$`（与 M03 一致） |
 | `DictionaryCode` | `^[A-Z][A-Z0-9_]{1,63}$` |
