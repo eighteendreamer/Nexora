@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 
 import { iamModule } from "@/modules/iam/module";
 import { organizationModule } from "@/modules/organization/module";
+import { systemModule } from "@/modules/system/module";
 import { tenantModule } from "@/modules/tenant/module";
 
 /**
@@ -40,7 +41,12 @@ export interface FrontendModule {
  * 已注册模块清单（编译期注册）。
  * 新增模块时在此登记，并保持 name 与后端 ModuleRegistry 一致。
  */
-export const REGISTERED_MODULES: FrontendModule[] = [tenantModule, organizationModule, iamModule];
+export const REGISTERED_MODULES: FrontendModule[] = [
+  tenantModule,
+  organizationModule,
+  iamModule,
+  systemModule,
+];
 
 /** 后端模块描述符，对应 NexoraModule 的 JSON 形状。 */
 export interface BackendModule {
