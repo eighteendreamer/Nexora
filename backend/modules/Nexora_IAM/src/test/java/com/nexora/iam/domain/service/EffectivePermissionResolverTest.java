@@ -216,7 +216,7 @@ class EffectivePermissionResolverTest {
         }
 
         @Override
-        public com.nexora.iam.domain.repository.PageSlice<User> page(
+        public com.nexora.core.common.pagination.PageSlice<User> page(
                 long tenantId,
                 com.nexora.iam.domain.model.UserStatus status,
                 String keyword,

@@ -1,6 +1,7 @@
 package com.nexora.organization.application;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.organization.application.query.EmployeeDepartmentView;
 import com.nexora.organization.application.query.EmployeeDetail;
 import com.nexora.organization.application.query.EmployeeTeamView;
@@ -18,7 +19,6 @@ import com.nexora.organization.domain.repository.EmployeeQuery;
 import com.nexora.organization.domain.repository.EmployeeRepository;
 import com.nexora.organization.domain.repository.EmployeeTeamRepository;
 import com.nexora.organization.domain.repository.OrganizationInvitationRepository;
-import com.nexora.organization.domain.repository.PageSlice;
 import com.nexora.organization.domain.repository.PositionRepository;
 import com.nexora.organization.domain.repository.TeamRepository;
 import java.util.Comparator;

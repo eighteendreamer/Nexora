@@ -4,6 +4,7 @@ import static com.nexora.organization.adapter.output.persistence.entity.table.Or
 
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.organization.adapter.output.persistence.entity.OrganizationEntity;
 import com.nexora.organization.adapter.output.persistence.mapper.OrganizationMapper;
 import com.nexora.organization.domain.model.Organization;
@@ -11,7 +12,6 @@ import com.nexora.organization.domain.model.OrganizationCode;
 import com.nexora.organization.domain.model.OrganizationName;
 import com.nexora.organization.domain.model.OrganizationStatus;
 import com.nexora.organization.domain.repository.OrganizationRepository;
-import com.nexora.organization.domain.repository.PageSlice;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;

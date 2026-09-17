@@ -4,6 +4,7 @@ import static com.nexora.iam.adapter.output.persistence.entity.table.UserEntityT
 
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.iam.adapter.output.persistence.entity.UserEntity;
 import com.nexora.iam.adapter.output.persistence.mapper.UserMapper;
 import com.nexora.iam.domain.model.DisplayName;
@@ -13,7 +14,6 @@ import com.nexora.iam.domain.model.Phone;
 import com.nexora.iam.domain.model.User;
 import com.nexora.iam.domain.model.UserStatus;
 import com.nexora.iam.domain.model.Username;
-import com.nexora.iam.domain.repository.PageSlice;
 import com.nexora.iam.domain.repository.UserRepository;
 import java.util.List;
 import java.util.Optional;

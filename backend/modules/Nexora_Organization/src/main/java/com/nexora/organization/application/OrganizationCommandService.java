@@ -1,5 +1,6 @@
 package com.nexora.organization.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.organization.application.command.ChangeOrganizationStatusCommand;
@@ -111,8 +112,13 @@ public class OrganizationCommandService {
         organizationRepository.save(organization);
         CommandSupport.publish(eventPublisher, organization.pullDomainEvents());
 
-        CommandSupport.audit(auditPublisher, "organization.create",
-                String.valueOf(organization.getId()), false, "创建企业 " + code.value());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.create",
+                String.valueOf(organization.getId()),
+                false,
+                "创建企业 " + code.value());
         return organization;
     }
 
@@ -190,6 +196,7 @@ public class OrganizationCommandService {
         CommandSupport.publish(eventPublisher, organization.pullDomainEvents());
         CommandSupport.audit(
                 auditPublisher,
+                "organization",
                 "organization." + command.action().name().toLowerCase(Locale.ROOT),
                 String.valueOf(organizationId),
                 true,
@@ -282,8 +289,13 @@ public class OrganizationCommandService {
         team.disable(command.reason(), operatorId);
         teamRepository.save(team);
         CommandSupport.publish(eventPublisher, team.pullDomainEvents());
-        CommandSupport.audit(auditPublisher, "organization.team.disable",
-                String.valueOf(teamId), true, command.reason());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.team.disable",
+                String.valueOf(teamId),
+                true,
+                command.reason());
         return team;
     }
 
@@ -379,8 +391,13 @@ public class OrganizationCommandService {
         position.disable(command.reason(), operatorId);
         positionRepository.save(position);
         CommandSupport.publish(eventPublisher, position.pullDomainEvents());
-        CommandSupport.audit(auditPublisher, "organization.position.disable",
-                String.valueOf(positionId), true, command.reason());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.position.disable",
+                String.valueOf(positionId),
+                true,
+                command.reason());
         return position;
     }
 

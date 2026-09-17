@@ -1,6 +1,7 @@
 package com.nexora.tenant.adapter.input.web;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.core.common.response.PageResult;
 import com.nexora.core.common.response.Result;
 import com.nexora.core.security.CurrentOperatorResolver;
@@ -20,7 +21,6 @@ import com.nexora.tenant.application.command.UpdateTenantCommand;
 import com.nexora.tenant.domain.TenantErrorCode;
 import com.nexora.tenant.domain.model.Tenant;
 import com.nexora.tenant.domain.model.TenantStatus;
-import com.nexora.tenant.domain.repository.PageSlice;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

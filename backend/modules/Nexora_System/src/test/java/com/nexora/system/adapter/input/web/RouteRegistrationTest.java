@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexora.core.common.exception.GlobalExceptionHandler;
+import com.nexora.core.module.ModuleGuardInterceptor;
 import com.nexora.core.module.ModuleRegistry;
 import com.nexora.system.application.CustomFieldCommandService;
 import com.nexora.system.application.CustomFieldQueryService;
@@ -175,7 +176,7 @@ class RouteRegistrationTest {
                         .setControllerAdvice(new GlobalExceptionHandler())
                         .addMappedInterceptors(
                                 new String[] {"/api/v1/system/**"},
-                                new SystemModuleGuardInterceptor(registry))
+                                new ModuleGuardInterceptor("system", registry))
                         .build();
         mockMvc.perform(get("/api/v1/system/menus"))
                 .andExpect(status().isOk())

@@ -1,5 +1,6 @@
 package com.nexora.tenant.domain.repository;
 
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.tenant.domain.model.Tenant;
 import com.nexora.tenant.domain.model.TenantCode;
 import com.nexora.tenant.domain.model.TenantStatus;

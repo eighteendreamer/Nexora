@@ -1,5 +1,6 @@
 package com.nexora.organization.domain.repository;
 
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.organization.domain.model.Employee;
 import com.nexora.organization.domain.model.EmployeeNo;
 import java.util.List;

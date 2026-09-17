@@ -1,5 +1,6 @@
 package com.nexora.organization.domain.repository;
 
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.organization.domain.model.Organization;
 import com.nexora.organization.domain.model.OrganizationCode;
 import com.nexora.organization.domain.model.OrganizationStatus;

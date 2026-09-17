@@ -1,5 +1,6 @@
 package com.nexora.organization.adapter.input.web;
 
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.core.common.response.PageResult;
 import com.nexora.core.common.response.Result;
 import com.nexora.core.security.CurrentOperatorResolver;
@@ -17,7 +18,6 @@ import com.nexora.organization.application.command.CreateOrganizationCommand;
 import com.nexora.organization.application.command.UpdateOrganizationCommand;
 import com.nexora.organization.domain.model.Organization;
 import com.nexora.organization.domain.model.OrganizationStatus;
-import com.nexora.organization.domain.repository.PageSlice;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

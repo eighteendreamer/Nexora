@@ -4,13 +4,13 @@ import static com.nexora.tenant.adapter.output.persistence.entity.table.TenantEn
 
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.tenant.adapter.output.persistence.entity.TenantEntity;
 import com.nexora.tenant.adapter.output.persistence.mapper.TenantMapper;
 import com.nexora.tenant.domain.model.Tenant;
 import com.nexora.tenant.domain.model.TenantCode;
 import com.nexora.tenant.domain.model.TenantName;
 import com.nexora.tenant.domain.model.TenantStatus;
-import com.nexora.tenant.domain.repository.PageSlice;
 import com.nexora.tenant.domain.repository.TenantRepository;
 import java.util.List;
 import java.util.Optional;

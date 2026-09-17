@@ -1,6 +1,7 @@
 package com.nexora.tenant.application;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.core.tenant.TenantContext;
 import com.nexora.tenant.application.query.ResolvedFeature;
 import com.nexora.tenant.application.query.ResolvedSetting;
@@ -12,7 +13,6 @@ import com.nexora.tenant.domain.model.TenantFeature;
 import com.nexora.tenant.domain.model.TenantMember;
 import com.nexora.tenant.domain.model.TenantSetting;
 import com.nexora.tenant.domain.model.TenantStatus;
-import com.nexora.tenant.domain.repository.PageSlice;
 import com.nexora.tenant.domain.repository.TenantFeatureRepository;
 import com.nexora.tenant.domain.repository.TenantMemberRepository;
 import com.nexora.tenant.domain.repository.TenantRepository;

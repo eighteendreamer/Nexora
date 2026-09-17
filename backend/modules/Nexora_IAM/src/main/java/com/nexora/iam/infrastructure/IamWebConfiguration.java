@@ -1,5 +1,6 @@
 package com.nexora.iam.infrastructure;
 
+import com.nexora.core.module.ModuleGuardInterceptor;
 import com.nexora.core.module.ModuleRegistry;
 import com.nexora.core.security.PermissionChecker;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,7 +13,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  *
  * <p>注册三类拦截器：
  * <ol>
- *   <li>{@link IamModuleGuardInterceptor}——模块启停守卫，路径限定本模块 API；</li>
+ *   <li>{@link ModuleGuardInterceptor}——模块启停守卫，路径限定本模块 API；</li>
  *   <li>{@link OrganizationContextInterceptor}——企业上下文解析，路径为
  *       {@code /api/v1/**}：权限判定可能发生在任何模块的接口上，而企业维度体现在
  *       M02 的 URL 里，因此必须全前缀生效；它只在路径命中
@@ -47,7 +48,7 @@ public class IamWebConfiguration implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new IamModuleGuardInterceptor(moduleRegistry))
+        registry.addInterceptor(new ModuleGuardInterceptor("iam", moduleRegistry))
                 .addPathPatterns("/api/v1/iam/**");
 
         registry.addInterceptor(new OrganizationContextInterceptor())

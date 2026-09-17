@@ -1,10 +1,10 @@
 package com.nexora.iam.application;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.iam.domain.IamErrorCode;
 import com.nexora.iam.domain.model.User;
 import com.nexora.iam.domain.model.UserStatus;
-import com.nexora.iam.domain.repository.PageSlice;
 import com.nexora.iam.domain.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

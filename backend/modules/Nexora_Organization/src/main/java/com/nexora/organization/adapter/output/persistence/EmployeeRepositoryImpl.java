@@ -6,6 +6,7 @@ import static com.nexora.organization.adapter.output.persistence.entity.table.Em
 
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.organization.adapter.output.persistence.entity.EmployeeDepartmentEntity;
 import com.nexora.organization.adapter.output.persistence.entity.EmployeeEntity;
 import com.nexora.organization.adapter.output.persistence.entity.EmployeeTeamEntity;
@@ -20,7 +21,6 @@ import com.nexora.organization.domain.model.EmployeeStatus;
 import com.nexora.organization.domain.model.Phone;
 import com.nexora.organization.domain.repository.EmployeeQuery;
 import com.nexora.organization.domain.repository.EmployeeRepository;
-import com.nexora.organization.domain.repository.PageSlice;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;

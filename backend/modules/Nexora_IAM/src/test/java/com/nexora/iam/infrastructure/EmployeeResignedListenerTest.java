@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nexora.core.audit.AuditEvent;
 import com.nexora.core.audit.AuditEventPublisher;
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.iam.application.UserCommandService;
 import com.nexora.iam.domain.model.PasswordHash;
 import com.nexora.iam.domain.model.User;
 import com.nexora.iam.domain.model.UserStatus;
 import com.nexora.iam.domain.model.Username;
-import com.nexora.iam.domain.repository.PageSlice;
 import com.nexora.iam.domain.repository.UserRepository;
 import com.nexora.iam.domain.service.PasswordPolicy;
 import com.nexora.organization.api.DepartmentSnapshot;

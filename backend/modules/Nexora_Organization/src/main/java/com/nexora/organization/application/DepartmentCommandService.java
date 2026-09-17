@@ -1,5 +1,6 @@
 package com.nexora.organization.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.organization.application.command.CreateDepartmentCommand;
@@ -112,8 +113,13 @@ public class DepartmentCommandService {
         departmentRepository.save(department);
 
         CommandSupport.publish(eventPublisher, department.pullDomainEvents());
-        CommandSupport.audit(auditPublisher, "organization.department.create",
-                String.valueOf(department.getId()), false, "创建部门 " + code.value());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.department.create",
+                String.valueOf(department.getId()),
+                false,
+                "创建部门 " + code.value());
         return department;
     }
 
@@ -185,8 +191,13 @@ public class DepartmentCommandService {
 
         departmentTreeService.moveTo(department, newParent, operatorId);
         CommandSupport.publish(eventPublisher, department.pullDomainEvents());
-        CommandSupport.audit(auditPublisher, "organization.department.move",
-                String.valueOf(departmentId), true, command.reason());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.department.move",
+                String.valueOf(departmentId),
+                true,
+                command.reason());
         return department;
     }
 
@@ -228,8 +239,13 @@ public class DepartmentCommandService {
         department.disable(command.reason(), operatorId);
         departmentRepository.save(department);
         CommandSupport.publish(eventPublisher, department.pullDomainEvents());
-        CommandSupport.audit(auditPublisher, "organization.department.disable",
-                String.valueOf(departmentId), true, command.reason());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.department.disable",
+                String.valueOf(departmentId),
+                true,
+                command.reason());
         return department;
     }
 

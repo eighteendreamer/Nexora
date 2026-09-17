@@ -1,5 +1,6 @@
 package com.nexora.iam.domain.repository;
 
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.iam.domain.model.User;
 import com.nexora.iam.domain.model.UserStatus;
 import com.nexora.iam.domain.model.Username;

@@ -1,5 +1,6 @@
 package com.nexora.organization.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.organization.application.command.CreateEmployeeCommand;
 import com.nexora.organization.application.command.DisableEmployeeCommand;

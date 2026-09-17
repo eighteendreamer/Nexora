@@ -1,5 +1,6 @@
 package com.nexora.iam.adapter.input.web;
 
+import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.core.common.response.PageResult;
 import com.nexora.core.common.response.Result;
 import com.nexora.core.security.CurrentOperatorResolver;
@@ -17,7 +18,6 @@ import com.nexora.iam.application.command.ResetPasswordCommand;
 import com.nexora.iam.application.command.UpdateUserCommand;
 import com.nexora.iam.domain.model.User;
 import com.nexora.iam.domain.model.UserStatus;
-import com.nexora.iam.domain.repository.PageSlice;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;

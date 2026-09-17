@@ -1,5 +1,6 @@
 package com.nexora.tenant.infrastructure;
 
+import com.nexora.core.module.ModuleGuardInterceptor;
 import com.nexora.core.module.ModuleRegistry;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -22,7 +23,7 @@ public class TenantWebConfiguration implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new TenantModuleGuardInterceptor(moduleRegistry))
+        registry.addInterceptor(new ModuleGuardInterceptor("tenant", moduleRegistry))
                 .addPathPatterns("/api/v1/tenants/**");
     }
 }

@@ -28,9 +28,9 @@ import org.springframework.context.ApplicationEventPublisher;
  * </ul>
  * 放在 Core 后，各模块只传自己的资源类型与动作名，语义只有一处实现。
  *
- * <p>本类曾以 package-private 副本的形式存在于 Nexora_IAM（M03）与 Nexora_System（M04），
- * 两份实现除审计资源类型外完全相同；因 package-private 无法跨模块复用，只能照抄。
- * 上提后副本已删除，调用方一律引用本类。
+ * <p>本类曾以 package-private 副本的形式存在于 Nexora_Organization（M02）、Nexora_IAM（M03）
+ * 与 Nexora_System（M04），三份实现除审计资源类型外完全相同；因 package-private
+ * 无法跨模块复用，只能照抄。上提后副本已删除，调用方一律引用本类。
  *
  * <p><strong>为什么不做成基类</strong>：命令服务之间没有「is-a」关系，
  * 用继承复用横切逻辑会让子类被迫继承一个它并不需要的父类型。
