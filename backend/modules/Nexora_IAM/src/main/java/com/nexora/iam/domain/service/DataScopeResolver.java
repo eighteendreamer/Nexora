@@ -62,7 +62,13 @@ public class DataScopeResolver {
                 .orElse(DataScopeType.SELF);
 
         return switch (widest) {
-            case ALL, CUSTOM -> DataScope.all();
+            case ALL -> DataScope.all();
+            // CUSTOM 第一阶段不实现解析（DataScopeType 的决策 D12）。这里折叠为「仅本人」
+            // 而不是「全部」——本文件上面刚写过「失败方向必须指向最小可见范围」，
+            // 而折叠为 ALL 会让「配置了自定义范围」的角色拿到全租户数据：
+            // 越权且静默，配置者从界面上看不出自己给的权限比预期大。
+            // 收紧成 SELF 的代价是「该角色看到的数据比预期少」，这是可接受的失败方向。
+            case CUSTOM -> DataScope.self(userId);
             case ORGANIZATION -> resolveOrganizationScope(tenantId, assignments);
             case DEPARTMENT -> resolveDepartmentScope(assignments);
             case DEPARTMENT_AND_SUB -> resolveDepartmentAndSubScope(tenantId, assignments);
