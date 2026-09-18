@@ -1,0 +1,261 @@
+package com.nexora.audit.application;
+
+import com.nexora.audit.domain.AuditErrorCode;
+import com.nexora.audit.domain.AuditSettings;
+import com.nexora.audit.domain.model.ArchivePartitionName;
+import com.nexora.audit.domain.model.AuditArchiveBatch;
+import com.nexora.audit.domain.repository.AuditArchiveBatchRepository;
+import com.nexora.audit.domain.repository.AuditArchiveStore;
+import com.nexora.audit.domain.service.AuditRetentionPolicy;
+import com.nexora.core.application.CommandSupport;
+import com.nexora.core.audit.AuditEventPublisher;
+import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.pagination.PageSlice;
+import java.io.UncheckedIOException;
+import java.time.Instant;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Service;
+
+/**
+ * 归档批次编排。
+ *
+ * <p>状态机（{@code 03-database-design.md} §5、{@code 04-api-contract.md} §8）：
+ *
+ * <pre>
+ * PENDING ──导出──▶ EXPORTED ──校验──▶ VERIFIED ──detach──▶ DETACHED ──purge──▶ PURGED
+ *    └──────────────────────── 任一步失败 ────────────────────────▶ FAILED
+ * </pre>
+ *
+ * <p><strong>不允许跳步</strong>：状态推进由 {@link AuditArchiveBatch} 的各转换方法
+ * 自行校验，例如 {@code VERIFIED.detach(...)} 之外的调用会抛
+ * {@code AUDIT_ARCHIVE_STATE_INVALID}。把规则放在领域对象里而不是服务里，
+ * 是为了让「非法推进」在编译与单元测试层面就无法表达。
+ *
+ * <p><strong>刻意不加类级 {@code @Transactional}</strong>：
+ * 归档是「多步、可观察、每步留痕」的运维流程，不是一次原子业务操作。
+ * 若整个流程共用一个事务，导出失败时写入的 {@code FAILED} 状态会随事务一起回滚，
+ * 结果是「批次消失了」——而管理员最需要知道的恰恰是「这批失败了、失败在哪一步」。
+ * 因此每一步各自提交（仓储调用各自成事务），失败也能留下痕迹。
+ * 代价是流程中途崩溃会停在某个中间态，但中间态本身是可见且可继续的
+ * （例如停在 {@code EXPORTED} 可以重新校验）。
+ */
+@Service
+public class AuditArchiveService {
+
+    /** 归档相关审计的资源类型。 */
+    private static final String RESOURCE_TYPE = "audit";
+
+    private final AuditArchiveBatchRepository batchRepository;
+    private final AuditArchiveStore archiveStore;
+    private final AuditSettings settings;
+    private final AuditEventPublisher auditPublisher;
+
+    public AuditArchiveService(
+            AuditArchiveBatchRepository batchRepository,
+            AuditArchiveStore archiveStore,
+            AuditSettings settings,
+            AuditEventPublisher auditPublisher) {
+        this.batchRepository = batchRepository;
+        this.archiveStore = archiveStore;
+        this.settings = settings;
+        this.auditPublisher = auditPublisher;
+    }
+
+    /**
+     * 创建归档批次并立即导出。
+     *
+     * <p>校验顺序是刻意的——**先查可归档性，再动文件**：
+     * 分区不存在或还没到归档期就直接拒绝，避免先导出一个不该导的分区再回滚。
+     *
+     * @param rawPartitionName 分区名（{@code audit_log_YYYY_MM}）
+     * @param targetUri        归档目标（部署环境相关，由调用方给出）
+     * @param confirmed        是否已二次确认
+     * @param operator         操作人
+     * @return 批次
+     */
+    public AuditArchiveBatch create(
+            String rawPartitionName, String targetUri, boolean confirmed, String operator) {
+        CommandSupport.requireConfirmed(confirmed, "创建归档批次");
+        ArchivePartitionName partitionName = ArchivePartitionName.of(rawPartitionName);
+
+        if (batchRepository.existsActiveByPartition(partitionName.value())) {
+            throw new NexoraException(
+                    AuditErrorCode.AUDIT_ARCHIVE_IN_PROGRESS,
+                    "该分区已有进行中的归档批次，请等待其结束或失败后再试。分区："
+                            + partitionName.value());
+        }
+        if (!archiveStore.partitionExists(partitionName)) {
+            throw new NexoraException(
+                    AuditErrorCode.AUDIT_ARCHIVE_PARTITION_MISSING,
+                    "分区不存在，无需归档。分区：" + partitionName.value());
+        }
+        if (!AuditRetentionPolicy.isArchivable(
+                partitionName.rangeEnd(), Instant.now(), settings.retentionOnlineDays())) {
+            throw new NexoraException(
+                    AuditErrorCode.AUDIT_ARCHIVE_NOT_ELIGIBLE,
+                    "分区尚未超出在线保留期（"
+                            + settings.retentionOnlineDays()
+                            + " 天），不可归档。分区："
+                            + partitionName.value());
+        }
+
+        AuditArchiveBatch batch =
+                batchRepository.save(AuditArchiveBatch.pending(partitionName, targetUri, operator));
+
+        AuditArchiveBatch exported;
+        try {
+            AuditArchiveStore.ArchiveFile file = archiveStore.exportPartition(partitionName, targetUri);
+            exported =
+                    batchRepository.save(
+                            batch.exported(file.rowCount(), file.checksum(), file.uri(), operator));
+        } catch (NexoraException | DataAccessException | UncheckedIOException ex) {
+            // 先把失败写进批次再抛出：管理员需要看到「这批失败了、原因是什么」，
+            // 而不是一条孤零零的异常
+            batchRepository.save(batch.failed(ex.getMessage(), operator));
+            throw ex;
+        }
+
+        audit(
+                "audit.archive.create",
+                partitionName.value(),
+                true,
+                "创建归档批次，分区 "
+                        + partitionName.value()
+                        + "，行数 "
+                        + exported.rowCount()
+                        + "，目标 "
+                        + targetUri);
+        return exported;
+    }
+
+    /**
+     * 校验归档文件（重新计算校验和并比对）。
+     *
+     * @param batchId  批次标识
+     * @param operator 操作人
+     * @return 校验后的批次
+     */
+    public AuditArchiveBatch verify(long batchId, String operator) {
+        AuditArchiveBatch batch = requireBatch(batchId);
+        AuditArchiveBatch verified;
+        try {
+            AuditArchiveStore.ArchiveFile file =
+                    archiveStore.verifyFile(batch.partitionName(), batch.targetUri());
+            if (!file.checksum().equals(batch.checksum())) {
+                throw new NexoraException(
+                        AuditErrorCode.AUDIT_ARCHIVE_STATE_INVALID,
+                        "归档文件校验和不匹配，文件可能已损坏或被改动。批次："
+                                + batchId
+                                + " 期望："
+                                + batch.checksum()
+                                + " 实际："
+                                + file.checksum());
+            }
+            verified = batchRepository.save(batch.verified(operator));
+        } catch (NexoraException | DataAccessException | UncheckedIOException ex) {
+            batchRepository.save(batch.failed(ex.getMessage(), operator));
+            throw ex;
+        }
+        audit("audit.archive.verify", batch.partitionName().value(), true, "校验归档批次 " + batchId);
+        return verified;
+    }
+
+    /**
+     * 分离分区（把数据从在线表移出，文件已归档）。
+     *
+     * @param batchId  批次标识
+     * @param operator 操作人
+     * @return 分离后的批次
+     */
+    public AuditArchiveBatch detach(long batchId, String operator) {
+        AuditArchiveBatch batch = requireBatch(batchId);
+        archiveStore.detach(batch.partitionName());
+        AuditArchiveBatch detached = batchRepository.save(batch.detached(operator));
+        audit(
+                "audit.archive.detach",
+                batch.partitionName().value(),
+                true,
+                "分离归档分区 " + batch.partitionName().value() + "，批次 " + batchId);
+        return detached;
+    }
+
+    /**
+     * 清除归档文件（保留期已过，最终删除）。
+     *
+     * <p>这是**唯一会真正删除审计数据的操作**，因此强制要求批次已到
+     * {@code DETACHED}（由领域对象的状态机保证），且必须二次确认。
+     *
+     * @param batchId  批次标识
+     * @param confirmed 是否已二次确认
+     * @param operator 操作人
+     * @return 清除后的批次
+     */
+    public AuditArchiveBatch purge(long batchId, boolean confirmed, String operator) {
+        CommandSupport.requireConfirmed(confirmed, "清除归档文件");
+        AuditArchiveBatch batch = requireBatch(batchId);
+        archiveStore.drop(batch.partitionName());
+        AuditArchiveBatch purged = batchRepository.save(batch.purged(operator));
+        audit(
+                "audit.archive.purge",
+                batch.partitionName().value(),
+                true,
+                "清除归档分区 " + batch.partitionName().value() + "，批次 " + batchId);
+        return purged;
+    }
+
+    /**
+     * 分页查询归档批次。
+     *
+     * @param page     页码
+     * @param pageSize 每页条数
+     * @return 分页结果
+     */
+    public PageSlice<AuditArchiveBatch> page(int page, int pageSize) {
+        int effectivePage = page <= 0 ? 1 : page;
+        int effectiveSize = pageSize <= 0 ? settings.defaultPageSize() : Math.min(pageSize, settings.maxPageSize());
+        return batchRepository.page(effectivePage, effectiveSize);
+    }
+
+    /**
+     * 查批次详情。
+     *
+     * @param batchId 批次标识
+     * @return 批次
+     * @throws NexoraException 批次不存在时
+     */
+    public AuditArchiveBatch detail(long batchId) {
+        return requireBatch(batchId);
+    }
+
+    /**
+     * 按标识取批次，不存在即抛。
+     *
+     * @param batchId 批次标识
+     * @return 批次
+     */
+    private AuditArchiveBatch requireBatch(long batchId) {
+        return batchRepository
+                .findById(batchId)
+                .orElseThrow(
+                        () ->
+                                new NexoraException(
+                                        AuditErrorCode.AUDIT_ARCHIVE_NOT_FOUND,
+                                        "归档批次不存在。标识：" + batchId));
+    }
+
+    /**
+     * 发一条归档操作自身的审计。
+     *
+     * <p>归档是平台级运维动作，`TenantContext` 此时可能没有租户（运维在平台上下文操作），
+     * 因此不强制租户存在——审计归类到平台级比丢掉这条记录好。
+     *
+     * @param action     动作
+     * @param resourceId 资源标识（分区名）
+     * @param highRisk   是否高危
+     * @param detail     明细
+     */
+    private void audit(String action, String resourceId, boolean highRisk, String detail) {
+        CommandSupport.audit(auditPublisher, RESOURCE_TYPE, action, resourceId, highRisk, detail);
+    }
+
+}
