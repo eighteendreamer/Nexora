@@ -23,6 +23,7 @@
 | 4 | M03 Nexora_IAM | ✅ 前后端完成（未联调实测） |
 | 5 | M04 Nexora_System | ✅ 前后端完成，契约缺口已收口（未联调实测） |
 | 6 | M05 Nexora_Audit | 📝 设计文档完成（9 份），待评审后编码 |
+| 7 | M06 Nexora_Project | 📝 设计文档完成（9 份），待评审后编码 |
 
 后续顺序见 AGENTS.md「开发顺序」。**M01 完成后才进入 M02**，不按功能清单随意开工。
 
@@ -722,4 +723,174 @@ M03/M04 的事件契约写着「M05 订阅本模块全部事件」——这与�
 | 12 | **§15 高危操作未二次确认时是否发事件**：若不发，`DENIED` 的这条来源第一阶段会缺 |
 
 **查证结论（2026-09-17）**：上述 12 项已逐项查实，结论与依据见 `docs/modules/Nexora_Audit/10-open-questions.md`（另含 M05 正文另外 4 项标注）；其中 1 项为项目已规定、12 项为项目未规定需建议、2 项为代码现状、2 项查不到，并发现 3 处设计基于错误前提（含 1 处跨模块动作清单遗漏 M01/M02）。M05 各文档的「需查证」标注已改为指向该文档。
+
+---
+
+## 九、M06 Nexora_Project
+
+> 依据：实施文档 §16（M06 Project）、§4（模块化原则）、§13（权限命名）、§44（URL 约定）、
+> §49/§50（测试与门禁）、§52（DoD）、§57（Secrets）、§36（数据库总体分区）。参考项目：Plane（§9 模块总表）。
+> 本轮为**设计阶段**：产出 9 份设计文档，**未写任何 Java / TS 代码**，未改动已有文件（除本进度文档）。
+
+### 设计文档
+
+`docs/modules/Nexora_Project/` 下 9 份，共 **6769 行**，标注 **155 项**待评审决策（D1–D152，含 D80a/D80b、D105a/b/c 三处子编号）：
+
+| 文档 | 行数 | 重点内容 |
+|---|---|---|
+| `01-module-design.md` | 859 | 项目与组织的关系（数据范围判定依据）、模块边界与降级矩阵、审计清单与高危判定、需同步修改的其它模块 |
+| `02-domain-model.md` | 844 | 7 个聚合、`ProjectMembershipPolicy`（项目角色唯一实现）、`ProjectVisibilityResolver`、12 个发布事件 / 4 个订阅事件 |
+| `03-database-design.md` | 815 | **Schema 归属冲突的显式标注（D42，阻塞项）**、7 张表 DDL、部门快照列与 `varchar_pattern_ops` 索引、三种数据范围的执行计划 |
+| `04-api-contract.md` | 817 | 27 个接口、`ProjectErrorCode` 全量错误码、降级响应形状、**明确声明不提供的接口**、接口与权限对照 |
+| `05-permission-matrix.md` | 1007 | 11 个 `project:*` 权限点、**企业级角色在项目接口上恒不生效的代码级论证**、`DataScopeSnapshot` → 查询条件逐值映射、**治理者规则**、M03 必做改动 |
+| `06-event-contract.md` | 632 | **审计走端口不走事件**的逐动作论证、M02 四个事件的订阅细节、**订阅方审计租户归属缺陷路径**、防环 |
+| `07-ui-pages.md` | 711 | 8 个路由（含 §16 未列的 milestones/views）、`projectTabs` 贡献机制、空态与错误态、权限路由 |
+| `08-reference-projects.md` | 340 | Plane（AGPL-3.0）**仅借鉴概念不复制代码**、**Plane 结论未经源码核对的显式声明**、与 M01–M05 的五处刻意差异 |
+| `09-test-plan.md` | 744 | 数据范围六取值端到端、**部门路径前缀越权回归**、**并发「最后一个负责人」**、注解完整性架构测试、需补的其它模块测试 |
+
+### §16 业务范围（原文）
+
+```text
+创建项目 / 项目归档 / 项目成员 / 项目角色 / 项目状态 / 项目标签 / 项目视图
+项目看板 / Sprint-Cycle / Milestone / 项目时间线 / 项目文档入口 / 项目统计
+```
+
+核心实体：`project` / `project_member` / `project_role` / `project_label` / `project_cycle` / `project_milestone` / `project_view`。
+前端页面：`/projects`、`/projects/:id/{overview,board,issues,cycles,members,settings}`。参考 Plane。
+
+### 与已有代码的对齐（设计基线来自实际代码，不是记忆）
+
+| 事实 | 位置 | 对设计的影响 |
+|---|---|---|
+| **`OrganizationContextInterceptor` 只匹配 `^/api/v1/organizations/(\d+)(/|$)`** | M03 `infrastructure` | 项目接口上 `OrganizationContext.get()` **恒为 0** → 企业级角色（`ORG_*`）**不参与** `project:*` 判定（D2） |
+| **`UserRole.effectiveIn` 对 `ORGANIZATION` 作用域要求 `organizationId > 0`** | M03 `domain.model` | 给 `ORG_*` 授予 `project:*` 是**无效授予且不报错**（D74） |
+| **`DataScopeResolver` 对租户级分配的 `DEPARTMENT_AND_SUB` 不做子树展开** | M03 `domain.service` | M06 必须落 `department_path` 快照列并做前缀匹配（D11） |
+| **`DataScopeResolver` 把 `CUSTOM` 折叠为 `ALL`** | M03 `domain.service` | **权限放大风险**；`04-api-contract.md` 的 `PROJECT_DATA_SCOPE_UNSUPPORTED` 实际不可达（已记为需反馈 M03） |
+| **`DataScopeSnapshot.selfUserId` 是 `Long`，`EmployeeSnapshot.userId` 是 `String`** | M03 / M02 `api` | `SELF` 数据范围的三个分支需归一为字符串比较（**需查证 Q2**） |
+| **`IamPermissionCatalog` 已含 `audit:`（M05 改动已落地），无 `project:`** | M03 `infrastructure` | M06 的必做改动是补 `"project:"`（三处，见 `05-permission-matrix.md` §8.2） |
+| **`IamPermissionCatalogTest` 的第四个测试只断言 `system:`，不检查 `project:`** | M00 `Nexora_App` 测试 | 「企业级角色不持有 `project:*`」这条约束**没有测试保护**（需补，见 `09-test-plan.md` §8 #1） |
+| **`CommandSupport.audit` 内部取 `TenantContext.get()`（ThreadLocal），不提供显式 `tenantId` 参数** | Core `application` | 事件订阅方若调命令服务，审计会落到 `tenant_id = 0`（平台级）→ M06 的订阅方**只操作仓储**（D89） |
+| **`AuditTenant.normalize(null)` → `(0, resolved = false)`** | M05 `domain.model` | 上一条的后果不会报错，只会「租户在审计页看不到」 |
+| **仓库中未找到 `@EnableAsync`，也未引入 `spring-modulith-starter-core`** | 全局 | `@ApplicationModuleListener` 的 `@Async` 是否生效**需查证**（Q5）；M06 的设计**不依赖**该结论 |
+| **迁移脚本在各模块自己的 `resources/db/migration/<模块>/` 下** | M01–M05 | M06 的迁移放 `Nexora_Project/src/main/resources/db/migration/project/`（V600–V602） |
+| **`V1__init_schemas.sql` 已建 `project` schema，注释为「项目、需求、任务、缺陷、测试用例（M06-M09）」** | `Nexora_App` | 与任务说明「schema 用 `core`」**冲突**，见下「最关键的设计决策」 |
+| **`application.yml` 已注册 `nexora.modules.project`（artifact / display-name / order = 60）** | `Nexora_App` | 前端 `projectModule.order` 必须取 60（与后端一致） |
+| **`frontend` 的 `REGISTERED_MODULES` 是编译期数组** | `frontend/src/app` | 项目内 Tab 用 `FrontendModule.projectTabs` 贡献（与 `navItems` 同构） |
+| **`EmployeeResignedListener`（M03）订阅 `EmployeeResignedEvent` 并调用自己的命令服务** | M03 `infrastructure` | M06 **不沿用**这个模式（会带出审计租户归属问题），差异理由见 `06-event-contract.md` §7.2 |
+
+### 最关键的设计决策
+
+**D2/D1｜项目可见性由「两个维度各管一段」决定，且企业级隔离不靠企业级角色。**
+
+M03 的企业上下文来自 URL 正则匹配，`/api/v1/projects/**` 不匹配 → `OrganizationContext` 恒为 0 →
+`UserRole.effectiveIn(tenantId, 0)` 对 `ORGANIZATION` 作用域返回 `false`。
+因此**给 `ORG_*` 授予 `project:*` 是无效授予，而且不报错**。
+本稿的落地是：**企业级靠 `project.organization_id`（数据范围过滤），部门/个人级靠成员关系快照**；
+想表达「某企业管理员管本企业项目」，正确做法是**租户级自定义角色 + `ORGANIZATION` 数据范围**。
+代价是「企业级角色直管本企业项目」第一阶段不支持——**这条必须在评审时被看见**（备选方案 B/C 见 `01-module-design.md` §4.1.2）。
+
+**D78｜`ALL` 数据范围等同项目 `OWNER`（「治理者」规则）——本模块唯一的权限例外。**
+
+不加这条会有**两处死锁**：① 租户管理员能看见项目、有全部权限点，但不是成员 → 改不了，也加不进自己
+（加成员要求 `≥ OWNER`）；② 唯一负责人离职后（外部事件不可拒绝）项目变成 0 个 `ACTIVE OWNER` → 永久冻结。
+规则只有一处实现（`ProjectMembershipPolicy`），且**治理者身份必须写进审计**（`detail.asRole = "GOVERNOR"`）+ `WARN` 日志 + 指标。
+
+**D42｜Schema 归属：本稿用 `project`，与任务说明的「用 `core`」冲突（阻塞项）。**
+
+事实来源优先：`V1__init_schemas.sql` 明确为 M06–M09 预留了 `project` schema
+（`core` 的注释止于 M05），§36 的 schema 建议示例也是 `project.project` / `project.task` / `project.issue`，
+M05 也遵循了「按注释归属」的先例。**因此本稿选 `project`**，并在 `03-database-design.md` §0 给出 A/B 两方案与代价。
+**若评审坚持 `core`，改动范围仅限 schema 前缀与 V600–V602 的建表语句**（表名/列/索引/约束全部不变）。
+
+### 其它关键决策（摘要）
+
+| 决策 | 选择 |
+|---|---|
+| Schema | **`project`**（依据 §36 + V1 注释；与任务说明冲突，见 D42 阻塞项） |
+| 迁移号段 | **V600–V699**，目录 `Nexora_Project/src/main/resources/db/migration/project/` |
+| 错误码 | `ProjectErrorCode` 定义在本模块 `com.nexora.project.domain`，不堆进 Core |
+| 对外契约 | `com.nexora.project.api`（标 `@NamedInterface("api")`）+ `com.nexora.project.domain.event`（标 `@NamedInterface("events")`） |
+| 权限点 | **11 个**（读写分离 + 子资源分离，含独立的 `project:member:view`）；**不定义 `project:delete`**（无物理删除） |
+| 项目角色 | **固定枚举 `OWNER`/`MEMBER`/`VIEWER`，不建表**（对 §16 实体清单的**有意偏离**，D9） |
+| 权限判定 | 两级 AND：权限点（拦截器，403 `FORBIDDEN`）→ 可见性（404）→ 归档（409）→ 项目角色（403 `PROJECT_ROLE_INSUFFICIENT`）→ 乐观锁（409） |
+| 数据范围 | **接入**（第一个真正接入的业务模块）；`department_path` 前缀匹配**必须带尾斜杠**（`/5/` vs `/50/` 越权） |
+| 物理删除 | **不提供**，只提供归档（可逆） |
+| 乐观锁 | **仅 `project` 表引入 `version`**（M01–M05 无先例；成员变更**不影响**该版本号） |
+| 自定义字段 | 读走 M04 的 `CustomFieldFacade`（只读），**写需 M04 新增写入 Facade**（D5）；`entityType = "project"` |
+| 审计 | 全部走 `CommandSupport.audit`（**16 个调用点**），**不订阅任何事件来落审计**（D90） |
+| 高危动作 | 归档、转移负责人、移除成员、变更成员角色（4 个）；**「权限点风险等级」与「动作风险等级」分开**（转移负责人复用 `project:update`） |
+| 菜单 | 走 Core 新增的 `MenuCatalogContributor`（D10），不往 M04 的 `INITIAL_MENUS` 里加 |
+| 缓存 | **只缓存企业快照**（key `nexora:project:org:{tenantId}:{orgId}`）；列表/详情/数据范围**不缓存** |
+| 跨模块统计 | **不做**（M06 不得依赖 M07/M08）；第二阶段由下游反向推计数 |
+| 项目看板 / 项目时间线 | **不做**（属 M08 展示层）；`/projects/:id/board` 与 `/issues` 由 M08 通过 `projectTabs` 贡献 |
+| 项目文档 | 只存**外部链接**（`project_doc_link`），不做文档存储（D6，**需查证**） |
+| 自定义项目状态 | **不做**（M04 的 `sys_custom_status` 无 Facade、无取值存储，D7） |
+| 前端侧栏项 | **只 1 项**（`/projects`）；项目内二级导航用顶部 Tabs（与 M05 的 6 项形成对比，理由见 `08-reference-projects.md` §5.1 #5） |
+
+### 需要同步修改的其它模块（编码时必做）
+
+| 模块 | 改动 | 原因 |
+|---|---|---|
+| M03 `IamPermissionCatalog` | ① `PLATFORM_ADMIN` 补 `"project:"`；② `TENANT_COMMON_CROSS` 补 `"project:"`；③ `TENANT_MEMBER` 由 `List.of()` 改为 `List.of("project:view","project:member:view")`。**`ORG_*` 一律不补** | 否则「权限点注册了但没人有」——管理员进不去项目页且**不报错**（M04/M05 已连续踩过）。① 会被 `IamPermissionCatalogTest` 拦住，②③ 是静默的 |
+| M03 `05-permission-matrix.md` §4/§5 | 补「项目接口上企业上下文为 0，企业级角色不参与 `project:*` 判定」+「企业级隔离请用『租户级角色 + `ORGANIZATION` 数据范围』」 | 否则使用者会反复踩「配了 `ORG_ADMIN` 却不生效」且无从排查 |
+| M03 `IamPermissionCatalogTest` | 第四个测试扩展为「企业级角色不持有 `system:*` **与 `project:*`**」 | 现有断言只查 `system:`，§4.4 的约束**没有测试保护** |
+| M03 `DataScopeResolver` | 修 `CUSTOM` 折叠为 `ALL` 的**权限放大**问题（实现取值语义或在授予时拒绝）+ 修正 `DataScopeSnapshot` 的 Javadoc（「已展开」与实现不符） | 已确认的两处「文档/实现不一致」，前者是**放大**（危险） |
+| M00 `Nexora_Core` | ① 新增 `com.nexora.core.module.MenuCatalogContributor`；② 上提 `JsonbStringTypeHandler` 到 `com.nexora.core.persistence`；③ **建议**给 `CommandSupport.audit` 增加显式 `tenantId` 重载 | ① 菜单动态注册；② `project_view.filter_json` 需要 `jsonb` 绑定；③ 非 HTTP 线程的审计无法落到正确租户 |
+| M04 `SystemBootstrapInitializer` | 注入 `List<MenuCatalogContributor>`，合并各模块贡献的菜单 | 避免 M04 成为全平台菜单清单的中心 |
+| M04 `com.nexora.system.api` | 新增**自定义字段写入** Facade | M06 需要一条合规的取值写入路径（否则前端直连会绕过项目角色） |
+| M04 `JsonbStringTypeHandler` | 迁移到 Core 后删除 M04 侧副本，改为引用 Core 版本 | 避免两份实现 |
+| M04 / M03 / M02 的 `06-event-contract.md` §4（§3） | 「`Nexora_Audit` (M05) 订阅本模块全部事件」→ **不订阅** | 避免后续模块照抄「发事件就算审计」（M05 已提出，尚未落地） |
+| M02 `06-event-contract.md` §2.2/§2.5 | `DepartmentMovedEvent` / `EmployeeDepartmentChangedEvent` 的订阅方**追加 M06 Project** | M02 的契约漏登记 M06（`DepartmentMovedEvent` 漏了会导致 `department_path` 前缀失效 → 可见性错位） |
+| M02 `06-event-contract.md` §2.1 | `OrganizationDisabledEvent` 的 M06 用途由「该企业下项目标记不可用」改为「**失效企业名缓存**」 | M06 的实际处理**不改项目状态**（已有项目保持可读） |
+| M02（改进项，非阻塞） | ① `DepartmentMovedEvent` 载荷增加 `oldPath`/`newPath`；② 新增批量员工查询接口；③ 明确 `EmployeeSnapshot` 是否含部门 id 与 `path` | ① 让 M06 不必用 `LIKE '%/<id>/%'`（无法走索引）；② 快照刷新与对账避免 N+1；③ **M06 编码阻塞项** |
+| M05 | **无需改动** | M06 的审计走端口，M05 不需要认识项目 |
+| M07 / M08 / M09 | 交付时通过 `com.nexora.project.api` 引用项目；前端通过 `FrontendModule.projectTabs` 贡献项目内 Tab | 依赖方向正确 |
+
+### 未完成事项
+
+| 项 | 说明 |
+|---|---|
+| 编码 | 本轮为设计阶段，**未写任何代码**，`backend/modules/Nexora_Project/` 仍只有 `pom.xml` 与 `package-info.java` |
+| 设计评审 | **155 项**决策待评审；其中 **D42（Schema 归属）为阻塞项**，D2（企业级角色不可用）、D78（治理者规则）、D89（订阅方不调命令服务）为**需重点确认项** |
+| 前后端联调 | 未开始（无实现） |
+| 项目看板 / 项目时间线 | 属 M08 展示层，本阶段不做 |
+| 跨模块项目统计 | 依赖方向禁止，本阶段不做（由 M07/M08 第二阶段反向推） |
+| 项目文档存储 | 只存外部链接；实施文档是否规划文档/知识库模块**需查证** |
+| 自定义项目状态 | 依赖 M04 补 Facade 与取值约定 |
+| 模块禁用期间的快照对账 | **不做自动对账**（依赖 M02 的批量接口 + 自动修复会掩盖「事件投递失败」），改为启用时 `WARN` + 运维手册手工对账 |
+| 自定义字段写入 | 依赖 M04 新增写入 Facade（`09-test-plan.md` 用例 176 会因它未实现而红——这是刻意的） |
+
+### 需查证事项（未编造，已标注）
+
+| # | 事项 | 影响 |
+|---|---|---|
+| Q1 | `CurrentOperatorResolver` 在 M06 接口上返回的是**数字字符串**还是登录名？ | `SELF` 数据范围用 `p.created_by = String.valueOf(userId)` 比较。若是登录名则**永不匹配**（创建者看不见自己刚建的项目） |
+| Q2 | `EmployeeSnapshot.userId`（`String`）与 `DataScopeSnapshot.selfUserId`（`Long`）是否同一标识空间？ | 假设错误会让 `SELF` 数据范围**静默失效** |
+| Q3 | M03 的权限点选择界面是否按作用域过滤（`ORGANIZATION` 作用域是否隐藏 `project:*`）？ | 决定「无效授予」是否有可见提示 |
+| Q4 | `EmployeeSnapshot` 是否含部门 id 与 `department.path`？ | **M06 编码阻塞项**——部门快照刷新依赖它 |
+| Q5 | `@ApplicationModuleListener` 的 `@Async` 是否生效（仓库无 `@EnableAsync`，也未引入 `spring-modulith-starter-core`）？ | 决定「订阅方审计落到平台级」这个缺陷是否存在；也影响 M03 的 `EmployeeResignedListener` |
+| Q6 | M02 的 `EmployeeResignedEvent` / `DepartmentMovedEvent` 是否在**事务内**发布？ | `fallbackExecution = false` 时，事务外发布 → M06 的订阅**静默不生效** |
+| Q7 | `OrganizationQueryFacade.findOrganization` 是否返回企业的**可用状态**？ | 「新建项目时校验企业未停用」依赖它 |
+| Q8 | M02 是否已提供**员工列表 / 搜索**接口？ | 成员选择器无法实现 → 成员页不可用（当前 Facade 方法清单中**无**「按关键字搜员工」） |
+| Q9 | M02 是否提供「当前用户可见的企业列表」接口？ | 列表页的企业筛选做不了（降级为「先不做」） |
+| Q10 | `GET /projects/{id}` 的响应是否包含 `limits`（成员/视图/文档链接上限）？ | 前端的「上限」提示值来源（避免硬编码失真） |
+| Q11 | 前端是否已有可复用的「表格 + 筛选栏 + 分页」组件？ | 若无，M06 需要先抽公共组件（会扩大工作量） |
+| Q12 | M05 的 `SensitiveValueRedactor` 在哪个包？是否可跨模块复用？ | 决定 M06 的敏感值检测是复用还是自己实现（若在 `domain.service` 则架构测试会拦） |
+| Q13 | 前端 E2E 的现有选型（Playwright / Cypress？） | 决定 `09-test-plan.md` §5 的 E2E 怎么写 |
+| Q14 | 现有覆盖率门禁的具体数值与配置位置 | `09-test-plan.md` D143 |
+| Q15 | `EmployeeDepartmentChangedEvent` 的 `SET_PRIMARY` 语义（一个员工能否属于多个部门？） | 决定「成员有多个部门时按哪个判定」 |
+| Q16 | M02 是否提供批量员工查询接口？ | 决定快照刷新是逐行调还是批量；也决定禁用期对账能否实现 |
+| P1–P6 | Plane 的 Module/Roadmap 职责划分、View 的 layout 取值与 filters 结构、Cycle 状态机、Label 是否跨项目、ProjectMember 角色枚举、项目内导航形态 | `08-reference-projects.md` §3.2 —— **本稿的 Plane 结论未经源码核对**（本地无 Plane 源码），编码阶段第一步必须克隆核对 |
+
+### 三处主动收缩（已明确标注，不是遗漏）
+
+| # | 收缩项 | 理由 | 何时可恢复 |
+|---|---|---|---|
+| 1 | 自定义项目状态 | M04 的 `sys_custom_status` 只有定义、无 Facade、无取值存储 | M04 补 Facade 与取值约定后 |
+| 2 | 项目文档存储 | 实施文档未规划文档/知识库模块（**需查证**） | 有文档模块规划后 |
+| 3 | 跨模块项目统计 | M06 不得依赖 M07/M08（依赖方向） | M07/M08 交付后由它们反向推计数 |
+
+> 第 4 处收缩见 `06-event-contract.md` §6.2：**模块禁用期间的数据一致性不做自动修复**
+> （依赖未交付的 M02 批量接口，且自动修复会掩盖「事件投递失败」这个需要被看见的问题）。
+
 
