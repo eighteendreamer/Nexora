@@ -196,6 +196,7 @@ public class AuditLogController {
      * <p>与普通列表分开成独立路径与独立权限点：跨租户读取是特权操作，
      * 混在同一个接口里靠参数区分，迟早会有人传错。
      *
+     * @param tenantId 租户过滤：{@code null} = 全部（含平台级）；{@code 0} = 只看平台级
      * @param from     起始时间
      * @param to       结束时间
      * @param action   动作过滤，可空
@@ -208,6 +209,7 @@ public class AuditLogController {
     @RequiresPermission("audit:platform:view")
     @GetMapping("/platform/logs")
     public Result<PageResult<AuditLogResponse>> platformLogs(
+            @RequestParam(required = false) Long tenantId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @RequestParam(required = false) String action,
@@ -216,6 +218,7 @@ public class AuditLogController {
             @RequestParam(defaultValue = "20") int pageSize) {
         return toResult(
                 queryService.platformList(
+                        tenantId,
                         from,
                         to,
                         new AuditLogQuery.Filter(

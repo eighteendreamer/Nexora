@@ -120,7 +120,7 @@ class AuditQueryIntegrationTest extends AbstractIntegrationTest {
         assertThat(queryService.list(TENANT_A, 起点(), 终点(),
                 动作过滤(PREFIX + "platform"), 1, 10).items())
                 .isEmpty();
-        assertThat(queryService.platformList(起点(), 终点(),
+        assertThat(queryService.platformList(null, 起点(), 终点(),
                 动作过滤(PREFIX + "platform"), 1, 10).items())
                 .hasSize(1);
     }
@@ -135,7 +135,7 @@ class AuditQueryIntegrationTest extends AbstractIntegrationTest {
                 .extracting(log -> log.action().value())
                 .containsExactly(PREFIX + "a");
 
-        assertThat(queryService.platformList(起点(), 终点(), 前缀过滤(), 1, 50).items())
+        assertThat(queryService.platformList(null, 起点(), 终点(), 前缀过滤(), 1, 50).items())
                 .extracting(log -> log.action().value())
                 .containsExactlyInAnyOrder(PREFIX + "a", PREFIX + "b");
     }
@@ -153,7 +153,7 @@ class AuditQueryIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("平台级查询不带时间范围同样被拒绝")
     void 平台级查询缺少时间范围被拒绝() {
         NexoraException ex = catchThrowableOfType(
-                () -> queryService.platformList(起点(), null, null, 1, 20), NexoraException.class);
+                () -> queryService.platformList(null, 起点(), null, null, 1, 20), NexoraException.class);
 
         assertThat(ex.getErrorCode()).isEqualTo(AuditErrorCode.AUDIT_QUERY_TIME_RANGE_REQUIRED);
     }

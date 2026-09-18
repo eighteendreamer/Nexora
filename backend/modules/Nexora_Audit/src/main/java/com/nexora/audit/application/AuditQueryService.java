@@ -80,20 +80,31 @@ public class AuditQueryService {
      * <p>与 {@link #list} 分开成独立方法而不是「传 tenantId = 0」：
      * 平台级查询是特权操作，独立入口才能挂独立权限点，避免调用方误传 0 越权。
      *
-     * @param from     起始时间
-     * @param to       结束时间
-     * @param filter   过滤条件，可为 {@code null}
-     * @param page     页码
-     * @param pageSize 每页条数
+     * <p>{@code tenantIdFilter} 是**缩小范围**的过滤器而不是越权开关
+     * （契约 §5）：平台方本来就有权看所有租户，这个参数只是让它少看一些。
+     * 受 {@code audit:platform:view} 保护，仅平台管理员持有。
+     *
+     * @param tenantIdFilter 租户过滤：{@code null} = 全部（含平台级 {@code 0}）；
+     *                       {@code 0} = 只看平台级；其它 = 只看该租户
+     * @param from           起始时间
+     * @param to             结束时间
+     * @param filter         过滤条件，可为 {@code null}
+     * @param page           页码
+     * @param pageSize       每页条数
      * @return 分页结果
      */
     public PageSlice<AuditLog> platformList(
-            Instant from, Instant to, AuditLogQuery.Filter filter, int page, int pageSize) {
-        AuditQueryWindowPolicy.validateWindow(null, from, to, settings.queryMaxDays());
+            Long tenantIdFilter,
+            Instant from,
+            Instant to,
+            AuditLogQuery.Filter filter,
+            int page,
+            int pageSize) {
+        AuditQueryWindowPolicy.validateWindow(tenantIdFilter, from, to, settings.queryMaxDays());
         int effectiveSize = clampPageSize(pageSize);
         AuditQueryWindowPolicy.validatePage(page, effectiveSize, settings.maxPageSize());
         return auditLogRepository.query(
-                AuditLogQuery.platformScoped(null, from, to, filter, page, effectiveSize));
+                AuditLogQuery.platformScoped(tenantIdFilter, from, to, filter, page, effectiveSize));
     }
 
     /**

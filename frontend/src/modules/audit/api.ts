@@ -20,7 +20,7 @@
  * | 契约文档 | 后端实现 |
  * |---|---|
  * | 登录 / 高危 / 权限拒绝三个视角接受 §2 的全部过滤参数 | 只接受 `from` / `to` / `page` / `pageSize`，其余条件服务端固定 |
- * | 平台级接口接受 `tenantId`（`null` / `0` / 指定租户） | **不接受** `tenantId`，只接受 `from` / `to` / `action` / `result` / 分页 |
+ * | 平台级接口接受 `tenantId`（`null` / `0` / 指定租户） | **已按契约 §5 对齐**：接受可选 `tenantId`，`null` = 全部、`0` = 只看平台级 |
  * | 统计响应含 `denied` / `failed` / `byAction` / `byOperator` | 只有 `total` / `highRisk` / `byResult` / `topActions` / `topOperators`，项为 `{ key, count }` |
  */
 import { api, ApiError, AUTH_TOKEN_HEADER, getAuthToken, type PageResult } from "@/lib/api-client";
@@ -117,6 +117,7 @@ export const auditApi = {
     api.get<PageResult<AuditLogRecord>>(`${BASE}/platform/logs`, {
       query: {
         ...pageQuery(params),
+        tenantId: params.tenantId,
         action: params.action,
         result: params.result,
       },

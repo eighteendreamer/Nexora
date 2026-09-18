@@ -175,6 +175,14 @@ export interface AuditPageParams extends AuditTimeRange {
 
 /** 平台级审计入参：后端只接受时间范围、`action`、`result` 与分页。 */
 export interface PlatformAuditParams extends AuditPageParams {
+  /**
+   * 租户过滤：`undefined` = 全部（含平台级）、`0` = 只看平台级、其它 = 只看该租户。
+   *
+   * 这是**缩小范围**的过滤器而不是越权开关（契约 §5）：平台方本来就有权看所有租户。
+   * 它受 `audit:platform:view` 保护（仅平台管理员持有），且每次调用自身会产生审计记录
+   * ——「平台方看了谁的审计」这件事本身要被记录。
+   */
+  tenantId?: number;
   action?: string;
   result?: AuditResult;
 }

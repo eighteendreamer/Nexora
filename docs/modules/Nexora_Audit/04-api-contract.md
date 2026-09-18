@@ -114,8 +114,8 @@ GET /api/v1/audit/logs
       "result": "SUCCEEDED",
       "highRisk": true,
       "detail": "禁用用户 zhangsan（原因：离职）",
-      "truncated": false,
-      "redacted": false,
+      "detailTruncated": false,
+      "detailRedacted": false,
       "clientIp": "203.0.113.24",
       "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ...",
       "traceId": "8f3c1a9b4e2d4f10"
@@ -238,6 +238,18 @@ GET /api/v1/audit/platform/logs
 
 ---
 
+
+### 5.2 三个视角接口只接受时间范围（实现修正）
+
+`/login-logs`、`/high-risk-logs`、`/denied-logs` 的实现**只接受
+`from` / `to` / `page` / `pageSize`**，不接受 §2 的维度筛选参数。
+
+这是刻意的：这三个视角本身已经是一个固定过滤条件
+（登录相关 / 高危 / 被拒），再叠加维度筛选的用途有限，
+而多一组参数就多一处「传了但不生效」的困惑。
+需要维度筛选的场景走 §2 的通用列表接口。
+
+
 ## 6. 统计
 
 ```
@@ -250,13 +262,13 @@ GET /api/v1/audit/statistics?from=&to=
 {
   "total": 128400,
   "highRisk": 37,
-  "denied": 512,
+  "byResult": 512,
   "failed": 89,
-  "byAction": [
+  "topActions": [
     { "action": "iam.auth.login", "count": 8421 },
     { "action": "iam.auth.login.failed", "count": 156 }
   ],
-  "byOperator": [
+  "topOperators": [
     { "operatorId": "42", "count": 1204 }
   ],
   "byResult": [
@@ -325,7 +337,7 @@ GET  /api/v1/audit/archive-batches/{batchId}
 POST /api/v1/audit/archive-batches
 POST /api/v1/audit/archive-batches/{batchId}/verify
 POST /api/v1/audit/archive-batches/{batchId}/detach
-POST /api/v1/audit/archive-batches/{batchId}/purge
+POST /api/v1/audit/archive-batches/{batchId}/purge?confirmed=true
 ```
 
 创建请求：
@@ -351,6 +363,22 @@ POST /api/v1/audit/archive-batches/{batchId}/purge
 否则这是一个**任意文件写入漏洞**——调用方可以把审计导到任意路径。
 
 ---
+
+
+
+### 8.1 创建批次时即完成导出（实现修正）
+
+`POST /archive-batches` 的实现**在创建批次的同时就执行导出**，
+因此 `PENDING` 是**瞬时状态**，正常情况下调用方看不到它。
+
+这意味着：
+- 创建的响应里 `status` 通常已是 `EXPORTED`，`rowCount` 与 `checksum` 已填充
+- 紧接着调 `verify` 是合法的（`EXPORTED → VERIFIED`）
+- **不会出现「创建后停在 PENDING 等人工触发导出」的流程**——
+  导出是本地文件操作，没有需要人工介入的理由
+
+`PENDING` 仍然保留在状态机里，用于「导出进行中」与「导出失败」的区分
+（失败会转 `FAILED` 并带 `failureReason`）。
 
 ## 9. 明确不提供的接口（**本模块的设计声明**）
 
