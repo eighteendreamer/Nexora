@@ -2,6 +2,7 @@ package com.nexora.iam.infrastructure;
 
 import com.nexora.iam.domain.model.RoleScope;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * IAM 权限点与内置角色目录。
@@ -66,9 +67,29 @@ public final class IamPermissionCatalog {
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
 
-    private static final List<String> TENANT_LEVEL_CROSS =
+    /**
+     * 租户级角色共有的跨模块授权。
+     *
+     * <p>抽出来是为了让「共有什么」只有一处定义：OWNER 与 ADMIN 的差异只有
+     * {@code audit:log:export}（数据外带能力）。若把共有部分各写一遍，
+     * 下次调整共有项时极易只改一处——那正是 AGENTS.md 禁止的「同一规则两套实现」。
+     *
+     * <p>{@code audit:log:view} 给租户是刻意的：租户需要自查「谁改了我的配置」
+     * 「谁停用了这个账号」。不给的话租户只能找平台方，而双方看到的是同一份数据，
+     * 徒增沟通成本（{@code Nexora_Audit/05-permission-matrix.md} §3.1）。
+     */
+    private static final List<String> TENANT_COMMON_CROSS =
             List.of("tenant:", "organization:", "system:config:", "system:dictionary:",
-                    "system:custom-field:", "system:menu:view");
+                    "system:custom-field:", "system:menu:view", "audit:log:view");
+
+    /**
+     * 租户所有者额外获得的数据外带能力。
+     *
+     * <p>只给 Owner 不给 Admin：Admin 是「日常管理者」，Owner 是「对租户负最终责任的人」，
+     * 数据外带能力与责任层级对齐（{@code Nexora_Audit/05-permission-matrix.md} §3.1）。
+     */
+    private static final List<String> TENANT_OWNER_CROSS =
+            Stream.concat(TENANT_COMMON_CROSS.stream(), Stream.of("audit:log:export")).toList();
     private static final List<String> ORG_LEVEL_CROSS = List.of("organization:");
 
     /**
@@ -92,7 +113,7 @@ public final class IamPermissionCatalog {
                             RoleScope.PLATFORM,
                             "平台运营方，拥有全部权限",
                             ALL_IAM,
-                            List.of("tenant:", "organization:", "iam:", "system:")),
+                            List.of("tenant:", "organization:", "iam:", "system:", "audit:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",
@@ -105,7 +126,7 @@ public final class IamPermissionCatalog {
                                     "iam:role:view",
                                     "iam:role:manage",
                                     "iam:role:assign"),
-                            TENANT_LEVEL_CROSS),
+                            TENANT_OWNER_CROSS),
                     new BuiltInRoleDefinition(
                             "TENANT_ADMIN",
                             "租户管理员",
@@ -116,7 +137,7 @@ public final class IamPermissionCatalog {
                                     "iam:user:manage",
                                     "iam:role:view",
                                     "iam:role:assign"),
-                            TENANT_LEVEL_CROSS),
+                            TENANT_COMMON_CROSS),
                     new BuiltInRoleDefinition(
                             "TENANT_MEMBER",
                             "租户成员",
