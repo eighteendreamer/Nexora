@@ -37,6 +37,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AuditQueryService {
 
+    /**
+     * 登录相关动作的前缀。
+     *
+     * <p>取值来自 M03 实际发出的动作名（{@code iam.auth.login} / {@code iam.auth.login.failed}
+     * / {@code iam.auth.logout}），与 {@code 04-api-contract.md} §4 一致。
+     * 抽成常量而不是散在方法里：前缀写错不会报错，只会让登录日志页恒为空。
+     */
+    static final String LOGIN_ACTION_PREFIX = "iam.auth.";
+
     private final AuditLogRepository auditLogRepository;
     private final AuditSettings settings;
 
@@ -126,8 +135,13 @@ public class AuditQueryService {
      */
     public PageSlice<AuditLog> loginLogs(
             long tenantId, Instant from, Instant to, int page, int pageSize) {
+        // 前缀必须是 "iam.auth."（契约 §4 明确规定）而不是 "auth."：
+        // 后者会生成 LIKE 'auth.%'，而 M03 实际发出的动作是 iam.auth.login /
+        // iam.auth.login.failed / iam.auth.logout —— 一个都匹配不上。
+        // 这类错误的后果是「登录日志页恒为空」且不报任何错。
         return list(tenantId, from, to, new AuditLogQuery.Filter(
-                null, null, "auth.", null, null, null, null, null, null), page, pageSize);
+                null, null, LOGIN_ACTION_PREFIX, null, null, null, null, null, null),
+                page, pageSize);
     }
 
     /**

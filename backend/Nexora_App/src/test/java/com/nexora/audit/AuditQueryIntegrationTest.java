@@ -58,6 +58,7 @@ class AuditQueryIntegrationTest extends AbstractIntegrationTest {
     @AfterEach
     void 清理审计数据() {
         jdbcTemplate.update("DELETE FROM core.audit_log WHERE action LIKE 'test.%'");
+        jdbcTemplate.update("DELETE FROM core.audit_log WHERE action LIKE 'iam.auth.%'");
     }
 
     private void 写入(long tenantId, String action) {
@@ -207,5 +208,25 @@ class AuditQueryIntegrationTest extends AbstractIntegrationTest {
                 () -> queryService.detail(TENANT_A, 1L, null), NexoraException.class);
 
         assertThat(ex.getErrorCode()).isEqualTo(AuditErrorCode.AUDIT_QUERY_TIME_RANGE_REQUIRED);
+    }
+
+    @Test
+    @DisplayName("登录日志视角按 iam.auth. 前缀过滤，能查到 M03 实际发出的动作名")
+    void 登录日志视角匹配真实动作名() {
+        // 这条测试防的是「前缀写错 → 恒为空」：
+        // 曾经实现里写的是 "auth."，生成 LIKE 'auth.%'，
+        // 而 M03 实际发出的是 iam.auth.login / iam.auth.login.failed / iam.auth.logout，
+        // 一个都匹配不上——页面永远空白且不报任何错。
+        写入(TENANT_A, "iam.auth.login");
+        写入(TENANT_A, "iam.auth.login.failed");
+        写入(TENANT_A, "test.query.unrelated");
+
+        PageSlice<AuditLog> logs = queryService.loginLogs(TENANT_A, 起点(), 终点(), 1, 20);
+
+        assertThat(logs.items())
+                .as("登录日志必须能查到 iam.auth.* 的动作；查不到说明前缀写错了")
+                .extracting(item -> item.action().value())
+                .contains("iam.auth.login", "iam.auth.login.failed")
+                .doesNotContain("test.query.unrelated");
     }
 }
