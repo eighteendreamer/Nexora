@@ -542,8 +542,8 @@ M03 的两者差异只有 `audit:log:export`（数据外带能力）。项目没
 
 | `data_scope_type` | `resolve` 的分支 | 快照内容 | **关键细节** |
 |---|---|---|---|
-| `ALL` | `case ALL, CUSTOM -> DataScope.all()` | `("ALL", [], [], null)` | — |
-| `CUSTOM` | **同上** | `("ALL", [], [], null)` | ⚠️ **`CUSTOM` 被折叠成 `ALL`**，见 §7.5 |
+| `ALL` | `case ALL -> DataScope.all()` | `("ALL", [], [], null)` | — |
+| `CUSTOM` | `case CUSTOM -> DataScope.self(userId)` | `("SELF", [], [], userId)` | **已于 2026-09-18 修复为 fail-closed**（原折叠为 `ALL` 属权限放大），见 §7.5 |
 | `ORGANIZATION` | `resolveOrganizationScope` | `("ORGANIZATION", [企业 id...], [], null)` | 若企业集合为空 → `("ORGANIZATION", [], [], null)`，见 §7.3 |
 | `DEPARTMENT` | `resolveDepartmentScope` | `("DEPARTMENT", [], [部门 id...], null)` | 只取 `data_scope_value`，**不展开** |
 | `DEPARTMENT_AND_SUB` | `resolveDepartmentAndSubScope` | `("DEPARTMENT_AND_SUB", [], [部门 id...], null)` | **企业级分配已展开子树；租户级分配未展开**，见 §7.5 |
@@ -979,7 +979,7 @@ M03 的 `VisibleMenuAssembler` 按 `permissionCode` + 角色勾选的菜单集�
 | D84 | 自定义字段写权限是否独立 | **独立** `project:custom-field:manage`（改项目设置与改业务属性是两件事） | 复用 `project:update`（权限点更少但语义混淆） |
 | D85 | 视图配置权限是否独立 | **独立** `project:view-config:manage`，且私有视图再加 `ownerId` 约束（404 而非 403） | 复用 `project:update` |
 | D86 | 前端菜单 / 按钮的权限判定 | 由 M03 的 `visibleMenus` + `permissions/mine` + 项目详情的 `myRole` 驱动，**仅隐藏不保护**；服务端重复判定 | 前端自维护权限清单（会与后端漂移） |
-| D87 | `CUSTOM` 数据范围的处理 | **按 M03 现状等同 `ALL`**（`DataScopeResolver` 已把 `CUSTOM` 折叠进 `all()`），并在文档标注；`PROJECT_DATA_SCOPE_UNSUPPORTED` 因此**不可达**（见 §14.2） | 自行实现 `CUSTOM`（M03 未提供取值语义，需先改 M03） |
+| D87 | `CUSTOM` 数据范围的处理 | **按 M03 现状等同 `SELF`**（`DataScopeResolver` 已把 `CUSTOM` 折叠为 `DataScope.self`，2026-09-18 起为 fail-closed）；`PROJECT_DATA_SCOPE_UNSUPPORTED` 仍**不可达**（M06 永远看不到 `CUSTOM`） | 自行实现 `CUSTOM`（M03 未提供取值语义，需先改 M03） |
 | D88 | 「企业级项目管理员」如何表达 | **租户级自定义角色 + `ORGANIZATION` 数据范围**（§4.5） | 新增企业级项目角色（在项目接口上无效，见 §2.1） |
 
 ---
@@ -1012,7 +1012,7 @@ M03 的 `VisibleMenuAssembler` 按 `permissionCode` + 角色勾选的菜单集�
 
 | # | 事实（代码级） | 后果 | 本稿处理 |
 |---|---|---|---|
-| F1 | `DataScopeResolver.resolve` 的 `case ALL, CUSTOM -> DataScope.all()` 把 `CUSTOM` **折叠成 `ALL`** | ① `04-api-contract.md` §1.3 定义的 `PROJECT_DATA_SCOPE_UNSUPPORTED`（403）**不可达**——M06 永远看不到 `dataScopeType == "CUSTOM"`；② **更严重**：租户管理员若给某人配了 `CUSTOM` 数据范围（意图是「只这几个部门」），实际会得到**全租户可见**，属**权限放大** | ① 保留错误码作为防御（若 M03 将来修正，M06 无需改动）；② **记为需反馈 M03 的缺陷**——`CUSTOM` 要么实现取值语义，要么在授予时拒绝。**M06 无法自行修复** |
+| F1 | ~~`DataScopeResolver.resolve` 把 `CUSTOM` **折叠成 `ALL`**~~ **已于 2026-09-18 修复**（现为 `case CUSTOM -> DataScope.self(userId)`，fail-closed） | ① `PROJECT_DATA_SCOPE_UNSUPPORTED`（403）**仍不可达**——`CUSTOM` 依然被折叠，M06 永远看不到它；② 原「权限放大」问题**已消除**：`CUSTOM` 现在收窄为「仅本人」，不再放大为全租户 | ① 保留错误码作为防御（若 M03 将来实现 `CUSTOM` 取值语义，M06 无需改动）；② **仍建议 M03 在授予时拒绝 `CUSTOM`**——「能分配却收窄」会让用户困惑「为什么配了却看不到数据」 |
 | F2 | `DataScopeSnapshot` 的 Javadoc 写 `departmentIds`「部门及子树时已展开」，但 `DataScopeResolver.resolveDepartmentAndSubScope` 对**租户级分配**返回**未展开**的声明值（源码注释：「由消费方按 path 前缀自行匹配」） | Javadoc 与实现不一致。若 M06 按 Javadoc 假设「已展开」，会漏掉子树（可见性**过窄**，比越权好，但会表现为「我的下级部门参与的项目我看不见」） | **本稿按实现（未展开）处理**：`DEPARTMENT_AND_SUB` 一律用 `department_id IN (...) OR department_path LIKE '...'`（§7.2），**不假设已展开**。同时记为需修正 M03 的 Javadoc |
 
 > **F1 与 F2 都是「文档与实现不一致」**，而两者的后果方向相反：
