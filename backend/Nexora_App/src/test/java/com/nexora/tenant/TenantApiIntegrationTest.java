@@ -7,16 +7,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.nexora.AbstractIntegrationTest;
+import com.nexora.AuthenticatedApiIntegrationTest;
 import com.nexora.core.module.ModuleRegistry;
+import com.nexora.core.tenant.TenantContext;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 租户 HTTP 接口集成测试。
@@ -25,16 +25,28 @@ import org.springframework.transaction.annotation.Transactional;
  * 响应契约：统一响应体四字段、TraceId 回传、错误码映射。
  *
  * <p>同时覆盖模块启停守卫：模块禁用后写操作被拒、读操作放行。
+ *
+ * <p><strong>登录态</strong>：租户生命周期是<strong>平台运营</strong>的职责，
+ * 因此用例以持有内置角色 {@code PLATFORM_ADMIN} 的账号发起请求——这与真实场景一致，
+ * 而不是给测试账号配一堆权限点。租户上下文绑定到该账号所属租户，权限判定据此展开。
  */
-@AutoConfigureMockMvc
-@Transactional
-class TenantApiIntegrationTest extends AbstractIntegrationTest {
+class TenantApiIntegrationTest extends AuthenticatedApiIntegrationTest {
 
-    @Autowired
-    private MockMvc mockMvc;
+    private static final long TENANT_ID = 9_100_001L;
 
     @Autowired
     private ModuleRegistry moduleRegistry;
+
+    @BeforeEach
+    void 建立平台管理员会话() throws Exception {
+        TenantContext.set(String.valueOf(TENANT_ID));
+        建立已登录会话(TENANT_ID, "PLATFORM_ADMIN");
+    }
+
+    @AfterEach
+    void 清理租户上下文() {
+        TenantContext.clear();
+    }
 
     private static String 唯一编码() {
         return "t-" + UUID.randomUUID().toString().substring(0, 8);
@@ -47,7 +59,7 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     private long 创建租户(String code) throws Exception {
-        String body = mockMvc.perform(post("/api/v1/tenants")
+        String body = perform(post("/api/v1/tenants")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(创建租户Json(code)))
                 .andExpect(status().isCreated())
@@ -72,7 +84,7 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("创建租户应返回统一响应体四字段并回传 TraceId")
     void 创建租户响应契约() throws Exception {
-        mockMvc.perform(post("/api/v1/tenants")
+        perform(post("/api/v1/tenants")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(创建租户Json(唯一编码())))
                 .andExpect(status().isCreated())
@@ -92,7 +104,7 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
         long id = 创建租户(唯一编码());
 
         // 默认值不落库，由读取时动态解析并合并（见 03-database-design.md 第 6 节）
-        mockMvc.perform(get("/api/v1/tenants/{id}/settings", id))
+        perform(get("/api/v1/tenants/{id}/settings", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(3))
                 .andExpect(jsonPath("$.data[?(@.key=='tenant.profile.timezone')].value")
@@ -100,7 +112,7 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data[?(@.key=='tenant.profile.timezone')].source")
                         .value("CODE"));
 
-        mockMvc.perform(get("/api/v1/tenants/{id}/features", id))
+        perform(get("/api/v1/tenants/{id}/features", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(5))
                 // database-readonly 是安全默认值，必须默认开启
@@ -115,7 +127,7 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("编码格式非法应返回校验错误")
     void 编码格式非法() throws Exception {
-        mockMvc.perform(post("/api/v1/tenants")
+        perform(post("/api/v1/tenants")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(创建租户Json("INVALID_CODE")))
                 .andExpect(status().isBadRequest())
@@ -125,7 +137,7 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("查询不存在的租户应返回租户不存在")
     void 租户不存在() throws Exception {
-        mockMvc.perform(get("/api/v1/tenants/{id}", 999_999_999L))
+        perform(get("/api/v1/tenants/{id}", 999_999_999L))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("TENANT_NOT_FOUND"));
     }
@@ -135,7 +147,7 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
     void 禁用需二次确认() throws Exception {
         long id = 创建租户(唯一编码());
 
-        mockMvc.perform(post("/api/v1/tenants/{id}/disable", id)
+        perform(post("/api/v1/tenants/{id}/disable", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"测试\",\"confirmed\":false}"))
                 .andExpect(status().isPreconditionRequired())
@@ -147,13 +159,13 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
     void 禁用成功() throws Exception {
         long id = 创建租户(唯一编码());
 
-        mockMvc.perform(post("/api/v1/tenants/{id}/disable", id)
+        perform(post("/api/v1/tenants/{id}/disable", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"合同到期\",\"confirmed\":true}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DISABLED"));
 
-        mockMvc.perform(get("/api/v1/tenants/{id}", id))
+        perform(get("/api/v1/tenants/{id}", id))
                 .andExpect(jsonPath("$.data.status").value("DISABLED"));
     }
 
@@ -162,7 +174,7 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
     void 移除最后一个所有者被拒() throws Exception {
         long id = 创建租户(唯一编码());
 
-        mockMvc.perform(delete("/api/v1/tenants/{id}/members/{userId}", id, "u-owner-1")
+        perform(delete("/api/v1/tenants/{id}/members/{userId}", id, "u-owner-1")
                         .param("reason", "测试"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("TENANT_LAST_OWNER"));
@@ -173,12 +185,12 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
     void 归档后不可变更() throws Exception {
         long id = 创建租户(唯一编码());
 
-        mockMvc.perform(post("/api/v1/tenants/{id}/archive", id)
+        perform(post("/api/v1/tenants/{id}/archive", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"客户流失\",\"confirmed\":true}"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/v1/tenants/{id}/enable", id)
+        perform(post("/api/v1/tenants/{id}/enable", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"尝试恢复\",\"confirmed\":true}"))
                 .andExpect(status().isConflict())
@@ -192,7 +204,7 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
 
         // confirmed 刻意用装箱类型 + 必填：漏传时必须显式报错，
         // 而不是被缺省成 false —— 二次确认的价值就在于必须显式表达
-        mockMvc.perform(post("/api/v1/tenants/{id}/disable", id)
+        perform(post("/api/v1/tenants/{id}/disable", id)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"测试\"}"))
                 .andExpect(status().isBadRequest())
@@ -209,10 +221,10 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
         // 覆盖模块注册状态，模拟 nexora.modules.tenant.enabled=false
         切换模块启用状态(false);
         try {
-            mockMvc.perform(get("/api/v1/tenants/{id}", id))
+            perform(get("/api/v1/tenants/{id}", id))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(post("/api/v1/tenants/{id}/disable", id)
+            perform(post("/api/v1/tenants/{id}/disable", id)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"reason\":\"测试\",\"confirmed\":true}"))
                     .andExpect(status().isServiceUnavailable())
@@ -237,20 +249,20 @@ class TenantApiIntegrationTest extends AbstractIntegrationTest {
         long tenantA = 创建租户(唯一编码());
         long tenantB = 创建租户(唯一编码());
 
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+        perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .put("/api/v1/tenants/{id}/settings/{key}", tenantA,
                                 "tenant.profile.timezone")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"value\":\"Asia/Tokyo\",\"valueType\":\"STRING\"}"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/v1/tenants/{id}/settings/{key}/resolved", tenantA,
+        perform(get("/api/v1/tenants/{id}/settings/{key}/resolved", tenantA,
                         "tenant.profile.timezone"))
                 .andExpect(jsonPath("$.data.value").value("Asia/Tokyo"))
                 .andExpect(jsonPath("$.data.source").value("TENANT"));
 
         // 租户 B 未覆盖，应回退到代码默认值
-        mockMvc.perform(get("/api/v1/tenants/{id}/settings/{key}/resolved", tenantB,
+        perform(get("/api/v1/tenants/{id}/settings/{key}/resolved", tenantB,
                         "tenant.profile.timezone"))
                 .andExpect(jsonPath("$.data.value").value("Asia/Shanghai"))
                 .andExpect(jsonPath("$.data.source").value("CODE"));

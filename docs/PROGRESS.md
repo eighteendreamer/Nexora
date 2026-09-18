@@ -7,7 +7,8 @@
 **最后更新**：2026-09-18
 
 > **需要项目方拍板的事项集中在 [`OPEN-DECISIONS.md`](OPEN-DECISIONS.md)**：
-> 含阻塞性的租户解析契约、Flyway 乱序迁移、权限拦截启用时机，以及各模块的功能缺口。
+> 含阻塞性的租户解析契约、Flyway 乱序迁移，以及各模块的功能缺口。
+> （权限拦截启用时机原为 O-3，已于 2026-09-18 决策并落地，见 D-5。）
 
 
 ---
@@ -350,6 +351,13 @@ cd frontend && npm run test
    启动前需 `env -u SERVER__PORT`，或命令行加 `--server.port=8086`（参数优先级更高）。
 2. **沙箱内存在 `http_proxy`**，本地端口会被代理拦截导致 502。
    本地联调时 curl 需加 `--noproxy '*'`。
+3. **本地测试库 `nexora_test` 会跨运行保留状态**。容器模式（默认）每次都是全新的空库，
+   本地模式（`-Dnexora.test.datasource=local`）不是。**一旦权限点目录发生变化
+   （新增模块、新增 `@RequiresPermission`），旧库里的内置角色模板不会补上新权限点**，
+   启用权限拦截后表现为集成测试大面积 403 `缺少权限 …`（见 O-13）。
+   处理办法：清空 `nexora_test` 的 8 个逻辑 Schema（`public` / `core` / `audit` /
+   `organization` 归属 `core`，完整清单见各模块迁移脚本的 `CREATE SCHEMA`）后重跑，
+   下次启动会从零迁移并重新建立内置角色。
 
 ---
 
@@ -407,6 +415,55 @@ cd frontend && npm run test
    租户创建后不会建立所有者分配。已由 `TenantCreatedListener` 接线。
 3. **设计文档与 schema 冲突**：`06-event-contract.md` §3.1 原写「允许 userId 不存在时先建分配」，
    但 `iam_user_role.user_id` 的外键使其无法写入。已改为「查不到账号则跳过并记日志」。
+4. **内置角色解析出的权限恒为空集**（启用权限拦截时才暴露）：`RoleRepositoryImpl`
+   按 `tenant_id IN (tenantId, 0)` 让租户看得到平台内置角色，因此
+   `BuiltInRoleProvisioner.ensureForTenant` 常被「已存在」短路，租户侧拿到的其实是
+   **平台模板的角色 id**；而 `RolePermissionRepositoryImpl` 只按调用方 `tenant_id`
+   查权限行（内置角色的权限行在 `tenant_id = 0`），于是任何内置角色都解析出空权限集。
+   权限拦截关闭时完全不可见，一旦启用就表现为「所有用户全 403」。已改为
+   「本租户已配置权限点的角色以本租户为准（保住 D16 裁剪语义），其余回退平台默认」。
+
+### 权限拦截启用（2026-09-18）
+
+原为待决事项 O-3，现已决策（见 `OPEN-DECISIONS.md` D-5）。按「先登录态、后权限点」两步落地：
+
+| 步骤 | 改动 | 验证 |
+|---|---|---|
+| ① 登录态校验 | 新增 `AuthenticationInterceptor`（只认会话，不看请求头/请求体）；`IamWebConfiguration` 注册顺序为「模块守卫 → 企业上下文 → 登录态 → 权限点」；开关 `nexora.iam.authentication-required` 默认 `true`；白名单仅 `POST /api/v1/iam/auth/login` 与 `GET /api/v1/platform/ping` | 未登录访问任意 `/api/v1/**` 返回 401 `UNAUTHORIZED`；白名单接口可达（登录接口对不存在的账号返回 `IAM_INVALID_CREDENTIALS` 而非 `UNAUTHORIZED`） |
+| ② 权限点校验 | `nexora.iam.permission-enforcement-enabled` 默认 `true`，`@RequiresPermission` 未通过返回 403 `FORBIDDEN` | 以 `TENANT_MEMBER`（无任何权限点）访问用户列表 → 403；以 `TENANT_ADMIN` 访问用户列表 → 200，但重置密码接口 → 403（粒度真实生效） |
+
+配套改动：
+
+- **测试夹具**：新增 `AuthenticatedApiIntegrationTest`（继承 `AbstractIntegrationTest`），
+  经**真实登录接口**取会话令牌并自动附加到 `perform(...)`。授权走仓储直接落 `UserRole`，
+  绕开 `RoleAssignmentCommandService` 的「先有权限才能授权」死循环。
+- **补登录态的既有集成测试**：M01 `TenantApiIntegrationTest`（`PLATFORM_ADMIN`）、
+  M02 `OrganizationApiIntegrationTest`（`TENANT_OWNER`）、M03 `IamApiIntegrationTest`
+  （`TENANT_OWNER`，跨租户用例改为双会话）、M04 `SystemThemeApiIntegrationTest`
+  （`TENANT_OWNER`）。角色按各模块的真实职责选取，**没有给测试用户配全权限**。
+- **前端**：`resolvePermissionMode` 默认改为 `strict`；新增 `RequireAuth` 会话守卫，
+  `idle/loading` 显示加载态、`anonymous` 跳登录页，避免会话恢复期误判为无权限而闪 403。
+- **未改动**：租户来源仍由 `TenantContext` / `X-Tenant-Id` 承载（O-1 未决），
+  本次只做「登录态存在性校验」；健康检查与 OpenAPI 文档不在 `/api/v1/**` 前缀下，不受影响。
+
+启用过程中暴露的两个问题（都不是拦截本身的问题，但只有开启拦截才看得见）：
+
+1. **Sa-Token 的 `SaManager` 是 JVM 级全局，与多上下文测试不兼容**。
+   Spring 测试会在同一 JVM 里为不同配置（是否 `@AutoConfigureMockMvc`、是否
+   `webEnvironment = NONE`）建立并先后停止多个 `ApplicationContext`；上下文停止后
+   它的 `LettuceConnectionFactory` 进入 STOPPED 状态，而 `SaManager` 仍可能指向那个
+   上下文的 `SaTokenDao`。表现是登录/鉴权抛
+   `IllegalStateException: LettuceConnectionFactory has been STOPPED` → 接口 500，
+   而不是断言失败，定位成本高。已在 `AuthenticatedApiIntegrationTest` 的
+   `@BeforeEach` 里把会话存储重新绑定到当前上下文（生产只有一个上下文，不受影响；
+   会话仍真实写入 Redis）。
+2. **持久化的本地测试库（`nexora_test`）里内置角色模板的权限点是陈旧的**。
+   平台模板在早期开发轮次建立，当时 `organization:*` / `system:config:*` 等跨模块
+   权限点还不存在；`BuiltInRoleProvisioner` 刻意「已存在则跳过」，于是模板永久缺少
+   这些权限点。拦截关闭时完全不可见，一启用就表现为 M01/M02/M04 的集成测试大面积
+   403 `缺少权限 …`。**清空测试库重新迁移后 48 条相关用例全部通过**，确认是库状态
+   而非代码问题。这也印证了 O-13：升级到含新权限点的版本后，已有内置角色不会自动获得
+   新权限点。
 
 ### 未完成事项
 
@@ -414,7 +471,7 @@ cd frontend && npm run test
 |---|---|
 | 前后端联调 | 按用户要求暂不做 |
 | M03 前端 | ✅ 已完成（登录 / 用户列表与详情 / 角色列表与详情 / 我的资料） |
-| **权限拦截默认关闭** | `nexora.iam.permission-enforcement-enabled` 默认 `false`。机制已实现且有测试，但 M01/M02 接口都标了 `@RequiresPermission` 而其测试无登录态，一启用就全 403。待登录链路端到端接通后置 `true` |
+| ~~权限拦截默认关闭~~ | ✅ **已启用**（2026-09-18，见 `OPEN-DECISIONS.md` D-5）。`nexora.iam.authentication-required` 与 `nexora.iam.permission-enforcement-enabled` 默认均为 `true`：未登录一律 401（白名单仅登录接口与存活探针），`@RequiresPermission` 未通过一律 403。M01/M02/M03/M04 的集成测试已补登录态（新增 `AuthenticatedApiIntegrationTest` 夹具）。**遗留**：租户来源仍由 `X-Tenant-Id` / `TenantContext` 承载，本次只做登录态存在性校验，待 O-1 拍板 |
 | 部门移动/停用事件订阅 | 设计稿要求它们失效部门级数据范围缓存，但当前 `EffectivePermissionResolver` 每次直接查库、**尚未引入缓存**，订阅了也是空转。待引入缓存时一并补上 |
 | `CurrentOperatorResolver` 三份副本 | D49 只完成了 Core 侧上提，M01/M02 模块内的旧副本尚未清理 |
 | 登录期租户解析 | 设计稿的登录请求体只有 `username/password`，但登录名租户内唯一，故实现用 `X-Tenant-Id` 请求头承载租户——**需评审确认** |

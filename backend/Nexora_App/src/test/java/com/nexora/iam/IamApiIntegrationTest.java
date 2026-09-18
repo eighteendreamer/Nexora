@@ -8,18 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.nexora.AbstractIntegrationTest;
+import com.nexora.AuthenticatedApiIntegrationTest;
 import com.nexora.core.tenant.TenantContext;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * IAM 模块 HTTP 接口集成测试。
@@ -29,21 +25,21 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>租户上下文通过 {@link TenantContext} 显式设置，模拟登录后的真实调用链，
  * 而不是让接口从请求体自报租户。
+ *
+ * <p><strong>登录态</strong>：用户与角色管理是<strong>租户所有者</strong>的职责，
+ * 用例以内置角色 {@code TENANT_OWNER} 的账号发起请求（覆盖 {@code iam:user:*}
+ * 与 {@code iam:role:*}）；登录接口本身无需会话，仍直接调 {@code mockMvc.perform}。
  */
-@AutoConfigureMockMvc
-@Transactional
-class IamApiIntegrationTest extends AbstractIntegrationTest {
+class IamApiIntegrationTest extends AuthenticatedApiIntegrationTest {
 
     private static final long TENANT_ID = 9_300_001L;
     private static final long OTHER_TENANT_ID = 9_300_002L;
     private static final String PASSWORD = "Nexora@Test2026";
 
-    @Autowired
-    private MockMvc mockMvc;
-
     @BeforeEach
-    void 设置租户上下文() {
+    void 建立租户所有者会话() throws Exception {
         TenantContext.set(String.valueOf(TENANT_ID));
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
     }
 
     @AfterEach
@@ -62,7 +58,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                 """
                         .formatted(username, PASSWORD);
         String json =
-                mockMvc.perform(
+                perform(
                                 post("/api/v1/iam/users")
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(body))
@@ -81,7 +77,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                 """
                         .formatted(code);
         String json =
-                mockMvc.perform(
+                perform(
                                 post("/api/v1/iam/roles")
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(body))
@@ -103,7 +99,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                         .formatted(username, PASSWORD);
 
         String json =
-                mockMvc.perform(
+                perform(
                                 post("/api/v1/iam/users")
                                         .contentType(MediaType.APPLICATION_JSON)
                                         .content(body))
@@ -127,7 +123,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
         createUser(uniqueUsername());
 
         String json =
-                mockMvc.perform(get("/api/v1/iam/users").param("page", "1").param("pageSize", "20"))
+                perform(get("/api/v1/iam/users").param("page", "1").param("pageSize", "20"))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.records").isArray())
                         .andReturn()
@@ -207,7 +203,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                 """
                 {"newPassword":"Another@Test2026","confirmed":false}
                 """;
-        mockMvc.perform(
+        perform(
                         post("/api/v1/iam/users/" + userId + "/reset-password")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
@@ -224,7 +220,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                 """
                 {"reason":"离职","confirmed":false}
                 """;
-        mockMvc.perform(
+        perform(
                         post("/api/v1/iam/users/" + userId + "/disable")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
@@ -238,17 +234,22 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
         String username = uniqueUsername();
         createUser(username);
 
+        // 用「租户 B 的会话」查询，而不是给同一会话改租户上下文：
+        // 权限判定按会话所属租户展开，改上下文会让判定直接落到「无角色」，
+        // 那样测出来的是 403，而不是数据隔离本身
+        String tenantBToken = 建立额外会话(OTHER_TENANT_ID, "TENANT_OWNER");
         TenantContext.set(String.valueOf(OTHER_TENANT_ID));
-        mockMvc.perform(
-                        get("/api/v1/iam/users")
-                                .param("keyword", username)
-                                .param("page", "1")
-                                .param("pageSize", "20"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.total").value(0))
-                .andExpect(jsonPath("$.data.records").isEmpty());
-
-        TenantContext.set(String.valueOf(TENANT_ID));
+        try {
+            performAs(tenantBToken, get("/api/v1/iam/users")
+                            .param("keyword", username)
+                            .param("page", "1")
+                            .param("pageSize", "20"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.total").value(0))
+                    .andExpect(jsonPath("$.data.records").isEmpty());
+        } finally {
+            TenantContext.set(String.valueOf(TENANT_ID));
+        }
     }
 
     @Test
@@ -262,7 +263,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                 {"username":"%s","displayName":"重复","password":"%s"}
                 """
                         .formatted(username, PASSWORD);
-        mockMvc.perform(
+        perform(
                         post("/api/v1/iam/users")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))
@@ -280,7 +281,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                 """
                 {"menuCodes":["system","system:menus"]}
                 """;
-        mockMvc.perform(
+        perform(
                         put("/api/v1/iam/roles/" + roleId + "/menus")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(menus))
@@ -288,19 +289,19 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("SUCCESS"));
 
         // 回读：提交的是编码，读出来也必须是编码——不是菜单标识
-        mockMvc.perform(get("/api/v1/iam/roles/" + roleId))
+        perform(get("/api/v1/iam/roles/" + roleId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.menuCodes.length()").value(2))
                 .andExpect(jsonPath("$.data.menuCodes[0]").value("system"))
                 .andExpect(jsonPath("$.data.menuCodes[1]").value("system:menus"));
 
         // 全量替换语义：提交空集合即清空
-        mockMvc.perform(
+        perform(
                         put("/api/v1/iam/roles/" + roleId + "/menus")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"menuCodes\":[]}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/iam/roles/" + roleId))
+        perform(get("/api/v1/iam/roles/" + roleId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.menuCodes").isEmpty());
     }
@@ -310,7 +311,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
     void 不存在的菜单编码被拒绝() throws Exception {
         long roleId = createRole();
 
-        mockMvc.perform(
+        perform(
                         put("/api/v1/iam/roles/" + roleId + "/menus")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"menuCodes\":[\"no-such-menu\"]}"))
@@ -326,7 +327,7 @@ class IamApiIntegrationTest extends AbstractIntegrationTest {
                 {"username":"1bad","displayName":"非法","password":"%s"}
                 """
                         .formatted(PASSWORD);
-        mockMvc.perform(
+        perform(
                         post("/api/v1/iam/users")
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body))

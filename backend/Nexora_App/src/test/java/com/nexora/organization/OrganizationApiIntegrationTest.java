@@ -12,7 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
-import com.nexora.AbstractIntegrationTest;
+import com.nexora.AuthenticatedApiIntegrationTest;
 import com.nexora.core.module.ModuleRegistry;
 import com.nexora.core.tenant.TenantContext;
 import java.util.List;
@@ -22,10 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 组织模块 HTTP 接口集成测试。
@@ -37,22 +34,22 @@ import org.springframework.transaction.annotation.Transactional;
  * <p><strong>租户上下文</strong>：本模块所有接口的租户标识取自
  * {@link TenantContext}（生产环境由登录后的租户切换写入），因此每个用例前
  * 显式设置、结束后清理，模拟真实调用链而不是让接口从请求体自报租户。
+ *
+ * <p><strong>登录态</strong>：企业（组织）管理是<strong>租户所有者</strong>的职责，
+ * 用例以内置角色 {@code TENANT_OWNER} 的账号发起请求，其 {@code organization:} 授权
+ * 覆盖本模块全部权限点——这反映真实授权，而不是给测试账号临时配「全权限」。
  */
-@AutoConfigureMockMvc
-@Transactional
-class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
+class OrganizationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
 
     private static final long TENANT_ID = 9_200_001L;
-
-    @Autowired
-    private MockMvc mockMvc;
 
     @Autowired
     private ModuleRegistry moduleRegistry;
 
     @BeforeEach
-    void 设置租户上下文() {
+    void 建立租户所有者会话() throws Exception {
         TenantContext.set(String.valueOf(TENANT_ID));
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
     }
 
     @AfterEach
@@ -90,7 +87,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     private long 创建企业(String code) throws Exception {
-        String body = mockMvc.perform(post("/api/v1/organizations")
+        String body = perform(post("/api/v1/organizations")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(创建企业Json(code)))
                 .andExpect(status().isCreated())
@@ -101,7 +98,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     private long 创建根部门(long organizationId, String code) throws Exception {
-        String body = mockMvc.perform(
+        String body = perform(
                         post("/api/v1/organizations/{organizationId}/departments", organizationId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
@@ -115,7 +112,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     }
 
     private long 创建员工(long organizationId, String employeeNo) throws Exception {
-        String body = mockMvc.perform(
+        String body = perform(
                         post("/api/v1/organizations/{organizationId}/employees", organizationId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
@@ -133,7 +130,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("创建企业应返回统一响应体四字段并回传 TraceId")
     void 创建企业响应契约() throws Exception {
-        mockMvc.perform(post("/api/v1/organizations")
+        perform(post("/api/v1/organizations")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(创建企业Json(唯一编码("org"))))
                 .andExpect(status().isCreated())
@@ -160,7 +157,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("编码格式非法应返回校验错误")
     void 编码格式非法() throws Exception {
-        mockMvc.perform(post("/api/v1/organizations")
+        perform(post("/api/v1/organizations")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(创建企业Json("INVALID_CODE")))
                 .andExpect(status().isBadRequest())
@@ -170,7 +167,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("查询不存在的企业应返回企业不存在")
     void 企业不存在() throws Exception {
-        mockMvc.perform(get("/api/v1/organizations/{id}", 999_999_999L))
+        perform(get("/api/v1/organizations/{id}", 999_999_999L))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ORGANIZATION_NOT_FOUND"));
     }
@@ -182,7 +179,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         创建根部门(organizationId, 唯一编码("tech"));
         创建员工(organizationId, 唯一编码("E"));
 
-        mockMvc.perform(get("/api/v1/organizations/{id}", organizationId))
+        perform(get("/api/v1/organizations/{id}", organizationId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.departmentCount").value(1))
                 .andExpect(jsonPath("$.data.teamCount").value(0))
@@ -197,7 +194,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         String code = 唯一编码("org");
         创建企业(code);
 
-        mockMvc.perform(get("/api/v1/organizations").param("keyword", code))
+        perform(get("/api/v1/organizations").param("keyword", code))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.records[0].code").value(code));
@@ -212,13 +209,13 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long rootId = 创建根部门(organizationId, 唯一编码("tech"));
         long employeeId = 创建员工(organizationId, 唯一编码("E"));
 
-        mockMvc.perform(patch("/api/v1/organizations/{organizationId}/departments/{departmentId}",
+        perform(patch("/api/v1/organizations/{organizationId}/departments/{departmentId}",
                         organizationId, rootId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"leaderEmployeeId\":" + employeeId + "}"))
                 .andExpect(status().isOk());
 
-        String childBody = mockMvc.perform(
+        String childBody = perform(
                         post("/api/v1/organizations/{organizationId}/departments", organizationId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
@@ -235,7 +232,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         // 物化路径必须包含父路径与自身主键：/父/自身/
         assertThat(提取字符串(childBody, "path")).isEqualTo("/" + rootId + "/" + childId + "/");
 
-        mockMvc.perform(get("/api/v1/organizations/{organizationId}/departments/tree",
+        perform(get("/api/v1/organizations/{organizationId}/departments/tree",
                         organizationId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
@@ -255,7 +252,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         String code = 唯一编码("tech");
         创建根部门(organizationId, code);
 
-        mockMvc.perform(post("/api/v1/organizations/{organizationId}/departments", organizationId)
+        perform(post("/api/v1/organizations/{organizationId}/departments", organizationId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"code":"%s","name":"重复部门"}
@@ -270,7 +267,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long organizationId = 创建企业(唯一编码("org"));
         long departmentId = 创建根部门(organizationId, 唯一编码("tech"));
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/departments/{departmentId}/disable",
                         organizationId, departmentId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -285,7 +282,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long organizationId = 创建企业(唯一编码("org"));
         long departmentId = 创建根部门(organizationId, 唯一编码("tech"));
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/departments/{departmentId}/disable",
                         organizationId, departmentId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -299,14 +296,14 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     void 存在下级不可停用() throws Exception {
         long organizationId = 创建企业(唯一编码("org"));
         long rootId = 创建根部门(organizationId, 唯一编码("tech"));
-        mockMvc.perform(post("/api/v1/organizations/{organizationId}/departments", organizationId)
+        perform(post("/api/v1/organizations/{organizationId}/departments", organizationId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"parentId":%d,"code":"%s","name":"后端组"}
                                 """.formatted(rootId, 唯一编码("backend"))))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/departments/{departmentId}/disable",
                         organizationId, rootId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -315,7 +312,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("DEPARTMENT_HAS_CHILDREN"));
 
         // 未级联：子部门仍为 ACTIVE
-        mockMvc.perform(get("/api/v1/organizations/{organizationId}/departments", organizationId)
+        perform(get("/api/v1/organizations/{organizationId}/departments", organizationId)
                         .param("status", "ACTIVE"))
                 .andExpect(jsonPath("$.data.length()").value(2));
     }
@@ -327,14 +324,14 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long departmentId = 创建根部门(organizationId, 唯一编码("tech"));
         long employeeId = 创建员工(organizationId, 唯一编码("E"));
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/onboard",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"hiredAt\":\"2026-01-01\"}"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/departments",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -343,7 +340,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                                 """.formatted(departmentId)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/departments/{departmentId}/disable",
                         organizationId, departmentId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -357,7 +354,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     void 部门移动成环被拒() throws Exception {
         long organizationId = 创建企业(唯一编码("org"));
         long rootId = 创建根部门(organizationId, 唯一编码("tech"));
-        String childBody = mockMvc.perform(
+        String childBody = perform(
                         post("/api/v1/organizations/{organizationId}/departments", organizationId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
@@ -369,7 +366,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .getContentAsString();
         long childId = 提取Id(childBody);
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/departments/{departmentId}/move",
                         organizationId, rootId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -386,7 +383,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long organizationId = 创建企业(唯一编码("org"));
         long rootId = 创建根部门(organizationId, 唯一编码("tech"));
         long newParentId = 创建根部门(organizationId, 唯一编码("ops"));
-        String childBody = mockMvc.perform(
+        String childBody = perform(
                         post("/api/v1/organizations/{organizationId}/departments", organizationId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
@@ -398,7 +395,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .getContentAsString();
         long childId = 提取Id(childBody);
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/departments/{departmentId}/move",
                         organizationId, rootId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -409,7 +406,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.path").value("/" + newParentId + "/" + rootId + "/"))
                 .andExpect(jsonPath("$.data.level").value(2));
 
-        mockMvc.perform(get("/api/v1/organizations/{organizationId}/departments/tree",
+        perform(get("/api/v1/organizations/{organizationId}/departments/tree",
                         organizationId))
                 .andExpect(status().isOk())
                 // 根节点只剩 ops
@@ -430,7 +427,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         String employeeNo = 唯一编码("E");
         创建员工(organizationId, employeeNo);
 
-        mockMvc.perform(post("/api/v1/organizations/{organizationId}/employees", organizationId)
+        perform(post("/api/v1/organizations/{organizationId}/employees", organizationId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"employeeNo":"%s","name":"李四"}
@@ -445,7 +442,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long organizationId = 创建企业(唯一编码("org"));
         long employeeId = 创建员工(organizationId, 唯一编码("E"));
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/onboard",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -453,7 +450,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/resign",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -463,7 +460,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isPreconditionRequired())
                 .andExpect(jsonPath("$.code").value("CONFIRMATION_REQUIRED"));
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/resign",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -475,7 +472,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.resignedAt").value("2026-09-30"));
 
         // 离职为终态：再次启用应被拒绝
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/enable",
                         organizationId, employeeId))
                 .andExpect(status().isConflict())
@@ -488,14 +485,14 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long organizationId = 创建企业(唯一编码("org"));
         long employeeId = 创建员工(organizationId, 唯一编码("E"));
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/onboard",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"hiredAt\":\"2026-05-01\"}"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/resign",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -513,7 +510,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long departmentId = 创建根部门(organizationId, 唯一编码("tech"));
         long employeeId = 创建员工(organizationId, 唯一编码("E"));
 
-        String positionBody = mockMvc.perform(
+        String positionBody = perform(
                         post("/api/v1/organizations/{organizationId}/positions", organizationId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
@@ -525,21 +522,21 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .getContentAsString();
         long positionId = 提取Id(positionBody);
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/onboard",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"hiredAt\":\"2026-01-01\"}"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(patch(
+        perform(patch(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"positionId\":" + positionId + "}"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/departments",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -550,7 +547,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.primary").value(true))
                 .andExpect(jsonPath("$.data.departmentName").value("技术中心"));
 
-        mockMvc.perform(get(
+        perform(get(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}",
                         organizationId, employeeId))
                 .andExpect(status().isOk())
@@ -569,14 +566,14 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long second = 创建根部门(organizationId, 唯一编码("sales"));
         long employeeId = 创建员工(organizationId, 唯一编码("E"));
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/onboard",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"hiredAt\":\"2026-01-01\"}"))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/departments",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -584,7 +581,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                                 {"departmentId":%d,"isPrimary":true}
                                 """.formatted(first)))
                 .andExpect(status().isCreated());
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/departments",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -593,14 +590,14 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                                 """.formatted(second)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(put(
+        perform(put(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}"
                                 + "/departments/{departmentId}/primary",
                         organizationId, employeeId, second))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.primary").value(true));
 
-        String detail = mockMvc.perform(get(
+        String detail = perform(get(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}",
                         organizationId, employeeId))
                 .andExpect(jsonPath("$.data.primaryDepartmentId").value(second))
@@ -624,13 +621,13 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long departmentId = 创建根部门(organizationId, 唯一编码("tech"));
         long employeeId = 创建员工(organizationId, 唯一编码("E"));
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/onboard",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"hiredAt\":\"2026-01-01\"}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/departments",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -639,19 +636,19 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                                 """.formatted(departmentId)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(delete(
+        perform(delete(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}"
                                 + "/departments/{departmentId}",
                         organizationId, employeeId, departmentId))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get(
+        perform(get(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/departments",
                         organizationId, employeeId))
                 .andExpect(jsonPath("$.data.length()").value(0));
 
         // 重复移除应返回关系不存在
-        mockMvc.perform(delete(
+        perform(delete(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}"
                                 + "/departments/{departmentId}",
                         organizationId, employeeId, departmentId))
@@ -667,13 +664,13 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         String employeeNo = 唯一编码("E");
         long employeeId = 创建员工(organizationId, employeeNo);
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/onboard",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"hiredAt\":\"2026-01-01\"}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}/departments",
                         organizationId, employeeId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -682,7 +679,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                                 """.formatted(departmentId)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(get("/api/v1/organizations/{organizationId}/employees", organizationId)
+        perform(get("/api/v1/organizations/{organizationId}/employees", organizationId)
                         .param("departmentId", String.valueOf(departmentId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
@@ -696,7 +693,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     void 邀请令牌只返回一次() throws Exception {
         long organizationId = 创建企业(唯一编码("org"));
 
-        String body = mockMvc.perform(
+        String body = perform(
                         post("/api/v1/organizations/{organizationId}/invitations", organizationId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
@@ -711,7 +708,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         String token = 提取字符串(body, "token");
         assertThat(token).isNotBlank();
 
-        mockMvc.perform(get("/api/v1/organizations/{organizationId}/invitations", organizationId))
+        perform(get("/api/v1/organizations/{organizationId}/invitations", organizationId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].token").doesNotExist())
@@ -724,7 +721,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long organizationId = 创建企业(唯一编码("org"));
         long employeeId = 创建员工(organizationId, 唯一编码("E"));
 
-        String body = mockMvc.perform(
+        String body = perform(
                         post("/api/v1/organizations/{organizationId}/invitations", organizationId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("""
@@ -737,20 +734,20 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         String token = 提取字符串(body, "token");
 
         // 接受邀请接口不在企业前缀下（决策 D28），由令牌确定企业
-        mockMvc.perform(post("/api/v1/invitations/{token}/accept", token)
+        perform(post("/api/v1/invitations/{token}/accept", token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":\"u-accepted\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("ACCEPTED"));
 
-        mockMvc.perform(get(
+        perform(get(
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}",
                         organizationId, employeeId))
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.data.userId").value("u-accepted"));
 
         // 重复接受应被拒绝
-        mockMvc.perform(post("/api/v1/invitations/{token}/accept", token)
+        perform(post("/api/v1/invitations/{token}/accept", token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":\"u-again\"}"))
                 .andExpect(status().isConflict())
@@ -760,7 +757,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("未知邀请令牌应返回邀请不存在")
     void 未知邀请令牌() throws Exception {
-        mockMvc.perform(post("/api/v1/invitations/{token}/accept", "tok-not-exist")
+        perform(post("/api/v1/invitations/{token}/accept", "tok-not-exist")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":\"u-1\"}"))
                 .andExpect(status().isNotFound())
@@ -772,7 +769,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
     void 撤销邀请() throws Exception {
         long organizationId = 创建企业(唯一编码("org"));
 
-        String body = mockMvc.perform(
+        String body = perform(
                         post("/api/v1/organizations/{organizationId}/invitations", organizationId)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"email\":\"lisi@acme.com\"}"))
@@ -783,13 +780,13 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         String token = 提取字符串(body, "token");
         long invitationId = 提取Id(body);
 
-        mockMvc.perform(post(
+        perform(post(
                         "/api/v1/organizations/{organizationId}/invitations/{invitationId}/revoke",
                         organizationId, invitationId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("REVOKED"));
 
-        mockMvc.perform(post("/api/v1/invitations/{token}/accept", token)
+        perform(post("/api/v1/invitations/{token}/accept", token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"userId\":\"u-1\"}"))
                 .andExpect(status().isConflict())
@@ -806,7 +803,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         long departmentOfA = 创建根部门(orgA, 唯一编码("tech"));
 
         // 用 B 企业前缀访问 A 企业的部门：应报不存在而不是返回数据
-        mockMvc.perform(patch(
+        perform(patch(
                         "/api/v1/organizations/{organizationId}/departments/{departmentId}",
                         orgB, departmentOfA)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -814,12 +811,12 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("DEPARTMENT_NOT_FOUND"));
 
-        mockMvc.perform(get("/api/v1/organizations/{organizationId}/departments", orgB))
+        perform(get("/api/v1/organizations/{organizationId}/departments", orgB))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
 
         // A 企业自身仍可正常访问
-        mockMvc.perform(get("/api/v1/organizations/{organizationId}/departments", orgA))
+        perform(get("/api/v1/organizations/{organizationId}/departments", orgA))
                 .andExpect(jsonPath("$.data.length()").value(1));
     }
 
@@ -833,10 +830,10 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
         // 覆盖模块注册状态，模拟 nexora.modules.organization.enabled=false
         切换模块启用状态(false);
         try {
-            mockMvc.perform(get("/api/v1/organizations/{id}", organizationId))
+            perform(get("/api/v1/organizations/{id}", organizationId))
                     .andExpect(status().isOk());
 
-            mockMvc.perform(post("/api/v1/organizations/{organizationId}/departments",
+            perform(post("/api/v1/organizations/{organizationId}/departments",
                             organizationId)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -846,7 +843,7 @@ class OrganizationApiIntegrationTest extends AbstractIntegrationTest {
                     .andExpect(jsonPath("$.code").value("MODULE_DISABLED"));
 
             // 接受邀请的接口不在企业前缀下，也必须被守卫覆盖
-            mockMvc.perform(post("/api/v1/invitations/{token}/accept", "tok-any")
+            perform(post("/api/v1/invitations/{token}/accept", "tok-any")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"userId\":\"u-1\"}"))
                     .andExpect(status().isServiceUnavailable())

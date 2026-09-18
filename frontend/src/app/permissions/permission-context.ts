@@ -38,9 +38,10 @@ export function usePermission(): PermissionContextValue {
 /**
  * 从环境变量解析判定模式。
  *
- * 默认 permissive：当前尚未接入登录态（M03 IAM），permissive 下 can() 恒为 true，
- * 页面行为与接入前完全一致；M03 落地后把 VITE_PERMISSION_MODE 设为 strict 即可。
+ * 默认 strict：后端权限拦截已开启（`docs/OPEN-DECISIONS.md` O-3），前端必须按
+ * 真实权限显隐，否则会出现「菜单可见、点进去 403」的错位。
+ * 需要临时放开（如后端排障）时设 `VITE_PERMISSION_MODE=permissive`。
  */
 export function resolvePermissionMode(): PermissionMode {
-  return import.meta.env.VITE_PERMISSION_MODE === "strict" ? "strict" : "permissive";
+  return import.meta.env.VITE_PERMISSION_MODE === "permissive" ? "permissive" : "strict";
 }

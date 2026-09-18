@@ -18,8 +18,9 @@ export interface PermissionProviderProps {
 /**
  * 权限上下文提供者。
  *
- * permissive（默认）模式下 can() 恒为 true —— 当前尚未接入登录态（M03 IAM），
- * 页面行为与接入前完全一致。M03 落地后只需把真实权限注入此处，无需再扫一遍页面。
+ * strict（默认）模式下 `can()` 按真实权限集合判定，因此必须先有登录态
+ * （`RequireAuth` 保证未登录不会挂载后台外壳）。需要临时放开时用
+ * `VITE_PERMISSION_MODE=permissive`，此时 `can()` 恒为 true。
  */
 export function PermissionProvider({
   permissions = EMPTY_PERMISSIONS,

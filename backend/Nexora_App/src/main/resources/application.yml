@@ -85,6 +85,18 @@ nexora:
   banner:
     enabled: true
 
+  # 身份与访问管理（M03）
+  iam:
+    # 登录态校验：未登录（无有效会话）的请求一律 401。
+    # 白名单（登录、存活探针）见 IamWebConfiguration#PUBLIC_ENDPOINTS；
+    # 健康检查与 OpenAPI 文档不在 /api/v1 前缀下，不受影响。
+    # 关闭只用于排障，生产必须保持 true——否则未登录请求可直达未标注权限点的接口。
+    authentication-required: true
+    # 权限点校验：@RequiresPermission 未通过一律 403。
+    # 与 authentication-required 配合构成「401 登录态 + 403 权限点」两层拦截，
+    # 默认开启；关闭只用于排障。
+    permission-enforcement-enabled: true
+
   modules:
     tenant:
       artifact: Nexora_Tenant

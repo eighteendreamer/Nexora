@@ -88,6 +88,23 @@ class IamRepositoryIntegrationTest extends AbstractIntegrationTest {
                 OPERATOR);
     }
 
+    private Role platformBuiltInRole() {
+        return roleRepository.save(
+                Role.createBuiltIn(
+                        RoleCode.of(unique("ROLE_").toUpperCase()),
+                        RoleName.of("内置测试角色"),
+                        RoleScope.TENANT,
+                        null,
+                        OPERATOR));
+    }
+
+    private void registerUserAndRoleView() {
+        permissionRepository.register(
+                List.of(
+                        Permission.of(PermissionCode.of("iam:user:view"), "查看用户", false),
+                        Permission.of(PermissionCode.of("iam:role:view"), "查看角色", false)));
+    }
+
     @Test
     @DisplayName("用户按租户与登录名可查，且保存后回填主键")
     void 用户保存与查询() {
@@ -209,6 +226,51 @@ class IamRepositoryIntegrationTest extends AbstractIntegrationTest {
                 TENANT, role.getId(), List.of(PermissionCode.of("iam:user:view")));
         assertThat(rolePermissionRepository.findByRole(TENANT, role.getId()))
                 .containsExactly(PermissionCode.of("iam:user:view"));
+    }
+
+    @Test
+    @DisplayName("内置角色模板的权限点可被租户侧解析（不再解析为空集）")
+    void 内置角色权限继承自平台模板() {
+        Role builtIn = platformBuiltInRole();
+        registerUserAndRoleView();
+        rolePermissionRepository.replace(
+                Role.PLATFORM_TENANT_ID,
+                builtIn.getId(),
+                List.of(PermissionCode.of("iam:user:view"), PermissionCode.of("iam:role:view")));
+
+        // 权限行落在 tenant_id = 0，但租户侧必须能解析出来：
+        // RoleRepositoryImpl 让租户看得到平台模板，若权限查询只按本租户过滤，
+        // 内置角色会「有角色、无权限」而静默失效。
+        assertThat(rolePermissionRepository.findByRole(TENANT, builtIn.getId()))
+                .containsExactlyInAnyOrder(
+                        PermissionCode.of("iam:user:view"), PermissionCode.of("iam:role:view"));
+
+        // 反向确认没有扩大可见性：本租户自建角色无权限行时仍解析为空
+        Role own = roleRepository.save(newRole(TENANT, unique("ROLE_").toUpperCase()));
+        assertThat(rolePermissionRepository.findByRole(TENANT, own.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("内置角色权限点被租户裁剪后不再并回平台默认值（决策 D16）")
+    void 内置角色权限裁剪不回并平台默认() {
+        Role builtIn = platformBuiltInRole();
+        registerUserAndRoleView();
+        rolePermissionRepository.replace(
+                Role.PLATFORM_TENANT_ID,
+                builtIn.getId(),
+                List.of(PermissionCode.of("iam:user:view"), PermissionCode.of("iam:role:view")));
+
+        // 租户把该内置角色裁剪为只保留一个权限点
+        rolePermissionRepository.replace(
+                TENANT, builtIn.getId(), List.of(PermissionCode.of("iam:user:view")));
+
+        // 若实现是「并集」而非「按角色覆盖」，被裁掉的 iam:role:view 会被平台默认值带回来
+        assertThat(rolePermissionRepository.findByRole(TENANT, builtIn.getId()))
+                .containsExactly(PermissionCode.of("iam:user:view"));
+        // 裁剪只影响本租户，平台模板本身不变
+        assertThat(rolePermissionRepository.findByRole(Role.PLATFORM_TENANT_ID, builtIn.getId()))
+                .containsExactlyInAnyOrder(
+                        PermissionCode.of("iam:user:view"), PermissionCode.of("iam:role:view"));
     }
 
     @Test

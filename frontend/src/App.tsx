@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { PermissionProvider } from "@/app/permissions/PermissionProvider";
+import { RequireAuth } from "@/app/RequireAuth";
 import { AppLayout } from "@/layouts/AppLayout";
 import { auditRoutes } from "@/modules/audit/routes";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
@@ -36,9 +37,10 @@ const queryClient = new QueryClient({
  * <p>启动时若本地有令牌就调一次 `GET /auth/me`，把身份、权限与可见菜单灌进会话状态；
  * 令牌失效时静默回到未登录，不打扰用户。
  *
- * <p>权限注入到 {@link PermissionProvider}：默认仍是 `permissive` 模式（`can()` 恒真），
- * 因此接入登录态**不会改变任何现有页面的行为**；把 `VITE_PERMISSION_MODE` 设为
- * `strict` 才启用真实拦截。
+ * <p>权限注入到 {@link PermissionProvider}：默认 `strict` 模式，`can()` 按真实权限判定，
+ * 与后端已启用的权限拦截（`docs/OPEN-DECISIONS.md` O-3）对齐；需要临时放开时
+ * 设 `VITE_PERMISSION_MODE=permissive`。后台外壳由 {@link RequireAuth} 包裹：
+ * 引导中显示加载态、未登录重定向到登录页，避免严格模式下闪 403 或整页不可用。
  */
 function AuthenticatedApp() {
   const permissions = useAuthStore((state) => state.permissions);
@@ -55,7 +57,13 @@ function AuthenticatedApp() {
           {/* 不套后台外壳：登录与接受邀请时用户可能还没有身份 */}
           {loginRoute}
           {invitationRoute}
-          <Route element={<AppLayout />}>
+          <Route
+            element={
+              <RequireAuth>
+                <AppLayout />
+              </RequireAuth>
+            }
+          >
             <Route index element={<Navigate to="/system/tenants" replace />} />
             {tenantRoutes}
             {organizationRoutes}

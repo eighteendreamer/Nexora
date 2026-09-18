@@ -17,9 +17,10 @@ import org.springframework.web.servlet.HandlerInterceptor;
  *
  * <p>解析顺序：方法上的注解优先于类上的注解（方法级更具体）。
  *
- * <p><strong>默认不启用</strong>：见 {@link IamWebConfiguration} 的说明——
- * 当前 M01/M02 的接口尚无登录态，直接启用会让它们的既有测试全部 403。
- * 通过 {@code nexora.iam.permission-enforcement-enabled=true} 开启。
+ * <p><strong>默认启用</strong>：由 {@code nexora.iam.permission-enforcement-enabled}
+ * 控制，默认 {@code true}；关闭只用于排障。它运行在 {@link AuthenticationInterceptor}
+ * 之后——未登录由后者以 401 拦下，到这里的一定是有会话的主体，
+ * 因此本拦截器只需回答「有没有这个权限点」（无则 403）。
  */
 public class RequiresPermissionInterceptor implements HandlerInterceptor {
 
