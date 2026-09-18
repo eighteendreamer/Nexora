@@ -91,7 +91,13 @@ public class AuditExportService {
             AuditLogQuery.Filter filter,
             boolean confirmed,
             OutputStream out) {
-        CommandSupport.requireConfirmed(confirmed, "导出审计数据");
+        // 用本模块的错误码而不是 CommandSupport 的通用 CONFIRMATION_REQUIRED：
+        // 契约（04-api-contract.md §7）对导出未确认规定了 AUDIT_EXPORT_NOT_CONFIRMED，
+        // 而调用方需要据此区分「高危操作未确认」与「导出未确认」两类拒绝
+        if (!confirmed) {
+            throw new NexoraException(
+                    AuditErrorCode.AUDIT_EXPORT_NOT_CONFIRMED, "导出审计数据属数据外带操作，需二次确认");
+        }
         AuditQueryWindowPolicy.validateWindow(tenantId, from, to, settings.queryMaxDays());
 
         long written = 0L;

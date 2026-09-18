@@ -196,8 +196,10 @@ public class AuditLogRepositoryImpl implements AuditLogRepository {
             wrapper.and(AUDIT_LOG_ENTITY.ACTION.eq(filter.action()));
         }
         if (filter.actionPrefix() != null) {
-            // 前缀匹配走 likeRight（生成 LIKE 'x%'），用于「登录日志」这类按模块视角的筛选
-            wrapper.and(AUDIT_LOG_ENTITY.ACTION.likeRight(filter.actionPrefix()));
+            // 前缀匹配必须用 likeLeft：MyBatis-Flex 的 likeRight 生成的是 LIKE '%x'
+            // （左通配），用它做前缀过滤会静默返回空集——「登录日志」这类视角页
+            // 会永远查不到记录，且不报任何错。likeLeft 才生成 LIKE 'x%'
+            wrapper.and(AUDIT_LOG_ENTITY.ACTION.likeLeft(filter.actionPrefix()));
         }
         if (filter.resourceType() != null) {
             wrapper.and(AUDIT_LOG_ENTITY.RESOURCE_TYPE.eq(filter.resourceType()));

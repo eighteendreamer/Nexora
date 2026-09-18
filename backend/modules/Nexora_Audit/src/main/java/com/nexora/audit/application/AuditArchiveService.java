@@ -169,14 +169,18 @@ public class AuditArchiveService {
      */
     public AuditArchiveBatch detach(long batchId, String operator) {
         AuditArchiveBatch batch = requireBatch(batchId);
+        // 必须先过状态机再动 DDL：detach 会把分区从在线表摘掉（不可逆，直到重新 ATTACH）。
+        // 若先执行 DDL，一个 PENDING / EXPORTED（未校验）的批次也能把分区摘走，
+        // 然后才抛「状态不允许」——数据已经离开在线表，而管理员看到的只是一条错误。
+        AuditArchiveBatch detached = batch.detached(operator);
         archiveStore.detach(batch.partitionName());
-        AuditArchiveBatch detached = batchRepository.save(batch.detached(operator));
+        AuditArchiveBatch saved = batchRepository.save(detached);
         audit(
                 "audit.archive.detach",
                 batch.partitionName().value(),
                 true,
                 "分离归档分区 " + batch.partitionName().value() + "，批次 " + batchId);
-        return detached;
+        return saved;
     }
 
     /**
@@ -193,14 +197,17 @@ public class AuditArchiveService {
     public AuditArchiveBatch purge(long batchId, boolean confirmed, String operator) {
         CommandSupport.requireConfirmed(confirmed, "清除归档文件");
         AuditArchiveBatch batch = requireBatch(batchId);
+        // 同 detach：purge 是本模块唯一会真正删除审计数据的操作，
+        // 必须先由状态机确认「已 detach（即已校验并导出）」，再 DROP TABLE
+        AuditArchiveBatch purged = batch.purged(operator);
         archiveStore.drop(batch.partitionName());
-        AuditArchiveBatch purged = batchRepository.save(batch.purged(operator));
+        AuditArchiveBatch saved = batchRepository.save(purged);
         audit(
                 "audit.archive.purge",
                 batch.partitionName().value(),
                 true,
                 "清除归档分区 " + batch.partitionName().value() + "，批次 " + batchId);
-        return purged;
+        return saved;
     }
 
     /**

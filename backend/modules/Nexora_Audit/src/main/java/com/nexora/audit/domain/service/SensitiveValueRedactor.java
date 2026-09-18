@@ -38,9 +38,21 @@ public final class SensitiveValueRedactor {
     /** 键值形态：密码 / 令牌 / 密钥类。保留键名，只替换值。 */
     private static final Pattern KEY_VALUE = Pattern.compile(
             "(?i)\\b(password|passwd|pwd|token|access[_-]?token|refresh[_-]?token"
-                    + "|api[_-]?key|secret|credential|authorization)\\s*([:=])\\s*(\\S+)");
+                    + "|api[_-]?key|secret|credential)\\s*([:=])\\s*(\\S+)");
 
-    /** 裸 Bearer 令牌（{@code Authorization: Bearer xxx} 已被上一条整体吃掉）。 */
+    /**
+     * {@code Authorization} 头：<strong>连同认证方案与令牌整段</strong>替换。
+     *
+     * <p>刻意不与 {@link #KEY_VALUE} 合用：后者的值只吃<strong>一个非空白 token</strong>，
+     * 而 {@code Authorization: Bearer <token>} 里那个 token 是<strong>第二个</strong> token。
+     * 若交给 {@code KEY_VALUE} 处理，被替换掉的是方案名 {@code Bearer}，
+     * 真正的令牌反而原样留在明文里——<strong>而且看起来是「已脱敏」</strong>，
+     * 这是本类最危险的一类失效。
+     */
+    private static final Pattern AUTHORIZATION = Pattern.compile(
+            "(?i)\\b(authorization)\\s*([:=])\\s*(?:\\S+\\s+)?\\S+");
+
+    /** 裸 Bearer 令牌（不带 {@code Authorization} 头时）。 */
     private static final Pattern BEARER = Pattern.compile(
             "(?i)\\bbearer\\s+([A-Za-z0-9._~+/=-]{8,})");
 
@@ -97,6 +109,7 @@ public final class SensitiveValueRedactor {
         // 连接串优先：它会把 user:pass@ 整体吃掉，避免后续规则只替换掉一半
         current = CONNECTION_CREDENTIAL.matcher(current).replaceAll("$1://***:***@");
         current = PRIVATE_KEY.matcher(current).replaceAll(MASK);
+        current = AUTHORIZATION.matcher(current).replaceAll("$1$2" + MASK);
         current = KEY_VALUE.matcher(current).replaceAll("$1$2" + MASK);
         current = BEARER.matcher(current).replaceAll("Bearer " + MASK);
         current = JWT.matcher(current).replaceAll(MASK);
