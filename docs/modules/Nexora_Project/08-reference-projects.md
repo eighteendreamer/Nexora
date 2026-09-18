@@ -112,7 +112,7 @@ License：AGPL-3.0
 1. Domain   —— Project / Cycle / Module / View / Label / Member 的概念划分（§3.1）
 2. UI       —— 项目内的二级信息架构、可保存筛选的视图（§3.3）
 3. API      —— **不参考**（API 形状由 §44 与本项目契约独立设计）
-4. Workflow —— Cycle 的状态机（未开始 / 进行中 / 已完成）、Module 的完成语义（§3.2，需查证）
+4. Workflow —— Cycle 的状态机（未开始 / 进行中 / 已完成）、Module 的完成语义（§3.2，~~需查证~~ **已查证（P3）：`Cycle` 无 `status` 字段、无自动迁移；`Module` 有 6 态 `status`**）
 5. Data Model —— **不参考**（表结构由 §16 实体清单 + 多租户约束独立设计）
 
 不采用：
@@ -135,29 +135,33 @@ License：AGPL-3.0
 |---|---|---|---|
 | **Project** | `project`（`project.project`） | 高 | 一致。Plane 的 Project 有 `identifier`（如 `PROJ`）——本项目的 `code` 采纳这一模式，**但格式收紧为 `^[A-Z][A-Z0-9]{1,9}$`**（`01-module-design.md` D15），因为 `identifier` 是给人用的口头标识，大小写混用会带来「同一项目两种写法」 |
 | **Cycle**（时间盒迭代） | `project_cycle` | 高 | 一致。Plane 的 Cycle 是「有起止日期的问题集合」，本项目同构 |
-| **Module**（问题分组 + 目标日期） | `project_milestone` | 高 | **概念对应，名称不同**。Plane 的 Module 强调「把问题分组到一个目标下」，本项目的 Milestone 强调「时间轴上的节点」——**§16 用的是 `Milestone`**，因此本稿用 `milestone`。**需查证**：Plane 的 Module 是否也承载「时间轴展示」的职责（若是，则本项目的 Milestone = Module + Roadmap 的合并） |
-| **View**（可保存的筛选） | `project_view` | 高 | 一致。**差异**：Plane 的 View 有 `layout`（list / kanban / calendar / spreadsheet / gantt），本项目只采纳**枚举的形态**（`ViewLayout`），取值由 M06 与 M08 协商确定，**不照搬 Plane 的取值集合**（那是它的表达） |
-| **Label**（项目内标签） | `project_label` | 高 | 一致。**差异**：本项目的标签**项目内私有**（`(tenant_id, project_id, code)` 唯一），**不支持跨项目共享标签**（`04-api-contract.md` D59）。Plane 是否支持跨项目标签**需查证** |
+| **Module**（问题分组 + 目标日期） | `project_milestone` | 高 | **概念对应，名称不同**。Plane 的 Module 强调「把问题分组到一个目标下」，本项目的 Milestone 强调「时间轴上的节点」——**§16 用的是 `Milestone`**，因此本稿用 `milestone`。~~**需查证**：Plane 的 Module 是否也承载「时间轴展示」的职责~~ **已查证：是**——Plane 的 `Module` 含 `start_date`/`target_date`/`status`（6 态），且**无独立 Roadmap 模型**（Roadmap 是前端对 Module 的视图）→ **本项目的 Milestone = Module + Roadmap 的合并，判断成立**（`10-open-questions.md` P1） |
+| **View**（可保存的筛选） | `project_view` | 高 | 一致。**差异**：Plane 的 View 有 `layout`（list / kanban / calendar / spreadsheet / gantt），本项目只采纳**枚举的形态**（`ViewLayout`），取值由 M06 与 M08 协商确定，**不照搬 Plane 的取值集合**（那是它的表达）。**已查证（P2）**：Plane 的 `IssueView` **没有顶层 `layout` 列**——`layout` 在 `display_filters` JSON 内，服务端唯一的加工是 `query = issue_filters(filters)` → **本稿「只存 JSON、后端不解析」的模式与 Plane 一致**（`10-open-questions.md` P2） |
+| **Label**（项目内标签） | `project_label` | 高 | **差异（本稿为主动收缩，非跟随 Plane）**：本项目的标签**项目内私有**（`(tenant_id, project_id, code)` 唯一），**不支持跨项目共享标签**（`04-api-contract.md` D59）。~~Plane 是否支持跨项目标签**需查证**~~ **已查证（P4）：Plane 支持跨项目标签**——`Label` 继承 `WorkspaceBaseModel`，其 `project` 外键**可空**，唯一约束对「project 为 NULL」与「project 非 NULL」分别定义 → 标签可为工作区级或项目级。**因此 D59 的理由必须改写为「主动收缩」而不是「与 Plane 一致」**（`10-open-questions.md` P4 与 §3 E6） |
 | **State**（问题状态） | **不做**（第一阶段） | 高 | Plane 的 State 是**项目级可配置的**（每个项目可以有自己的状态列表）。本项目**不采纳**（`01-module-design.md` D7）：M04 的 `sys_custom_status` 只有定义、无 Facade、无取值存储 |
 | **Member / ProjectMember** | `project_member` | 高 | 一致。**差异**：本项目的成员**锚定员工（`employee_id`）而不是账号（`user_id`）**（`01-module-design.md` D19）——因为 M02 的离职事件按 `employeeId` 发布。Plane 是「用户」模型，没有「员工」这个概念 |
-| **Estimate**（估点） | **不做** | 中 | Plane 支持估算（points / categories / time）。本项目 §16 未要求。**需查证**：Plane 的 Estimate 是项目级配置还是工作区级 |
+| **Estimate**（估点） | **不做** | 中 | Plane 支持估算（points / categories / time）。本项目 §16 未要求。~~**需查证**：Plane 的 Estimate 是项目级配置还是工作区级~~ **已查证：项目级**——`Estimate(ProjectBaseModel)`，含 `project` 外键与 `unique_together (name, project, deleted_at)`；`type` 取值实为 `categories` / `points` 两种（无独立 `time` 类型；时间跟踪是 `Project.is_time_tracking_enabled` 独立开关）（`10-open-questions.md` §2.25） |
 | **Intake**（外部问题收件箱） | **不做** | 中 | §16 未要求；且它需要「外部提交者」的身份模型（与本项目的租户模型冲突） |
-| **Page**（文档） | **不做**（只存外部链接） | 高 | §16 只要求「项目文档入口」。Plane 的 Page 是**完整的文档存储**——本项目**不做**（`01-module-design.md` D6，**需查证**实施文档是否规划了文档模块） |
+| **Page**（文档） | **不做**（只存外部链接） | 高 | §16 只要求「项目文档入口」。Plane 的 Page 是**完整的文档存储**——本项目**不做**（`01-module-design.md` D6，~~**需查证**实施文档是否规划了文档模块~~ **已查证：实施文档的模块清单 M00–M23 中确无文档/知识库模块 → D6 有据**，`10-open-questions.md` Q17） |
 | **Analytics**（项目分析） | **不做** | 高 | §16 的「项目统计」在本项目里只含 M06 自有数据（`01-module-design.md` D16）。Plane 的 Analytics 是跨模块聚合（问题、周期、成员的统计），**本项目的依赖方向不允许 M06 这样做** |
 
 ### 3.2 需查证的 5 处（**编码阶段的第一步**）
 
-| # | 需查证 | 为什么重要 | 查证方法 |
-|---|---|---|---|
-| P1 | Plane 的 **Module** 与 **Roadmap** 的职责划分 | 决定本项目的「里程碑」是一个实体还是两个（`project_milestone` 是否要承载 Roadmap 的展示职责） | 读 `apiserver/plane/db/models/module.py` 与前端 `web/` 的 roadmap 页面 |
-| P2 | Plane 的 **View** 的 `layout` 取值集合与 `filters` 的数据结构 | 决定 `project_view.layout` 的枚举取值与 `filter_json` 的形状。**本稿只采纳「存 JSON、后端不解析」这个模式**（`04-api-contract.md` D67），取值集合留给 M06/M08 协商 | 读 View 的 model 与 serializer |
-| P3 | Plane 的 **Cycle 状态机**（是否有「自动关闭」/「自动开始」） | 决定 `project_cycle.status` 的状态迁移是否要支持定时自动迁移。**本稿假设没有自动迁移**（只有人工 activate / close） | 读 Cycle 的 model 与相关 celery 任务 |
-| P4 | Plane 的 **Label 是否跨项目** | 决定本项目「不支持跨项目标签」这一决策是否需要重新评估 | 读 Label 的 model 的 workspace/project 外键 |
-| P5 | Plane 的 **ProjectMember 的角色枚举**（公开资料称 Admin / Member / Viewer / Guest） | 验证本稿的 `OWNER / MEMBER / VIEWER` 三级是否足够。**若 Plane 的 Guest 有实质语义**（如「只能看被指派的工作项」），本项目可能需要第四个角色 | 读 ProjectMember 的 model 与权限判断代码 |
+> **已查证（2026-09-18）**：已改用 **Plane 官方仓库源码**核对（一手来源）。
+> **核对版本**：分支 `preview`，路径 **`apps/api/plane/db/models/`**（原文的 `apiserver/plane/db/models/` 已 404）。
+> 完整结论（含逐字引用与链接）见 `10-open-questions.md` §2.25；**其中 P5 的原始前提是错的**，见 §3 **E3**。
 
-> **这 5 处查证必须在编码前完成**，且结果要回写到本文档（含核对日期）。
-> **不能跳过**：本稿的「不采用」清单（§3.4）里有 3 条是**基于「Plane 是这样做的」的判断**——
-> 如果 Plane 实际上不是这样，那些「不采用」的理由就站不住。
+| # | 需查证 | 结论 | 依据（一手源码） |
+|---|---|---|---|
+| P1 | Plane 的 **Module** 与 **Roadmap** 的职责划分 | **Module 同时承载「分组」与「时间轴」；无独立 Roadmap 模型** → 本项目的 Milestone = Module + Roadmap（前端视图）的合并，**判断成立** | `Module` 含 `start_date`/`target_date`/`status`（6 态 `backlog`/`planned`/`in-progress`/`paused`/`completed`/`cancelled`）；`apps/api/plane/db/models/` 下 31 个文件**无 `roadmap.py`** |
+| P2 | Plane 的 **View** 的 `layout` 取值集合与 `filters` 的数据结构 | **`IssueView` 无顶层 `layout` 列**；`layout` 在 `display_filters` JSON 内；服务端唯一加工是 `query = issue_filters(filters)` → 本稿「存 JSON、后端不解析」**与 Plane 一致** | `IssueView(WorkspaceBaseModel)`：`query`/`filters`/`display_filters`(默认含 `"layout":"list"`)/`display_properties`/`rich_filters`/`access`/`is_locked`；`project` 可空 |
+| P3 | Plane 的 **Cycle 状态机**（是否有「自动关闭」/「自动开始」） | **部分查实**：`Cycle` **无 `status` 字段**（状态由日期推导）；`cycle.py` 与 `bgtasks/cleanup_task.py` 中**未发现**自动迁移；**但** `Project.close_in` / `archive_in`（0–12）配置项**暗示**存在自动关闭/归档机制（未定位到实现）→ **本稿「假设没有自动迁移」未获证实**，应记为「已知偏离」而非结论 | `Cycle` 字段无 `status`；`Project` 有 `archive_in`/`close_in = IntegerField(default=0, validators=[MinValueValidator(0), MaxValueValidator(12)])`；`cleanup_task.py` 只做日志/版本保留期清理 |
+| P4 | Plane 的 **Label 是否跨项目** | **支持跨项目**（工作区级）→ **本稿 D59「项目内私有」是主动收缩**，理由须改写 | `Label(WorkspaceBaseModel)`；`WorkspaceBaseModel.project = ForeignKey(..., null=True)`；`Label.Meta.constraints` 对「project 为 NULL」与「project 非 NULL」分别建唯一约束 |
+| P5 | Plane 的 **ProjectMember 的角色枚举** | **只有三级：`Admin`(20) / `Member`(15) / `Guest`(5)；没有 `Viewer`**；`Guest` 有实质语义；**无 `Owner`**（负责人是 `Project.project_lead`）→ **本稿「公开资料称 Admin/Member/Viewer/Guest」是错误前提**（见 §3 **E3**），但「三级足够」的结论不受影响 | `ROLE_CHOICES = ((20,"Admin"), (15,"Member"), (5,"Guest"))`；`ProjectMember.role` 用该 choices；`Project.guest_view_all_features` |
+
+> **这 5 处查证已在本次完成**（P3 为部分查实），结果已回写到本文档与 `10-open-questions.md`。
+> **教训**：本稿凡「公开资料称」的表述，都在编码前用一手源码复核——**P5 已证明其中至少一处是错的**。
+> **注意**：Plane 的默认分支与目录结构会变，建议后续核对时以 **tag/commit 固定版本**。
 
 ### 3.3 采纳：项目内的信息架构（**这是最值得借鉴的一节**）
 
@@ -181,11 +185,18 @@ Plane 的项目内导航是「一个项目 = 一个容器 + 若干视角」：
 | **「项目 = 容器 + 若干视角」的组织方式** | `ProjectLayout` + `projectTabs`（`07-ui-pages.md` §2.4） | 这是**信息架构**（思想），可以借鉴 |
 | **「视图是可保存的筛选」而不是「视图是一个页面」** | `project_view` 只存 `layout` + `filter_json`，**不渲染内容**（`07-ui-pages.md` §4.6） | 这是 Plane 最有价值的抽象：视图不复制数据，只保存「怎么看」。**本项目采纳这一抽象，但不采纳其取值集合** |
 | **迭代（Cycle）是「有时间边界的集合」** | `project_cycle` 有 `start_date` / `end_date` / `status` | — |
-| **项目内导航用顶部标签而非侧边二级菜单** | `07-ui-pages.md` D106 | Plane 的实际做法**需查证**（P6，见下） |
+| **项目内导航用顶部标签而非侧边二级菜单** | `07-ui-pages.md` D106 | Plane 的实际做法~~**需查证**（P6，见下）~~ **仍为【查不到】（P6，见下）**——未核对前端；仅有一手**间接证据**支持顶部 Tab |
 
-**P6（需查证）**：Plane 的项目内导航是侧边二级菜单还是顶部标签？
+**P6（~~需查证~~ 已尝试核对，结论：查不到）**：Plane 的项目内导航是侧边二级菜单还是顶部标签？
 本稿选择顶部标签（`07-ui-pages.md` D106）的理由是**本项目侧栏已被 6+ 个模块占满**，
 与 Plane 的选择无关。**若 Plane 用侧边二级菜单且体验良好，值得重新评估**。
+> **已查证（2026-09-18）**：**未核对 Plane 前端**（`apps/web`），故结论为 **【查不到】**。
+> 但获得一条**一手间接证据**：`Project.get_default_preferences()` 返回
+> `{"navigation": {"default_tab": "work_items", "hide_in_more_menu": []}}`
+> ——`default_tab` 与 `hide_in_more_menu` 两个键指向「**顶部 Tab 栏 + More 溢出菜单**」形态，
+> **支持** D106 的顶部标签选择，但**未证实**。
+> **建议**：编码前核对 `apps/web` 的项目内布局文件并回写核对日期。见 `10-open-questions.md` P6。
+> **注意**：D106 的理由与 Plane 无关，因此即使 P6 结论相反，本项目的决策也不受影响。
 
 ### 3.4 明确不照搬（**每条都要有具体理由**）
 
@@ -296,9 +307,9 @@ M08 Task/Issue   → 预计适用（同上）
 | 编号 | 决策 | 本稿选择 | 备选 |
 |---|---|---|---|
 | D123 | 是否参考 Plane 的领域模型 | **参考概念划分**（Project / Cycle / Module→Milestone / View / Label），**不参考 API 与表结构** | 不参考（放弃 §16 指定的参考项目）／参考实现（AGPL-3.0 不兼容，否决） |
-| D124 | Plane 的 Module 是否对应本项目的 Milestone | **对应**（概念同构，名称按 §16 用 `milestone`）；**需查证 P1**（Module 与 Roadmap 的职责划分） | 两者都建（`project_module` + `project_milestone`——§16 只列了 `project_milestone`，多建一个实体缺乏依据） |
+| D124 | Plane 的 Module 是否对应本项目的 Milestone | **对应**（概念同构，名称按 §16 用 `milestone`）；~~**需查证 P1**~~ **已查证（P1）：Plane 的 Module 含 `start_date`/`target_date`/`status`，且无独立 Roadmap 模型 → 合并判断成立** | 两者都建（`project_module` + `project_milestone`——§16 只列了 `project_milestone`，多建一个实体缺乏依据） |
 | D125 | Plane 的项目级自定义 Issue 状态是否采纳 | **不采纳**（M04 的 `sys_custom_status` 无 Facade、无取值存储） | 采纳（需先改 M04） |
-| D126 | Plane 的 View `layout` 取值集合是否照搬 | **不照搬**，只采纳「存枚举 + 存 JSON + 后端不解析」的模式；取值集合由 M06 与 M08 协商（**需查证 P2**） | 照搬（AGPL 表达层风险 + 需 M08 的数据支持） |
+| D126 | Plane 的 View `layout` 取值集合是否照搬 | **不照搬**，只采纳「存枚举 + 存 JSON + 后端不解析」的模式；取值集合由 M06 与 M08 协商（~~**需查证 P2**~~ **已查证（P2）：Plane 的 `IssueView` 无顶层 `layout` 列，`layout` 在 `display_filters` JSON 内，服务端只算 `query` → 「存 JSON、不解析」与 Plane 一致**） | 照搬（AGPL 表达层风险 + 需 M08 的数据支持） |
 | D127 | Plane 的项目网络可见性（Secret/Private/Public）是否采纳 | **不采纳**（可见性是权限系统的输出，不是项目的属性；采纳会产生「项目声明 Public 但数据范围不允许」的矛盾） | 采纳（需要把项目可见性接入数据范围判定，两套机制并存） |
 | D128 | Plane 的 Estimate / Intake / Page / Analytics 是否采纳 | **全部不采纳**（§16 未要求；Intake 与租户模型冲突；Page 需文档模块；Analytics 违反依赖方向） | 部分采纳（每一项都有具体的依赖前提，见 §3.1） |
 | D129 | 是否参考 Plane 的 API 形状 | **不参考**（API 由 §44 与本项目契约独立设计；结构化契约可能构成受保护的表达） | 参考（AGPL-3.0 表达层风险） |
@@ -306,7 +317,7 @@ M08 Task/Issue   → 预计适用（同上）
 | D131 | AGPL-3.0 的边界如何落地 | **阅读源码以理解模型 ✅；借鉴概念与信息架构 ✅；不复制代码 / SQL / CSS / 组件名 ❌**；PR 里写明「表名与类名来自 §16，与 Plane 无关」（§1.1.1） | 不读源码（放弃参考项目的最大价值，且无法完成 §53 的登记要求） |
 | D132 | 是否引入 License 扫描工具 | **不引入**（当前依赖树无 copyleft；扫描工具发现不了「参考项目被误复制」这个真实风险） | 引入（引入新依赖时或团队扩大后重新评估） |
 | D133 | 是否登记 Linear / Jira 为参考项目 | **不登记**（闭源/专有，无源码可看且 License 不兼容），仅作为**设计判断的旁证**单列（§1 的「间接参考」） | 登记（会让「参考项目清单」失去意义——清单的价值在于「能合法地看到什么」） |
-| D134 | 项目内导航是顶部标签还是侧边二级菜单 | **顶部标签**（本项目侧栏已被 6+ 模块占满）；**需查证 P6**（Plane 的实际做法） | 侧边二级菜单（会让侧栏出现三层嵌套） |
+| D134 | 项目内导航是顶部标签还是侧边二级菜单 | **顶部标签**（本项目侧栏已被 6+ 模块占满）；~~**需查证 P6**（Plane 的实际做法）~~ **P6 结论：查不到（未核对前端）；间接证据支持顶部 Tab** | 侧边二级菜单（会让侧栏出现三层嵌套） |
 | D135 | 是否支持跨企业项目 | **不支持**（`organization_id` 是单值 `NOT NULL`）；理由是「跨企业协作应由 M02 的组织模型表达，而不是让项目变成一个多企业容器」 | 支持（需要 `project_organization` 关联表 + 可见性取并集——复杂度远超收益） |
 | D136 | 项目成员上限 500 的依据 | **「项目是协作单元而不是组织单元」**（超过 500 人的「项目」实际是部门，应该用数据范围而不是成员关系表达可见性）——**这一判断受 Plane 的「项目成员」模型启发，但数值是本项目自定的** | 不设上限（成员关系过滤会退化，且「全员项目」会让数据范围机制失效） |
 
@@ -318,9 +329,13 @@ M08 Task/Issue   → 预计适用（同上）
 □ 1. 克隆 Plane 到仓库外的临时目录（不进本仓库、不进 .git）
      git clone --depth 1 https://github.com/makeplane/plane /tmp/plane-ref
 
-□ 2. 按 §3.2 的 P1–P6 逐条查证，记录结论与源码位置（文件路径 + 行号）
+□ 2. ~~按 §3.2 的 P1–P6 逐条查证，记录结论与源码位置（文件路径 + 行号）~~
+     **已完成（2026-09-18）**：P1–P5 已查实、P6 为【查不到】（未核对前端）。
+     结论见 §3.2 与 `10-open-questions.md` §2.25。**仍待办**：P6（核对 `apps/web`）与
+     P3 的补充核对（`Project.close_in` / `archive_in` 的自动关闭实现位置）。
 
-□ 3. 用结论更新本文档 §3.1 / §3.2 / §3.3 / §3.4，并写入核对日期
+□ 3. ~~用结论更新本文档 §3.1 / §3.2 / §3.3 / §3.4，并写入核对日期~~
+     **已完成（2026-09-18）**：结论已回写 §3.1 / §3.2 / §3.3 / §3.4 与 §14 的 D124/D126/D134。
 
 □ 4. 删除临时目录
      rm -rf /tmp/plane-ref

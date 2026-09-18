@@ -14,7 +14,7 @@
 | **单元** | JUnit 5 + AssertJ（无 Spring 容器） | 领域服务、值对象、策略、解析器 | ~120 个用例 |
 | **集成** | `AbstractIntegrationTest`（`@SpringBootTest` + Testcontainers PostgreSQL）+ MockMvc | 仓储、SQL 条件、约束、并发、事务、事件订阅、API | ~90 个用例 |
 | **架构** | ArchUnit + `ApplicationModules.verify()` | 模块边界、分层、注解完整性 | ~12 条规则 |
-| **E2E** | 前端 E2E（Playwright / Cypress——**需查证现有选型**） | 核心流程 | 3 条 |
+| **E2E** | 前端 E2E（~~Playwright / Cypress——**需查证现有选型**~~ **已查证：项目未配置任何 E2E 框架（仅 vitest）→ 本阶段收缩为「组件级集成测试」，或先由平台引入 Playwright**） | 核心流程 | 3 条 |
 
 **CI 门禁顺序**（§50）：Lint → Compile → Unit → Architecture → Integration → Frontend → E2E Smoke → Build。
 **任一失败禁止合并。**
@@ -121,7 +121,7 @@
 |---|---|---|---|
 | 35 | `5` | `"/5/"` | 加尾斜杠 |
 | 36 | `5`（若 M02 返回的已是 `/5/`） | `"/5/"` | **不重复加**（幂等） |
-| 37 | `5`（若 M02 返回的是 `/1/5/`——**完整路径**） | **需查证** | 见下 |
+| 37 | `5`（若 M02 返回的是 `/1/5/`——**完整路径**） | **已查证：M02 提供 `DepartmentSnapshot.path`（形如 `/1/5/`，完整路径）→ M06 可用 `listDepartments(tenantId, organizationId)` 一次性建 `departmentId → path` 映射，从而构造出 `/1/5/` 这样的**前缀**（而非猜测）** | `10-open-questions.md` Q4。**由此新增一个更优解法（方案 D，建议评估）**：见下 |
 
 > **用例 37 是一个真实的歧义**：`DataScopeSnapshot.departmentIds` 是**部门 id 列表**
 > （不是路径列表）。因此 `ProjectVisibilityResolver` **必须自己把 id 转成路径前缀**，
@@ -134,13 +134,14 @@
 > | A | 只用 `/5/` 作为前缀 | 若成员的 `department_path` 是 `/1/5/`（完整路径），`LIKE '/5/%'` **匹配不到**！ |
 > | **B（本稿）** | 前缀写成 `'%/' + id + '/%'` 的**中缀匹配** | 无法走索引（前导通配符）——但 `department_path` 的**每一段都是某个部门 id**，因此 `%/<id>/%` 能正确匹配 `/1/5/` 与 `/1/5/9/`，且不会误匹配 `/1/50/` |
 > | C | 让 M03 在快照里返回**完整路径**而不是 id | 需要改 M03 的 `DataScopeSnapshot`（**记为改进项**） |
+> | **D（已查证后可用的新解法，建议评估）** | 用 M02 的 `DepartmentSnapshot.path` 查出根部门自身的路径（如 `/1/5/`），前缀写成 `'/1/5/%'` | **前导无通配符 → 可走索引**。代价：需在解析可见性时调一次 M02（可缓存）。依据：`DepartmentSnapshot.java:14,27` 与 `OrganizationQueryFacade.listDepartments`（`:61`），见 `10-open-questions.md` Q4 |
 >
-> **本稿选 B**，并在 `03-database-design.md` §6 的索引说明里补一条：
+> **本稿选 B**（`10-open-questions.md` Q4 查证后**建议改选 D**——D 既保留了 B 的正确性，
+> 又恢复了索引可用性；B 的「两段式缩范围」在成员数增长后会成为瓶颈）。
+> 无论选 B 还是 D，`03-database-design.md` §6 的索引说明都需保留：
 > `idx_project_member_dept_path` 用的是 `varchar_pattern_ops`，
-> **对 `LIKE '%/5/%'` 这种前导通配符无效**——
-> 因此 `DEPARTMENT_AND_SUB` 的查询实际走的是「先按 `department_id = 5` 缩范围，再对少量行做路径匹配」的两段式（见 §3.2 的用例）。
-> **这条必须在编码时用 `EXPLAIN` 验证**（§3.3），若发现全表扫描且行数不可接受，
-> 则必须推动方案 C（改 M03）。
+> **对 `LIKE '%/5/%'` 这种前导通配符无效**（对 D 的 `LIKE '/1/5/%'` 则有效）。
+> **这条必须在编码时用 `EXPLAIN` 验证**（§3.3）。
 
 ### 2.3 `ProjectCodePolicy`
 
@@ -199,8 +200,7 @@
 > **两者的判据不同是刻意的**：
 > M05 面对的是「任意 detail 文本」，只能用宽泛的键值规则；
 > M06 面对的是「租户填写的业务字段值」，**必须更精确**——误报会让正常业务无法录入。
-> **共用的部分**：`SensitiveValueRedactor`（M05 已实现）能否复用**需查证**——
-> 若它在 M05 的 `domain.service` 包内（不可跨模块引用），M06 需要自己的实现（**记为需查证 Q12**）。
+> **共用的部分**：`SensitiveValueRedactor`（M05 已实现）~~能否复用**需查证**~~ **已查证（2026-09-18）：它在 `com.nexora.audit.domain.service` 包内 → 不可跨模块引用（架构测试会拦）→ M06 必须自己实现**（`10-open-questions.md` Q12）。
 
 ### 2.6 值对象与其它
 
@@ -267,7 +267,7 @@
 | 87 | **`DEPARTMENT` 空集合** | `DEPARTMENT + []` | 列表**为空**（不是全部） |
 | 88 | `ORGANIZATION` 空集合 | `ORGANIZATION + []` | 列表**为全部**（§7.3 D8） |
 | 89 | 深层子树 | 部门 5 下加 `52` → `53`（`/5/52/53/`） | `DEPARTMENT_AND_SUB + [5]` 看得见部门 53 的成员 |
-| 90 | 成员**同时**在多个部门（若支持） | 成员的 `department_id` 是主部门 | 按主部门判定（**需查证**：`EmployeeDepartmentChangedEvent` 的 `SET_PRIMARY` 语义） |
+| 90 | 成员**同时**在多个部门（若支持） | 成员的 `department_id` 是主部门 | 按主部门判定（**已查证：一人可属多部门，主部门由 `is_primary` 部分唯一索引保证至多一个**；`10-open-questions.md` Q15） |
 | 91 | 部门移动后 | 部门 50 从 `/5/50/` 移到 `/500/50/` | 刷新后，`DEPARTMENT_AND_SUB + [5]` **看不见**原部门 50 的成员；`[500]` **看得见** |
 | 92 | 部门移动的前缀替换不误伤 | 部门 5 下同时有 `50` 与 `500` | 移动 `5` 时，`/5/500/` **不应**被误改为 `/新/500/` 之外的错误路径（`06-event-contract.md` §4.2.3 的第二个陷阱） |
 
@@ -470,7 +470,7 @@ PostgreSQL 会检测死锁并让其中一个失败（`40P01`）。**实现必须
 | 156 | 列表的 `pageSize = 1000` | 400（超过上限 100） |
 | 157 | 列表的 `organizationId` 筛选与数据范围取交集 | 不可见则返回**空**（不是 403，`04-api-contract.md` D64） |
 | 158 | 详情不在可见范围 | **404**（不是 403，D58） |
-| 159 | 成员列表的 `keyword` 过滤 | 命中姓名或编码（**需查证**：`keyword` 是否支持员工编码） |
+| 159 | 成员列表的 `keyword` 过滤 | 命中姓名或编码（**已查证：M02 无员工搜索接口，故本用例的 `keyword` 由 M06 在自己的成员列表上过滤，不依赖 M02**；`10-open-questions.md` Q8） |
 | 160 | 批量加成员的**整批失败** | 其中一个员工无效 → 全部不加入（D63） |
 | 161 | 移除成员的二次确认 | 无 `confirmed` → 428 `CONFIRMATION_REQUIRED` |
 | 162 | 归档的二次确认 | 无 `confirmed` → 428 |
@@ -654,8 +654,7 @@ M06 若发该事件，会造成同一拒绝落两条审计（`05-permission-matr
 | **Checkstyle / Spotless** | 通过 | 沿用 M00–M05 的配置 |
 | E2E Smoke | 通过 | 用例 206（主流程）必须通过；207/208 可标记为非阻塞 |
 
-**决策 D143**：覆盖率门禁的**数值**沿用 M03/M04 的现有配置（**需查证具体数值**），
-本稿的 `domain ≥ 90%` 是**建议值**。若与现有配置冲突，**以现有配置为准**（不为了一个模块改全局门禁）。
+**决策 D143**：覆盖率门禁的**数值**~~沿用 M03/M04 的现有配置（**需查证具体数值**）~~ → **已查证（2026-09-18）：项目未配置任何覆盖率门禁**（`backend/pom.xml` 无 JaCoCo，`frontend/package.json` 无 coverage 阈值）→ **不存在「现有配置」可沿用**。本稿的 `domain ≥ 90%` 是**建议值**，须由评审显式确认；若要引入门禁，建议作为**平台级基建**统一引入（见 `10-open-questions.md` Q14）。
 
 ---
 
@@ -735,10 +734,17 @@ M06 的交付会暴露其它模块的测试缺口。**这些不是 M06 的测试
 
 ## 10. 需查证事项（与测试相关）
 
+> **已查证（2026-09-18）**：本节五项结论见 `10-open-questions.md`。
+> 摘要：**Q12** = `SensitiveValueRedactor` 在 `com.nexora.audit.domain.service` → **不可跨模块复用**，M06 需自实现；
+> **Q13** = 项目**未配置任何 E2E 框架**（只有 vitest）→ §5 的 E2E 需收缩或引入；
+> **Q14** = 项目**未配置覆盖率门禁**（`pom.xml` 无 JaCoCo）→ D143 的「沿用现有配置」**前提不成立**；
+> **Q15** = 一人可属多部门，主部门由 `is_primary` 唯一约束保证 → 用例 90 按 `primaryDepartmentId` 判定；
+> **Q16** = M02 **无**批量员工查询 → 快照刷新逐行调，D97 的自动对账**不可实现**（设计已收缩）。
+
 | # | 事项 | 影响 | 验证方式 |
 |---|---|---|---|
-| Q12 | M05 的 `SensitiveValueRedactor` 是否可跨模块复用（它在哪个包？） | 决定 M06 的敏感值检测是复用还是自己实现（§2.5 用例 65–67） | 读 `com.nexora.audit.domain.service.SensitiveValueRedactor` 的包与可见性；若在 `domain.service`（内部实现），M06 **不能**引用（架构测试会拦） |
-| Q13 | 前端 E2E 的现有选型（Playwright / Cypress？） | 决定 §5 的 E2E 怎么写 | 读 `frontend/package.json` 与 `e2e/` 目录 |
-| Q14 | 现有覆盖率门禁的具体数值与配置位置 | 决策 D143 | 读 `pom.xml` 的 JaCoCo 配置与 CI 配置 |
-| Q15 | `EmployeeDepartmentChangedEvent` 的 `SET_PRIMARY` 语义（一个员工能否属于多个部门？主部门如何确定？） | 决定用例 90 的期望（成员有多个部门时按哪个判定） | 读 M02 的 `EmployeeAffiliation` 模型与事件发布逻辑 |
-| Q16 | M02 是否提供批量员工查询接口 | 决定 §3.10 的用例 143 是「逐行调 `findEmployee`」还是「批量」；也决定 `06-event-contract.md` D97 的对账任务能否实现 | 读 `OrganizationQueryFacade` 的方法清单（当前**无**批量方法） |
+| Q12 | M05 的 `SensitiveValueRedactor` 是否可跨模块复用（它在哪个包？）<br>**已查证：在 `domain.service`，不可复用** | 决定 M06 的敏感值检测是复用还是自己实现（§2.5 用例 65–67） | 读 `com.nexora.audit.domain.service.SensitiveValueRedactor` 的包与可见性；若在 `domain.service`（内部实现），M06 **不能**引用（架构测试会拦） |
+| Q13 | 前端 E2E 的现有选型（Playwright / Cypress？）<br>**已查证：无 E2E 框架（只有 vitest）** | 决定 §5 的 E2E 怎么写 | 读 `frontend/package.json` 与 `e2e/` 目录 |
+| Q14 | 现有覆盖率门禁的具体数值与配置位置<br>**已查证：项目未配置覆盖率门禁** | 决策 D143 | 读 `pom.xml` 的 JaCoCo 配置与 CI 配置 |
+| Q15 | `EmployeeDepartmentChangedEvent` 的 `SET_PRIMARY` 语义（一个员工能否属于多个部门？主部门如何确定？）<br>**已查证：一人可属多部门；主部门由 `is_primary` 部分唯一索引保证至多一个** | 决定用例 90 的期望（成员有多个部门时按哪个判定） | 读 M02 的 `EmployeeAffiliation` 模型与事件发布逻辑 |
+| Q16 | M02 是否提供批量员工查询接口<br>**已查证：没有** | 决定 §3.10 的用例 143 是「逐行调 `findEmployee`」还是「批量」；也决定 `06-event-contract.md` D97 的对账任务能否实现 | 读 `OrganizationQueryFacade` 的方法清单（当前**无**批量方法） |

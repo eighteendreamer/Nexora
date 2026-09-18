@@ -23,7 +23,7 @@
 | 幂等 | **订阅方必须自行保证幂等** | Spring Modulith 的投递可能重复（重试、多实例、事务边界） |
 
 **本模块的依赖**：`spring-modulith-events-api`（由 `Nexora_App` 的 `spring-modulith-bom` 托管版本，当前 2.0.8）。
-仓库中**未找到 `@EnableAsync`**——这影响事件监听器的线程模型，见 §6.1（**需查证**）。
+仓库中**未找到 `@EnableAsync`**——这影响事件监听器的线程模型，见 §6.1（~~**需查证**~~ **已查证：`@Async` 是 no-op，监听器同线程执行，缺陷路径当前不存在**）。
 
 ### 1.2 事件包与可见性（实现前提）
 
@@ -268,7 +268,7 @@ M06 归档项目 P12
 ① 按 (tenantId, employeeId) 查出所有成员行（**含 INACTIVE 的**，见下）
 ② 对每一行，重新解析该员工在当前部门的快照
      → 调 M02 的 OrganizationQueryFacade.findEmployee(tenantId, employeeId)
-     → 取 EmployeeSnapshot 里的部门归属（**需查证：快照是否含部门 id 与 path**）
+     → 取 EmployeeSnapshot 里的部门归属（**已查证：含 `primaryDepartmentId`，不含 `path`**）
 ③ 覆盖写 department_id / department_path
 ```
 
@@ -279,9 +279,13 @@ M06 归档项目 P12
 | `organizationId` 的用途 | 事件的 `organizationId` 是**员工所属企业**。若与成员行的项目企业不一致，说明员工跨企业调动——**这属于异常**，记 `WARN` 但仍更新快照（快照是事实，不是权限） |
 | **审计** | **不发**（数据维护动作，不是业务动作） |
 
-> **需查证（Q4）**：`EmployeeSnapshot` 是否含部门 id 与 `path`？若不含，M06 需要改用
-> `OrganizationQueryFacade.listEmployeeIdsByDepartment` 反向查询，或请 M02 补字段。
-> **这是 M06 编码前的阻塞项**——`department_path` 快照的刷新依赖它。
+> **已查证（Q4，2026-09-18）**：`EmployeeSnapshot` **含部门 id**（`primaryDepartmentId`，`EmployeeSnapshot.java:26,43`），
+> **不含 `path`**（Javadoc `:9-11` 明示「刻意不返回部门 / 团队关系集合」）。
+> `path` 只存在于 `DepartmentSnapshot.path`（`DepartmentSnapshot.java:14,27`），须经
+> `OrganizationQueryFacade.listDepartments` / `listSubtree`（`OrganizationQueryFacade.java:61,71`）获取。
+> **建议实现**：用 `listDepartments(tenantId, organizationId)` **一次性**建 `departmentId → path` 映射
+> （随 `DepartmentMovedEvent` 失效），**不要**逐员工调用（N+1）。详见 `10-open-questions.md` Q4 与 §3 **E4**。
+> ~~这是 M06 编码前的阻塞项~~ **阻塞点已消除（方案已定），但必须在编码时按上述方式实现。**
 
 #### 4.2.3 `DepartmentMovedEvent`（**最容易写错的一个**）
 
@@ -380,7 +384,7 @@ OrganizationEventListener（AFTER_COMMIT，可能在异步线程）
 | `CommandSupport.audit` 内部取 `TenantContext.get()`，**不提供显式 `tenantId` 参数** | `Nexora_Core/.../application/CommandSupport.java:105` |
 | `TenantContext` 是 `ThreadLocal`，注释明确「通过 `set(String)` 由认证链路写入，业务代码只读」 | `Nexora_Core/.../tenant/TenantContext.java:16,26` |
 | `AuditTenant.normalize(null)` → `new AuditTenant(0, false)`（平台级，`resolved = false`） | `Nexora_Audit/.../domain/model/AuditTenant.java:48-51` |
-| 若异步执行，`TenantContext` 为空；**是否异步取决于 `@EnableAsync` 是否生效** | 见 §6.1（**需查证**） |
+| 若异步执行，`TenantContext` 为空；~~是否异步取决于 `@EnableAsync` 是否生效~~ **已查证：`@EnableAsync` 全仓缺失 → `@Async` no-op → 同线程执行 → `TenantContext` 非空 → 该缺陷路径当前不存在** | 见 §6.1（**已查证**） |
 
 **M06 的处理（决策 D89）**：
 
@@ -391,7 +395,7 @@ OrganizationEventListener（AFTER_COMMIT，可能在异步线程）
 | 若评审要求订阅方也留审计 | **正确做法是修 Core**：给 `CommandSupport.audit` 增加显式租户的重载（`audit(publisher, tenantId, resourceType, action, resourceId, highRisk, detail)`）。**在 M06 里 `TenantContext.set(...)` 是错的**——那会违反 `TenantContext` 的「业务代码只读」约定，且在异步线程池里需要 `finally` 清理，漏清理会**串租户** |
 
 **这条缺陷**对 M03 也成立：`EmployeeResignedListener` 调用了 `userCommandService.disableUser(...)`，
-若监听器是异步的，那条「离职停用账号」的审计会落到平台级。**记为需查证 Q5**——
+若监听器是异步的，那条「离职停用账号」的审计会落到平台级。~~**记为需查证 Q5**~~ **已查证 Q5（2026-09-18）：`@EnableAsync` 全仓缺失 → `@Async` no-op → 监听器同线程执行 → `TenantContext` 非空 → 该审计缺陷当前不存在**——
 若确认异步，这是一个**既有的、影响 M03 与 M06 的**缺陷，应统一修 Core。
 
 ### 4.5 订阅方产生的审计：三条规则
@@ -437,15 +441,16 @@ OrganizationEventListener（AFTER_COMMIT，可能在异步线程）
 
 ## 6. 顺序与一致性
 
-### 6.1 AFTER_COMMIT 的语义与后果（**需查证**）
+### 6.1 AFTER_COMMIT 的语义与后果（**已查证**）
 
 | 项 | 内容 |
 |---|---|
 | 已知 | 订阅方用 `@ApplicationModuleListener`，它内含 `@TransactionalEventListener(phase = AFTER_COMMIT)` |
-| 已知 | 仓库中**未找到 `@EnableAsync`**，也**未引入 `spring-modulith-starter-core`**（只有 `spring-modulith-events-api`） |
-| **需查证（Q5）** | `@ApplicationModuleListener` 的 `@Async` **是否生效**？<br>① 若生效 → 订阅方在**新线程**执行 → `TenantContext` 为空 → §4.4 的缺陷路径成立<br>② 若不生效（无 `@EnableAsync`，`@Async` 是 no-op）→ 订阅方在**原请求线程**执行（AFTER_COMMIT 但同线程）→ `TenantContext` 仍在 → 无该缺陷 |
-| 验证方式 | 在 `OrganizationEventListener` 里打日志输出 `Thread.currentThread().getName()` 与 `TenantContext.get()`，跑一次集成测试观察 |
+| 已知 | 仓库中**未找到 `@EnableAsync`**；~~也**未引入 `spring-modulith-starter-core`**（只有 `spring-modulith-events-api`）~~ → **更正（2026-09-18 查证）：`spring-modulith-starter-core` 已在 `Nexora_Core/pom.xml:47` 引入**，另 `spring-modulith-events-api` 在 `backend/pom.xml:278`。见 `10-open-questions.md` §3 **E2** |
+| **已查证（Q5）** | 官方 Javadoc 确认 `@ApplicationModuleListener` **确实** meta-annotate 了 `@Async` + `@Transactional(REQUIRES_NEW)` + `@TransactionalEventListener`；而 Spring Framework 规定 `@Async` 需 `@EnableAsync` 才生效，本仓**全仓 0 处 `@EnableAsync`**（启动类 `NexoraApplication.java:18` 只有 `@SpringBootApplication`）→ **`@Async` 是 no-op** → 订阅方在**原请求线程**执行（AFTER_COMMIT 但同线程）→ `TenantContext` **仍在** → **§4.4 的缺陷路径当前不存在**。<br>来源：`10-open-questions.md` Q5（含官方 URL 与仓库行号） |
+| 验证方式 | ~~在 `OrganizationEventListener` 里打日志输出 `Thread.currentThread().getName()` 与 `TenantContext.get()`，跑一次集成测试观察~~ → **建议保留该测试**：它把「当前结论」固化为可重复证据，并在有人加 `@EnableAsync` 时立刻变红 |
 | **无论哪种结果，M06 的设计都不变** | §4.4 的「订阅方不调命令服务、直接操作仓储、事件显式带 `tenantId`」**在两种情况下都正确**。这正是本稿采用该设计的原因——**它不依赖这个未确认的事实** |
+| **新增约束（建议）** | 在 M06 监听器代码注释里写明「**不得**加 `@EnableAsync`」——否则缺陷立即出现（`CommandSupport.audit` 只取 `TenantContext` ThreadLocal，`CommandSupport.java:105`） |
 
 **AFTER_COMMIT 的两个确定性后果**
 
@@ -624,9 +629,15 @@ M02 EmployeeResignedEvent
 
 ## 10. 需查证事项（**不要当成已知事实使用**）
 
+> **已查证（2026-09-18）**：本节四项结论见 `10-open-questions.md`。
+> 摘要：**Q4** = `EmployeeSnapshot` **含部门 id（`primaryDepartmentId`）、不含 `path`**（`path` 须经 `listDepartments` 取，建议一次建映射）；
+> **Q5** = `@Async` **是 no-op**（全仓无 `@EnableAsync`）→ 监听器同线程执行 → §4.4 的缺陷**当前不存在**，但设计取法（D89）**依然正确**；
+> **Q6** = M02 的事件**在 `@Transactional` 方法内发布** → 订阅方**会**被调用（非静默失效）；
+> **Q7** = `OrganizationSnapshot` **返回** `status` 与 `active`（建议用 `active`）。
+
 | # | 事项 | 为什么重要 | 验证方式 |
 |---|---|---|---|
-| **Q4** | `EmployeeSnapshot` 是否含部门 id 与 `department.path`？ | §4.2.2 的部门快照刷新**依赖它**。若不含，M06 无法计算 `department_path`，**编码阻塞** | 读 `com.nexora.organization.api.EmployeeSnapshot` 的字段定义与实现 |
-| **Q5** | `@ApplicationModuleListener` 的 `@Async` 是否生效（仓库中未找到 `@EnableAsync`，也未引入 `spring-modulith-starter-core`）？ | ① 决定 §4.4 的「审计租户归属」缺陷是否存在；② 决定 M03 的 `EmployeeResignedListener` 是否也有同样缺陷 | 在 `OrganizationEventListener` 里输出 `Thread.currentThread().getName()` 与 `TenantContext.get()`，跑集成测试观察；或读 `spring-modulith-events-api` 的 `@ApplicationModuleListener` 定义 + `Nexora_App` 的自动配置 |
-| **Q6** | M02 的 `EmployeeResignedEvent` / `DepartmentMovedEvent` 是否在**事务内**发布？ | `@TransactionalEventListener(AFTER_COMMIT)` 的 `fallbackExecution` 默认为 `false`——**事务外发布时订阅方不会被调用**（静默）。若是事务外，M06 的四个订阅全部失效 | 读 M02 的 `EmployeeCommandService` / `DepartmentCommandService` 的 `@Transactional` 标注与发布位置 |
-| **Q7** | `OrganizationQueryFacade.findOrganization` 是否返回企业的**可用状态**？ | §4.2.4 的「新建项目时校验企业未停用」依赖它。若只返回名称，需要改 M02 | 读 `com.nexora.organization.api.OrganizationSnapshot` 的字段定义 |
+| **Q4** | `EmployeeSnapshot` 是否含部门 id 与 `department.path`？<br>**已查证：含 id（`primaryDepartmentId`），不含 `path`** | §4.2.2 的部门快照刷新**依赖它**。若不含，M06 无法计算 `department_path`，**编码阻塞** | 读 `com.nexora.organization.api.EmployeeSnapshot` 的字段定义与实现 |
+| **Q5** | `@ApplicationModuleListener` 的 `@Async` 是否生效（~~仓库中未找到 `@EnableAsync`，也未引入 `spring-modulith-starter-core`~~）？<br>**已查证：`@Async` 是 no-op（无 `@EnableAsync`）→ 同线程 → 无该缺陷** | ① 决定 §4.4 的「审计租户归属」缺陷是否存在；② 决定 M03 的 `EmployeeResignedListener` 是否也有同样缺陷 | 在 `OrganizationEventListener` 里输出 `Thread.currentThread().getName()` 与 `TenantContext.get()`，跑集成测试观察；或读 `spring-modulith-events-api` 的 `@ApplicationModuleListener` 定义 + `Nexora_App` 的自动配置 |
+| **Q6** | M02 的 `EmployeeResignedEvent` / `DepartmentMovedEvent` 是否在**事务内**发布？<br>**已查证：在事务内发布 → 订阅方会生效** | `@TransactionalEventListener(AFTER_COMMIT)` 的 `fallbackExecution` 默认为 `false`——**事务外发布时订阅方不会被调用**（静默）。若是事务外，M06 的四个订阅全部失效 | 读 M02 的 `EmployeeCommandService` / `DepartmentCommandService` 的 `@Transactional` 标注与发布位置 |
+| **Q7** | `OrganizationQueryFacade.findOrganization` 是否返回企业的**可用状态**？<br>**已查证：返回 `status` + `active`（建议用 `active`）** | §4.2.4 的「新建项目时校验企业未停用」依赖它。若只返回名称，需要改 M02 | 读 `com.nexora.organization.api.OrganizationSnapshot` 的字段定义 |

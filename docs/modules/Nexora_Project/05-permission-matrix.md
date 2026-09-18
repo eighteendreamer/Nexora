@@ -220,7 +220,7 @@ project:update        ← 权限点，风险等级「中」（包含改项目名
 | 备选 | 给全部 `"project:"`（每个租户成员都能创建与管理项目） |
 | 理由 | **默认值的方向必须指向更严**。放宽是租户可以自己做的（建自定义角色 / 给成员加角色）；收紧会让已用起来的租户**突然失去能力**。而 `OPEN-DECISIONS.md` O-13 已经确认「内置角色默认权限点不随升级刷新」——即**默认值一旦发出去就改不回来了**。所以在不确定时选更严的一侧 |
 | 代价 | 新租户装好后，普通成员**创建不了项目**，必须由 `TENANT_OWNER` / `TENANT_ADMIN` 创建，或由管理员建自定义角色。**这是有意的摩擦** |
-| 缓解 | `04-api-contract.md` §1.3 的错误码 `FORBIDDEN` 对前端不可读（M03 只回 `缺少权限 project:create`）。**建议 M03 的拒绝响应里带权限点编码**，让前端能提示「请联系管理员开通『创建项目』权限」——记为**需查证**（M03 当前 `NexoraException(ErrorCode.FORBIDDEN, "缺少权限 " + permission)` 的 message 已含编码，但 `Result` 体是否透出需确认） |
+| 缓解 | `04-api-contract.md` §1.3 的错误码 `FORBIDDEN` 对前端不可读（M03 只回 `缺少权限 project:create`）。**建议 M03 的拒绝响应里带权限点编码**，让前端能提示「请联系管理员开通『创建项目』权限」——~~记为**需查证**~~ **已查证（2026-09-18）：编码确实透出**（`PermissionCheckerImpl.java:77` 的 message 含权限点编码 → `GlobalExceptionHandler.java:32-33` → `Result.java:56-59` 落到响应体 `message` 字段）。**M06 无需改 M03**；但请勿依赖 message 的**文本格式**，详见 `10-open-questions.md` Q23 |
 
 > **这条决策的真实风险**：一个 20 人的小租户，管理员装好系统后发现「大家都建不了项目」，
 > 会认为是 Bug。**因此 §12.2 的手工验证清单第一条就是「用 `TENANT_MEMBER` 登录，确认菜单可见但创建按钮不可用，且提示可读」**。
@@ -250,7 +250,7 @@ M03 的两者差异只有 `audit:log:export`（数据外带能力）。项目没
 | 动作 | 归属 | 说明 |
 |---|---|---|
 | `IamPermissionCatalog` 的 `ORG_LEVEL_CROSS` 保持 `List.of("organization:")`，**不加 `"project:"`** | M03（§8.2） | 保证**内置**企业级角色不持有项目权限点 |
-| **自定义角色配置界面需要提示**：当作用域为 `ORGANIZATION` 时，`project:*` 应灰显或带警告 | M03（**记为需查证 / 待排期**） | 本稿只能记录需求，不能要求 M03 立刻改。**M03 的权限点选择界面是否按作用域过滤，当前未知** |
+| **自定义角色配置界面需要提示**：当作用域为 `ORGANIZATION` 时，`project:*` 应灰显或带警告 | M03（**已查证：界面当前无法按作用域过滤 / 待排期**） | 本稿只能记录需求，不能要求 M03 立刻改。**已查证（2026-09-18）：`PermissionTree.tsx:32-40` 只按 `resource` 分组，`Permission` 类型（`types.ts:62-68`）**不含作用域字段** → 该提示**确实做不到**。见 `10-open-questions.md` Q3 |
 | M03 文档补一条说明 | M03（§8.5） | 至少让「文档里写了」——排障时能找到 |
 
 > **这条「静默失败」是本文档识别出的最危险的一处**：它不产生错误、不产生日志，
@@ -587,11 +587,11 @@ record ProjectVisibility(
 | `EXISTS (... m.user_id = 42)` | 「我参与的项目」 |
 | 若 `selfUserId` 为 `null` | 只保留 `m.user_id` 与 `p.created_by` 分支（`p.created_by` 是字符串，用 `String.valueOf(userId)` 比较）；`lead_employee_id` 分支需 `selfEmployeeId`，解析不到则**跳过**（不能把 `lead_employee_id = NULL` 写进条件——那会让整个 `OR` 失效） |
 
-> **`created_by` 的类型坑（需查证）**：`DataScopeSnapshot.selfUserId` 是 `Long`，
+> **`created_by` 的类型坑（~~需查证~~ 已查证）**：`DataScopeSnapshot.selfUserId` 是 `Long`，
 > 而 `p.created_by` 是 `varchar(64)`（Core 的 `CurrentOperatorResolver` 产出）。
-> M06 需确认 `CurrentOperatorResolver` 在 M06 的接口上返回的是**数字字符串**还是登录名。
-> 若是登录名，`p.created_by = String.valueOf(userId)` 会**永不匹配**（静默漏数据）。
-> 记为**需查证项**，验证方式：创建项目后查看 `core.project.created_by` 的实际值形态。
+> **已查证（2026-09-18）：`CurrentOperatorResolver` 返回的是「用户数字主键的字符串」**
+> （`AuthCommandService.java:124` 用 `StpUtil.login(user.getId())`；`CurrentOperatorResolver.java:36-39` 做 `String.valueOf`）。
+> 因此 `p.created_by = String.valueOf(userId)` **成立**。见 `10-open-questions.md` Q1。
 
 ### 7.3 空集合的语义（**三种空，三种含义，必须区分**）
 
@@ -986,15 +986,29 @@ M03 的 `VisibleMenuAssembler` 按 `permissionCode` + 角色勾选的菜单集�
 
 ## 14. 需查证事项（**不要当成已知事实使用**）
 
+> **已查证（2026-09-18）**：§14.1 三项与 §14.2 的 F1 结论见 `10-open-questions.md`。
+> 摘要：**Q1** = `created_by` 是**数字主键的字符串**（前提**成立**）；
+> **Q2** = `EmployeeSnapshot.userId` 与 `DataScopeSnapshot.selfUserId` **是同一标识空间**（都是 IAM 用户主键，仅 Java 类型不同）；
+> **Q3** = M03 权限点界面**无法**按作用域过滤（`Permission` 类型不含作用域字段）；
+> **F1 的事实描述已过期**（见下，**须改写**）。
+
 ### 14.1 三项需查证
 
 | # | 事项 | 为什么重要 | 验证方式 |
 |---|---|---|---|
-| Q1 | `CurrentOperatorResolver` 在 M06 的接口上返回的是**数字字符串**还是登录名？ | §7.2 的 `SELF` 分支用 `p.created_by = String.valueOf(userId)`。若是登录名则**永不匹配**，导致「创建者看不见自己刚建的项目」 | 创建项目后查 `core.project.created_by` 的实际值 |
-| Q2 | `EmployeeSnapshot.userId` 是 `String`，`DataScopeSnapshot.selfUserId` 是 `Long`——是否同一标识空间？ | §7.2 的 `SELF` 分支要把 `selfUserId`（`Long`）与成员表的 `user_id`（`bigint`）比较。若 `EmployeeSnapshot.userId` 其实是登录名，两者不是一回事 | 读 `EmployeeSnapshot` 的实现（`EmployeeSnapshot.userId` 的赋值来源）。**若假设错误，`SELF` 数据范围会静默失效**（已记为 `02-domain-model.md` D21） |
-| Q3 | M03 的权限点选择界面是否按作用域过滤（`ORGANIZATION` 作用域是否隐藏 `project:*`）？ | §4.4 的「无效授予」是**静默**的。若 M03 界面已按作用域过滤，则本稿 §4.4 的担忧大幅降低 | 读 M03 的角色配置前端页面 / `RoleController` 的权限点查询接口 |
+| Q1 | `CurrentOperatorResolver` 在 M06 的接口上返回的是**数字字符串**还是登录名？<br>**已查证：数字主键的字符串 → 前提成立** | §7.2 的 `SELF` 分支用 `p.created_by = String.valueOf(userId)`。若是登录名则**永不匹配**，导致「创建者看不见自己刚建的项目」 | 创建项目后查 `core.project.created_by` 的实际值 |
+| Q2 | `EmployeeSnapshot.userId` 是 `String`，`DataScopeSnapshot.selfUserId` 是 `Long`——是否同一标识空间？<br>**已查证：是同一标识空间（IAM 用户主键）** | §7.2 的 `SELF` 分支要把 `selfUserId`（`Long`）与成员表的 `user_id`（`bigint`）比较。若 `EmployeeSnapshot.userId` 其实是登录名，两者不是一回事 | 读 `EmployeeSnapshot` 的实现（`EmployeeSnapshot.userId` 的赋值来源）。**若假设错误，`SELF` 数据范围会静默失效**（已记为 `02-domain-model.md` D21） |
+| Q3 | M03 的权限点选择界面是否按作用域过滤（`ORGANIZATION` 作用域是否隐藏 `project:*`）？<br>**已查证：不过滤（界面拿不到作用域信息）** | §4.4 的「无效授予」是**静默**的。若 M03 界面已按作用域过滤，则本稿 §4.4 的担忧大幅降低 | 读 M03 的角色配置前端页面 / `RoleController` 的权限点查询接口 |
 
 ### 14.2 两处**已确认**的事实与它们的后果
+
+> ⚠️ **更正（2026-09-18 查证）**：本节的 **F1 事实描述已过期**，结论**失效**。
+> 核对当日 M03 已提交 `7091bbe 【fix(Nexora_IAM)】CUSTOM 数据范围由 fail-open 改为 fail-closed`
+> （2026-09-18 22:37:01），`DataScopeResolver.java:66-71` 现为 **`case CUSTOM -> DataScope.self(userId)`**（**fail-closed**，注释逐字说明「折叠为 ALL 会让角色拿到全租户数据：越权且静默」）。
+> 故：**无「权限放大」风险**（折叠方向为**收窄**）；「需反馈 M03 的缺陷」这一行动项**不成立**；
+> 但 F1 的另一半**仍然成立**——`PROJECT_DATA_SCOPE_UNSUPPORTED`（403）**依然不可达**（`CUSTOM` 仍被折叠，M06 永远看不到它）。
+> 详见 `10-open-questions.md` §3 **E1**（含时序证据）。**F2 经核对成立，无需修改。**
+> 本稿正文**未改动**，改写与否由评审决定。
 
 | # | 事实（代码级） | 后果 | 本稿处理 |
 |---|---|---|---|

@@ -319,7 +319,7 @@ DepartmentMovedEvent           → refreshDepartmentPathByPrefix(旧前缀 → �
 |---|---|
 | 员工已有账号 | 有值 |
 | 员工尚未建账号（先入职、后开通） | `NULL` |
-| 员工账号被删除 | 需刷新为 `NULL`（**需查证**：M03 是否有账号删除场景；M03 的事件里有 `UserDisabledEvent` 但没有 `UserDeletedEvent`） |
+| 员工账号被删除 | ~~需刷新为 `NULL`（**需查证**：M03 是否有账号删除场景；M03 的事件里有 `UserDisabledEvent` 但没有 `UserDeletedEvent`）~~ → **已查证（2026-09-18）：M03 无账号删除场景**（`ck_iam_user_status CHECK (status IN ('ACTIVE','DISABLED','LOCKED'))`，`V300__iam_core_tables.sql:29`；代码中 `deleteUser`/`UserDeletedEvent`/`removeUser` 0 命中）→ **本模块不处理该场景**。`created_by` 为可空列，对 NULL 无需特殊处理。见 `10-open-questions.md` Q21 与 §3 **E5** |
 
 **`SELF` 数据范围在 `user_id` 为空时怎么办**：该成员无法通过账号匹配，
 因此「我的项目」看不到这个项目——但**创建者兜底**（`created_by` 匹配）仍然有效。
@@ -753,7 +753,7 @@ SELECT p.* FROM project.project p
 
 | 配置键 | 类型 | 平台默认 | 说明 |
 |---|---|---|---|
-| `project.member.max-count` | `NUMBER` | `500` | 单项目成员上限（**需查证**：实施文档未规定，本稿给建议值） |
+| `project.member.max-count` | `NUMBER` | `500` | 单项目成员上限（**已查证：实施文档未规定 → 本稿建议值**，见 `10-open-questions.md` Q20） |
 | `project.view.max-count` | `NUMBER` | `100` | 单项目视图上限 |
 | `project.doc-link.max-count` | `NUMBER` | `50` | 单项目文档链接上限 |
 | `project.list.page-size.default` | `NUMBER` | `20` | 列表默认分页大小 |
@@ -772,10 +772,13 @@ SELECT p.* FROM project.project p
 
 ---
 
-## 10. 数据量与容量估算（**需查证**）
+## 10. 数据量与容量估算（~~**需查证**~~ **已查证：实施文档未规定**）
 
 > **以下数字是工程估算，不是实施文档的规定**。它们只用于说明「为什么索引这样建」，
-> **不得当作容量规划依据**。实施文档未给出任何租户规模假设（**需查证**）。
+> **不得当作容量规划依据**。~~实施文档未给出任何租户规模假设（**需查证**）。~~
+> **已查证（2026-09-18）：实施文档全文无任何租户规模假设**（搜索 `容量`/`数据量`/`规模` 仅命中 `:1778` 的「大规模审计检索」）
+> → 本节数字**确为纯工程估算**。**建议**：把「给出租户规模假设」作为评审时的显式待办指派责任人。
+> 见 `10-open-questions.md` Q22。
 
 | 表 | 单租户量级估算 | 依据 |
 |---|---|---|

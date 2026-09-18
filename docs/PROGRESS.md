@@ -882,6 +882,8 @@ M05 也遵循了「按注释归属」的先例。**因此本稿选 `project`**�
 | Q16 | M02 是否提供批量员工查询接口？ | 决定快照刷新是逐行调还是批量；也决定禁用期对账能否实现 |
 | P1–P6 | Plane 的 Module/Roadmap 职责划分、View 的 layout 取值与 filters 结构、Cycle 状态机、Label 是否跨项目、ProjectMember 角色枚举、项目内导航形态 | `08-reference-projects.md` §3.2 —— **本稿的 Plane 结论未经源码核对**（本地无 Plane 源码），编码阶段第一步必须克隆核对 |
 
+**查证结论（2026-09-18）**：上述 Q1–Q16 ＋ P1–P6 ＋ M06 正文另外 9 处标注（共 **31 项**）已逐项查实，结论、依据（仓库路径+行号 / 官方文档 URL）与建议见 `docs/modules/Nexora_Project/10-open-questions.md`；其中 3 项为项目已规定、9 项为代码现状、7 项为项目未规定需建议、1 项查不到（P6，未核对 Plane 前端），并发现 **6 处设计基于错误前提**（**E1 最严重**：`05-permission-matrix.md` §14.2 的 F1 称 `CUSTOM` 折叠为 `ALL` 属权限放大，但 M03 已在核对当日 22:37 提交 `7091bbe` 改为 fail-closed 折叠为 `SELF`，该结论已失效；另有 E2 `spring-modulith-starter-core` 事实相反、E3 Plane 角色枚举来自二手资料且错误、E4 `EmployeeSnapshot` 无 `path`、E5 M03 无账号删除场景、E6 Plane 核对路径失效）。M06 各文档的「需查证」标注已改为指向该文档。
+
 ### 三处主动收缩（已明确标注，不是遗漏）
 
 | # | 收缩项 | 理由 | 何时可恢复 |
