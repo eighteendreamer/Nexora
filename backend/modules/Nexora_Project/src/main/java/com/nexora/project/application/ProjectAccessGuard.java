@@ -179,17 +179,38 @@ public class ProjectAccessGuard {
      * @return 可见性条件
      */
     public ProjectVisibility visibility() {
+        return visibilityOf(tenantId(), currentUserId());
+    }
+
+    /**
+     * 解析指定主体（而非当前登录用户）的项目可见性。
+     *
+     * <p>供 {@code ProjectVisibilityFacade} 使用：跨模块调用方带着显式的
+     * {@code tenantId + userId} 来问「他能看到哪些项目」，而本方法把
+     * 「取数据范围 → 查部门路径 → 交给解析器」这条链路<strong>原样复用</strong>，
+     * 使门面与 {@link #visibility()}（项目列表用的那条）走的是同一实现——
+     * 「同一规则只能有一个可信实现」。
+     *
+     * <p>两者唯一的差别是主体的来源：{@link #visibility()} 取服务端上下文里的
+     * 当前用户，本方法取调用方给出的显式主体。规则本身不因来源而变。
+     *
+     * <p>数据范围来自 M03；<strong>不缓存</strong>（§7.5 规则 3）。
+     *
+     * @param tenantId 租户标识
+     * @param userId   用户标识（{@code SELF} 数据范围的账号标识来源）
+     * @return 可见性条件
+     */
+    public ProjectVisibility visibilityOf(long tenantId, long userId) {
         IamQueryFacade facade = iamQueryFacadeProvider.getIfAvailable();
         DataScopeSnapshot scope = null;
         if (facade != null) {
             // 项目接口上企业上下文恒为 0（§2.1）：OrganizationContextInterceptor 只匹配
             // /api/v1/organizations/{id}/... 路径，因此这里显式传 0，不假装有企业上下文
-            scope = facade.resolveDataScope(tenantId(), currentUserId(), 0L).orElse(null);
+            scope = facade.resolveDataScope(tenantId, userId, 0L).orElse(null);
         } else {
-            log.warn("IAM 查询门面不可用，数据范围无法解析，按最小可见范围处理（租户 {}）", tenantId());
+            log.warn("IAM 查询门面不可用，数据范围无法解析，按最小可见范围处理（租户 {}）", tenantId);
         }
-        return visibilityResolver.resolve(
-                tenantId(), currentUserId(), scope, departmentPathsOf(scope));
+        return visibilityResolver.resolve(tenantId, userId, scope, departmentPathsOf(tenantId, scope));
     }
 
     /**
@@ -202,14 +223,14 @@ public class ProjectAccessGuard {
      * <p>缺项的部门不放进映射——解析器把「缺项」读成「路径不可得」并退化为按 id 过滤；
      * 放进一个 {@code null} 值反而会让「有没有查过」与「查到了空」混为一谈。
      *
-     * @param scope 数据范围快照，可为 {@code null}
+     * @param tenantId 租户标识
+     * @param scope    数据范围快照，可为 {@code null}
      * @return 部门标识 → 物化路径；无部门或全部查不到时为空映射
      */
-    private Map<Long, String> departmentPathsOf(DataScopeSnapshot scope) {
+    private Map<Long, String> departmentPathsOf(long tenantId, DataScopeSnapshot scope) {
         if (scope == null || scope.departmentIds().isEmpty()) {
             return Map.of();
         }
-        long tenantId = tenantId();
         Map<Long, String> paths = new LinkedHashMap<>();
         for (Long departmentId : scope.departmentIds()) {
             if (departmentId == null) {
