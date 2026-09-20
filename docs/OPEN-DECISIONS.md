@@ -52,7 +52,41 @@
 
 ---
 
-### O-14　M06 及后续模块的数据库 schema（**阻塞 M06 编码**）
+### O-14　各模块的数据库 schema 归属（**已阻塞 M06、M07**）
+
+**现状（2026-09-20 实测各模块迁移脚本）**：
+
+| 模块 | 迁移目录 | 实际 schema | `V1__init_schemas.sql` 的预留 |
+|---|---|---|---|
+| M01–M04 | 各自模块名 | `core` | `core` 注释写「M01-M05」✓ 一致 |
+| **M05 Audit** | `audit` | **`core`** | `audit` 注释写「审计日志归档与检索（M05）」✗ **冲突** |
+| **M06 Project** | `project` | `project` | `project` 注释写「M06-M09」✓ 一致 |
+| **M07 Requirement** | `requirement`（拟） | 拟 `project` | **无 `requirement` schema**；`project` 注释含「需求」 |
+
+**问题有两层**：
+
+1. **`V1` 自身矛盾**：`core` 的注释写「M01-M05」（含 M05=审计），
+   而 `audit` schema 的注释又写「审计日志归档与检索（M05）」。
+   M05 实际建在 `core`，**与后一条冲突**。
+2. **M07 无专属 schema**：`project` 的注释明确覆盖「项目、需求、任务、缺陷、测试用例
+   （M06-M09）」，即 M06–M09 **共用一个 schema**。M07 的设计文档据此写 `project`（D43）。
+
+**影响面**：M07 及后续模块的表结构。**编码前必须定**——定错了要改迁移与所有实体映射。
+
+**建议**：
+- **接受现状**：M01–M05 在 `core`、M06–M09 在 `project`，
+  并把 `V1` 的 `core` 注释改为「M01-M05」中剔除 M05（或注明 M05 实际在 core）
+- M07 用 `project`（与 M06 同 schema），迁移号段仍用 V7xx
+- 顺带清理 `V1` 里**没有任何模块使用**的 schema（`devops` / `infra` / `observability` /
+  `data` / `platform` 属后续模块，保留；`audit` 若最终不用，应在注释里说明）
+
+**需要你定**：
+1. M05 是否迁到 `audit` schema（要改已应用的迁移，代价大），还是**承认在 `core`** 并改 `V1` 注释
+2. M07 用 `project` 还是新建 `requirement` schema（后者要改 `V1`）
+
+---
+
+### O-14-旧　M06 及后续模块的数据库 schema
 
 **现状**：M01–M05 的表都建在 `core` schema。但 `V1__init_schemas.sql` **明确为 M06–M09
 预留了 `project` schema**，且 `core` 的注释止于 M05；实施文档 §36 的示例也是 `project.project`。

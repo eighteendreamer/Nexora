@@ -895,4 +895,215 @@ M05 也遵循了「按注释归属」的先例。**因此本稿选 `project`**�
 > 第 4 处收缩见 `06-event-contract.md` §6.2：**模块禁用期间的数据一致性不做自动修复**
 > （依赖未交付的 M02 批量接口，且自动修复会掩盖「事件投递失败」这个需要被看见的问题）。
 
+---
+
+## 十、M07 Nexora_Requirement
+
+> 依据：实施文档 §17（M07 Requirement）、§9（模块总表：参考项目 Plane）、§4（模块化原则）、
+> §13（权限命名）、§30/§36（数据库分区）、§44/§45（URL 与响应约定）、§49/§50（测试与门禁）、
+> §52（DoD）、§53/§54（开源项目参考规则与参考项目）、§56/§57（数据隔离与 Secrets）。
+> 本轮为**设计阶段**：产出 9 份设计文档，**未写任何 Java / TS 代码**，未改动已有文件（除本进度文档）。
+> 开发顺序依据 AGENTS.md：**M06 之后是 M07**。
+
+### 设计文档
+
+`docs/modules/Nexora_Requirement/` 下 9 份，共 **9421 行**，标注 **140 项**待评审决策（D1–D140）：
+
+| 文档 | 行数 | 重点内容 |
+|---|---|---|
+| `01-module-design.md` | 1291 | **需求可见性完全复用 M06 的代码级论证（D2）**、层级结构（3 层 + 物化路径）、状态机与「先校验后副作用」、**Schema 归属冲突（D43，阻塞项）**、19 个审计动作与 7 个高危判定 |
+| `02-domain-model.md` | 1519 | 5 个聚合、**`RequirementPath`（尾斜杠环检测）**、**8 态状态机（16 条合法边 / 48 种非法组合）**、四眼原则、15 条不变式、7 个领域服务、12 个发布事件 / **0 个订阅** |
+| `03-database-design.md` | 1134 | **§0 Schema 归属冲突的显式标注**、V700–V702、6 张表 DDL、**不建 `organization_id` 的论证**、`requirement_seq` 编码序列（`ON CONFLICT DO UPDATE ... RETURNING`）、**自检发现缺失的 `idx_requirement_tenant_status`** |
+| `04-api-contract.md` | 1529 | **31 个接口**、41 条 `RequirementErrorCode`、**「一个动作一个端点」的 9 个流转接口**、降级响应形状（含 M06 自身不可用的降级方向）、`RequirementQueryFacade` + `RequirementSnapshot` |
+| `05-permission-matrix.md` | 1142 | **15 个 `requirement:*` 权限点**、**§2 需求接口上企业上下文恒为 0 的代码级论证**、**五层判定（能力→可见性→状态→身份→内控）**、**§7 M07 不解析 `DataScopeSnapshot`（含架构测试约束）**、M03 三处必做改动 |
+| `06-event-contract.md` | 661 | **审计走端口不走事件**的逐动作论证、**§3.3 诚实说明「当前几乎没有订阅方」**、12 个事件载荷的四条禁令、**订阅 0 个（逐个分析为什么不订阅）** |
+| `07-ui-pages.md` | 912 | 6 个页面、`projectTabs` 贡献（**`order: 20` 是 M06 已预留的**）、**D103 阻塞项：项目内路由无法贡献**、四个二次确认、五个特有错误态 |
+| `08-reference-projects.md` | 458 | **Plane 没有「需求」实体（§0.2）**、**不重复 M06 已完成的 Plane 源码核对**、**P7–P11（Issue 侧未核对）**、**§3.3 兑现并推翻 `01-module-design.md:301` 的一处引用** |
+| `09-test-plan.md` | 775 | **状态机 64 种组合穷举（合法 16 / 非法 48）**、**§2.9「先校验后副作用」的顺序测试**、path 前缀与环检测最小完备集、编码序列并发、**索引元数据断言**、E2E 收缩为「登记在案」 |
+
+### §17 业务范围（原文）
+
+```text
+新建需求 / 需求模板 / 需求提交 / 需求评审 / 需求驳回 / 需求确认 / 需求拆解
+需求优先级 / 需求负责人 / 需求截止时间 / 需求关联项目 / 需求关联任务
+需求关联测试用例 / 需求变更记录 / 需求评论 / 附件
+```
+
+原文开篇一句：**「这是『企业内部需求发布』模块。」**
+核心实体（本稿）：`requirement` / `requirement_comment` / `requirement_attachment` / `requirement_change_log` / `requirement_template`（+ `requirement_seq` 编码序列）。
+状态（§17 原文）：`DRAFT / SUBMITTED / REVIEWING / REJECTED / APPROVED / IN_PROGRESS / DONE / CANCELLED`。
+核心关系（§17 原文）：`Requirement ├── Project / Task / Issue / TestCase`。参考 Plane。
+
+### 与已有代码的对齐（设计基线来自实际代码，不是记忆）
+
+| 事实 | 位置 | 对设计的影响 |
+|---|---|---|
+| **`V1__init_schemas.sql` 里根本没有 `requirement` schema**；其 `project` 注释明确写「项目、**需求**、任务、缺陷、测试用例（M06-M09）」，`core` 注释止于 M05；§36 的 schema 建议示例也无 `requirement` | `Nexora_App` | 与任务说明「schema 用 `requirement`」**冲突** → 本稿按事实写 `project`，记为**阻塞决策 D43**（与 M06 的 D42 同源） |
+| **`application.yml` 已注册 `nexora.modules.requirement`（artifact / display-name / order = 70）** | `Nexora_App` | **无需改配置**；前端 `requirementModule.order` 必须取 70 |
+| **`ProjectQueryFacade` 的 Javadoc 明确「本门面刻意不做可见性（数据范围）过滤」** | M06 `api` | M07 **无法自己实现可见性**（拿不到 `project_member` 表）→ 要求 M06 **新增 `ProjectVisibilityFacade`**（这是 M07 对 M06 的唯一硬依赖） |
+| **`ProjectVisibilityResolver` 的注释指出「M06 的部门列是 `project_member.department_id`，而 M07 的会是别的列」** | M06 `domain.service` | M07 **不解析 `DataScopeSnapshot`**（D2）；架构测试断言 `com.nexora.requirement` 包下不引用它 |
+| **`ProjectAccessGuard` 的五步顺序（权限点 403 → 可见性 404 → 归档 409 → 项目角色 403 → 乐观锁 409）不可调换** | M06 `application` | M07 **沿用同一骨架**，并在其中插入两层：**④ 需求状态**（409，在项目角色之前——M05 的教训）与 **⑥ 四眼原则**（403，在项目角色之后——内控是最后一层）。M07 的写操作因此是 **7 步**，且「④ 在 ⑤ 之前」「⑥ 在 ⑤ 之后」各有一条回归测试 |
+| **`IamPermissionCatalog` 已含 `audit:`（M05）与 `project:`（M06），无 `requirement:`** | M03 `infrastructure` | M03 的必做改动是补 `"requirement:"`（**三处**，见 `05-permission-matrix.md` §8.2）；`ORG_*` 一律**不补** |
+| **`CustomFieldWriteFacade.replaceValues(...)` 已交付（M06 当时争取的）** | M04 `api` | **M07 无需再要求 M04 改动**（与 M06 交付时不同）——这是「先做 M06 再做 M07」的收益 |
+| **`project-tabs.ts` 的注释原文：「`order` 留了间隔（10/30/40/60/70/90），给 M07 的 `requirements`(20) 与 M08 的 `board`(5) / `issues`(25) 留位——它们交付时不需要改本文件。」** | 前端 M06 | M07 的 `order: 20` **不是本稿自选的**，而是 M06 已预留的（`07-ui-pages.md`） |
+| **`frontend/src/modules/project/routes.tsx` 的 `projects/:id` 子路由硬编码 6 条** | 前端 M06 | **Tab 能贡献、路由不能贡献**的不对称 → **D103 阻塞项**（「点了会 404」） |
+| **`ModuleConfiguration` 必须显式指定 bean 名（否则 `ConflictingBeanDefinitionException`）** | M06 | M07 用 `requirementModuleConfiguration`，`proxyBeanMethods = false` |
+| **`ModuleGuardInterceptor("project", ...)` 注册在 `/api/v1/projects/**`** | M06 `adapter.input.web` | M07 的项目内需求接口**先经过 project 守卫**：停用 M06 时该路径的写方法返回「项目模块已禁用」而不是「需求模块已禁用」 |
+| **`Result` / `Degradation` / `PageSlice`（字段名是 `items` 而非 §45 的 `records`）** | Core `common` | M07 的契约按 Core 的**实际形状**对齐（D60），并显式说明与 §45 的差异 |
+| **`ModuleArchitectureTest` 的平台核心反向依赖清单已含 `com.nexora.requirement..`** | M00 测试 | M07 只需新增 `RequirementArchitectureTest`，不必改 M00 的测试 |
+| **`.github/workflows/ci.yml` 的 `e2e-smoke` 是占位 job**（`if: workflow_dispatch`，**不在 `needs` 链上**） | CI | §50 的门禁链**当前缺最后一环** → M07 的 E2E 收缩为「登记在案」（`09-test-plan.md` §5.2） |
+| **项目未配置任何覆盖率门禁**（`backend/pom.xml` 无 JaCoCo；`frontend/package.json` 无 coverage） | 全局 | `09-test-plan.md` 的 `domain ≥ 90%` 是**建议值**，不是 CI 断言；M07 **不引入** JaCoCo |
+| **CI 用 `-Dgroups=architecture` / `-Dgroups=integration` / `-DexcludedGroups=integration` 分三档跑** | CI | M07 的测试类**必须打对标签**，否则会被 CI 静默跳过 |
+
+### 最关键的设计决策
+
+**D2｜需求可见性「完全复用 M06」，M07 只消费、不实现——这是本模块最重要的决策。**
+
+M07 的技术前提是：**它拿不到 `project_member` 表**（跨模块），因此**技术上无法**自己实现可见性。
+而 AGENTS.md 的「同一规则只能有一个可信实现」在这里是硬约束：
+若 M07 自己写一份可见性解析，就会出现**两份实现**，而两份实现分歧时
+用户会看到「项目列表里有这个项目，但它的需求列表是空的」——**且两份实现各自都是「正确」的，
+没有任何测试能发现分歧**。
+本稿的落地是：M06 **新增 `ProjectVisibilityFacade`**（`visibleProjects` / `isProjectVisible`
++ `VisibleProjects(unrestricted, projectIds, truncated)`），M07 只调它；
+并加**架构测试**断言 `com.nexora.requirement` 包下不引用 `DataScopeSnapshot`、
+不存在类名匹配 `.*Visibility.*Resolver` 的类型（**防止「绕过 289 却重复实现」**）。
+**代价**：M06 必须为此改代码（这是 M07 对其它模块的唯一硬依赖）。
+
+**D5/D8｜状态机「不允许跳步」，但「先校验状态再产生副作用」必须被测试锁住——M05 踩过的坑。**
+
+M07 的 8 态状态机共 **64 种有序组合**，其中**合法 16 条、非法 48 条**。
+「不允许跳步」的精确表述是「**不允许绕过 `APPROVED` 直接进入执行态**」——
+`SUBMITTED → APPROVED` 是**合法**的（跳过的只是过程状态 `REVIEWING`，**没有绕过任何校验**）。
+与 M05 的分界线是：**跳步后是否还有未执行的校验**。
+更关键的是**顺序**：M05 的问题是「先执行副作用再过状态机」，导致「跳步也能生效」。
+本稿的落地是**双重保险**：① 应用层命令服务的 8 步顺序固定（校验在副作用之前）；
+② 领域层对象自校验；③ **测试断言「失败后聚合未变 + 无事件 + 无变更集 + 无审计」**——
+**只有断言「失败后状态未变」才能真正防住它**（`09-test-plan.md` §2.9 单列一节）。
+
+**D43｜Schema 归属：本稿用 `project`，与任务说明的「用 `requirement`」冲突（阻塞项）。**
+
+事实来源优先：`V1__init_schemas.sql` **根本没有 `requirement` schema**，
+且其 `project` 注释明确写「项目、**需求**、任务、缺陷、测试用例（**M06-M09**）」，
+`core` 的注释止于 M05，§36 的 schema 建议示例也无 `requirement`，
+M06 也遵循了「按注释归属」的先例。**因此本稿选 `project`**，
+并在 `03-database-design.md` §0 给出 A/B 两方案与代价。
+**若评审坚持 `requirement`，改动范围仅限 schema 前缀与 V700–V702 的建表语句**
+（表名/列/索引/约束全部不变）。
+
+### 其它关键决策（摘要）
+
+| 决策 | 选择 |
+|---|---|
+| Schema | **`project`**（依据 §36 + V1 注释；与任务说明冲突，见 D43 阻塞项） |
+| 迁移号段 | **V700–V799**（V700 主表 + 编码序列 / V701 评论+附件+变更记录 / V702 模板） |
+| 表数量 | **6 张**（`requirement` / `requirement_seq` / `requirement_comment` / `requirement_attachment` / `requirement_change_log` / `requirement_template`） |
+| 错误码 | `RequirementErrorCode` 定义在本模块 `com.nexora.requirement.domain`（41 条），不堆进 Core |
+| 对外契约 | `com.nexora.requirement.api`（标 `@NamedInterface("api")`）+ `com.nexora.requirement.domain.event`（标 `@NamedInterface("events")`） |
+| 权限点 | **15 个**（读写分离 + 子资源分离）；**不定义 `requirement:delete`**（无删除接口）、**不定义 `requirement:transfer-owner`**（复用 `requirement:update`）、**不定义 `requirement:statistics:view`**（无统计接口） |
+| 层级结构 | **3 层**（`EPIC`/`STORY`/`SUBTASK`，`depth` 0–2）+ **物化路径**（`/12/45/`，首尾斜杠）+ **禁止跨项目父子**；移动时同事务批量前缀替换 |
+| 环检测 | `RequirementPath.isAncestorOf`（**带尾斜杠**，`/12/45/` 不是 `/12/450/` 的祖先）。与 M06 的 `department_path` 是**同一个坑、失败方向相反**（M06 误判→越权；M07 误判→拒绝合法移动） |
+| 状态机 | 8 态固定枚举，**不允许跳步**（但 `SUBMITTED → APPROVED/REJECTED` 合法）；**先校验状态再产生副作用**（应用层 + 领域层双重保险） |
+| 四眼原则 | **创建者不能批准自己的需求**；**治理者不豁免**（M07 独有的第五层）；唯一例外是「创建者已离职 + 二次确认 + 高危审计」 |
+| 权限判定 | **五层判定**（能力 → 可见性 → 需求状态 → 身份 → **内控**），写操作展开为 **7 步**：① 权限点 403 → ② 可见性 404 → ③ 项目归档 409 → ④ 需求状态 409 → ⑤ 项目角色 403 → ⑥ 四眼原则 403 → ⑦ 乐观锁 409；**顺序不可调换**（每条顺序都有具体理由） |
+| 数据范围 | **只消费、不实现**（与 M06 相反）；M07 不解析 `DataScopeSnapshot`（含架构测试约束） |
+| 物理删除 | **不提供**，只提供取消（`CANCELLED`）——避免 M08/M09 的孤儿数据 |
+| 乐观锁 | `requirement` 表引入 `version`；**乐观锁保护整行**（改不同字段也会冲突，已在文档中说明） |
+| 编码 | 后端生成 `REQ` + 6 位序号（`requirement_seq` 计数表 + `ON CONFLICT DO UPDATE ... RETURNING`）；**前端无法指定** |
+| 自定义字段 | 读走 `CustomFieldFacade`，写走 **`CustomFieldWriteFacade.replaceValues`（整体替换语义，已交付）**；`entityType = "requirement"` |
+| 审计 | 全部走 `CommandSupport.audit`（**19 个动作，其中 7 个高危、4 个需二次确认**），**不订阅任何事件来落审计**；`detail` 含 `asRole`，**驳回理由不进审计** |
+| 事件 | **发布 12 个、订阅 0 个**（M07 不存任何跨模块快照，所有跨模块信息都是查询时实时取） |
+| 缓存 | **不缓存**（读路径带用户维度，缓存键会退化成按用户） |
+| 菜单 | 侧栏 **1 项**（`/requirements`，需求池）+ 项目内 **1 个 Tab**（`order: 20`，M06 已预留） |
+| 需求池 vs 项目内列表 | **同一份数据的两个视角**（不是两份数据） |
+| 附件 | **只存 `storage_key`，不存 URL**（URL 会过期、事实分散） |
+| 变更记录 | **结构化 `ChangeSet`**（字段级 before/after），不是 HTML 活动流；**与审计是两件事，都要做** |
+| 需求 → 任务 | **不做自动转换**（跨模块写入违反边界）；§17 只要求「关联任务」 |
+| 自定义状态 / 类型 | **不做**（§17 给了 8 态与固定类型；M04 的 `sys_custom_status` 无 Facade，M06 已确立同一判断） |
+
+### 需要同步修改的其它模块（编码时必做）
+
+| 模块 | 改动 | 原因 |
+|---|---|---|
+| **M06 `com.nexora.project.api`** | **新增 `ProjectVisibilityFacade`**（`visibleProjects` / `isProjectVisible` + `VisibleProjects(unrestricted, projectIds, truncated)`）+ 对应实现与测试 | **M07 对 M06 的唯一硬依赖**。M07 拿不到 `project_member` 表，技术上无法自己实现可见性；且 `ProjectQueryFacade` 的 Javadoc 明确「刻意不做可见性过滤」。**未提供则 M07 的集成测试全红** |
+| **M06 `frontend/src/modules/project/routes.tsx`** | 为 M07 的项目内需求页提供挂载点（**引入「路由贡献」机制**，或加占位路由） | **D103 阻塞项**：`projectTabs` 已预留但子路由硬编码 → 「Tab 能贡献，点了会 404」。两种方案都需评审（`07-ui-pages.md` D103） |
+| M03 `IamPermissionCatalog` | ① `TENANT_COMMON_CROSS` 追加 `"requirement:"`；② `PLATFORM_ADMIN.crossModulePrefixes` 追加 `"requirement:"`；③ `TENANT_MEMBER.crossModulePrefixes` 追加 `"requirement:view"`。**`ORG_*` 一律不补** | 否则「权限点注册了但没人有」——管理员进不去需求页且**不报错**（M04/M05/M06 已连续踩过） |
+| M03 `IamPermissionCatalogTest` | 新增三条断言：① `TENANT_MEMBER` 持有 `requirement:view`；② `TENANT_ADMIN` 持有全部 15 个；③ **企业级角色（`ORG_*`）不持有任何 `requirement:*`** | 现有测试只断言 `system:`，不检查 `requirement:` → `05-permission-matrix.md` §4.4 的约束**没有测试保护** |
+| M03 `DataScopeResolver` / `DataScopeSnapshot` | **M07 不需要改**（M07 只消费 M06 的门面）；但 M06 的核对发现 `CUSTOM` 已改为 fail-closed 折叠为 `SELF`，**M07 的文档按 `SELF` 写** | 避免沿用 M06 文档里已失效的表述 |
+| M03 `05-permission-matrix.md` | 补「需求接口上企业上下文恒为 0，企业级角色不参与 `requirement:*` 判定」+「企业级隔离请用『租户级角色 + `ORGANIZATION` 数据范围』」 | 与 M06 同一处补充（两处必须一致，否则会出现两套说法） |
+| M04 | **无需改动**（`CustomFieldWriteFacade` 已交付） | M06 已争取到该 Facade |
+| M04 `SystemBootstrapInitializer` | 收集 `MenuCatalogContributor`（M06 已提出） | M07 的侧栏项通过贡献机制注册；若收集逻辑未实现，菜单不出现且**不报错** |
+| M02 `OrganizationQueryFacade` | 需返回**员工离职状态**（M07 的四眼原则例外通道依赖它） | 若拿不到离职状态，「创建者已离职 + 治理者代批」这条唯一例外通道**无法实现** |
+| M05 | **无需改动** | M07 的审计走端口，M05 不需要认识需求 |
+| M08 / M09 | 交付时通过 `com.nexora.requirement.api` 引用需求；**不得反向** | 依赖方向正确（M07 不依赖 M08/M09） |
+
+### 未完成事项
+
+| 项 | 说明 |
+|---|---|
+| 编码 | 本轮为设计阶段，**未写任何代码**，`backend/modules/Nexora_Requirement/` 仍只有 `pom.xml` 与 `package-info.java` |
+| 设计评审 | **140 项**决策待评审；其中 **D43（Schema 归属）为阻塞项**，**D103（项目内路由无法贡献）为阻塞项**；D2（可见性委托）、D5/D8（状态机顺序）、D9（四眼原则不豁免治理者）为**需重点确认项** |
+| M06 的前置改动 | **`ProjectVisibilityFacade` 未交付** → M07 无法编码（这是刻意的顺序依赖） |
+| 前后端联调 | 未开始（无实现） |
+| E2E | **本阶段不做**（项目无 E2E 框架，CI 的 `e2e-smoke` 是占位）；3 条用例已登记在案（`09-test-plan.md` §5.2） |
+| 覆盖率门禁 | 项目未配置 JaCoCo；`domain ≥ 90%` 是建议值，需作为**平台级基建**统一引入 |
+| 需求 → 任务 | 不做自动转换（依赖 M08 提供 Facade） |
+| 需求视图 / 需求标签 / 需求关联（同表） | 均**不做**（§17 未要求；M06 的标签是项目内私有的，需求若要标签需重新设计唯一性与权限） |
+
+### 需查证事项（未编造，已标注）
+
+> **编号规则**：本表按**来源文档**分组（各文档自己的 Q 编号），不做全局重编号——
+> 避免出现「同一件事在三个文档里三个编号」。
+> 各文档的「需查证」小节是**唯一可信来源**，本表只是索引。
+
+| 来源 | # | 事项 | 影响 |
+|---|---|---|---|
+| `03-database-design.md` §12 | Q1 | M06 的 `JsonbStringTypeHandler` **是否已上提到 Core**（`com.nexora.core.persistence`）？ | 模板表的 `default_custom_fields jsonb` 需要它；若未上提，M07 **不能**引用 M04/M06 的 `adapter` 包内版本 |
+| `03-database-design.md` §12 | Q3 | 附件上传的实际流程（前端直传对象存储 vs 后端中转）是否已确定？ | 决定附件表的 `upload_status` 状态机形状 |
+| `03-database-design.md` §12 | Q4 | `requirement.tree.max-depth` 是否有业务上界？ | 库层 CHECK 写死了 `depth BETWEEN 0 AND 2`；**本稿的 3 层是设计选择**，需评审确认（D3） |
+| `03-database-design.md` §10 | — | 实施文档**未规定租户规模** | 容量估算的依据（本稿按「单租户 10 万需求」估算） |
+| `04-api-contract.md` §15 | Q1 | Core 的 `Result.failure(NexoraError, String)` **是否支持携带 `data`**？ | `REQUIREMENT_CHILDREN_NOT_DONE` 希望返回「哪几个子需求没完成」 |
+| `04-api-contract.md` §15 | Q2 | `ModuleGuardInterceptor` 对 `PUT` / `PATCH` 的「是否安全方法」判定 | 决定项目内需求接口的写方法是否被守卫拦住 |
+| `04-api-contract.md` §15 | Q3 | 前端 `Can` 组件是否支持「项目角色」维度？ | 若只支持权限点，M07 需另建 `RequirementRoleGuard`（与 M06 的 `ProjectRoleGuard` 同构） |
+| `04-api-contract.md` §15 | Q4 | **M06 是否接受新增 `ProjectVisibilityFacade`**？ | **M07 的整个可见性方案的硬前置**——不接受则方案要重做 |
+| `04-api-contract.md` §15 | Q5 | 附件上传流程（同 `03` Q3） | 同 `03` Q3 |
+| `09-test-plan.md` §10 | Q2 | M06 的测试用 `@MockitoBean`（Spring Boot 4）还是 `@MockBean`？ | M07 集成测试里 stub `ProjectVisibilityFacade` 的写法（**同一问题不能有两套写法**） |
+| `09-test-plan.md` §10 | Q3 | M06 的 `RouteRegistrationTest` 怎么写的？ | M07 沿用同一形态（用例 246） |
+| `09-test-plan.md` §10 | Q4 | M02 的 `OrganizationQueryFacade.findEmployee` 是否返回**离职状态**？ | 四眼原则的例外通道能否实现（用例 35/38） |
+| `09-test-plan.md` §10 | Q5 | `ProjectVisibilityFacade` 的形状与 `truncated` 的确切语义 | M07 的 10 条可见性用例全部依赖它（**当前不存在**） |
+| `09-test-plan.md` §10 | Q6 | 审计 `highRisk` 参数在 M06 的实际调用里为 `true` 的动作数量与名称 | M07 的 7 个高危动作断言的参照（用例 299） |
+| `09-test-plan.md` §10 | Q7 | M06 的集成测试里 `TenantContext` / `CurrentOperator` 是怎么设置的？ | M07 集成测试的租户上下文做法（**同一问题不能有两套写法**） |
+| `01-module-design.md` | — | 项目归档后能否给需求加评论 / 附件？ | **本稿未明确**（`06-event-contract.md` D89 记录该缺口） |
+| `01-module-design.md` | — | `requirement_seq` 的序号超过 999999 时的行为（扩展位数 / 抛错） | **本稿未定义该边界**（`09-test-plan.md` 用例 81 允许「调查型测试」） |
+| `08-reference-projects.md` §3.2 | **P7** | Plane 是否有**独立的 Epic 实体**，还是只有 `Issue.parent` 自引用 + 可配置 `IssueType`？ | **直接决定 `01-module-design.md:301` 那句「与 Plane 的 Epic/Issue 两级 + 子 Issue 一致」是否成立**——若不成立，必须把「3 层」的理由从「与 Plane 一致」改为「本项目的主动收缩」 |
+| `08-reference-projects.md` §3.2 | **P8** | Plane 的 `Issue.parent` 是否有深度限制、是否做环检测？ | 决定 M07 的 3 层上限与 `path.isAncestorOf` 环检测是「跟随」还是「收缩」 |
+| `08-reference-projects.md` §3.2 | **P9** | Plane 的 `State` 的 `group` 取值集合、是否允许跨 group 直接跳转？ | 决定「不允许跳步但允许 `SUBMITTED → APPROVED`」这一判断是否有先例 |
+| `08-reference-projects.md` §3.2 | **P10** | Plane 的 `IssueComment` 是否支持多级嵌套？ | 决定 M07 的「一级回复」是收缩还是跟随 |
+| `08-reference-projects.md` §3.2 | **P11** | Plane 的 `IssueAttachment` 是存文件还是存链接？ | 决定 M07「只存 `storage_key`」的表述方式 |
+
+**查证状态（本轮）**：**P7–P11 全部为【未核对】**——
+M06 已于 2026-09-18 用一手源码核对了 **Project 侧**（P1–P6，路径 `apps/api/plane/db/models/`，分支 `preview`），
+**Issue 侧未核对**。本稿**不重复 M06 已完成的核对**（同一份源码核对两次会产生两份可能不一致的结论），
+只登记 M07 需要的 **P7–P11**，并在 `08-reference-projects.md` §3.2 给出「边界声明」：
+**本文档中出现、但 P7–P11 未覆盖的 Plane 陈述，必须能被删掉而不影响任何决策**。
+另：`08-reference-projects.md` §3.3 **显式承认 `01-module-design.md:301` 的那处引用是在未核对的情况下写的**，
+并给出两种结论下各自需要改什么——**这是本稿主动暴露的一处「理由可能写错」的风险**（与 M06 的 E3/E6 同类）。
+`03` / `04` 的 Q2 / Q5 与 M06 的核对结论一致（`ProjectSnapshot` 含 `organizationId`；M04 的配置支持 `NUMBER`）。
+
+### 三处主动收缩（已明确标注，不是遗漏）
+
+> 原文见 `01-module-design.md` §15。**三处都不是「做不完」，而是「现在做会做歪」。**
+
+| # | 收缩项 | §17 原文 | 收缩理由 | 何时可恢复 |
+|---|---|---|---|---|
+| 1 | **需求关联任务 / 测试用例** | 「需求关联任务」「需求关联测试用例」 | 数据所有权在 M08 / M09；M07 依赖它们会让交付被未交付模块阻塞（§1、§3） | M08 / M09 交付后，由它们反向写入 `requirement_id` |
+| 2 | **附件的文件存储** | 「附件」 | M19 Storage 未交付；只存元数据 + 外部对象键（`storage_key`，§4.4.2） | M19 交付后接入上传 / 下载 |
+| 3 | **需求模板的正文结构** | 「需求模板」 | 正文结构属知识库范畴，实施文档未规划文档模块（M06 已查证） | 有文档模块规划后 |
+
+> **第 4 处收缩见 `09-test-plan.md` §5.2**：**E2E 本阶段不做**（项目无 E2E 框架，
+> CI 的 `e2e-smoke` 是占位 job 且不在 `needs` 链上）——3 条用例已登记在案，待平台引入 Playwright 后实现。
+>
+> **第 5 处收缩见 `09-test-plan.md` §6**：**覆盖率门禁不引入**（项目未配置 JaCoCo；
+> 若引入应作为平台级基建统一引入，否则 M07 一套、其它模块一套）。
+
 
