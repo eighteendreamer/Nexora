@@ -21,5 +21,29 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+    <!--
+      M03 iam.api：只用于 DataScopeSnapshot（数据范围快照 → 项目可见性条件）。
+      模块边界规则：只能引用对方的 api 包，不得引用 domain / application / adapter。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_IAM</artifactId>
+    </dependency>
+    <!--
+      M04 system.api：只用于 CustomFieldDefinitionSnapshot（自定义字段取值校验，§9.4）。
+      刻意**不**引用 com.nexora.system.domain.model.FieldType —— 它在 domain 包里，
+      引用它就跨过了模块边界。快照里的 fieldType 是小写外部名（String），
+      正是为了让本模块不必看到 M04 的领域枚举。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <!-- 测试 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>
