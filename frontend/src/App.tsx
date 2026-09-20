@@ -12,6 +12,7 @@ import { auditRoutes } from "@/modules/audit/routes";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import { iamRoutes, loginRoute } from "@/modules/iam/routes";
 import { invitationRoute, organizationRoutes } from "@/modules/organization/routes";
+import { projectRoutes } from "@/modules/project/routes";
 import { systemRoutes } from "@/modules/system/routes";
 import { tenantRoutes } from "@/modules/tenant/routes";
 
@@ -70,6 +71,7 @@ function AuthenticatedApp() {
             {iamRoutes}
             {systemRoutes}
             {auditRoutes}
+            {projectRoutes}
             <Route
               path="*"
               element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}
