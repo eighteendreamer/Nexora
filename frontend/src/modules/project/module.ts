@@ -2,6 +2,7 @@ import { FolderKanban } from "lucide-react";
 
 import type { FrontendModule } from "@/app/module-registry";
 
+import { PROJECT_SUB_ROUTES } from "./project-routes";
 import { PROJECT_TABS } from "./project-tabs";
 
 /**
@@ -26,4 +27,5 @@ export const projectModule: FrontendModule = {
   order: 60,
   navItems: [{ to: "/projects", label: "项目", icon: FolderKanban }],
   projectTabs: PROJECT_TABS,
+  projectRoutes: PROJECT_SUB_ROUTES,
 };

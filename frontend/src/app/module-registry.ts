@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactElement } from "react";
 
 import { auditModule } from "@/modules/audit/module";
 import { iamModule } from "@/modules/iam/module";
@@ -65,6 +65,37 @@ export interface FrontendModule {
   navItems: ModuleNavItem[];
   /** 该模块贡献的项目内 Tab（可选）。 */
   projectTabs?: ProjectTab[];
+  /** 该模块贡献的项目详情页子路由（可选）。 */
+  projectRoutes?: ProjectSubRoute[];
+}
+
+/**
+ * 项目详情页（`/projects/:id/*`）的一条子路由，由模块贡献。
+ *
+ * 存在的理由（M06 引入）：`ProjectTab` 让别的模块能往项目详情页<strong>挂 Tab</strong>，
+ * 但 Tab 的落点（子路由）此前<strong>硬编码</strong>在 M06 的 `routes.tsx` 里——
+ * 结果是「Tab 能贡献，路由不能」：M07 往项目详情页挂一个新 Tab，点击会 **404**。
+ * 本机制补上另一半，让 Tab 与路由<strong>同源贡献</strong>。
+ *
+ * 与 {@link ProjectTab} **同构**：都是「各模块贡献自己的描述符，容器统一收集渲染」。
+ * 差别只在内容——Tab 是「显示什么」（`label` / `order`），路由是「点了去哪」（`element`）。
+ *
+ * **为什么没有 `order`**：路由由 React Router 按 `path` 匹配，与声明顺序无关；
+ * 给路由加 `order` 只会制造一个「看起来有用但其实不影响行为」的字段。
+ *
+ * **为什么没有 `requiresModule`**：路由在编译期注册（与 `tenantRoutes` 等模块路由一致），
+ * 模块被后端禁用只影响 Tab 是否显示，不影响路由是否存在。真正的拦截是页面自身的
+ * `RequirePermission` 与后端权限判定——前端守卫只是体验优化。
+ *
+ * **权限守卫放在 `element` 里**：贡献方自己决定这一条子路由要不要
+ * `RequirePermission`（例如 M07 的需求页需要 `requirement:view`），
+ * 容器不替它做判定——否则会把「权限点与路由一一对应」这一可读性弄丢。
+ */
+export interface ProjectSubRoute {
+  /** 相对路径，如 `requirements` → `/projects/:id/requirements`。 */
+  path: string;
+  /** 该子路由渲染的内容（含贡献方自己的权限守卫）。 */
+  element: ReactElement;
 }
 
 /**
@@ -138,4 +169,26 @@ export function resolveProjectTabs(backendModules: BackendModule[] | undefined):
         enabledNames.has(tab.requiresModule),
     )
     .sort((a, b) => a.order - b.order);
+}
+
+/**
+ * 收集各模块贡献的项目详情页子路由。
+ *
+ * 与 {@link resolveProjectTabs} **同构**（收集 → 摊平），差别只在两处：
+ *
+ * 1. **不做启用过滤**：路由在编译期注册，与 `tenantRoutes` 等模块路由一致。
+ *    模块被后端禁用只影响 Tab 是否显示，不影响路由是否存在——真正的门是页面自身的
+ *    `RequirePermission` 与后端权限判定；
+ * 2. **不排序**：React Router 按 `path` 匹配，声明顺序不影响行为。
+ *
+ * `modules` 参数默认取真实注册表，单测可传入「注入了一个新模块」的清单，
+ * 验证「注册一个新子路由后它能被解析到」。
+ *
+ * @param modules 模块清单，默认 {@link REGISTERED_MODULES}
+ * @returns 所有模块贡献的子路由（按模块登记顺序）
+ */
+export function resolveProjectSubRoutes(
+  modules: FrontendModule[] = REGISTERED_MODULES,
+): ProjectSubRoute[] {
+  return modules.flatMap((module) => module.projectRoutes ?? []);
 }
