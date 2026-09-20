@@ -188,6 +188,10 @@ export interface FrontendModule {
 **未交付的模块贡献 0 个 Tab**，因此**当前只会渲染 M06 的 6 个 Tab**。
 `requiresModule` 用于「模块交付了但被禁用」的场景（后端 `GET /api/v1/platform/modules` 的 `enabled`）。
 
+> **⚠️ 光有 Tab 贡献机制不够**：Tab 决定「显示什么」，路由决定「点得到什么」。
+> 两者必须**同时可贡献**，否则会出现「Tab 看得见、点了 404」。
+> 子路由的可贡献机制见 §7.1。
+>
 > **为什么不把 Tab 列表写死在 M06 里**：那会让 M07/M08 交付时必须改 M06 的文件——
 > 跨模块改文件是模块边界被打破的信号（与 `01-module-design.md` D10 的菜单贡献同一理由）。
 >
@@ -601,22 +605,45 @@ export interface FrontendModule {
 
 ### 7.1 路由 → 权限点
 
+> **⚠️ 实现修正（2026-09-20 核对）**：本节原先给出的「设计示意」把子路由**写死在
+> M06 自己的 `routes.tsx`** 里。那与 §2.4 的 Tab 贡献机制**不配套**——
+> **Tab 能贡献、路由不能**，别的模块（M07/M08）挂上新 Tab 后点击会 **404**。
+>
+> 已改为**子路由同样可贡献**（与 §2.4 的 Tab 机制同构，不引入第二套约定）：
+
 ```tsx
-// frontend/src/modules/project/routes.tsx（设计示意）
+// frontend/src/modules/project/routes.tsx（实现）
+// 容器只声明 /projects/:id，子路由由 resolveProjectSubRoutes() 从各模块收集
 export const projectRoutes = (
   <>
     <Route path="projects" element={<RequirePermission permission={PROJECT_PERMISSIONS.VIEW}><ProjectListPage /></RequirePermission>} />
-    <Route path="projects/:id" element={<ProjectLayout />}>          {/* Layout 内再判一次可见性（404） */}
-      <Route path="overview" element={<ProjectOverviewPage />} />
-      <Route path="cycles" element={<ProjectCyclePage />} />
-      <Route path="milestones" element={<ProjectMilestonePage />} />
-      <Route path="members" element={<RequirePermission permission={PROJECT_PERMISSIONS.MEMBER_VIEW}><ProjectMemberPage /></RequirePermission>} />
-      <Route path="views" element={<ProjectViewPage />} />
-      <Route path="settings" element={<RequirePermission permission={PROJECT_PERMISSIONS.UPDATE}><ProjectSettingsPage /></RequirePermission>} />
+    <Route path="projects/:id" element={<ProjectLayout />}>   {/* 子路由来自各模块贡献 */}
+      {resolveProjectSubRoutes().map(r => <Route key={r.path} path={r.path} element={r.element} />)}
     </Route>
   </>
 );
 ```
+
+```ts
+// 各模块在 module.ts 里声明（与 projectTabs 并列）
+export interface ProjectSubRoute { path: string; element: ReactNode }
+
+export interface FrontendModule {
+  // ...
+  projectTabs?: ProjectTab[];
+  projectRoutes?: ProjectSubRoute[];   // ← 与 projectTabs 同构
+}
+```
+
+| 与 Tab 机制的两处**刻意不同** | 理由 |
+|---|---|
+| **无 `order`** | 路由按 `path` 匹配，**声明顺序无意义**。Tab 有 `order` 是因为它要排序显示 |
+| **无 `requiresModule`** | 路由是**编译期**注册的（与 `tenantRoutes` 等一致）。加了会让人以为路由会被动态摘掉；模块禁用只影响 Tab 显示 |
+
+**守卫写在 `element` 内，由贡献方自己套 `RequirePermission`**——
+框架不替贡献方决定权限语义（各模块的权限点不同）。
+
+**M06 自己的 6 条子路由也走该机制**，保证只有一条装配路径。
 
 | 规则 | 说明 |
 |---|---|
