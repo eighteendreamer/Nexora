@@ -80,7 +80,10 @@ public final class IamPermissionCatalog {
      */
     private static final List<String> TENANT_COMMON_CROSS =
             List.of("tenant:", "organization:", "system:config:", "system:dictionary:",
-                    "system:custom-field:", "system:menu:view", "audit:log:view");
+                    "system:custom-field:", "system:menu:view", "audit:log:view",
+                    // M06 Nexora_Project 交付时新增（05-permission-matrix.md §8.2）：
+                    // 不加这一项，TENANT_OWNER / TENANT_ADMIN 进不去项目页且**不报错**（菜单不显示、接口 403）
+                    "project:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -113,7 +116,14 @@ public final class IamPermissionCatalog {
                             RoleScope.PLATFORM,
                             "平台运营方，拥有全部权限",
                             ALL_IAM,
-                            List.of("tenant:", "organization:", "iam:", "system:", "audit:")),
+                            List.of(
+                                    "tenant:",
+                                    "organization:",
+                                    "iam:",
+                                    "system:",
+                                    "audit:",
+                                    // M06：平台管理员必须持有全部已注册权限点，漏一个守卫测试直接红
+                                    "project:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",
@@ -144,7 +154,9 @@ public final class IamPermissionCatalog {
                             RoleScope.TENANT,
                             "租户普通成员，仅只读",
                             List.of(),
-                            List.of()),
+                            // M06：默认值方向指向更严——只给两个只读点（决策 D73）。
+                            // 放宽是租户可以自己做的（自定义角色），收紧会让已用起来的租户突然失去能力。
+                            List.of("project:view", "project:member:view")),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
                             "企业所有者",

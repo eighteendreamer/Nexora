@@ -30,6 +30,15 @@
       <artifactId>Nexora_IAM</artifactId>
     </dependency>
     <!--
+      M02 organization.api：只用于 OrganizationQueryFacade（企业存在性 / 停用、员工在职与主部门、
+      企业快照展示）。M02 不反向依赖 M06，无循环。
+      模块边界规则：只能引用对方的 api 包，不得引用 domain / application / adapter。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Organization</artifactId>
+    </dependency>
+    <!--
       M04 system.api：只用于 CustomFieldDefinitionSnapshot（自定义字段取值校验，§9.4）。
       刻意**不**引用 com.nexora.system.domain.model.FieldType —— 它在 domain 包里，
       引用它就跨过了模块边界。快照里的 fieldType 是小写外部名（String），

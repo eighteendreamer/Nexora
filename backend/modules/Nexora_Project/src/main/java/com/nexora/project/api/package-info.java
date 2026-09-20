@@ -6,9 +6,9 @@
  * {@code adapter} / {@code infrastructure} 下的任何类型。与 M04 的
  * {@code com.nexora.system.api}、M05 的 {@code com.nexora.audit.api} 同一约定。
  *
- * <p><strong>本包当前只有骨架</strong>：本轮交付的是模块边界声明与错误码，
- * {@code ProjectQueryFacade} 与各 {@code Snapshot} 记录（{@code 04-api-contract.md} §10）
- * 随应用层一起交付。
+ * <p><strong>本门面不做可见性过滤与权限判定</strong>：{@link com.nexora.project.api.ProjectQueryFacade}
+ * 的 Javadoc 写明了理由——可见性是入口（HTTP 层）的职责，不是 Facade 的职责。
+ * 调用方若以为「Facade 已经过滤过了」，就会把内部调用当成用户请求来用。
  *
  * <p><strong>为什么现在就要把包声明出来</strong>：Spring Modulith 的
  * {@code ApplicationModules.verify()} 会因为「未导出的包被外部引用」直接让构建失败。
