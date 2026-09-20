@@ -79,6 +79,13 @@ public class OrganizationQueryFacadeImpl implements OrganizationQueryFacade {
     }
 
     @Override
+    public Optional<DepartmentSnapshot> findDepartment(long tenantId, long departmentId) {
+        return departmentRepository
+                .findByTenantAndId(tenantId, departmentId)
+                .map(OrganizationQueryFacadeImpl::toDepartmentSnapshot);
+    }
+
+    @Override
     public List<DepartmentSnapshot> listSubtree(
             long tenantId, long organizationId, long departmentId) {
         return departmentRepository
@@ -135,6 +142,15 @@ public class OrganizationQueryFacadeImpl implements OrganizationQueryFacade {
                 .findPrimaryByEmployee(tenantId, employee.getOrganizationId(), employee.getId())
                 .map(EmployeeDepartment::getDepartmentId)
                 .orElse(null);
+        // 物化路径随主部门一起给出：调用方（如 M06 的部门级数据范围）需要
+        // 「某部门及其子树」的判定依据，而逐个员工回查本模块会退化成 N+1。
+        // 部门不可解析（已删除）时路径为 null——调用方据此退化为「只按部门 id」，
+        // 方向是可见性收窄，不会越权
+        String primaryDepartmentPath = primaryDepartmentId == null
+                ? null
+                : departmentRepository.findByTenantAndId(tenantId, primaryDepartmentId)
+                        .map(department -> department.getPath().value())
+                        .orElse(null);
 
         return new EmployeeSnapshot(
                 employee.getId(),
@@ -150,7 +166,8 @@ public class OrganizationQueryFacadeImpl implements OrganizationQueryFacade {
                 employee.getStatus() == EmployeeStatus.ACTIVE,
                 employee.getHiredAt(),
                 employee.getResignedAt(),
-                primaryDepartmentId);
+                primaryDepartmentId,
+                primaryDepartmentPath);
     }
 
     private static DepartmentSnapshot toDepartmentSnapshot(Department department) {

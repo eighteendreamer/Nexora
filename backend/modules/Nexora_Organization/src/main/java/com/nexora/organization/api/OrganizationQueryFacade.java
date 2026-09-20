@@ -52,6 +52,25 @@ public interface OrganizationQueryFacade {
     Optional<EmployeeSnapshot> findEmployeeByUserId(long tenantId, String userId);
 
     /**
+     * 按部门主键查询部门快照。
+     *
+     * <p>不带 {@code organizationId}：部门主键全局唯一，且调用方通常<strong>只持有部门标识</strong>
+     * （例如权限的数据范围里存的是部门 id）。若强制要求先给出企业标识，
+     * 调用方就得为了拿路径而先反查企业——而它恰恰没有这个信息，
+     * 结果只能退化成「按 id 段做中缀匹配」，用不上本模块已经建好的路径索引。
+     * 仍强制 {@code tenantId} 作为租户隔离的硬边界（与
+     * {@link #listEmployeeIdsByDepartment} 同一取舍）。
+     *
+     * <p>返回的快照带 {@code path}（物化路径，形如 {@code /1/5/}），
+     * 调用方据此做「某部门及其子树」的前缀匹配，不必为每个对象回查本模块。
+     *
+     * @param tenantId     租户标识
+     * @param departmentId 部门标识
+     * @return 部门快照，不存在或不属于该租户时为空
+     */
+    Optional<DepartmentSnapshot> findDepartment(long tenantId, long departmentId);
+
+    /**
      * 查询企业下的全部部门快照。
      *
      * @param tenantId       租户标识

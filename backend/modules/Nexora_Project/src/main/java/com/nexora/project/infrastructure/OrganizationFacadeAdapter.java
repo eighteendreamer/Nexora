@@ -1,6 +1,7 @@
 package com.nexora.project.infrastructure;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.response.Degradation;
 import com.nexora.organization.api.DepartmentSnapshot;
 import com.nexora.organization.api.EmployeeSnapshot;
 import com.nexora.organization.api.OrganizationQueryFacade;
@@ -48,6 +49,12 @@ public class OrganizationFacadeAdapter {
 
     private static final Logger log = LoggerFactory.getLogger(OrganizationFacadeAdapter.class);
 
+    /** 降级来源标识（机器可读，供前端按模块聚合提示）。 */
+    private static final String DEPENDENCY = "organization";
+
+    /** 降级影响标识（机器可读，取值稳定，供前端判定提示还是隐藏）。 */
+    private static final String IMPACT_NAME_UNAVAILABLE = "ORGANIZATION_NAME_UNAVAILABLE";
+
     private final ObjectProvider<OrganizationQueryFacade> facadeProvider;
 
     /**
@@ -57,6 +64,28 @@ public class OrganizationFacadeAdapter {
      */
     public OrganizationFacadeAdapter(ObjectProvider<OrganizationQueryFacade> facadeProvider) {
         this.facadeProvider = facadeProvider;
+    }
+
+    /**
+     * 组织模块不可用造成的降级记录（可用时为空列表）。
+     *
+     * <p>它是本类「读降级」策略的另一半：{@code find*Quietly} 负责「拿不到就不显示」，
+     * 本方法负责让调用方能把<strong>「模块挂了」与「本来就没有这个名字」</strong>区分开。
+     * 缺了这一半，前端只能看到一堆 {@code null}，并把它读成「企业没填名字」。
+     *
+     * <p>降级描述<strong>只在这一处定义</strong>：多个读用例都要往响应里填同一条记录，
+     * 各自拼一遍文案迟早会出现「同一件事在不同接口上说法不同」。
+     *
+     * @return 降级记录；组织模块可用时为空列表
+     */
+    public List<Degradation> degradations() {
+        if (available()) {
+            return List.of();
+        }
+        return List.of(Degradation.of(
+                DEPENDENCY,
+                IMPACT_NAME_UNAVAILABLE,
+                "组织模块当前不可用，企业名与成员姓名暂时无法解析"));
     }
 
     /**
@@ -176,6 +205,27 @@ public class OrganizationFacadeAdapter {
             return List.of();
         }
         return facade.listDepartments(tenantId, organizationId);
+    }
+
+    /**
+     * 查单个部门（读路径用，不可用时返回空并记 WARN）。
+     *
+     * <p>它服务于「数据范围里给的是部门 id，而过滤要用物化路径前缀」这一处：
+     * 拿不到路径就退化为按直接部门 id 过滤（可见性收窄，不会越权），
+     * 而不是让整个请求失败——可见性解析失败升级为 500 会让所有部门级用户
+     * 连项目列表都打不开。
+     *
+     * @param tenantId     租户标识
+     * @param departmentId 部门标识
+     * @return 部门快照；不可用或不存在时为空
+     */
+    public Optional<DepartmentSnapshot> findDepartmentQuietly(long tenantId, long departmentId) {
+        OrganizationQueryFacade facade = facadeProvider.getIfAvailable();
+        if (facade == null) {
+            log.warn("组织模块不可用，部门 {} 的物化路径无法解析（租户 {}）", departmentId, tenantId);
+            return Optional.empty();
+        }
+        return facade.findDepartment(tenantId, departmentId);
     }
 
     /**

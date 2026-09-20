@@ -37,11 +37,11 @@ import org.springframework.web.bind.annotation.RestController;
  * 里的字段被清空，传 {@code null} 表示清空该字段。与 M04 的
  * {@code ReplaceCustomFieldValuesRequest} 保持一致。
  *
- * <p><strong>已知的实现缺口</strong>：M04 尚未提供 {@code CustomFieldWriteFacade}，
- * 因此本次写入路径在「取值非空」时会返回 503
- * （{@code PROJECT_DEPENDENCY_UNAVAILABLE}）而不是落库。
- * 校验<strong>先做</strong>（让用户可以修正的问题先得到正确的 400），
- * 这是「设计文档要求 M04 新增该 Facade、但至今未交付」的直接后果，如实记录。
+ * <p><strong>落库路径</strong>：本接口不直接写 M04 的表，而是经 M04 的
+ * {@code CustomFieldWriteFacade}（{@code 01-module-design.md} §12 的「M04 必做改动」）。
+ * 取值格式由该门面复用 M04 自己的校验（「同一规则只能有一个可信实现」），
+ * 本模块只负责它该负责的那部分——引用完整性（{@code user} / {@code department} /
+ * {@code project} 是否指向本租户的有效对象）与项目角色。
  */
 @Tag(name = "项目自定义字段", description = "项目级自定义字段取值的读取与整体替换")
 @RestController

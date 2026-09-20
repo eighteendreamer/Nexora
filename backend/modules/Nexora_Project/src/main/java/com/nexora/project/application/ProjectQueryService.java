@@ -3,6 +3,7 @@ package com.nexora.project.application;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
+import com.nexora.core.common.response.Degradation;
 import com.nexora.project.application.query.ProjectDetailView;
 import com.nexora.project.application.query.ProjectDocLinkView;
 import com.nexora.project.application.query.ProjectListView;
@@ -48,11 +49,11 @@ import org.springframework.transaction.annotation.Transactional;
  * 再要求 {@code ≥ VIEWER} 会产生「列表里看得见，点进去 403」——自相矛盾。
  *
  * <p><strong>降级</strong>（§4.6.3）：组织模块不可用时，企业名与员工姓名返回
- * {@code null} 并记 WARN，而不是让列表整体失败。契约 §1.6 要求响应里带
- * {@code degradations} 提示——本模块的分页响应统一用 Core 的
- * {@code PageResult}（{@code records/page/pageSize/total}），没有承载该字段的位置，
- * 因此当前只做日志降级，前端拿到 {@code null} 名称时无法区分「没名字」与「模块挂了」。
- * 这是<strong>已知缺口</strong>，待评审决定是扩展分页响应还是另加提示接口。
+ * {@code null} 并记 WARN，而不是让列表整体失败。契约 §1.6 要求这种降级
+ * <strong>必须在响应里可见</strong>——否则 {@code organizationName} 为 {@code null} 时
+ * 前端无从区分「企业没填名」与「组织模块挂了」。降级记录由
+ * {@link #degradations()} 给出，由控制器放进 {@code Result}（响应级，见
+ * {@code com.nexora.core.common.response.Result} 的类注释）。
  *
  * <p><strong>派生计数的代价</strong>：{@code memberCount} / {@code cycleCount} /
  * {@code milestoneCount} 是子查询聚合（契约 §2.2）。仓储接口只提供
@@ -106,6 +107,24 @@ public class ProjectQueryService {
         this.organizationAdapter = organizationAdapter;
         this.customFieldService = customFieldService;
         this.settings = settings;
+    }
+
+    /**
+     * 本次读响应的降级记录（无降级时为空列表）。
+     *
+     * <p>判定依据是<strong>组织门面是否可用</strong>，而不是「某个名字解析不出来」：
+     * 名字解析不到有两种原因——① 模块不可用；② 该企业 / 员工确实不存在或被删除。
+     * 只有前者是降级，后者是正常结果（名称本来就没有）。
+     * 用「解析结果为空」当降级信号会让列表里出现一条根本不存在的「降级提示」。
+     *
+     * <p>与数据一起返回而不是只在日志里记：契约 §1.6 要求「前端必须展示降级提示」，
+     * 而前端唯一的输入就是响应体。降级文案的定义在适配器里
+     * （「同一规则只能有一个可信实现」），本方法只做转发。
+     *
+     * @return 降级记录；组织模块可用时为空列表
+     */
+    public List<Degradation> degradations() {
+        return organizationAdapter.degradations();
     }
 
     /**

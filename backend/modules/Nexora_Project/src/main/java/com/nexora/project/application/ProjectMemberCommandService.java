@@ -11,6 +11,7 @@ import com.nexora.project.domain.ProjectErrorCode;
 import com.nexora.project.domain.event.ProjectMemberAddedEvent;
 import com.nexora.project.domain.event.ProjectMemberRemovedEvent;
 import com.nexora.project.domain.event.ProjectMemberRoleChangedEvent;
+import com.nexora.project.domain.model.DepartmentRef;
 import com.nexora.project.domain.model.MemberLeftReason;
 import com.nexora.project.domain.model.MemberStatus;
 import com.nexora.project.domain.model.Project;
@@ -225,6 +226,15 @@ public class ProjectMemberCommandService {
     /**
      * 添加单个成员（已存在 {@code INACTIVE} 记录时复用同一行重新加入）。
      *
+     * <p><strong>同时填充部门快照</strong>（决策 D49 的落地处）：部门级数据范围
+     * （{@code DEPARTMENT} / {@code DEPARTMENT_AND_SUB}）按
+     * {@code project_member.department_id / department_path} 过滤，这两个列只有在
+     * 「成员进入项目」时才有机会写入——漏填不会报错，只会让该成员参与的项目
+     * <strong>永远不出现在任何部门范围里</strong>。快照取自 M02 的员工主部门
+     * （{@code primaryDepartmentId} 与 {@code primaryDepartmentPath} 配套）；
+     * 路径拿不到时 {@link DepartmentRef#of} 返回 {@code null}，两列一起为 {@code NULL}
+     * （库层 {@code ck_project_member_department_pair} 要求同生同灭）。
+     *
      * @param tenantId   租户标识
      * @param projectId  项目标识
      * @param employeeId 员工标识
@@ -243,6 +253,8 @@ public class ProjectMemberCommandService {
                     ProjectErrorCode.PROJECT_MEMBER_EMPLOYEE_INACTIVE,
                     "员工已离职或已禁用，不可加入项目：" + employeeId);
         }
+        DepartmentRef department =
+                DepartmentRef.of(employee.primaryDepartmentId(), employee.primaryDepartmentPath());
         Optional<ProjectMember> existing = memberRepository.find(tenantId, projectId, employeeId);
         if (existing.isPresent() && existing.get().isActive()) {
             throw new NexoraException(
@@ -251,12 +263,12 @@ public class ProjectMemberCommandService {
         }
         if (existing.isPresent()) {
             // uk_project_member 不允许同一员工在项目里有两条记录，因此复用同一行
-            memberRepository.save(existing.get().rejoin(role, employee.userId(), null, operator));
+            memberRepository.save(
+                    existing.get().rejoin(role, employee.userId(), department, operator));
             return;
         }
-        memberRepository.save(
-                ProjectMember.join(
-                        tenantId, projectId, employeeId, employee.userId(), role, null, operator));
+        memberRepository.save(ProjectMember.join(
+                tenantId, projectId, employeeId, employee.userId(), role, department, operator));
     }
 
     /**

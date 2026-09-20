@@ -22,11 +22,16 @@ public enum VisibilityMode {
     DEPARTMENT,
 
     /**
-     * 按部门子树过滤（物化路径前缀）：{@code department_path LIKE '/5/%'}。
+     * 按部门子树过滤（物化路径前缀）：{@code department_path LIKE '/1/5/%'}。
      *
-     * <p><strong>当前不产出此模式</strong>：{@code department_path} 的填充依赖 M02 提供
-     * 部门物化路径，而 {@code EmployeeSnapshot} 只给部门 id（查证结论 Q4）。
-     * 保留该枚举值是为了让「补上 path 之后」不需要改契约。
+     * <p><strong>路径前缀以 {@code /} 结尾是正确性前提</strong>（决策 D82）：
+     * {@code '/1/5'} 会同时命中 {@code '/1/5/'} 与 {@code '/1/50/'}，
+     * 后者是<strong>跨部门越权</strong>。尾斜杠在
+     * {@link ProjectVisibility} 的构造器里强制，调用方不必自己记得补。
+     *
+     * <p>本模式由 {@code ProjectVisibilityResolver} 在数据范围为
+     * {@code DEPARTMENT_AND_SUB} 且根部门的物化路径可得时产出；路径拿不到时
+     * 退化为 {@link #DEPARTMENT}（可见性收窄，不会越权）。
      */
     DEPARTMENT_PATH,
 

@@ -94,11 +94,13 @@ public class ProjectMemberController {
             @RequestParam(defaultValue = "20") int pageSize) {
         PageSlice<ProjectMemberView> slice =
                 queryService.list(id, status, role, departmentId, keyword, page, pageSize);
-        return Result.success(PageResult.of(
-                slice.items().stream().map(ProjectMemberResponse::from).toList(),
-                slice.pageNumber(),
-                slice.pageSize(),
-                slice.total()));
+        return Result.success(
+                PageResult.of(
+                        slice.items().stream().map(ProjectMemberResponse::from).toList(),
+                        slice.pageNumber(),
+                        slice.pageSize(),
+                        slice.total()),
+                queryService.degradations());
     }
 
     /**

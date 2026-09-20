@@ -4,6 +4,9 @@ import com.nexora.core.common.exception.NexoraException;
 import com.nexora.iam.api.DataScopeSnapshot;
 import com.nexora.project.domain.ProjectErrorCode;
 import com.nexora.project.domain.model.ProjectVisibility;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 项目可见性解析器：把 M03 的数据范围快照翻译成项目查询的附加条件。
@@ -26,8 +29,9 @@ import com.nexora.project.domain.model.ProjectVisibility;
  *   <tr><td>{@code DEPARTMENT}</td><td>{@code DEPARTMENT} 或 {@code NONE}</td>
  *       <td>空部门集合视为「看不见任何项目」——部门范围是<strong>收窄</strong>语义，
  *           收窄时遇到空值应指向更严</td></tr>
- *   <tr><td>{@code DEPARTMENT_AND_SUB}</td><td>{@code DEPARTMENT}（见下）</td>
- *       <td><strong>当前退化为「只按直接部门 id」</strong>，见「已知阻塞」</td></tr>
+ *   <tr><td>{@code DEPARTMENT_AND_SUB}</td><td>{@code DEPARTMENT_PATH}（拿不到路径时
+ *       降级为 {@code DEPARTMENT}）</td>
+ *       <td>按部门物化路径前缀匹配，见下</td></tr>
  *   <tr><td>{@code SELF}</td><td>{@code SELF} 或 {@code NONE}</td>
  *       <td>三个分支（成员 / 负责人 / 创建者）由仓储在 SQL 里展开</td></tr>
  *   <tr><td>其它（含 {@code CUSTOM}）</td><td>抛 {@code PROJECT_DATA_SCOPE_UNSUPPORTED}</td>
@@ -36,23 +40,25 @@ import com.nexora.project.domain.model.ProjectVisibility;
  *       <td>调用方主体无效 → 失败方向指向最小可见范围</td></tr>
  * </table>
  *
- * <h2>已知阻塞：部门子树过滤暂不可实现</h2>
+ * <h2>部门子树：为什么需要「部门标识 → 物化路径」的映射</h2>
  *
- * <p>{@code DEPARTMENT_AND_SUB} 的完整语义是「成员所属部门在指定部门的<strong>子树</strong>内」，
- * 依赖 {@code project_member.department_path} 的物化路径前缀匹配
- * （{@code LIKE '/1/5/%'}）。但查证结论（Q4 / E4）表明：M02 的
- * {@code EmployeeSnapshot} <strong>含 {@code primaryDepartmentId}、不含 {@code path}</strong>，
- * 因此本模块<strong>无法填充</strong> {@code department_path}。
+ * <p>{@code DEPARTMENT_AND_SUB} 的完整语义是「成员所属部门在指定部门的<strong>子树</strong>内」。
+ * 租户级分配下 M03 <strong>不做子树展开</strong>，只返回声明的部门标识，
+ * 并在源码注释里写明「由消费方按 path 前缀自行匹配」。
  *
- * <p>本阶段的处理：<strong>只按直接部门 id 过滤</strong>（不展开子树），
- * 并在返回值里明确标注。方向是<strong>可见性收窄</strong>（不会越权），
- * 代价是「我的下级部门参与的项目看不见」——这是「看得少」而不是「看多了」，
- * 是两者中唯一可接受的失败方向。
+ * <p>而<strong>部门标识本身推不出路径</strong>：部门 5 的路径是 {@code /1/5/}，
+ * 其中 {@code /1/} 是父链，只能向 M02 查。因此本类的调用方
+ * （{@code ProjectAccessGuard}）把每个根部门的物化路径查好后作为
+ * {@code departmentPathById} 传进来，本类保持<strong>纯函数</strong>：
+ * 不查库、不依赖 M02，规则可以只靠单测覆盖
+ * （{@code 05-permission-matrix.md} §7.4 的方案 D：前导无通配符，走得上
+ * {@code idx_project_member_dept_path}）。
  *
- * <p><strong>待 M02 补 {@code path} 或改用其它判定方式</strong>（例如让 M02 在部门事件里
- * 直接给出 path）。M06 <strong>不自行给 M02 加字段</strong>——那需要先定方案并评审。
- * 补上之后，本方法只需把返回值换成 {@code ProjectVisibility.departmentPaths(...)}，
- * 库层索引 {@code idx_project_member_dept_path} 已经就位。
+ * <p><strong>拿不到某个根部门的路径时按直接部门 id 过滤</strong>（不是返回 {@code NONE}）：
+ * 构造不出前缀而返回 {@code DEPARTMENT_PATH} 会匹配不到任何行（等于 {@code NONE}），
+ * 把「下级部门参与的项目看不见」升级为「所有部门级用户什么都看不见」——
+ * 那是一个静默的空列表。退化到「按直接部门」至少保留了主部门这一层信息，
+ * 方向仍然是<strong>可见性收窄</strong>（不会越权）。
  *
  * <h2>为什么未知类型直接抛 403 而不是「当作 ALL」</h2>
  *
@@ -66,13 +72,20 @@ public class ProjectVisibilityResolver {
     /**
      * 解析可见性。
      *
-     * @param tenantId 租户标识（用于错误信息，便于运维定位是哪租户的配置有问题）
-     * @param userId   当前用户标识（{@code SELF} 模式下作为账号标识的来源之一）
-     * @param scope    数据范围快照，可为 {@code null}（表示拿不到范围 → 不可见任何项目）
+     * @param tenantId            租户标识（用于错误信息，便于运维定位是哪租户的配置有问题）
+     * @param userId              当前用户标识（{@code SELF} 模式下作为账号标识的来源之一）
+     * @param scope               数据范围快照，可为 {@code null}（表示拿不到范围 → 不可见任何项目）
+     * @param departmentPathById  部门标识 → 物化路径（{@code DEPARTMENT_AND_SUB} 构造前缀用）；
+     *                            缺项表示该部门的路径不可得，此时该根部门退化为按 id 过滤。
+     *                            可为 {@code null}（等同全部缺项）
      * @return 可见性条件
      * @throws NexoraException 数据范围类型不受支持
      */
-    public ProjectVisibility resolve(long tenantId, long userId, DataScopeSnapshot scope) {
+    public ProjectVisibility resolve(
+            long tenantId,
+            long userId,
+            DataScopeSnapshot scope,
+            Map<Long, String> departmentPathById) {
         if (scope == null || scope.dataScopeType() == null || scope.dataScopeType().isBlank()) {
             // 拿不到数据范围就当作「什么都看不见」：宁可让用户看不到，也不能让他看到不该看的
             return ProjectVisibility.none();
@@ -81,7 +94,7 @@ public class ProjectVisibilityResolver {
             case "ALL" -> ProjectVisibility.all();
             case "ORGANIZATION" -> resolveOrganization(scope);
             case "DEPARTMENT" -> resolveDepartment(scope);
-            case "DEPARTMENT_AND_SUB" -> resolveDepartmentAndSub(scope);
+            case "DEPARTMENT_AND_SUB" -> resolveDepartmentAndSub(scope, departmentPathById);
             case "SELF" -> resolveSelf(userId, scope);
             default -> throw new NexoraException(
                     ProjectErrorCode.PROJECT_DATA_SCOPE_UNSUPPORTED,
@@ -126,26 +139,54 @@ public class ProjectVisibilityResolver {
     }
 
     /**
-     * {@code DEPARTMENT_AND_SUB}：<strong>当前退化为「只按直接部门 id」</strong>。
+     * {@code DEPARTMENT_AND_SUB}：按部门<strong>物化路径前缀</strong>过滤子树。
      *
-     * <p>完整的子树语义需要 {@code department_path}，而该列当前无法填充（见类注释的
-     * 「已知阻塞」）。退化后的行为是<strong>可见性收窄</strong>：
-     * 下级部门成员参与的项目看不见，但不会越权。
+     * <p>前缀由根部门的物化路径直接给出（如部门 5 → {@code /1/5/}），
+     * 因此匹配 {@code LIKE '/1/5/%'} 能同时命中部门 5 自身（{@code /1/5/}）
+     * 与它的子树（{@code /1/5/9/}），且<strong>不会</strong>误命中相邻编号的部门 50
+     * （{@code /1/50/}）——这正是尾斜杠必须存在的原因（决策 D82）。
      *
-     * <p>刻意<strong>不</strong>返回 {@code ProjectVisibility.departmentPaths(...)}：
-     * 拿不到真实路径时构造出的前缀会匹配不到任何行（等于 {@code NONE}），
-     * 那会让「下级部门参与的项目看不见」升级为「所有部门级用户什么都看不见」——
-     * 退化到「按直接部门」至少保留了主部门这一层信息。
+     * <p>拿不到路径的根部门<strong>不参与前缀列表</strong>；一个前缀都构造不出来时
+     * 整体退化为「按直接部门 id」（见类注释）。空部门集合仍视为看不见任何项目：
+     * 那是「声明了范围但没配值」的配置错误，与「路径拿不到」是两回事。
      *
-     * @param scope 数据范围快照
-     * @return 可见性条件（{@code DEPARTMENT} 模式）
+     * @param scope              数据范围快照
+     * @param departmentPathById 部门标识 → 物化路径，可为 {@code null}
+     * @return 可见性条件（{@code DEPARTMENT_PATH}，降级时为 {@code DEPARTMENT}／{@code NONE}）
      */
-    private ProjectVisibility resolveDepartmentAndSub(DataScopeSnapshot scope) {
-        // TODO(待 M02 补 department.path 或改用其它判定方式)：改为
-        //   ProjectVisibility.departmentPaths(前缀列表)，库层索引 idx_project_member_dept_path 已就位。
-        //   在 path 可用之前，不假设 M03 的 Javadoc「已展开子树」——查证结论 F2 表明
-        //   租户级分配下 M03 返回的是未展开的声明值，按 Javadoc 实现会漏掉子树。
-        return resolveDepartment(scope);
+    private ProjectVisibility resolveDepartmentAndSub(
+            DataScopeSnapshot scope, Map<Long, String> departmentPathById) {
+        if (scope.departmentIds().isEmpty()) {
+            return ProjectVisibility.none();
+        }
+        List<String> prefixes = new ArrayList<>(scope.departmentIds().size());
+        for (Long departmentId : scope.departmentIds()) {
+            String path = departmentPathById == null ? null : departmentPathById.get(departmentId);
+            if (path != null && !path.isBlank()) {
+                prefixes.add(withTrailingSlash(path.trim()));
+            }
+        }
+        if (prefixes.isEmpty()) {
+            // 一个根部门的路径都拿不到（M02 不可用 / 部门已不存在）：
+            // 退化到「按直接部门 id」，而不是返回 NONE——后者会让所有部门级用户
+            // 看到一个没有任何提示的空列表
+            return resolveDepartment(scope);
+        }
+        return ProjectVisibility.departmentPaths(prefixes);
+    }
+
+    /**
+     * 保证路径前缀以 {@code /} 结尾（决策 D82）。
+     *
+     * <p>M02 的物化路径本身就以 {@code /} 结尾（{@code ^/(\d+/)+$}），
+     * 这里再兜一次是因为「少一个斜杠」的后果是<strong>跨部门越权</strong>
+     * （{@code /1/5} 会命中 {@code /1/50/}），而这类错误在测试里几乎看不出来。
+     *
+     * @param path 物化路径
+     * @return 以 {@code /} 结尾的路径前缀
+     */
+    private static String withTrailingSlash(String path) {
+        return path.endsWith("/") ? path : path + "/";
     }
 
     /**

@@ -178,6 +178,7 @@ class EmployeeResignedListenerTest {
                             false,
                             null,
                             LocalDate.of(2026, 9, 30),
+                            null,
                             null));
         }
 
@@ -188,6 +189,11 @@ class EmployeeResignedListenerTest {
 
         @Override
         public Optional<EmployeeSnapshot> findEmployeeByUserId(long tenantId, String userId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<DepartmentSnapshot> findDepartment(long tenantId, long departmentId) {
             throw new UnsupportedOperationException();
         }
 

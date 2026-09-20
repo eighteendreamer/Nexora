@@ -7,6 +7,7 @@ import com.nexora.core.trace.TraceContext;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 统一响应体测试，对应实施文档 §45。
@@ -76,5 +77,69 @@ class ResultTest {
         PageResult<String> page = PageResult.of(List.of("a"), 1, 0, 10);
 
         assertThat(page.totalPages()).isZero();
+    }
+
+    @Test
+    void 成功响应默认不带降级记录() {
+        // 「没有降级」是绝大多数响应的常态，默认值必须为空列表而不是 null：
+        // null 会让每个消费方都要先判空，漏判就是一次 NPE
+        Result<String> result = Result.success("ok");
+
+        assertThat(result.degradations()).isEmpty();
+    }
+
+    @Test
+    void 成功响应可携带降级记录且仍为成功() {
+        // 降级不是失败：请求确实完成了，只是部分依赖数据缺失。
+        // 若把它做成错误，一次组织模块抖动就会升级为「项目列表打不开」
+        Degradation degradation = Degradation.of(
+                "organization", "ORGANIZATION_NAME_UNAVAILABLE", "组织模块当前不可用");
+
+        Result<String> result = Result.success("ok", List.of(degradation));
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.code()).isEqualTo(ErrorCode.SUCCESS.code());
+        assertThat(result.degradations()).containsExactly(degradation);
+    }
+
+    @Test
+    void 降级记录传null时归一化为空列表() {
+        // 传 null 与传空列表都表示「没有降级」，不该产生两种不同报文
+        Result<String> result = new Result<>("SUCCESS", "success", "ok", "", null);
+
+        assertThat(result.degradations()).isEmpty();
+    }
+
+    @Test
+    void 失败响应不携带降级记录() {
+        // 降级是「成功但缺一部分数据」，失败已由错误码表达「这次没做成」。
+        // 两者同时出现会让调用方无法判断到底是哪种情况
+        assertThat(Result.failure(ErrorCode.NOT_FOUND).degradations()).isEmpty();
+    }
+
+    @Test
+    void 无降级时序列化不出现降级字段() {
+        // 字段恒为空数组会让前端不得不区分 [] 与 undefined 两种「没有降级」，
+        // 那是没有意义的复杂度；NON_EMPTY 让「没有降级」只有一种形状：字段缺席
+        JsonMapper jsonMapper = JsonMapper.builder().build();
+
+        String json = jsonMapper.writeValueAsString(Result.success("ok"));
+
+        assertThat(json).doesNotContain("degradations");
+    }
+
+    @Test
+    void 有降级时序列化出现降级字段且含机器可读标识() {
+        JsonMapper jsonMapper = JsonMapper.builder().build();
+
+        String json = jsonMapper.writeValueAsString(Result.success(
+                "ok",
+                List.of(Degradation.of(
+                        "organization", "ORGANIZATION_NAME_UNAVAILABLE", "组织模块当前不可用"))));
+
+        assertThat(json).contains("degradations");
+        assertThat(json).contains("\"dependency\":\"organization\"");
+        assertThat(json).contains("\"impact\":\"ORGANIZATION_NAME_UNAVAILABLE\"");
+        assertThat(json).contains("\"hint\":\"组织模块当前不可用\"");
     }
 }

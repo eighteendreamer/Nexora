@@ -35,7 +35,8 @@ import java.util.Objects;
  * @param role       项目内角色
  * @param status     成员状态
  * @param department 加入时 / 当前的部门快照，可为 {@code null}
- *                   （M02 未提供物化路径时无法填充，见 {@link DepartmentRef} 的类注释）
+ *                   （M02 的部门快照同时给出主部门标识与物化路径，两者缺一即视为
+ *                   无快照，见 {@link DepartmentRef} 的类注释）
  * @param joinedAt   加入时间
  * @param leftAt     离开时间；{@code status = INACTIVE} 时必有
  * @param leftReason 离开原因；{@code status = INACTIVE} 时必有

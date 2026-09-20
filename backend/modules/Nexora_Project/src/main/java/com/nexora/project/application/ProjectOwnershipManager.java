@@ -4,6 +4,7 @@ import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.organization.api.EmployeeSnapshot;
 import com.nexora.project.domain.event.ProjectMemberRoleChangedEvent;
+import com.nexora.project.domain.model.DepartmentRef;
 import com.nexora.project.domain.model.Project;
 import com.nexora.project.domain.model.ProjectMember;
 import com.nexora.project.domain.model.ProjectRole;
@@ -195,6 +196,12 @@ public class ProjectOwnershipManager {
     /**
      * 建立成员关系（已存在 {@code INACTIVE} 记录时复用同一行重新加入）。
      *
+     * <p><strong>隐式入组也要填部门快照</strong>：创建者 / 负责人是<strong>先入组</strong>的成员，
+     * 若这里不填，他们参与的项目在 {@code DEPARTMENT} / {@code DEPARTMENT_AND_SUB}
+     * 数据范围下<strong>永远查不到</strong>——而这个漏洞不会报错，只会表现为
+     * 「负责人自己在部门视图里看不到自己的项目」。快照与 {@link
+     * ProjectMemberCommandService} 的显式入组取自同一处（M02 员工主部门）。
+     *
      * @param tenantId   租户标识
      * @param projectId  项目标识
      * @param employeeId 员工标识
@@ -203,33 +210,23 @@ public class ProjectOwnershipManager {
      */
     private void enroll(
             long tenantId, long projectId, long employeeId, ProjectRole role, String operator) {
-        String userId = resolveUserId(tenantId, employeeId);
+        Optional<EmployeeSnapshot> employee =
+                organizationAdapter.findEmployeeQuietly(tenantId, employeeId);
+        String userId = employee.map(EmployeeSnapshot::userId).orElse(null);
+        DepartmentRef department = employee
+                .map(snapshot -> DepartmentRef.of(
+                        snapshot.primaryDepartmentId(), snapshot.primaryDepartmentPath()))
+                .orElse(null);
         Optional<ProjectMember> existing = memberRepository.find(tenantId, projectId, employeeId);
         if (existing.isPresent() && existing.get().isActive()) {
             return;
         }
         if (existing.isPresent()) {
             // uk_project_member 不允许同一员工在项目里有两条记录，因此复用同一行
-            memberRepository.save(existing.get().rejoin(role, userId, null, operator));
+            memberRepository.save(existing.get().rejoin(role, userId, department, operator));
             return;
         }
         memberRepository.save(
-                ProjectMember.join(tenantId, projectId, employeeId, userId, role, null, operator));
-    }
-
-    /**
-     * 解析员工的账号标识（可为空）。
-     *
-     * <p>组织模块不可用时返回 {@code null} 而不是失败：账号是成员身份的可空属性，
-     * 拿不到它只影响「这个成员能否用账号匹配当前登录用户」，不影响入组本身。
-     *
-     * @param tenantId   租户标识
-     * @param employeeId 员工标识
-     * @return 账号标识；解析不到时为空
-     */
-    private String resolveUserId(long tenantId, long employeeId) {
-        return organizationAdapter.findEmployeeQuietly(tenantId, employeeId)
-                .map(EmployeeSnapshot::userId)
-                .orElse(null);
+                ProjectMember.join(tenantId, projectId, employeeId, userId, role, department, operator));
     }
 }

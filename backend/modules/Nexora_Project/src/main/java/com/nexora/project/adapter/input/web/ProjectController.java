@@ -85,6 +85,9 @@ public class ProjectController {
      * <p>{@code leadEmployeeId} 当前<strong>不支持</strong>：仓储的查询条件对象没有
      * 该维度，静默忽略会让用户以为「筛过了」。请求它会被显式拒绝（400）。
      *
+     * <p>组织模块不可用时，企业名 / 姓名会是 {@code null}，同时响应里带
+     * {@code degradations}（契约 §1.6）——「降级了」必须对前端可见。
+     *
      * @param organizationId   归属企业筛选，可为 {@code null}
      * @param status           状态筛选（{@code ACTIVE} / {@code ARCHIVED}），可为 {@code null}
      * @param leadEmployeeId   负责人筛选（当前不支持），可为 {@code null}
@@ -114,11 +117,13 @@ public class ProjectController {
                         keyword,
                         page,
                         pageSize);
-        return Result.success(PageResult.of(
-                slice.items().stream().map(ProjectListItemResponse::from).toList(),
-                slice.pageNumber(),
-                slice.pageSize(),
-                slice.total()));
+        return Result.success(
+                PageResult.of(
+                        slice.items().stream().map(ProjectListItemResponse::from).toList(),
+                        slice.pageNumber(),
+                        slice.pageSize(),
+                        slice.total()),
+                queryService.degradations());
     }
 
     /**
@@ -138,7 +143,8 @@ public class ProjectController {
     @GetMapping("/my")
     public Result<List<ProjectListItemResponse>> myProjects() {
         return Result.success(
-                queryService.myProjects().stream().map(ProjectListItemResponse::from).toList());
+                queryService.myProjects().stream().map(ProjectListItemResponse::from).toList(),
+                queryService.degradations());
     }
 
     /**
@@ -158,7 +164,8 @@ public class ProjectController {
             @PathVariable long id,
             @RequestParam(defaultValue = "false") boolean includeInactive) {
         return Result.success(
-                ProjectDetailResponse.from(queryService.detail(id, includeInactive)));
+                ProjectDetailResponse.from(queryService.detail(id, includeInactive)),
+                queryService.degradations());
     }
 
     /**

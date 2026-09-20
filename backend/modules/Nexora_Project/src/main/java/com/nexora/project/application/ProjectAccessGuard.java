@@ -5,6 +5,7 @@ import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.tenant.TenantContext;
 import com.nexora.iam.api.DataScopeSnapshot;
 import com.nexora.iam.api.IamQueryFacade;
+import com.nexora.organization.api.DepartmentSnapshot;
 import com.nexora.organization.api.EmployeeSnapshot;
 import com.nexora.project.domain.ProjectErrorCode;
 import com.nexora.project.domain.model.MemberStatus;
@@ -19,7 +20,9 @@ import com.nexora.project.domain.service.ProjectLifecyclePolicy;
 import com.nexora.project.domain.service.ProjectMembershipPolicy;
 import com.nexora.project.domain.service.ProjectVisibilityResolver;
 import com.nexora.project.infrastructure.OrganizationFacadeAdapter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -163,6 +166,16 @@ public class ProjectAccessGuard {
      * <p>数据范围来自 M03；<strong>不缓存</strong>（§7.5 规则 3）：缓存会让
      * 「权限变更后旧范围继续生效」。
      *
+     * <p><strong>为什么在这里查部门路径</strong>：{@code DEPARTMENT_AND_SUB} 的完整语义是
+     * 「成员所属部门在指定部门的<strong>子树</strong>内」，而 M03 的快照只给部门标识、
+     * 不给路径（子树展开明确留给消费方）。部门标识推不出路径（父链只能向 M02 查），
+     * 因此由本类把每个根部门的物化路径查好后传给
+     * {@link ProjectVisibilityResolver}——后者保持纯函数，规则可以只靠单测覆盖。
+     *
+     * <p>查询走 {@code findDepartmentQuietly}（读降级）：拿不到路径的根部门在解析器里
+     * 退化为「按直接部门 id」过滤，方向仍是可见性收窄，不会因为 M02 抖动就让
+     * 所有部门级用户看到一个没有提示的空列表。
+     *
      * @return 可见性条件
      */
     public ProjectVisibility visibility() {
@@ -175,7 +188,39 @@ public class ProjectAccessGuard {
         } else {
             log.warn("IAM 查询门面不可用，数据范围无法解析，按最小可见范围处理（租户 {}）", tenantId());
         }
-        return visibilityResolver.resolve(tenantId(), currentUserId(), scope);
+        return visibilityResolver.resolve(
+                tenantId(), currentUserId(), scope, departmentPathsOf(scope));
+    }
+
+    /**
+     * 查数据范围里各根部门的物化路径（部门标识 → 路径）。
+     *
+     * <p>只在 {@code DEPARTMENT_AND_SUB} 下才有意义，但这里<strong>不做类型分支</strong>：
+     * 分支会让「将来 M03 换了取值方式」时多一处需要同步修改的判定，而其余模式下
+     * 快照的部门列表为空，本方法自然返回空映射，代价只是一次空循环。
+     *
+     * <p>缺项的部门不放进映射——解析器把「缺项」读成「路径不可得」并退化为按 id 过滤；
+     * 放进一个 {@code null} 值反而会让「有没有查过」与「查到了空」混为一谈。
+     *
+     * @param scope 数据范围快照，可为 {@code null}
+     * @return 部门标识 → 物化路径；无部门或全部查不到时为空映射
+     */
+    private Map<Long, String> departmentPathsOf(DataScopeSnapshot scope) {
+        if (scope == null || scope.departmentIds().isEmpty()) {
+            return Map.of();
+        }
+        long tenantId = tenantId();
+        Map<Long, String> paths = new LinkedHashMap<>();
+        for (Long departmentId : scope.departmentIds()) {
+            if (departmentId == null) {
+                continue;
+            }
+            organizationAdapter.findDepartmentQuietly(tenantId, departmentId)
+                    .map(DepartmentSnapshot::path)
+                    .filter(path -> path != null && !path.isBlank())
+                    .ifPresent(path -> paths.put(departmentId, path));
+        }
+        return paths;
     }
 
     /**

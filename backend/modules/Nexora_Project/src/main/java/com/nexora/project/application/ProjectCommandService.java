@@ -153,7 +153,7 @@ public class ProjectCommandService {
             guard.requireActiveEmployee(leadEmployeeId);
         }
         // 自定义字段先校验：契约 §2.1 要求「不能出现项目建好了但字段报错」
-        customFieldService.assertValuesPersistable(organizationId, command.customFields());
+        customFieldService.validateValues(organizationId, command.customFields());
 
         Project project = Project.create(
                 tenantId,
@@ -166,6 +166,15 @@ public class ProjectCommandService {
                 command.targetDate(),
                 operator);
         Project saved = projectRepository.save(project);
+
+        // 取值与项目**同一事务**（契约 §2.1）：写入失败时项目一并回滚。
+        // 必须等 save 之后才写——取值表按 entityId 关联，项目 id 此刻才存在。
+        // 未带取值时**不调用**：空取值在替换语义下表示「清空全部」，
+        // 对刚创建的项目做一次「清空」既无意义，又会在写入门面缺失时
+        // 让「不使用自定义字段」的租户连项目都建不了
+        if (command.customFields() != null && !command.customFields().isEmpty()) {
+            customFieldService.writeValues(saved.id(), command.customFields());
+        }
 
         ownershipManager.enrollOnCreate(
                 tenantId, saved, leadEmployeeId, guard.currentEmployeeId(), operator);

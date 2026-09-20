@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  * 而不是两个各自可空的列（后者允许出现「只有 id 没有 path」的中间态）。
  *
  * <p><strong>{@code path} 的格式是「首尾都带斜杠」</strong>，形如 {@code /1/5/}
- * （来自 M02 的 {@code DepartmentSnapshot.path}）。这不是美学选择，而是前缀匹配正确性的前提：
+ * （来自 M02 的 {@code EmployeeSnapshot.primaryDepartmentPath}）。这不是美学选择，而是前缀匹配正确性的前提：
  *
  * <pre>
  * 部门 5 的 path = '/1/5/'，部门 50 的 path = '/1/50/'
@@ -26,11 +26,13 @@ import java.util.regex.Pattern;
  * 调用方直接把 {@code path()} 当 LIKE 前缀使用即可，不需要（也不应该）在 SQL 里拼尾斜杠
  * ——把规则留在 Java 里可以写单测，留在 SQL 里只能靠集成测试。
  *
- * <p><strong>已知阻塞</strong>：M02 的 {@code EmployeeSnapshot} 只给
- * {@code primaryDepartmentId}、<strong>不含 path</strong>（查证结论 Q4）。
- * 因此本值对象当前<strong>没有写入方</strong>，成员表的部门快照列是「预留 + 未启用」；
- * 在 path 可用之前，部门级数据范围退化为「只按直接部门 id 过滤」。
- * <strong>待 M02 补 path 或改用其它判定方式</strong>，M06 不自行给 M02 加字段。
+ * <p><strong>路径不可用时没有快照，而不是「只有 id 的快照」</strong>：M02 的
+ * {@code EmployeeSnapshot} 同时给出 {@code primaryDepartmentId} 与
+ * {@code primaryDepartmentPath}，但路径可能在部门已不可解析时缺失。
+ * 这时 {@link #of(Long, String)} 返回 {@code null}（表示「没有部门快照」），
+ * 让成员表的 {@code department_id / department_path} 两列<strong>一起为 NULL</strong>——
+ * 库层 {@code ck_project_member_department_pair} 要求两者同生同灭，
+ * 而「有 id 没有 path」的中间态会让部门子树过滤静默失效。
  *
  * @param departmentId 部门标识，必须为正数
  * @param path         物化路径，形如 {@code /1/5/}（首尾都带斜杠）
@@ -57,6 +59,21 @@ public record DepartmentRef(long departmentId, String path) {
                     ErrorCode.BAD_REQUEST,
                     "部门物化路径须匹配 " + PATH_FORMAT.pattern() + "（首尾都带斜杠），实际：" + path);
         }
+    }
+
+    /**
+     * 由 M02 的部门快照构造（部门标识与物化路径<strong>缺一不可</strong>）。
+     *
+     * @param departmentId 部门标识，可为 {@code null}
+     * @param path         物化路径，可为 {@code null}
+     * @return 部门引用；任一参数缺失时返回 {@code null}（表示「没有部门快照」）
+     * @throws NexoraException 两个参数都有值但路径格式非法
+     */
+    public static DepartmentRef of(Long departmentId, String path) {
+        if (departmentId == null || path == null || path.isBlank()) {
+            return null;
+        }
+        return new DepartmentRef(departmentId, path);
     }
 
     /**

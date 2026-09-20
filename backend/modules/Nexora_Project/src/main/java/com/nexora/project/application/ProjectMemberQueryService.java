@@ -3,6 +3,7 @@ package com.nexora.project.application;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
+import com.nexora.core.common.response.Degradation;
 import com.nexora.project.application.query.ProjectMemberView;
 import com.nexora.project.domain.model.MemberStatus;
 import com.nexora.project.domain.model.ProjectMember;
@@ -59,6 +60,19 @@ public class ProjectMemberQueryService {
         this.guard = guard;
         this.memberRepository = memberRepository;
         this.organizationAdapter = organizationAdapter;
+    }
+
+    /**
+     * 本次读响应的降级记录（无降级时为空列表）。
+     *
+     * <p>成员列表同样要解析员工姓名与部门名，组织模块不可用时这些列会是
+     * {@code null}——不把降级带出去，前端就会把「组织模块挂了」显示成「这个成员没有名字」。
+     * 判定与文案的定义在适配器里（「同一规则只能有一个可信实现」），本方法只做转发。
+     *
+     * @return 降级记录；组织模块可用时为空列表
+     */
+    public List<Degradation> degradations() {
+        return organizationAdapter.degradations();
     }
 
     /**
