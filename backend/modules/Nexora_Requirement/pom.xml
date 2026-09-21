@@ -21,5 +21,57 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+    <!--
+      M06 project.api：ProjectQueryFacade（项目存在性 / 可写性 / 项目角色）、
+      ProjectVisibilityFacade + VisibleProjects（需求可见性的**唯一**来源，决策 D2）。
+      可见性完全复用 M06 的数据范围解析：M07 拿不到 project_member 表，
+      技术上无法实现 DEPARTMENT 维度，自行拼条件会产生两套可见性真相
+      （01-module-design.md §4.1.1）。
+      模块边界规则：只能引用对方的 api 包，不得引用 domain / application / adapter。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Project</artifactId>
+    </dependency>
+    <!--
+      M02 organization.api：EmployeeSnapshot（负责人在职校验；创建者离职判定 →
+      治理者代批的唯一例外通道，02-domain-model.md §3.5）与员工姓名展示。
+      **注意实际字段名**：status 的取值是 PENDING / ACTIVE / RESIGNED / DISABLED
+      （**没有 INACTIVE**），且**没有 resigned 字段**；离职判定只能写
+      status == "RESIGNED" 或 !active（10-open-questions.md §6 E2 已查证）。
+      模块边界规则：只能引用对方的 api 包。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Organization</artifactId>
+    </dependency>
+    <!--
+      M04 system.api：DictionaryFacade（PRIORITY 字典 → 优先级写入校验）、
+      CustomFieldFacade / CustomFieldWriteFacade（自定义字段定义与取值）、
+      SystemConfigFacade（本模块的配置项，03-database-design.md §9）。
+      刻意**不**引用 com.nexora.system.domain.model.FieldType —— 它在 domain 包里，
+      引用它就跨过了模块边界；快照里的 fieldType 是小写外部名（String）。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <!--
+      **刻意不依赖 M05 audit**（01-module-design.md §4.5.3「明确禁止」）：
+      审计走 Core 的端口（CommandSupport.audit + AuditEventPublisher），
+      M07 不需要编译期依赖 M05。依赖它会让「M05 出问题时需求模块不可用」，
+      而 M05 出问题时恰恰最需要继续记录。故本模块的依赖里没有 Nexora_Audit。
+
+      **M03 iam.api 暂不引入**：用户显示名与数据范围解析分别由 M02 的
+      EmployeeSnapshot 与 M06 的 ProjectVisibilityFacade 承担——M07 **不**自行调
+      resolveDataScope（01-module-design.md §4.1.5）。若后续需要「详情页按钮级
+      权限渲染」，再按 §4.5.2 引入 M03 的 api 包。
+    -->
+    <!-- 测试 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>
