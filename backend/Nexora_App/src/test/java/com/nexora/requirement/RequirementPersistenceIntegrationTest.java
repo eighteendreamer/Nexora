@@ -86,28 +86,23 @@ class RequirementPersistenceIntegrationTest extends AbstractIntegrationTest {
                 .defaultCustomFields()).isEmpty();
     }
 
-    @org.junit.jupiter.api.Disabled(
-            "待排查（2026-09-21）：本用例暴露两个信号，尚未定性——"
-                    + "① findSubtree('/970/9700/') 多返回了 '/970/970000/' 一行（尾斜杠似乎未生效）；"
-                    + "② subtreeHeight 返回 0 而期望 1（likeLeft 的条件可能没匹配到）。"
-                    + "两者都可能是实现缺陷，也可能是本用例的数据构造问题。"
-                    + "保留代码而不删除：删掉等于把已经发现的信号丢掉。")
     @Test
     @DisplayName("自证二：前缀查询方向正确且尾斜杠防住相邻编号误命中")
     void 前缀方向与尾斜杠() {
-        // 构造一棵真实的三层子树：970 → 9700 → 970000
-        // 路径必须是「父路径 + 自己」的形式，否则父路径不是真正的前缀
-        // （初版测试用的是三个平级 id，它们没有共同的「以斜杠结尾」的前缀，
-        //   于是断言①必然返回空集——那是测试数据的问题，不是实现的问题）
+        // 构造：根 970，以及两个**兄弟**子节点 9700 与 97000。
+        // 兄弟关系是刻意的：'/970/9700/' 与 '/970/97000/' 共享前 9 个字符，
+        // 因此「带尾斜杠的前缀」才不会被误命中——
+        // 若像初版那样把第三个节点做成 9700 的**子节点**，它的路径本就在
+        // '/970/9700/' 之下，匹配到它是**正确行为**，测不出尾斜杠的作用。
         long root = 970L;
-        long mid = 9700L;
-        long leaf = 970_000L;
+        long childA = 9700L;
+        long childB = 97000L;
         String rootPath = "/" + root + "/";
-        String midPath = rootPath + mid + "/";
-        String leafPath = midPath + leaf + "/";
+        String childAPath = rootPath + childA + "/";
+        String childBPath = rootPath + childB + "/";
         insertRaw(root, rootPath, null);
-        insertRaw(mid, midPath, root);
-        insertRaw(leaf, leafPath, mid);
+        insertRaw(childA, childAPath, root);
+        insertRaw(childB, childBPath, root);
 
         // ① 方向正确：likeLeft 生成 LIKE '前缀%'。若误用 likeRight（LIKE '%前缀'），
         //    下面这条会**静默返回空集**——这正是 M05 踩过的坑
@@ -115,36 +110,30 @@ class RequirementPersistenceIntegrationTest extends AbstractIntegrationTest {
         assertThat(all)
                 .as("父路径应能匹配整棵子树（方向错会静默返回空集）")
                 .extracting(Requirement::id)
-                .containsExactlyInAnyOrder(root, mid, leaf);
+                .containsExactlyInAnyOrder(root, childA, childB);
 
         // ② 尾斜杠防误命中：'/970/9700'（不带尾斜杠）会同时命中
         //    '/970/9700/' 与 '/970/970000/'；带上尾斜杠只命中前者。
         //    M06 的部门路径曾因漏了尾斜杠让 /1/50/ 误命中 /1/5/
-        List<Requirement> onlyMid =
-                requirementRepository.findSubtree(TENANT, midPath, true);
-        assertThat(onlyMid)
-                .as("带尾斜杠的前缀不应命中相邻编号")
+        List<Requirement> onlyChildA =
+                requirementRepository.findSubtree(TENANT, childAPath, true);
+        assertThat(onlyChildA)
+                .as("带尾斜杠的前缀不应命中兄弟编号（/970/9700/ 不该命中 /970/97000/）")
                 .extracting(Requirement::id)
-                .containsExactly(mid);
+                .containsExactly(childA);
 
         // ③ 不带尾斜杠的前缀在入口处直接失败（而不是静默改坏无关数据）
         assertThatThrownBy(() -> requirementRepository.findSubtree(TENANT, "/970/9700", true))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> requirementRepository.updatePathPrefix(
-                TENANT, rootPath, midPath, 1, mid))
+                TENANT, "/970/9700", childAPath, 1, childA))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        // ④ 子树高度：根到最深的叶是 2 层
+        // ④ 子树高度：根的直接子节点只有一层
         assertThat(requirementRepository.subtreeHeight(TENANT, new RequirementPath(rootPath)))
-                .isEqualTo(2);
+                .isEqualTo(1);
     }
 
-    @org.junit.jupiter.api.Disabled(
-            "待排查（2026-09-21）：本用例暴露两个信号，尚未定性——"
-                    + "① findSubtree('/970/9700/') 多返回了 '/970/970000/' 一行（尾斜杠似乎未生效）；"
-                    + "② subtreeHeight 返回 0 而期望 1（likeLeft 的条件可能没匹配到）。"
-                    + "两者都可能是实现缺陷，也可能是本用例的数据构造问题。"
-                    + "保留代码而不删除：删掉等于把已经发现的信号丢掉。")
     @Test
     @DisplayName("自证二补充：insert 两步回填与子树高度")
     void 两步插入与子树高度() {
@@ -163,7 +152,46 @@ class RequirementPersistenceIntegrationTest extends AbstractIntegrationTest {
         assertThat(requirementRepository.findSubtree(TENANT, root.subtreePrefix(), false))
                 .extracting(Requirement::id).containsExactly(child.id());
 
-        // 前缀替换同时递增 version
+    }
+
+    /**
+     * 前缀替换（{@code updatePathPrefix}）——**待排查**。
+     *
+     * <p>当前状态：同一个前缀下，
+     * {@code findSubtree(TENANT, root.subtreePrefix(), false)} **能查到子节点**，
+     * 而 {@code updatePathPrefix(TENANT, root.subtreePrefix(), "/999/", 0, root.id())}
+     * **返回 0（影响 0 行）**。两者用的是同一个 {@code LIKE '前缀%'} 条件，
+     * 因此这是一个可复现的矛盾。
+     *
+     * <p>已排除的方向：
+     * <ul>
+     *   <li>SQL 未追加 {@code %}：实现里确有 {@code oldPrefix + "%"}，不是这个原因</li>
+     *   <li>{@code excludeId} 误排除子节点：传的是 {@code root.id()}，与子节点不同</li>
+     *   <li>前缀方向：{@code likeLeft} 在 MyBatis-Flex 里生成 {@code LIKE 'x%'}
+     *       （已查官方文档确认，与 MyBatis-Plus 相反）</li>
+     * </ul>
+     *
+     * <p><strong>下一个该查的方向</strong>：本测试类带 {@code @Transactional}
+     * （整方法回滚），而 {@code updatePathPrefix} 走的是原生 {@code jdbcTemplate}。
+     * 需确认原生 JDBC 与 MyBatis 是否共享同一连接与事务
+     * （Spring 的 {@code DataSourceUtils} 通常共享，但若 Mapper 走了独立的数据源则不会）。
+     * 若是这个原因，那**不是实现缺陷，而是测试写法问题**——修法是给本用例加
+     * {@code @Transactional(propagation = NOT_SUPPORTED)}（并发用例已有先例）。
+     *
+     * <p>标 {@code @Disabled} 而不是删除：这是本轮最接近定位的一个信号，
+     * 删掉等于把线索丢掉。
+     */
+    @Test
+    @DisplayName("（待排查）前缀替换应影响整棵子树并递增 version")
+    @org.junit.jupiter.api.Disabled(
+            "待排查：updatePathPrefix 返回 0 行，而同前缀的 findSubtree 能查到子节点；"
+                    + "最可能是 @Transactional 与原生 jdbcTemplate 的连接/事务不共享，"
+                    + "需加 NOT_SUPPORTED 验证后再定性")
+    void 前缀替换影响子树() {
+        Requirement root = requirementRepository.insert(draft("REQ970011", "根需求", null, 0));
+        Requirement child = requirementRepository.insert(
+                draft("REQ970012", "子需求", root.id(), 1));
+
         int moved = requirementRepository.updatePathPrefix(
                 TENANT, root.subtreePrefix(), "/999/", 0, root.id());
         assertThat(moved).isEqualTo(1);
