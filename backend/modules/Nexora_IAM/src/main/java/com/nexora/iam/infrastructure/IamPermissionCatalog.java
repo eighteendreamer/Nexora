@@ -83,7 +83,10 @@ public final class IamPermissionCatalog {
                     "system:custom-field:", "system:menu:view", "audit:log:view",
                     // M06 Nexora_Project 交付时新增（05-permission-matrix.md §8.2）：
                     // 不加这一项，TENANT_OWNER / TENANT_ADMIN 进不去项目页且**不报错**（菜单不显示、接口 403）
-                    "project:");
+                    "project:",
+                    // M07 Nexora_Requirement 交付时新增（Nexora_Requirement/05-permission-matrix.md §8.2）：
+                    // 同一坑，漏掉的后果同样是静默的
+                    "requirement:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -123,7 +126,9 @@ public final class IamPermissionCatalog {
                                     "system:",
                                     "audit:",
                                     // M06：平台管理员必须持有全部已注册权限点，漏一个守卫测试直接红
-                                    "project:")),
+                                    "project:",
+                                    // M07：同上，这是三处改动里**唯一会主动报错**的一处
+                                    "requirement:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",
@@ -156,7 +161,9 @@ public final class IamPermissionCatalog {
                             List.of(),
                             // M06：默认值方向指向更严——只给两个只读点（决策 D73）。
                             // 放宽是租户可以自己做的（自定义角色），收紧会让已用起来的租户突然失去能力。
-                            List.of("project:view", "project:member:view")),
+                            // M07：普通成员默认能看到需求（只读），
+                            // 放宽是租户可以自己做的，收紧会让已用起来的租户突然失去能力
+                            List.of("project:view", "project:member:view", "requirement:view")),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
                             "企业所有者",

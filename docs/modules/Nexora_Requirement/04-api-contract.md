@@ -949,7 +949,7 @@ GET /api/v1/projects/{projectId}/requirements/tree
 ```
 GET    /api/v1/requirements/{id}/comments          评论列表（权限 requirement:view）
 POST   /api/v1/requirements/{id}/comments          添加评论（权限 requirement:comment）
-DELETE /api/v1/requirements/{id}/comments/{cid}    删除评论（权限 requirement:comment:delete）
+DELETE /api/v1/requirements/{id}/comments/{commentId}    删除评论（权限 requirement:comment:delete）
 ```
 
 ### 6.1 评论列表
@@ -1038,7 +1038,7 @@ DELETE /api/v1/requirements/{id}/comments/{cid}    删除评论（权限 require
 ### 6.3 删除评论
 
 ```
-DELETE /api/v1/requirements/{id}/comments/{cid}
+DELETE /api/v1/requirements/{id}/comments/{commentId}
 权限：requirement:comment:delete
 ```
 
@@ -1061,8 +1061,8 @@ DELETE /api/v1/requirements/{id}/comments/{cid}
 ```
 GET    /api/v1/requirements/{id}/attachments           附件列表（权限 requirement:view）
 POST   /api/v1/requirements/{id}/attachments           登记附件元数据（权限 requirement:attachment）
-PATCH  /api/v1/requirements/{id}/attachments/{aid}     更新上传状态（权限 requirement:attachment）
-DELETE /api/v1/requirements/{id}/attachments/{aid}     删除附件（权限 requirement:attachment:delete）
+PATCH  /api/v1/requirements/{id}/attachments/{attachmentId}     更新上传状态（权限 requirement:attachment）
+DELETE /api/v1/requirements/{id}/attachments/{attachmentId}     删除附件（权限 requirement:attachment:delete）
 ```
 
 ### 7.1 登记附件元数据
@@ -1245,6 +1245,12 @@ GET /api/v1/requirements/{id}/change-logs
 
 ---
 
+
+> **实现修正（2026-09-21 核对）**：路径参数名与实现对齐为
+> `{commentId}` / `{attachmentId}`（原稿写的是 `{cid}` / `{aid}`）。
+> 理由是**与代码库其余模块一致**——M06 用的是 `{batchId}` / `{labelId}` 这类描述性命名，
+> 契约若单独用短名，会让生成的 API 文档与客户端代码在模块间风格不一。
+>
 ## 10. 需求模板
 
 ```
@@ -1367,11 +1373,11 @@ DELETE /api/v1/requirement-templates/{id}         删除模板（权限 requirem
 | 16 | `GET /api/v1/projects/{pid}/requirements/tree` | `requirement:view` | — |
 | 17 | `GET /api/v1/requirements/{id}/comments` | `requirement:view` | — |
 | 18 | `POST /api/v1/requirements/{id}/comments` | `requirement:comment` | ≥ `MEMBER`（或治理者） |
-| 19 | `DELETE /api/v1/requirements/{id}/comments/{cid}` | `requirement:comment:delete` | 作者本人 或 ≥ `OWNER`（或治理者） |
+| 19 | `DELETE /api/v1/requirements/{id}/comments/{commentId}` | `requirement:comment:delete` | 作者本人 或 ≥ `OWNER`（或治理者） |
 | 20 | `GET /api/v1/requirements/{id}/attachments` | `requirement:view` | — |
 | 21 | `POST /api/v1/requirements/{id}/attachments` | `requirement:attachment` | ≥ `MEMBER`（或治理者） |
-| 22 | `PATCH /api/v1/requirements/{id}/attachments/{aid}` | `requirement:attachment` | ≥ `MEMBER`（或治理者） |
-| 23 | `DELETE /api/v1/requirements/{id}/attachments/{aid}` | `requirement:attachment:delete` | ≥ `MEMBER`（或治理者） |
+| 22 | `PATCH /api/v1/requirements/{id}/attachments/{attachmentId}` | `requirement:attachment` | ≥ `MEMBER`（或治理者） |
+| 23 | `DELETE /api/v1/requirements/{id}/attachments/{attachmentId}` | `requirement:attachment:delete` | ≥ `MEMBER`（或治理者） |
 | 24 | `GET /api/v1/requirements/{id}/custom-fields` | `requirement:view` | — |
 | 25 | `PUT /api/v1/requirements/{id}/custom-fields` | `requirement:custom-field:manage` | ≥ `MEMBER`（或治理者） |
 | 26 | `GET /api/v1/requirements/{id}/change-logs` | `requirement:view` | — |

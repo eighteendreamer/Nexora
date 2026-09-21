@@ -1,0 +1,233 @@
+package com.nexora.requirement.infrastructure;
+
+import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.response.Degradation;
+import com.nexora.requirement.domain.RequirementErrorCode;
+import com.nexora.system.api.CustomFieldDefinitionSnapshot;
+import com.nexora.system.api.CustomFieldFacade;
+import com.nexora.system.api.CustomFieldWriteFacade;
+import com.nexora.system.api.DictionaryFacade;
+import com.nexora.system.api.DictionaryItemSnapshot;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Component;
+
+/**
+ * M04 系统门面的适配器：字典、自定义字段定义与取值。
+ *
+ * <p>对应 {@code 01-module-design.md} §4.6.3 与 {@code 04-api-contract.md} §1.7.2。
+ * 三个门面<strong>分开判定可用性</strong>：字典与自定义字段是两件独立的事，
+ * 用「系统模块是否可用」一把尺子会让「只有自定义字段门面缺失」被报成
+ * 「字典也不可用」，从而把一次 400（优先级不在字典）掩盖成 503。
+ *
+ * <table border="1">
+ *   <caption>三个门面与各自的降级方向</caption>
+ *   <tr><th>门面</th><th>写路径不可用</th><th>读路径不可用</th></tr>
+ *   <tr><td>{@code DictionaryFacade}</td>
+ *       <td>503 {@code REQUIREMENT_DICTIONARY_UNAVAILABLE}</td>
+ *       <td>优先级标签为 {@code null} + {@code degradations}</td></tr>
+ *   <tr><td>{@code CustomFieldFacade}</td>
+ *       <td>503 {@code REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE}</td>
+ *       <td>定义与取值都为空 + {@code degradations}（前端不渲染该区域）</td></tr>
+ *   <tr><td>{@code CustomFieldWriteFacade}</td>
+ *       <td>503 {@code REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE}（<strong>不静默丢弃</strong>）</td>
+ *       <td>不涉及</td></tr>
+ * </table>
+ *
+ * <p><strong>写入门面缺失时直接失败而不是静默跳过</strong>：跳过会让
+ * 「用户以为填进去了」与「库里没有」同时成立，且无迹可查（与 M06 同一取舍）。
+ */
+@Component("requirementSystemFacadeAdapter")
+public class SystemFacadeAdapter {
+
+    private static final Logger log = LoggerFactory.getLogger(SystemFacadeAdapter.class);
+
+    /** 降级来源标识。 */
+    private static final String DEPENDENCY = "system";
+
+    /** 降级影响标识：依赖整体不可用。 */
+    private static final String IMPACT_UNAVAILABLE = "DEPENDENCY_UNAVAILABLE";
+
+    private final ObjectProvider<DictionaryFacade> dictionaryFacadeProvider;
+    private final ObjectProvider<CustomFieldFacade> customFieldFacadeProvider;
+    private final ObjectProvider<CustomFieldWriteFacade> customFieldWriteFacadeProvider;
+
+    /**
+     * 构造适配器。
+     *
+     * @param dictionaryFacadeProvider         M04 字典门面（可选依赖）
+     * @param customFieldFacadeProvider        M04 自定义字段读取门面（可选依赖）
+     * @param customFieldWriteFacadeProvider   M04 自定义字段写入门面（可选依赖）
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public SystemFacadeAdapter(
+            ObjectProvider<DictionaryFacade> dictionaryFacadeProvider,
+            ObjectProvider<CustomFieldFacade> customFieldFacadeProvider,
+            ObjectProvider<CustomFieldWriteFacade> customFieldWriteFacadeProvider) {
+        this.dictionaryFacadeProvider = dictionaryFacadeProvider;
+        this.customFieldFacadeProvider = customFieldFacadeProvider;
+        this.customFieldWriteFacadeProvider = customFieldWriteFacadeProvider;
+    }
+
+    /**
+     * 系统模块不可用造成的降级记录（可用时为空列表）。
+     *
+     * <p>判定依据是<strong>字典门面与自定义字段读取门面</strong>是否可用：
+     * 只有它们参与读响应的拼装。写入门面的缺失在写路径上直接失败，
+     * 不产生读降级记录。
+     *
+     * @return 降级记录；两个读门面都可用时为空列表
+     */
+    public List<Degradation> degradations() {
+        if (dictionaryAvailable() && customFieldAvailable()) {
+            return List.of();
+        }
+        return List.of(Degradation.of(
+                DEPENDENCY,
+                IMPACT_UNAVAILABLE,
+                "系统模块当前不可用，优先级标签与自定义字段暂时无法解析"));
+    }
+
+    /**
+     * 字典门面是否可用。
+     *
+     * @return 可用返回 {@code true}
+     */
+    public boolean dictionaryAvailable() {
+        return dictionaryFacadeProvider.getIfAvailable() != null;
+    }
+
+    /**
+     * 自定义字段读取门面是否可用。
+     *
+     * @return 可用返回 {@code true}
+     */
+    public boolean customFieldAvailable() {
+        return customFieldFacadeProvider.getIfAvailable() != null;
+    }
+
+    /**
+     * 断言字典门面可用（优先级写入的前置）。
+     *
+     * @throws NexoraException 字典服务不可用（503）
+     */
+    public void requireDictionaryAvailable() {
+        if (!dictionaryAvailable()) {
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_DICTIONARY_UNAVAILABLE,
+                    "字典服务不可用，无法校验优先级，已拒绝该写操作");
+        }
+    }
+
+    /**
+     * 断言自定义字段门面可用（自定义字段写入的前置）。
+     *
+     * @throws NexoraException 自定义字段服务不可用（503）
+     */
+    public void requireCustomFieldAvailable() {
+        if (!customFieldAvailable()) {
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE,
+                    "自定义字段服务不可用，无法校验或读取自定义字段");
+        }
+    }
+
+    /**
+     * 读优先级字典项（写路径校验用，不可用时返回空列表）。
+     *
+     * <p>调用方应<strong>先</strong>调 {@link #requireDictionaryAvailable()}——
+     * 否则「字典不可用」会被读成「字典里没有任何优先级」，从而把 503 变成
+     * 一个 400「优先级不在字典中」，把用户引向错误的修复方向。
+     *
+     * @param tenantId 租户标识
+     * @param typeCode 字典类型编码
+     * @return 字典项列表；不可用时为空列表
+     */
+    public List<DictionaryItemSnapshot> dictionaryItems(long tenantId, String typeCode) {
+        DictionaryFacade facade = dictionaryFacadeProvider.getIfAvailable();
+        if (facade == null) {
+            return List.of();
+        }
+        return facade.items(tenantId, typeCode);
+    }
+
+    /**
+     * 翻译优先级标签（读路径用）。
+     *
+     * @param tenantId 租户标识
+     * @param typeCode 字典类型编码
+     * @param itemCode 字典项编码，可为 {@code null}
+     * @return 标签；不可用、入参为空或查不到时为空
+     */
+    public Optional<String> dictionaryLabel(long tenantId, String typeCode, String itemCode) {
+        if (itemCode == null || itemCode.isBlank()) {
+            return Optional.empty();
+        }
+        DictionaryFacade facade = dictionaryFacadeProvider.getIfAvailable();
+        if (facade == null) {
+            log.warn("字典服务不可用，{} 的标签无法解析（租户 {}）", itemCode, tenantId);
+            return Optional.empty();
+        }
+        return facade.labelOf(tenantId, typeCode, itemCode);
+    }
+
+    /**
+     * 读自定义字段定义（读路径用）。
+     *
+     * @param tenantId   租户标识
+     * @param entityType 实体类型（{@code requirement}）
+     * @return 定义列表；不可用时为空列表
+     */
+    public List<CustomFieldDefinitionSnapshot> customFieldDefinitions(
+            long tenantId, String entityType) {
+        CustomFieldFacade facade = customFieldFacadeProvider.getIfAvailable();
+        if (facade == null) {
+            log.warn("自定义字段服务不可用，{} 的字段定义无法读取（租户 {}）", entityType, tenantId);
+            return List.of();
+        }
+        return facade.definitions(tenantId, entityType);
+    }
+
+    /**
+     * 读自定义字段取值（读路径用）。
+     *
+     * @param tenantId   租户标识
+     * @param entityType 实体类型（{@code requirement}）
+     * @param entityId   实体标识
+     * @return 字段标识 → 取值；不可用时为空映射
+     */
+    public Map<Long, String> customFieldValues(long tenantId, String entityType, long entityId) {
+        CustomFieldFacade facade = customFieldFacadeProvider.getIfAvailable();
+        if (facade == null) {
+            return Map.of();
+        }
+        return facade.values(tenantId, entityType, entityId);
+    }
+
+    /**
+     * 整体替换自定义字段取值（写路径）。
+     *
+     * <p><strong>本方法不吞异常</strong>：调用方在事务里，写入失败必须让整个事务回滚。
+     *
+     * @param tenantId   租户标识
+     * @param entityType 实体类型（{@code requirement}）
+     * @param entityId   实体标识
+     * @param values     字段标识 → 取值；{@code null} 或空表示清空全部取值
+     * @throws NexoraException 写入门面缺失（503）或取值被 M04 拒绝
+     */
+    public void replaceCustomFieldValues(
+            long tenantId, String entityType, long entityId, Map<Long, String> values) {
+        CustomFieldWriteFacade facade = customFieldWriteFacadeProvider.getIfAvailable();
+        if (facade == null) {
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE,
+                    "系统自定义字段模块尚未提供取值写入门面（CustomFieldWriteFacade），"
+                            + "需求级自定义字段取值暂时无法写入；本次请求已拒绝，未做任何改动");
+        }
+        facade.replaceValues(tenantId, entityType, entityId, values);
+    }
+}
