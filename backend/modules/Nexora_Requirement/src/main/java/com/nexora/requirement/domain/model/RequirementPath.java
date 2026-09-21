@@ -106,7 +106,17 @@ public record RequirementPath(String value) {
      * @return 深度，根为 0
      */
     public int depth() {
-        return (int) value.chars().filter(c -> c == '/').count() - 1;
+        // 路径格式 ^/(\d+/)+$ 强制**首尾都有斜杠**，因此
+        // 斜杠数 = 段数 + 1，于是「段数 − 1」= 斜杠数 − 2。
+        //
+        // 这里曾写成 `- 1`（等于「段数」而不是「段数 − 1」），后果是：
+        // 根需求 /45/ 的 depth() 返回 1，而聚合构造器要求
+        // 「parentId == null ⟺ depth == 0」（库层 ck_requirement_depth_parent 同一条规则），
+        // 于是**任何已持久化的行都无法通过构造器重建**——聚合读不回来，
+        // 表现为「需求保存成功但查询报 PATH_INVALID」。
+        // 三份文档一致规定 0-based：09-test-plan.md:203（/1/ → 0）、
+        // 02-domain-model.md「depth = 0 ⟺ parent_id IS NULL」、V700 的 CHECK。
+        return (int) value.chars().filter(c -> c == '/').count() - 2;
     }
 
     /**

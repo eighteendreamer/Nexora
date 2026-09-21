@@ -1,6 +1,8 @@
 package com.nexora.requirement;
 
+import com.nexora.requirement.domain.repository.RequirementSequencePort;
 import com.nexora.requirement.domain.service.RequirementAccessPolicy;
+import com.nexora.requirement.domain.service.RequirementCodePolicy;
 import com.nexora.requirement.domain.service.RequirementCustomFieldValidator;
 import com.nexora.requirement.domain.service.RequirementHierarchyPolicy;
 import com.nexora.requirement.domain.service.RequirementPriorityValidator;
@@ -25,27 +27,43 @@ import org.springframework.context.annotation.Configuration;
  * 变成一个无法回答的问题；而它们出错的后果（放过一次非法流转、漏一次四眼校验）
  * 都是静默的。收成 bean 之后，「有没有第二份实现」是一个可以用 grep 回答的问题。
  *
- * <p><strong>刻意不装配 {@code RequirementCodePolicy}</strong>：
- * 它依赖 {@code RequirementSequencePort}（编码序列表的端口），而该端口的实现
+ * <p><strong>{@code RequirementCodePolicy} 的装配是在持久化层落地之后才加上去的</strong>：
+ * 它依赖 {@code RequirementSequencePort}，而该端口的实现
  * （{@code adapter.output.persistence} 里的 {@code RequirementSequenceRepositoryImpl}）
- * <strong>本轮尚未落地</strong>——本轮只交付模块骨架、数据库迁移与领域模型。
- * 在这里声明这条 {@code @Bean} 会让应用上下文因为找不到
- * {@code RequirementSequencePort} 而<strong>启动失败</strong>，
- * 从而让所有 {@code @SpringBootTest} 一起挂掉。
- *
- * <pre>
- * M06 的 ModuleConfiguration 上有一段同源记录：
- *   「这一条 @Bean 是在持久化层落地之后才加上去的：先声明装配、后写实现
- *     会让应用上下文因为找不到 ProjectRepository 而启动失败。」
- * 本模块在持久化层落地的那一轮补上同构的 requirementCodePolicy 方法
- * （它注入 RequirementSequencePort），不提前声明。
- * </pre>
+ * 与装配声明不在同一轮交付。先声明 {@code @Bean}、后写实现会让应用上下文因为找不到
+ * {@code RequirementSequencePort} 而<strong>启动失败</strong>，从而让所有
+ * {@code @SpringBootTest} 一起挂掉——因此本轮先落地实现，再补这条声明。
+ * M06 的 {@code ModuleConfiguration} 上有同源记录。
  *
  * <p>{@code proxyBeanMethods = false}：本类不调用自身的 {@code @Bean} 方法，
  * 关掉 CGLIB 代理可以少一层间接。
  */
 @Configuration(value = "requirementModuleConfiguration", proxyBeanMethods = false)
 public class ModuleConfiguration {
+
+    /**
+     * 需求编码生成策略（决策 D22：编码由后端生成，格式 {@code REQ000042}）。
+     *
+     * <p><strong>它注入 {@code RequirementSequencePort}</strong>，该端口的实现是
+     * {@code adapter.output.persistence} 里的 {@code RequirementSequenceRepositoryImpl}。
+     * 本方法必须在实现落地之后才存在——否则应用上下文会因为找不到该端口而启动失败。
+     *
+     * <p><strong>为什么它必须登记为 bean</strong>：编码是<strong>租户内唯一</strong>的
+     * （库层 {@code uk_requirement_code}），而「下一个序号」的来源只有一处实现。
+     * 各自 {@code new} 一份不会报错，只会让「线上跑的是哪一份」无法回答——
+     * 与其它五个领域服务的理由相同。
+     *
+     * <p><strong>注意它不做唯一性保证</strong>：唯一性由库层约束与序列表的原子自增
+     * （{@code INSERT ... ON CONFLICT DO UPDATE ... RETURNING}，决策 D48）共同保证。
+     * 本类只负责把序号格式化成编码。
+     *
+     * @param sequencePort 序号分配端口
+     * @return 编码生成策略
+     */
+    @Bean
+    public RequirementCodePolicy requirementCodePolicy(RequirementSequencePort sequencePort) {
+        return new RequirementCodePolicy(sequencePort);
+    }
 
     /**
      * 需求状态策略（8 态状态机，11 条合法流转的唯一实现）。
