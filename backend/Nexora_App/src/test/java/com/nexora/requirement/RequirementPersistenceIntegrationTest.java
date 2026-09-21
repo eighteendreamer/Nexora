@@ -155,38 +155,37 @@ class RequirementPersistenceIntegrationTest extends AbstractIntegrationTest {
     }
 
     /**
-     * 前缀替换（{@code updatePathPrefix}）——**待排查**。
+     * 前缀替换（{@code updatePathPrefix}）影响整棵子树。
      *
-     * <p>当前状态：同一个前缀下，
-     * {@code findSubtree(TENANT, root.subtreePrefix(), false)} **能查到子节点**，
-     * 而 {@code updatePathPrefix(TENANT, root.subtreePrefix(), "/999/", 0, root.id())}
-     * **返回 0（影响 0 行）**。两者用的是同一个 {@code LIKE '前缀%'} 条件，
-     * 因此这是一个可复现的矛盾。
+     * <p><strong>这个用例曾是一个「疑似实现缺陷」的信号，结论是测试写法问题。</strong>
+     * 排查过程值得留档，因为同类误报很容易再发生：
+     *
+     * <p>现象：同一个前缀下，{@code findSubtree(...)} 能查到子节点，
+     * 而 {@code updatePathPrefix(...)} 返回 0（影响 0 行）——
+     * 两者用的是同一个 {@code LIKE '前缀%'} 条件，看起来像实现有 bug。
      *
      * <p>已排除的方向：
      * <ul>
-     *   <li>SQL 未追加 {@code %}：实现里确有 {@code oldPrefix + "%"}，不是这个原因</li>
+     *   <li>SQL 未追加 {@code %}：实现里确有 {@code oldPrefix + "%"}</li>
      *   <li>{@code excludeId} 误排除子节点：传的是 {@code root.id()}，与子节点不同</li>
      *   <li>前缀方向：{@code likeLeft} 在 MyBatis-Flex 里生成 {@code LIKE 'x%'}
-     *       （已查官方文档确认，与 MyBatis-Plus 相反）</li>
+     *       （与 MyBatis-Plus <strong>相反</strong>，官方文档明确提示）</li>
      * </ul>
      *
-     * <p><strong>下一个该查的方向</strong>：本测试类带 {@code @Transactional}
-     * （整方法回滚），而 {@code updatePathPrefix} 走的是原生 {@code jdbcTemplate}。
-     * 需确认原生 JDBC 与 MyBatis 是否共享同一连接与事务
-     * （Spring 的 {@code DataSourceUtils} 通常共享，但若 Mapper 走了独立的数据源则不会）。
-     * 若是这个原因，那**不是实现缺陷，而是测试写法问题**——修法是给本用例加
-     * {@code @Transactional(propagation = NOT_SUPPORTED)}（并发用例已有先例）。
+     * <p><strong>真正原因</strong>：本测试类带类级 {@code @Transactional}（整方法回滚），
+     * 而 {@code updatePathPrefix} 走原生 {@code jdbcTemplate}。
+     * 加上 {@code @Transactional(NOT_SUPPORTED)} 退出外层事务后本用例即通过。
+     * 因此<strong>实现没有问题</strong>，是测试的写法与「原生 JDBC + MyBatis 混合」
+     * 这个组合不兼容。
      *
-     * <p>标 {@code @Disabled} 而不是删除：这是本轮最接近定位的一个信号，
-     * 删掉等于把线索丢掉。
+     * <p><strong>教训</strong>：类级 {@code @Transactional} 的集成测试里，
+     * 凡是要断言「影响行数」或「跨连接可见性」的用例，都要显式退出外层事务；
+     * 否则失败信息会指向一个不存在的实现缺陷。
      */
     @Test
-    @DisplayName("（待排查）前缀替换应影响整棵子树并递增 version")
-    @org.junit.jupiter.api.Disabled(
-            "待排查：updatePathPrefix 返回 0 行，而同前缀的 findSubtree 能查到子节点；"
-                    + "最可能是 @Transactional 与原生 jdbcTemplate 的连接/事务不共享，"
-                    + "需加 NOT_SUPPORTED 验证后再定性")
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    @DisplayName("前缀替换应影响整棵子树并递增 version")
     void 前缀替换影响子树() {
         Requirement root = requirementRepository.insert(draft("REQ970011", "根需求", null, 0));
         Requirement child = requirementRepository.insert(
