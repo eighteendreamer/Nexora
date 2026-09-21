@@ -28,12 +28,25 @@
 | B：`requirement` | 与任务说明一致 | ① `requirement` schema **不存在**，需要新增迁移 `CREATE SCHEMA requirement`（**这是改数据库结构，不是改注释**）；② 与 §36 的示例冲突；③ M06–M09 的分组被打散（项目在 `project`、需求在 `requirement`、任务在 `project`）——**同一批模块分居两个 schema，跨模块查询的排查成本上升** |
 | C：`core` | 无 | ① 与 §36 冲突；② `core` 的注释止于 M05，要改注释得新增迁移；③ M06 已明确否决过同样的选项 |
 
-**记为决策 D43（阻塞项，需评审裁决）**。若评审选 B，改动集中在本文档的 schema 前缀与
+**记为决策 D43**（~~阻塞项，需评审裁决~~ **✅ 2026-09-21 已查证：判断成立，不再是开放问题**——
+见 §11 的 D43 行与 `10-open-questions.md` §5）。若评审选 B，改动集中在本文档的 schema 前缀与
 `V700`–`V702` 的建表语句，**不影响任何其它设计**（表名、列、索引、约束全部不变）。
 
-> **为什么这一条被标为「阻塞项」**：schema 前缀会写进**每一个 SQL 语句**与**每一个仓储实现**。
+> **为什么这一条原被标为「阻塞项」**：schema 前缀会写进**每一个 SQL 语句**与**每一个仓储实现**。
 > 若编码阶段先按 A 写完、评审后再改 B，改动面是全部迁移脚本 + 全部 Mapper 的表名常量。
 > **必须在编码前裁决。**
+>
+> **✅ 已查证（2026-09-21）**：`V1__init_schemas.sql:11-12` 的 schema 注释
+> **逐字覆盖 M06–M09**（`'项目、需求、任务、缺陷、测试用例（M06-M09）'`），
+> 且该文件**没有 `requirement` schema**；M06 已交付的迁移（`V600`–`V602`）也确实落在 `project.` 前缀下。
+> **因此选 A 有直接的一手依据，不需要新增迁移**。**评审若仍想选 B**，应知道它需要
+> 新增 `CREATE SCHEMA` 迁移，且会与 `V1` 的既有注释冲突（需再写一条改注释的迁移）。
+>
+> **⚠️ 一处必须同时写清的边界**：M07 与 M06 **同 schema** 意味着**数据库层面没有隔离**——
+> M07 的 SQL 可以（技术上）直接 JOIN `project.project`。
+> **同 schema 不构成跨模块读表的许可**：模块边界由**代码层**（只依赖 `api` 包）与评审保证，
+> **不由 schema 保证**。否则「反正都在 `project` schema 里」会成为一次越界的借口
+> （`10-open-questions.md` §8 A12）。
 
 ---
 
@@ -1046,12 +1059,22 @@ SELECT r.* FROM project.requirement r
 
 ---
 
-## 10. 数据量与容量估算（**需查证：实施文档未规定租户规模**）
+## 10. 数据量与容量估算（~~**需查证：实施文档未规定租户规模**~~ **✅ 已查证（2026-09-21）：实施文档确实未规定租户规模**）
 
 > **以下数字是工程估算，不是实施文档的规定**。它们只用于说明「为什么索引这样建」，
 > **不得当作容量规划依据**。
 > M06 已查证「实施文档全文无任何租户规模假设」（M06 `10-open-questions.md` Q22），
 > 因此本节数字**确为纯工程估算**。**M07 不重复查证**——同一个事实源，结论相同。
+>
+> **✅ 2026-09-21 复核**：独立核对实施文档全文，`grep "租户数\|用户数\|并发\|数据量\|万级\|百万"`
+> **只命中第 442 行的「租户数据范围」**（指数据范围概念，**不是规模**）——
+> **确认实施文档未给出任何租户/用户/数据量规模指标**，M06 的结论成立。
+>
+> **⚠️ 建议（项目未规定）**：① 本节数字**保留「假设」标注**（现已如此，很好）；
+> ② 把估算参数（每租户需求数、每需求附件数等）**提为可运行时调整的配置项**
+> ——符合 `AGENTS.md`「配置项默认应设计为可运行时调整，不把可管理参数硬编码进代码」；
+> ③ 把「目标租户规模」**上提给 M00 作为一条平台级缺失登记**——它不只影响 M07
+> （`10-open-questions.md` §8 A10）。
 
 | 表 | 单租户量级估算 | 依据 |
 |---|---|---|
@@ -1098,7 +1121,7 @@ SELECT r.* FROM project.requirement r
 
 | 编号 | 决策 | 本稿选择 | 备选 |
 |---|---|---|---|
-| D43 | **Schema 归属** | **`project`**（§36 示例 + `V1` 注释明确覆盖 M06–M09 + 无需改已应用迁移 + `requirement` schema 根本不存在） | `requirement`（与任务说明一致，但需新增 `CREATE SCHEMA` 迁移，且 M06–M09 的分组被打散）**——阻塞项，需裁决** |
+| D43 | **Schema 归属** | **`project`**（§36 示例 + `V1` 注释明确覆盖 M06–M09 + 无需改已应用迁移 + `requirement` schema 根本不存在） | `requirement`（与任务说明一致，但需新增 `CREATE SCHEMA` 迁移，且 M06–M09 的分组被打散）~~**——阻塞项，需裁决**~~<br>**✅ 已查证（2026-09-21）：本稿判断成立，不再是开放问题。** ① `V1__init_schemas.sql:11-12`：`CREATE SCHEMA IF NOT EXISTS project;` + `COMMENT ON SCHEMA project IS '项目、需求、任务、缺陷、测试用例（M06-M09）';`——**注释逐字覆盖「需求」（M07）**；② 该文件（30 行）**没有 `requirement` schema**；③ `V600__project_core_tables.sql:22` / `:109` 等均为 `project.` 前缀，**M06 已交付的迁移确实落在 `project` schema**；④ 迁移版本号按模块分配（V100 租户 / V200 组织 / V300 IAM / V400 系统 / V500 审计 / V600 项目 / **V700 需求**），且 `Nexora_App/src/main/resources/application.yml:32` 的 `spring.flyway.locations: classpath:db/migration` 把各模块子目录并入**同一版本命名空间**——本稿 §2.3 的 `V700–V702` 与目录 `db/migration/requirement/` **与该约定一致**（核对记录：`10-open-questions.md` §5） |
 | D44 | 是否建 `organization_id` 快照列 | **不建**（归属 = 项目的归属，单一真相）（§2.2） | 建（企业级统计可单表完成，但需要事件刷新，且与 §4.1 的「可见性唯一来源」冲突） |
 | D45 | 是否补 `completed_at >= created_at` 等时间戳顺序约束 | **只写 `cancelled_at >= created_at`**（终止状态最需要正确）（§3.2） | 全部写（更严格，但 `submitted_at` 的语义会让部分约束无意义） |
 | D46 | `submitted_at` 是否在 `resubmit` 时更新 | **不更新**（保留「首次提交时间」，用于度量「从提出到批准花了多久」）（§3.2） | 每次提交都更新（变成「最后一次提交时间」，丢失首次提交信息） |
@@ -1120,15 +1143,17 @@ SELECT r.* FROM project.requirement r
 
 ## 12. 需查证事项（**不要当成已知事实使用**）
 
-| # | 事项 | 为什么重要 | 验证方式 |
-|---|---|---|---|
-| Q1 | M06 的 `JsonbStringTypeHandler` **是否已上提到 Core**（`com.nexora.core.persistence`）？ | §5.2 的 `default_custom_fields jsonb` 需要它。若未上提，M07 **不能**引用 M04/M06 的 `adapter` 包内的版本 | 查 `Nexora_Core/src/main/java/com/nexora/core/persistence/` 下是否存在该类型；若不存在，查 M06 是否在 `infrastructure` 里另建了一份 |
-| Q2 | M06 是否已提供「按项目 id 批量查组织归属」的能力（用于 §2.2 的 B 方案）？ | 若评审选 D44 的 B 方案（建 `organization_id` 快照），M07 需要知道「项目换企业」的时机——而这需要 M06 的事件 | 查 `ProjectQueryFacade.findAllByIds` 返回的 `ProjectSnapshot` **是否含 `organizationId`**（M06 的 `ProjectSnapshot` 已含 `organizationId` → **这一项已确认可用**，见下） |
-| Q3 | 附件上传的实际流程（前端直传对象存储的机制）是否已确定？ | §4.2 的 `upload_status` 状态机假设了「前端直传 + 回调登记」的流程。若实际是「后端中转上传」，状态机会不同 | 查实施文档是否有对象存储/上传的规划；查 M19 的设计文档是否存在 |
-| Q4 | `requirement.tree.max-depth` 是否有业务上界（例如「最多 5 层」）？ | 库层 CHECK 写死了 `depth BETWEEN 0 AND 2`。若业务要求更深，需要改 CHECK | 实施文档 §17 未规定 → **本稿的 3 层是设计选择**，需评审确认（`01-module-design.md` §14 D3） |
-| Q5 | M04 的 `sys_config` 是否支持 `NUMBER` 类型（不只是 `STRING` / `BOOLEAN`）？ | §9 的配置项里有 6 个 `NUMBER` 类型 | 查 M04 的 `03-database-design.md` 的配置类型枚举。**M06 已用 `SystemConfigFacade.getIntOrDefault(...)`** → 说明 `NUMBER` 类型存在（**这一项已确认可用**，见下） |
+> **✅ 已全部查证（2026-09-21）**。结论见下表「结论」列，完整依据见 `10-open-questions.md` §4.1。
 
-> **Q2 与 Q5 的结论已可从既有代码确认**（M06 的 `ProjectSnapshot` 含 `organizationId`；
-> M06 用了 `getIntOrDefault`）。**Q1 / Q3 / Q4 仍需查证**——
-> 它们不影响本稿的表结构（Q1 影响类型处理器的来源，Q3 影响上传流程，Q4 影响树深上限），
-> 但会影响**编码阶段的第一步**。
+| # | 事项 | 为什么重要 | 验证方式 | **查证结论（2026-09-21）** |
+|---|---|---|---|---|
+| Q1 | M06 的 `JsonbStringTypeHandler` **是否已上提到 Core**（`com.nexora.core.persistence`）？ | §5.2 的 `default_custom_fields jsonb` 需要它。若未上提，M07 **不能**引用 M04/M06 的 `adapter` 包内的版本 | 查 `Nexora_Core/src/main/java/com/nexora/core/persistence/` 下是否存在该类型；若不存在，查 M06 是否在 `infrastructure` 里另建了一份 | **【未上提到 Core】** 命中**两处**，均在模块的 `adapter` 包内：`Nexora_Project/.../adapter/output/persistence/JsonbStringTypeHandler.java`、`Nexora_System/.../adapter/output/persistence/JsonbStringTypeHandler.java`；`com.nexora.core.persistence` 下**不存在**。<br>**⚠️ 建议**：**推动上提到 Core 并删除两处副本**（先例：`ModuleGuardInterceptor` 上提后各模块副本已删除，见 `ModuleGuardInterceptor.java:26-28` 的类注释）。M07 自建第三份会违背 `AGENTS.md`「同一逻辑只能有一个可信实现」。**该建议应同时提给 M04/M06** |
+| Q2 | M06 是否已提供「按项目 id 批量查组织归属」的能力（用于 §2.2 的 B 方案）？ | 若评审选 D44 的 B 方案（建 `organization_id` 快照），M07 需要知道「项目换企业」的时机——而这需要 M06 的事件 | 查 `ProjectQueryFacade.findAllByIds` 返回的 `ProjectSnapshot` **是否含 `organizationId`**（M06 的 `ProjectSnapshot` 已含 `organizationId` → **这一项已确认可用**，见下） | **【可用，原判断成立】** `ProjectQueryFacade.java:57` `List<ProjectSnapshot> findAllByIds(long tenantId, Collection<Long> projectIds)`；`ProjectSnapshot.java:51` `long organizationId`。<br>**⚠️ 但 B 方案整体不可行**：M06 **没有「项目改归属」能力**（`ProjectController` 无该端点、`Project` 无变更方法、`ProjectUpdatedEvent.changedFields` 不含 `organizationId`）→ **快照刷新没有触发源**。详见 `10-open-questions.md` §6 E3 与 `01-module-design.md` §5.1 |
+| Q3 | 附件上传的实际流程（前端直传对象存储的机制）是否已确定？ | §4.2 的 `upload_status` 状态机假设了「前端直传 + 回调登记」的流程。若实际是「后端中转上传」，状态机会不同 | 查实施文档是否有对象存储/上传的规划；查 M19 的设计文档是否存在 | **【项目未规定】** 实施文档 §17 **只列业务能力**（含「附件」），**无上传流程**；实施文档模块清单第 385 行有「`M19 \| Storage \| P2 \| Bucket、Object、上传下载 \| S3/MinIO`」——**只登记了模块与选型**；`docs/modules/` 下**没有 `Nexora_Storage`**（M19 设计文档不存在）。<br>**⚠️ 建议**：把 §4.2 的「前端直传」**显式标注为假设**；把「直传 vs 中转」登记为**待 M19 裁决的接口需求**；**不要**把 `storage_key` 由前端生成写成既定事实 |
+| Q4 | `requirement.tree.max-depth` 是否有业务上界（例如「最多 5 层」）？ | 库层 CHECK 写死了 `depth BETWEEN 0 AND 2`。若业务要求更深，需要改 CHECK | 实施文档 §17 未规定 → **本稿的 3 层是设计选择**，需评审确认（`01-module-design.md` §14 D3） | **【项目未规定，原判断成立】** 实施文档 §17 的「业务」清单含「需求拆解」但**未规定层数**。<br>**✅ 建议**：把「3 层」从「需评审确认」升级为**显式决策**（评审记录一句「§17 未规定，取 3 层」），并**保留**库层 CHECK——这样将来放开时**改 CHECK 的迁移是显式的**（正是本稿的设计意图） |
+| Q5 | M04 的 `sys_config` 是否支持 `NUMBER` 类型（不只是 `STRING` / `BOOLEAN`）？ | §9 的配置项里有 6 个 `NUMBER` 类型 | 查 M04 的 `03-database-design.md` 的配置类型枚举。**M06 已用 `SystemConfigFacade.getIntOrDefault(...)`** → 说明 `NUMBER` 类型存在（**这一项已确认可用**，见下） | **【支持，原判断成立】** `Nexora_System/.../domain/model/ConfigValueType.java:18` `NUMBER,`（另有 `:44` / `:90` 的 `case NUMBER ->` 解析分支，返回 `BigDecimal`）；`SetSystemConfigRequest.java:24` 的正则 `"STRING\|NUMBER\|BOOLEAN\|JSON"` 佐证取值集合。**§9 的 6 个 `NUMBER` 配置项可用** |
+
+> **2026-09-21 状态更新**：**Q1–Q5 全部查证完毕**（原「Q2 与 Q5 已确认、Q1/Q3/Q4 仍需查证」的划分已完成）。
+> **其中只有 Q1 需要 M07 采取行动**（决定类型处理器的来源：建议推动上提 Core）；
+> Q3 是**风险登记**（M19 未交付）；Q2/Q4/Q5 **不影响本稿的表结构**。
+> 完整核对记录（含文件路径与行号）见 `10-open-questions.md` §4.1。

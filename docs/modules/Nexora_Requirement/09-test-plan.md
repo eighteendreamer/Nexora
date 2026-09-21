@@ -156,7 +156,7 @@
 | 32 | **治理者也不豁免** | `ALL` 数据范围的 `TENANT_ADMIN` 批准**自己提的**需求 → 403（`05-permission-matrix.md` §6.6 的回归测试） |
 | 33 | 负责人不是创建者时可以批准 | 当前操作人 ≠ 创建者 → 允许 |
 | 34 | **负责人也是创建者时不能批准** | 同一人既是创建者又是负责人 → 403。**判据是「创建者」，不是「负责人」** |
-| 35 | **唯一例外：创建者已离职 + 二次确认** | 创建者的员工档案已离职（`EmployeeSnapshot.resigned = true`）+ `confirmed = true` + `asGovernor` → 允许 |
+| 35 | **唯一例外：创建者已离职 + 二次确认** | 创建者的员工档案已离职（`EmployeeSnapshot.status == "RESIGNED"`，或 `active == false`）+ `confirmed = true` + `asGovernor` → 允许。**⚠️ 原写 `EmployeeSnapshot.resigned = true`——该字段不存在**，见本节末尾的查证修正注 |
 | 36 | 例外通道缺 `confirmed` | → 428（需要二次确认），**不是 403** |
 | 37 | 例外通道缺 `asGovernor` | → 403（只有治理者能走例外通道） |
 | 38 | **创建者不是员工（`created_by` 是账号，员工 id 为空）** | 无法判定是否离职 → **按「不能走例外通道」处理**（保守）。断言 403。**这是一个真实的坑**（`created_by` 是账号标识空间，`creator_employee_id` 才可能是空） |
@@ -164,6 +164,26 @@
 | 40 | `RequirementReviewPolicy` 是**纯函数** | 断言该类不依赖 Spring / MyBatis（架构测试，见 §4.1 规则 4） |
 | 41 | 非治理者不能走例外通道 | `ALL` 之外的数据范围 → 403 |
 | 42 | **四眼原则只作用于 `approve`** | `reject` / `cancel` **不受**四眼限制（自己提的需求可以自己取消）。断言这些动作在「创建者 = 操作人」时**成功** |
+
+> **⚠️ 2026-09-21 查证修正（用例 35 的字段名写错了）**：用例 35 原写
+> `EmployeeSnapshot.resigned = true`——**该字段不存在**。
+> 一手依据：`backend/modules/Nexora_Organization/src/main/java/com/nexora/organization/api/EmployeeSnapshot.java:38-53`
+> 的字段为 `id, tenantId, organizationId, userId, employeeNo, name, email, phone, positionId,
+> **status**, **active**, hiredAt, **resignedAt**, primaryDepartmentId, primaryDepartmentPath`
+> ——**没有 `resigned`**（只有 `resignedAt`）。
+> 另：`EmployeeStatus.java:23-34` 的枚举为 **`PENDING` / `ACTIVE` / `RESIGNED` / `DISABLED`**
+> ——**没有 `INACTIVE`**（`02-domain-model.md:518` / `:534`、`05-permission-matrix.md:583` 也写了这个不存在的取值）。
+>
+> **✅ 正确写法**：`EmployeeSnapshot.status == "RESIGNED"`（或语义更直接的 **`!EmployeeSnapshot.active`**）。
+>
+> **⚠️ 为什么这条必须认真改（这是「静默失效」型缺陷）**：
+> `status` 的类型是 `String`（`EmployeeSnapshot.java:48`）而不是枚举，因此
+> **`"INACTIVE"` 与 `"RESIGNED"` 在类型上等价——写错编译通过**；
+> 若测试不断言该分支，运行时**例外通道永远不触发**，
+> 需求被**永久卡在评审环节**，且**没有任何错误提示**。
+> 而「创建者已离职 + 无人可批」正是这个例外通道唯一要解决的场景。
+> **用例 35/38 已核对为「可实现」**（`findEmployee` 确实返回 `status` / `active`），
+> 只需把条件写对。完整核对记录见 `10-open-questions.md` §6 E2。
 
 ### 2.3 `RequirementPath`（**尾斜杠 + 环检测**）
 
@@ -224,7 +244,7 @@
 | 78 | 租户内递增 | 同一租户连续创建 3 条 → `REQ-000001` / `REQ-000002` / `REQ-000003` |
 | 79 | 跨租户独立 | 租户 A 与租户 B 各自从 `000001` 开始 |
 | 80 | **不跳号** | 创建失败（事务回滚）后，下一个成功的编码**接着用**被回滚的那个号还是**跳号**？→ **断言当前设计的实际行为**，并把结论写进 `03-database-design.md` §4 的说明 |
-| 81 | 序号超过 999999 | 断言不产生 `REQ-1000000`（7 位）；行为需明确定义（扩展位数 / 抛错）——**需查证：本稿未定义该边界** |
+| 81 | 序号超过 999999 | 断言不产生 `REQ-1000000`（7 位）；行为需明确定义（扩展位数 / 抛错）——~~**需查证：本稿未定义该边界**~~ **✅ 已查证（2026-09-21）：项目确实未规定该边界**（实施文档 §17 只列业务能力，全文无「需求编码 / 编码规则 / 序号」的任何规定）。**⚠️ 建议选「扩展位数」**（`REQ-1000000` 合法）——定长不是任何文档的要求，而「写满即拒绝新建」在生产上不可接受（一个租户达到 100 万需求就彻底不能用，且没有自助恢复路径）。**本用例在编码前必须从「调查型」改为正式断言**（§8 D140 已要求）。详见 `10-open-questions.md` §4.7 与 §8 A3 |
 | 82 | 编码的唯一性由库层保证 | 直接插入重复 `code` → 唯一约束冲突（`uk_requirement_code`） |
 | 83 | 编码**不接受前端传入** | 请求体里带 `code` → 被忽略（或 400）。断言**前端无法指定编码** |
 | 84 | 从模板创建时的编码 | 与普通创建一致（走同一条路径，**不能有两套生成逻辑**） |
@@ -472,7 +492,7 @@
 | 240 | 模板的 CRUD | 201/200/204；两个部分唯一索引的冲突 → 409 |
 | 241 | 响应包裹 | 每个响应都是 `Result<T>` 形状（`code` / `message` / `data` / `traceId` / `degradations`） |
 | 242 | `degradations` 的位置 | **在响应级，不在分页级**（`04-api-contract.md` §1.1） |
-| 243 | 错误响应 | `code` / `message` / `traceId` 齐备；**`data` 为 `null`**（需查证：`Result.failure` 是否支持 `data`，见 §10 Q1） |
+| 243 | 错误响应 | `code` / `message` / `traceId` 齐备；**`data` 为 `null`**（~~需查证：`Result.failure` 是否支持 `data`，见 §10 Q1~~ **✅ 已查证（2026-09-21）：`Result.failure` 的第 3 个构造参数硬编码 `null`（`Result.java:133-137`）→ 本断言当前成立，可转为正式断言**。但注意：`04-api-contract.md` D68 原计划「错误响应带 `data`」**无法实现**，若改为「独立读接口」方案则本用例需同步改写，见 `10-open-questions.md` §6 E4） |
 | 244 | 项目内需求接口的路径守卫 | `GET /projects/12/requirements` **读放行**；禁用 `project` 模块 → 该路径的**写方法** 503（**由 project 的守卫拒绝**，`05-permission-matrix.md` §12.1 #22） |
 | 245 | 项目内接口的模块守卫归属 | 断言 `/api/v1/requirements/**` 由 `requirement` 的守卫管；`/api/v1/projects/{pid}/requirements/**` **同时**经过 `project` 与 `requirement` 的守卫 |
 | 246 | 路由注册 | 断言全部端点已注册（沿用 M06 的 `RouteRegistrationTest` 形态） |
@@ -759,17 +779,26 @@ M07 的交付会暴露其它模块的测试缺口。**这些不是 M07 的测试
 
 ## 10. 需查证事项（与测试相关）
 
-| # | 事项 | 影响 | 验证方式 |
-|---|---|---|---|
-| **Q1** | `Result.failure(NexoraError, String)` 是否支持携带 `data`？ | 用例 243 的断言（错误响应的 `data` 是否为 `null`）。`04-api-contract.md` §1.2 已标为需查证 | 读 `com.nexora.core.common.response.Result` 的 `failure` 重载 |
-| **Q2** | `@MockitoBean`（Spring Boot 4）还是 `@MockBean`？ | §3.1 的 stub 写法。**M06 的测试里用的是哪个？** | 读 M06 的 `OrganizationFacadeAdapterTest` / `ProjectControllerDegradationTest` 的注解 |
-| **Q3** | M06 的 `RouteRegistrationTest` 是怎么写的？ | 用例 246 要沿用同一形态（**同一问题不能有两套测试写法**） | 读 `Nexora_Project/src/test/.../RouteRegistrationTest.java` |
-| **Q4** | M02 的 `OrganizationQueryFacade.findEmployee` 是否返回**离职状态**？ | 用例 35/38（四眼原则的例外通道）能否实现 | 读 `EmployeeSnapshot` 的字段 |
-| **Q5** | M06 的 `ProjectVisibilityFacade` 是否会随 M07 交付而新增？`VisibleProjects` 的 `truncated` 语义？ | 用例 191–200 的全部断言依赖它的形状 | 读 `Nexora_Project` 的 `api` 包（**当前不存在**——这是 M07 对 M06 的新增要求，见 §8 #4/#5） |
-| **Q6** | 审计的 `CommandSupport.audit` 的第 5 个参数（`highRisk`）在 M06 的实际调用里是 `true` 的**数量与动作名** | 用例 299 的断言值 | 读 M06 的命令服务（`grep "audit(" -A2`） |
-| **Q7** | M06 的集成测试里，`TenantContext` 与 `CurrentOperator` 是怎么设置的？ | §3.1 的「租户上下文」做法（**同一问题不能有两套写法**） | 读 `AbstractIntegrationTest` 的子类与 M03 的「已登录会话基类」 |
+> **✅ 已全部查证（2026-09-21）**。结论见下表「查证结论」列，完整依据见 `10-open-questions.md` §4.6。
+
+| # | 事项 | 影响 | 验证方式 | **查证结论（2026-09-21）** |
+|---|---|---|---|---|
+| **Q1** | `Result.failure(NexoraError, String)` 是否支持携带 `data`？ | 用例 243 的断言（错误响应的 `data` 是否为 `null`）。`04-api-contract.md` §1.2 已标为需查证 | 读 `com.nexora.core.common.response.Result` 的 `failure` 重载 | **【不支持】** `Result.java:133-137` 第 3 个构造参数**硬编码 `null`**，无带 `data` 的重载。<br>**✅ 用例 243 的「`data` 为 `null`」断言当前成立，可转为正式断言**（不再是「需查证」）。**⚠️ 但若采纳 D68 的改法（独立读接口），本用例需同步改写** |
+| **Q2** | `@MockitoBean`（Spring Boot 4）还是 `@MockBean`？ | §3.1 的 stub 写法。**M06 的测试里用的是哪个？** | 读 M06 的 `OrganizationFacadeAdapterTest` / `ProjectControllerDegradationTest` 的注解 | **【`@MockitoBean`】** 全仓 `grep -rl "MockitoBean"` 命中**仅 1 个文件**：`backend/Nexora_App/src/test/java/com/nexora/project/ProjectVisibilityFacadeIntegrationTest.java:78`；**全仓 `@MockBean` 命中 0 处**。**M07 用 `@MockitoBean`** |
+| **Q3** | M06 的 `RouteRegistrationTest` 是怎么写的？ | 用例 246 要沿用同一形态（**同一问题不能有两套测试写法**） | 读 `Nexora_Project/src/test/.../RouteRegistrationTest.java` | **【存在，且 M04/M05/M06 各一份同构实现】** `backend/modules/Nexora_Project/src/test/java/com/nexora/project/adapter/input/web/RouteRegistrationTest.java`（另有 `Nexora_Audit` / `Nexora_System` 同名文件）——「三份同名文件」即证明它是**跨模块的既定测试形态**，M07 照抄即可。<br>**核对边界**：本次只核对了**存在性与同构性**，未逐行阅读内容 |
+| **Q4** | M02 的 `OrganizationQueryFacade.findEmployee` 是否返回**离职状态**？ | 用例 35/38（四眼原则的例外通道）能否实现 | 读 `EmployeeSnapshot` 的字段 | **【返回，用例可实现】** `EmployeeSnapshot.java:38-53` 含 `status`（`String`）与 `active`（`boolean`），`OrganizationQueryFacade.java:41` `Optional<EmployeeSnapshot> findEmployee(long, long)`。<br>**⚠️ 但 M07 引用的取值/字段名是错的**：`EmployeeStatus` 只有 `PENDING` / `ACTIVE` / `RESIGNED` / `DISABLED`（**无 `INACTIVE`**），且**无 `resigned` 字段**。**判定条件须改为 `status == "RESIGNED"` 或 `!active`**（见用例 35 的标注与 `10-open-questions.md` §6 E2） |
+| **Q5** | M06 的 `ProjectVisibilityFacade` 是否会随 M07 交付而新增？`VisibleProjects` 的 `truncated` 语义？ | 用例 191–200 的全部断言依赖它的形状 | 读 `Nexora_Project` 的 `api` 包（~~**当前不存在**——这是 M07 对 M06 的新增要求，见 §8 #4/#5~~） | **【已新增（提交 `07d3404`）；`truncated` 语义已明确】** `ProjectVisibilityFacade.java` + `VisibleProjects.java`，与 M07 的假设**逐字一致**（`visibleProjects(long,long,int)` / `isProjectVisible(long,long,long)` / `record VisibleProjects(boolean unrestricted, List<Long> projectIds, boolean truncated)`）。<br>**✅ `truncated` 语义**（`VisibleProjects.java:29-32`）：「`truncated = true` 时调用方**必须降级**，而不是当作完整集合」；`:21-26` 给出三形态表与各自应生成的条件。**用例 191–200 可直接按此断言** |
+| **Q6** | 审计的 `CommandSupport.audit` 的第 5 个参数（`highRisk`）在 M06 的实际调用里是 `true` 的**数量与动作名** | 用例 299 的断言值 | 读 M06 的命令服务（`grep "audit(" -A2`） | **【共 6 处】** `ProjectCommandService.java:278` / `:339` / `:374`、`ProjectMemberCommandService.java:182` / `:217`、`ProjectOwnershipManager.java:182`。<br>**核对边界**：只统计了「参数值为 `true`」的出现次数，**未逐条抄录动作名**。<br>**⚠️ 建议**：用例 299 **不要照抄 6 这个数字**——M07 的动作集不同。改为断言「**调用点集合 == `01-module-design.md` 高危动作表列出的集合**」（集合断言会在新增高危动作时失败，形成真正的护栏） |
+| **Q7** | M06 的集成测试里，`TenantContext` 与 `CurrentOperator` 是怎么设置的？ | §3.1 的「租户上下文」做法（**同一问题不能有两套写法**） | 读 `AbstractIntegrationTest` 的子类与 M03 的「已登录会话基类」 | **【`TenantContext.set(...)` + `finally { TenantContext.clear(); }`；`CurrentOperator` 用 `@MockitoBean`】** `ProjectVisibilityFacadeIntegrationTest.java:78` `@MockitoBean private CurrentOperatorResolver operatorResolver;`；`:134` / `:155` / `:174` / `:194` `TenantContext.set(String.valueOf(TENANT_ID));`，每处配 `:144` / `:162` / `:183` / `:202` `TenantContext.clear();`（`finally` 中）。<br>**注意**：`AbstractIntegrationTest` **是纯注解基类**（`@SpringBootTest` + `@ActiveProfiles("integration")` + `@Import(TestcontainersConfiguration.class)` + `@Tag("integration")`），**不提供租户上下文设置**；其 Javadoc 提到「二者原有的 `@Transactional` 继续保留在子类上」——M07 照此把 `@Transactional` 写在子类 |
 
 > **Q2/Q3/Q7 的共性**：它们都是「**M06 已经解决过一次的测试基建问题**」。
 > M07 **不重新发明**——先读 M06 的做法，再沿用。
 > 这与 `08-reference-projects.md` §0.1 的「不重复核对 Plane 源码」是**同一条纪律**：
 > **同一件事不要做两次，否则会产生两套可能不一致的做法。**
+>
+> **✅ 2026-09-21 状态更新：Q1–Q7 全部查证完毕。**
+> **Q2 / Q3 / Q7 可直接沿用 M06 的做法**（原判断正确）；
+> **Q5 的依赖已交付且形状一致**（用例 191–200 可写）；
+> **Q1 与 Q4 需要行动**：Q1 的断言可转正式（但 D68 的改法会影响它）；
+> **Q4 虽然「可实现」，但 M07 引用的字段名是错的，必须改**（否则用例 35/38 会**静默失效**——见 §6 E2）；
+> **Q6 建议改为集合断言**而非数字。

@@ -579,8 +579,18 @@ M07 自己**完全不知道「企业」这个概念**（它的表里没有 organ
 |---|---|
 | 唯一实现 | `RequirementReviewPolicy.requireCanReview(requirement, actor)`（`02-domain-model.md` §3.4） |
 | **治理者是否豁免** | **不豁免**（`01-module-design.md` §4.7） |
-| 唯一例外 | 创建者已离职（员工 `INACTIVE`）+ 无人可批 → 治理者代批，**必须二次确认 + `highRisk = true` 审计** |
-| 例外条件的验证 | **必须查 M02**（`EmployeeSnapshot.status = INACTIVE`）。**M02 不可用时拒绝**（503）——无法验证条件就不能开例外通道 |
+| 唯一例外 | 创建者已离职（员工 `RESIGNED`）+ 无人可批 → 治理者代批，**必须二次确认 + `highRisk = true` 审计** |
+| 例外条件的验证 | **必须查 M02**（`EmployeeSnapshot.status == "RESIGNED"`，或 `!EmployeeSnapshot.active`）。**M02 不可用时拒绝**（503）——无法验证条件就不能开例外通道 |
+
+> **⚠️ 2026-09-21 查证修正（字段名写错了）**：本节原写 `INACTIVE`，**该取值不存在**。
+> 一手依据：`backend/modules/Nexora_Organization/src/main/java/com/nexora/organization/domain/model/EmployeeStatus.java:23-34`
+> 的枚举为 **`PENDING` / `ACTIVE` / `RESIGNED` / `DISABLED`**——**没有 `INACTIVE`**；
+> `.../organization/api/EmployeeSnapshot.java:38-53` 含 `status`（`String`）与 `active`（`boolean`），
+> **没有 `resigned` 字段**（只有 `resignedAt`）。
+> **✅ 正确写法**：`status == "RESIGNED"` 或 **`!active`**。
+> **⚠️ 注意这是「静默失效」型缺陷**：`status` 是 `String` 不是枚举，写错**编译通过**，
+> 运行时例外通道**永远不触发**，需求被永久卡住且**无任何报错**。
+> 完整核对记录见 `10-open-questions.md` §6 E2（同一错误在 `02-domain-model.md:518` / `:534`、`09-test-plan.md` 用例 35 也有）。
 
 **为什么治理者不豁免（这是一个容易搞反的地方）**：
 
@@ -1130,13 +1140,18 @@ M07 通过 Core 的 `MenuCatalogContributor` 贡献菜单（M06 已提出该扩�
 
 ## 14. 需查证事项（**不要当成已知事实使用**）
 
-| # | 事项 | 为什么重要 | 验证方式 |
-|---|---|---|---|
-| Q1 | M06 是否接受新增 `ProjectVisibilityFacade`（`01-module-design.md` §12 的硬前置）？ | 若不接受，§7 的整个可见性方案要重做 | 评审 M06 的 `04-api-contract.md`；查 `com.nexora.project.api` 下是否新增了该接口 |
-| Q2 | `ModuleGuardInterceptor` 把哪些 HTTP 方法视为「写」？ | §1.4 与 §12.1 #22 依赖这个判定。`PUT` / `PATCH` / `DELETE` 必须都被视为写 | 读 `com.nexora.core.module.ModuleGuardInterceptor` 的实现（M06 已用它，但 M06 没有 `PUT` 之外的写方法场景需要验证） |
-| Q3 | `IamPermissionCatalogTest` 的第四个测试（企业级角色不持有系统管理权限）是否已扩展？ | M06 登记了该需求但未落地（M06 §8.4）。M07 依赖它把 §4.4 的约束变成可执行的 | 读 `IamPermissionCatalogTest` 的第四个测试方法 |
-| Q4 | M03 的 `VisibleMenuAssembler` 是否支持「顶级菜单 + 无子菜单」的形态？ | §11.2 的 `requirement` 菜单是**顶级且无子菜单**（与 M06 的 `project` 有 `project-list` / `project-my` 两个子菜单不同） | 读 `VisibleMenuAssembler`；或参考 M05 的 `audit` 菜单（M05 是否有顶级无子菜单的形态） |
-| Q5 | 前端 `Can` 组件是否支持「非权限点」的条件（如 `asGovernor`）？ | §11.3 的按钮需要同时看权限点、`allowedActions`、`myRole`、`asGovernor` 四个来源 | 读 `frontend/src/modules/project/` 下的 `Can` 用法；M06 的 `07-ui-pages.md` §7.2 提到「按钮 → 权限点 + 项目角色（两层都要）」 |
+> **✅ 已全部查证（2026-09-21）**。结论见下表「查证结论」列，完整依据见 `10-open-questions.md` §4.3。
 
-> **Q1 是阻塞项**：它决定 M07 能否交付。**Q2 与 Q3 影响测试的可行性**，
-> **Q4 与 Q5 影响前端实现**，都不影响本文档的权限矩阵本身。
+| # | 事项 | 为什么重要 | 验证方式 | **查证结论（2026-09-21）** |
+|---|---|---|---|---|
+| Q1 | M06 是否接受新增 `ProjectVisibilityFacade`（`01-module-design.md` §12 的硬前置）？ | 若不接受，§7 的整个可见性方案要重做 | 评审 M06 的 `04-api-contract.md`；查 `com.nexora.project.api` 下是否新增了该接口 | **【已交付，假设一致】** 提交 `07d3404` 新增 `ProjectVisibilityFacade.java` / `VisibleProjects.java`，**与本文档 §7 的假设逐字一致**。**可见性方案不需要重做，硬前置已解除**（M06 侧文档待补，见 `10-open-questions.md` §3 R1） |
+| Q2 | `ModuleGuardInterceptor` 把哪些 HTTP 方法视为「写」？ | §1.4 与 §12.1 #22 依赖这个判定。`PUT` / `PATCH` / `DELETE` 必须都被视为写 | 读 `com.nexora.core.module.ModuleGuardInterceptor` 的实现（M06 已用它，但 M06 没有 `PUT` 之外的写方法场景需要验证） | **【非安全方法即写】** `ModuleGuardInterceptor.java:79-85`：只放行 `GET` / `HEAD` / `OPTIONS` / `TRACE`，**其余全部视为写**（含 `PUT` / `PATCH` / `DELETE` / `POST`）。**判定成立**。<br>**⚠️ 注册范围**：`:37-40` 要求「限定在本模块的 API 前缀上」——M07 必须限定 `/api/v1/requirements/**` |
+| Q3 | `IamPermissionCatalogTest` 的第四个测试（企业级角色不持有系统管理权限）是否已扩展？ | M06 登记了该需求但未落地（M06 §8.4）。M07 依赖它把 §4.4 的约束变成可执行的 | 读 `IamPermissionCatalogTest` 的第四个测试方法 | **【测试存在，但未扩展】** `backend/Nexora_App/src/test/java/com/nexora/iam/IamPermissionCatalogTest.java:112-130` 确有第 4 个 `@Test`（`企业级角色不持有系统权限()`），但断言仍是 `noneMatch(code -> code.startsWith("system:"))`——**只覆盖 `system:`**，因此 **§4.4 的 `requirement:*` 约束同样没有测试保护**（与 M06 §8.4 的判断一致）。<br>**⚠️ 建议**：与其写「不持有 `system:*` 与 `project:*` 与 `requirement:*`」（每加模块都要改），不如改为 **「企业级角色只持有 `organization:*`」**——与 `IamPermissionCatalog.java:96` 的 `ORG_LEVEL_CROSS = List.of("organization:")` **同源**，**新增模块时自动覆盖** |
+| Q4 | M03 的 `VisibleMenuAssembler` 是否支持「顶级菜单 + 无子菜单」的形态？ | §11.2 的 `requirement` 菜单是**顶级且无子菜单**（与 M06 的 `project` 有 `project-list` / `project-my` 两个子菜单不同） | 读 `VisibleMenuAssembler`；或参考 M05 的 `audit` 菜单（M05 是否有顶级无子菜单的形态） | **【支持】** `VisibleMenuAssembler.java:69-87` 的 `filterNode`：**只有 `DIRECTORY` 类型**才会因「无可见子级」而被丢弃（`return children.isEmpty() ? null : ...`）；非目录类型走 `granted` 判定后**即使 `children` 为空也照常返回**。`MenuEntity.java:29-30` 的 `type` 取值为 `DIRECTORY` / `MENU` / `BUTTON`。<br>**✅ 实现指引**：M07 的 `requirement` 菜单**只要 `type = 'MENU'` 即可**（不要建 `DIRECTORY`）。建议在 §11.2 注明这一依赖，否则后来者可能误以为「顶级必须建目录」 |
+| Q5 | 前端 `Can` 组件是否支持「非权限点」的条件（如 `asGovernor`）？ | §11.3 的按钮需要同时看权限点、`allowedActions`、`myRole`、`asGovernor` 四个来源 | 读 `frontend/src/modules/project/` 下的 `Can` 用法；M06 的 `07-ui-pages.md` §7.2 提到「按钮 → 权限点 + 项目角色（两层都要）」 | **【不支持】** `frontend/src/app/permissions/Can.tsx:5-11` 的 `CanProps` **只有 `permission: string`**，无角色维度。<br>**✅ 建议形态**：`Can`（横向能力）+ `RequirementRoleGuard`（纵向身份）**嵌套**，照 M06 的 `ProjectRoleGuard` 形态（它是纯展示组件，`role` 由 prop 传入；`≥ OWNER` 用 `fieldset[disabled]` 强制禁用、`≥ MEMBER` 直接不渲染——**M07 若沿用这个两档行为需在文档写明**）。<br>**⚠️ 关键**：M06 的 `ProjectContext` **不含 `governor`**（`project-context.ts:31-36` 明确说明 `ProjectDetailResponse` 没有该字段）→ **M07 的 `asGovernor` 必须由 M07 自己的响应/上下文提供** |
+
+> ~~**Q1 是阻塞项**：它决定 M07 能否交付。~~
+> **✅ 2026-09-21 状态更新：Q1–Q5 全部查证完毕。**
+> **Q1 的阻塞项已解除**（Facade 已交付，且与假设逐字一致）——**M07 的权限矩阵本身不需要改动**。
+> **Q2 确认无误**；**Q3 需要 M07 推动 M03 扩展测试**（建议改为白名单写法）；
+> **Q4 确认支持**（`type = 'MENU'`）；**Q5 确认不支持**（需自建角色守卫，且 `asGovernor` 须自供）。

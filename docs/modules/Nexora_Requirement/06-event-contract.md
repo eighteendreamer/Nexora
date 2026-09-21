@@ -649,13 +649,18 @@ M07 发布 12 个事件，订阅 0 个
 
 ## 10. 需查证事项（**不要当成已知事实使用**）
 
-| # | 事项 | 为什么重要 | 验证方式 |
-|---|---|---|---|
-| Q1 | `@EnableAsync` 是否已生效（`@ApplicationModuleListener` 的 `@Async` 依赖它）？ | 若未生效，事件会**同步**投递（在发布方的事务线程里），§6.1 的「订阅方读不到未提交数据」的前提会变 | **M06 已查证过该项**（M06 的 `10-open-questions.md` Q5）→ **直接引用 M06 的结论**，不重复查证 |
-| Q2 | M06 是否有 `ProjectArchivedEvent`？ | §4.2.2 的分析假设「即使有，M07 也不订阅」。若 M06 没有这个事件，该节的分析是**防御性**的 | 查 `com.nexora.project.domain.event` 包下的类清单 |
-| Q3 | M06 是否已落实「M02/M04 的文档修正」（M06 的 §8.2 的必做项）？ | §8.2 里「M04/M02 的 `06-event-contract.md` §4 需修正」是 M06 提出的，**若 M06 已做，M07 只需引用**；若未做，M07 要一并做 | 查 M04/M02 的 `06-event-contract.md` §4 是否还有「M05 订阅本模块全部事件」的表述 |
-| Q4 | M05 的 `06-event-contract.md` 是否已有「业务模块审计走端口」的平台级结论？ | §8.3 的建议依赖它 | 查 M05 的 `06-event-contract.md` §3 是否有该结论 |
-| Q5 | `CommandSupport.publish` 的具体签名 | §3.5 依赖它（`publish(ApplicationEventPublisher publisher, List<Object> events)`） | **已在 M06 的文档里确认**（`CommandSupport` 112 行，含 `publish` 方法）→ **直接引用** |
+> **✅ 已全部查证（2026-09-21）**。结论见下表「查证结论」列，完整依据见 `10-open-questions.md` §4.4。
 
-> **Q1 与 Q5 的结论已可从既有代码/M06 文档确认**，无需重复查证。
-> **Q2 / Q3 / Q4 需要在编码前确认**——它们影响 §8.2 的「需要同步修改的其它模块文档」清单。
+| # | 事项 | 为什么重要 | 验证方式 | **查证结论（2026-09-21）** |
+|---|---|---|---|---|
+| Q1 | `@EnableAsync` 是否已生效（`@ApplicationModuleListener` 的 `@Async` 依赖它）？ | 若未生效，事件会**同步**投递（在发布方的事务线程里），§6.1 的「订阅方读不到未提交数据」的前提会变 | **M06 已查证过该项**（M06 的 `10-open-questions.md` Q5）→ **直接引用 M06 的结论**，不重复查证 | **【未生效（M06 已查证，本次复核一致）】** 全仓 `@EnableAsync` **0 处**（含 `src/test`）；`application*.yml` 无相关配置。M06 `10-open-questions.md:149` 的结论：「注解确实 meta-annotate 了 `@Async`，但仓库无 `@EnableAsync` → `@Async` 是 no-op → 监听器在『原请求线程』同步执行 → `TenantContext`（ThreadLocal）仍在」。<br>**✅ M07 引用 M06 结论的做法正确**，无需重复查证。**⚠️ 引用时不要连带引用 `06-event-contract.md:630` 那句「也未引入 `spring-modulith-starter-core`」的错误表述**（M06 已记录该事实错误） |
+| Q2 | M06 是否有 `ProjectArchivedEvent`？ | §4.2.2 的分析假设「即使有，M07 也不订阅」。若 M06 没有这个事件，该节的分析是**防御性**的 | 查 `com.nexora.project.domain.event` 包下的类清单 | **【有】** `backend/modules/Nexora_Project/src/main/java/com/nexora/project/domain/event/` 下有 `ProjectArchivedEvent.java`（同包共 12 个事件）。**因此 §4.2.2 的分析确实是防御性的**（如该节所述）——**表述正确，无需改动**。<br>**✅ 建议**：在 §4.2.2 补一句「已核对：M06 确有该事件，M07 选择不订阅的理由与它是否存在无关」 |
+| Q3 | M06 是否已落实「M02/M04 的文档修正」（M06 的 §8.2 的必做项）？ | §8.2 里「M04/M02 的 `06-event-contract.md` §4 需修正」是 M06 提出的，**若 M06 已做，M07 只需引用**；若未做，M07 要一并做 | 查 M04/M02 的 `06-event-contract.md` §4 是否还有「M05 订阅本模块全部事件」的表述 | **【M04 已修正；M02 无该表述】** ① `docs/modules/Nexora_System/06-event-contract.md:116`：「> 上表原先写『M05 订阅本模块全部事件』，**这与实现不符，且照做会出错**。」` :127`：「而不是『M05 订阅了这个事件』。真正订阅 M05 的只有需要跨模块联动的场景，」；② `docs/modules/Nexora_Organization/06-event-contract.md` **全文无该表述**（`grep "M05 订阅\|订阅本模块全部事件"` 命中 0 处），其 `## 4.` 为「待评审确认」。<br>**✅ 建议**：§8.2 的清单中 **M04 一项标记为已完成、M02 一项删除**（该表述本就不存在） |
+| Q4 | M05 的 `06-event-contract.md` 是否已有「业务模块审计走端口」的平台级结论？ | §8.3 的建议依赖它 | 查 M05 的 `06-event-contract.md` §3 是否有该结论 | **【有，以决策流程形式】** `docs/modules/Nexora_Audit/06-event-contract.md:129` = `### 3.3 未来模块的判定流程（给 M06+ 的指导）`，决策树明确：「动作发生在命令服务 / 应用服务里？→ 用机制 A：`CommandSupport.audit(auditPublisher, ...)` ✅ **默认**」；「动作发生在拦截器 / Filter / 异步链路 / Agent 回调里？→ 用机制 B：发领域事件，M05 订阅 → **必须先在 06-event-contract.md 登记**」。<br>**✅ 建议**：把 §8.3 的「**建议**上升为平台级约定」改为「**M05 §3.3 已是平台级指导**（一手来源：`Nexora_Audit/06-event-contract.md:129`），M07 按机制 A 执行」 |
+| Q5 | `CommandSupport.publish` 的具体签名 | §3.5 依赖它（`publish(ApplicationEventPublisher publisher, List<Object> events)`） | **已在 M06 的文档里确认**（`CommandSupport` 112 行，含 `publish` 方法）→ **直接引用** | **【一致】** `backend/Nexora_Core/src/main/java/com/nexora/core/command/CommandSupport.java:72-73`：`public static void publish(ApplicationEventPublisher publisher, List<Object> events) { events.forEach(publisher::publishEvent); }`——**与 §3.5 引用的签名逐字一致**。<br>**✅ 附带发现**：同类还有 `requireConfirmed(boolean confirmed, String action)`（`:56`）——M07 的「高危操作二次确认」**可直接复用**，不必自建 |
+
+> **2026-09-21 状态更新：Q1–Q5 全部查证完毕，且结论全部支持本稿的设计。**
+> **Q1 与 Q5 的结论已可从既有代码/M06 文档确认**（原判断正确）；
+> **Q2 / Q3 / Q4 的结论**：Q2 确认 M06 有该事件（防御性分析成立）；
+> Q3 只需更新 §8.2 的清单状态；Q4 确认 M05 已有平台级指导。
+> **本节没有任何一项需要改动 M07 的事件设计。**

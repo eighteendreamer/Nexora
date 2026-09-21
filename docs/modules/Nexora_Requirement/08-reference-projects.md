@@ -182,9 +182,9 @@ License：AGPL-3.0
 | **Issue**（工作项） | **拆成两个模块**：M07 `requirement` + M08 `task` / `issue` | 高 | **这是本模块最重要的分歧**（§0.2）。Plane 的 Issue 是一个实体承载所有粒度；本项目的 §17 与 §18 把它们分成两个模块——**因为「需要评审才能立项的内部需求」与「执行用的任务」在权限、状态机、生命周期上完全不同**（需求要评审、任务不要） |
 | **Issue.parent**（自引用成树） | `requirement.parent_id` + `path`（物化路径）+ `depth` | 高 | **机制借鉴，实现不同**：Plane 用自引用外键（递归查询）；本项目额外物化 `path` 与 `depth`——**因为 M02 的部门子树已经踩过「递归 CTE 在列表页性能不可控」的坑**，`path` 前缀匹配可走索引（`03-database-design.md` §3） |
 | **State**（项目级可配置状态） | **不做**，用 §17 的 8 态固定枚举 | 高 | Plane 的 State 是**每个项目可以有自己的状态列表**（且含 `group` 分组）。本项目**不采纳**：① §17 已明确 8 态；② M04 的 `sys_custom_status` 只有定义、无 Facade、无取值存储（M06 的 D7 已确立同一判断） |
-| **IssueType**（工作区级可配置工作项类型） | **不做**，用固定 3 值 `RequirementType`（`EPIC` / `STORY` / `SUBTASK`） | 中 | 可配置的类型会让**「类型 ↔ `depth` 的对应关系」无法静态校验**——本项目的 `depth` 约束依赖类型固定（`02-domain-model.md`）。**需查证 P7**：Plane 是否真有 `IssueType`、其默认取值是否含 Epic |
-| **IssueComment** | `requirement_comment`（**一级回复**） | 高 | **差异**：本项目只支持**一级回复**（用 `COALESCE(parent_comment_id, id)` 聚合，`02-domain-model.md`）。Plane 的嵌套层级~~**需查证**~~（P10）。**理由**：多级嵌套评论在 UI 上无法表达，且「回复的回复」在讨论需求时没有额外价值 |
-| **IssueAttachment** | `requirement_attachment`（**只存 `storage_key`**） | 高 | **差异**：本项目**不存 URL**（`02-domain-model.md` §附件）。理由：存 URL 会把「文件存在哪」这一事实分散到数据库里，且 URL 会过期。Plane 是**存文件还是存链接**~~**需查证**~~（P11） |
+| **IssueType**（工作区级可配置工作项类型） | **不做**，用固定 3 值 `RequirementType`（`EPIC` / `STORY` / `SUBTASK`） | 中 | 可配置的类型会让**「类型 ↔ `depth` 的对应关系」无法静态校验**——本项目的 `depth` 约束依赖类型固定（`02-domain-model.md`）。~~**需查证 P7**：Plane 是否真有 `IssueType`、其默认取值是否含 Epic~~ **已查证（P7，2026-09-21）**：Plane **确有** `IssueType`，且确为**工作区级**（`BaseModel` + `workspace` FK）；**「Epic」不是它的一个取值，而是一个布尔标记** `is_epic = BooleanField(default=False)`。**因此本行的结论（不做可配置类型）成立，但「Plane 有独立 Epic 实体」的隐含假设不成立**——详见 §3.2 的 P7 行与 §3.3 |
+| **IssueComment** | `requirement_comment`（**一级回复**） | 高 | **差异**：本项目只支持**一级回复**（用 `COALESCE(parent_comment_id, id)` 聚合，`02-domain-model.md`）。~~Plane 的嵌套层级 **需查证**（P10）~~ **已查证（P10，2026-09-21）**：**Plane 支持嵌套**——`IssueComment.parent = ForeignKey("self", on_delete=CASCADE, null=True, blank=True)`，模型层**无层级限制**。**因此本项目的「一级回复」是主动收缩，不是跟随 Plane**。**理由**：多级嵌套评论在 UI 上无法表达，且「回复的回复」在讨论需求时没有额外价值。**补充**：Plane 的 `IssueComment` 只有 `edited_at` 时间戳 + `ChangeTrackerMixin`，**无独立编辑历史模型**——若本项目将来要做评论编辑历史，**没有可借鉴的实现** |
+| **IssueAttachment** | `requirement_attachment`（**只存 `storage_key`**） | 高 | ~~**差异**：本项目**不存 URL**（`02-domain-model.md` §附件）。理由：存 URL 会把「文件存在哪」这一事实分散到数据库里，且 URL 会过期。Plane 是**存文件还是存链接** **需查证**（P11）~~ **已查证（P11，2026-09-21）**：**Plane 也「不存 URL」**——`IssueAttachment.asset` 是 Django `FileField`（存文件本身），存储路径由 `upload_to` 回调**隐式生成**（`{workspace.id}/{uuid4}-{filename}`），URL 由 `FileAsset.asset_url` **运行时拼出、不落库**。<br>**因此本行的定性应从「差异」改为「机制借鉴，实现不同」**：两者都「库里不存 URL」；区别只是**表达方式**（Plane 用存储后端 + `FileField`，本项目用显式的 `storage_key` 字符串列）。**理由仍成立**：显式 `storage_key` 让「文件存在哪」这一事实集中在应用层，且不绑定具体的存储后端实现 |
 | **IssueLink**（工作项之间的关联） | **不做** | 中 | §17 只要求「需求关联项目 / 任务 / 测试用例」——那是**跨模块引用**（`project_id` / `task_id` / `test_case_id` 列），**不是同表工作项之间的关联**。Plane 的 IssueLink 的具体形态~~**需查证**~~（本稿不对它做断言，见 §3.2 的边界声明）——**不照搬的理由是「§17 只要求跨模块关联」，与 Plane 的做法无关** |
 | **IssueActivity**（工作项活动流） | `requirement_change_log`（**结构化 `ChangeSet`**） | 中 | **同名不同物**（§1.1.1）。本项目的变更记录是**字段级 before/after**，可查询、可审计（`01-module-design.md` §4.6）。Plane 的活动流形态~~**需查证**~~（本文档的 P 清单未覆盖 `IssueActivity`，本稿不对它做任何断言）——**本项目的选择不依赖 Plane 的做法** |
 | **Cycle**（时间盒迭代） | **不做**（属 M06 的 `project_cycle`） | 高 | §17 未要求需求挂迭代 |
@@ -197,17 +197,20 @@ License：AGPL-3.0
 
 ### 3.2 M07 需要新查证的 5 处（**编码阶段的第一步**）
 
-> **状态：全部为【未核对】**。M06 只核对了 Project 侧（P1–P6），**Issue 侧未核对**。
-> 核对路径：`apps/api/plane/db/models/`（分支 `preview`）——**具体文件名需在核对时确认**，
-> 下表给出的是**推测的文件名**，不得作为结论引用。
+> **已查证（2026-09-21）**：已用 **Plane 官方仓库源码**核对（一手来源，**未使用任何博客或二手总结**）。
+> **核对版本**：分支 `preview`，commit `02c19e1341d93141e8ad7b3278298adce208bafc`；
+> 路径 `apps/api/plane/db/models/`、`apps/api/plane/api/serializers/`、`apps/api/plane/app/serializers/`、
+> `apps/api/plane/api/views/`。
+> **完整结论（含逐字引用与链接）见 `10-open-questions.md` §2。其中 P7 使本文档 §3.3 的一处断言失效**（见 §3.3）。
+> **一处「无法核对」**：`IssueType` 的默认种子数据未穷举迁移文件确认，但不影响任何决策（见 `10-open-questions.md` §2.2）。
 
-| # | 需查证 | 为什么 M07 关心 | 结论 | 推测的依据路径 |
+| # | 需查证 | 为什么 M07 关心 | 结论 | 依据（一手源码） |
 |---|---|---|---|---|
-| **P7** | Plane 是否有**独立的 Epic 实体**，还是只有 `Issue.parent` 自引用 + 可配置 `IssueType`？ | **直接决定 `01-module-design.md:301` 那句「与 Plane 的 Epic/Issue 两级 + 子 Issue 一致」是否成立**（§3.3） | **【未核对】** | `issue.py`、`issue_type.py`（文件名待确认） |
-| **P8** | Plane 的 `Issue.parent` 是否有**深度限制**？是否做**环检测**？ | 决定本项目的 3 层上限与 `path.isAncestorOf` 环检测**是「与 Plane 一致」还是「主动收缩」**（§3.3、D115） | **【未核对】** | `issue.py` |
-| **P9** | Plane 的 `State` 的 **`group` 取值集合**是什么？「状态是否可跨 group 直接跳转」？ | 决定本项目「不允许跳步但允许 `SUBMITTED → APPROVED`」这一判断**是否有先例**（`02-domain-model.md` 的状态流转表） | **【未核对】** | `state.py` |
-| **P10** | Plane 的 `IssueComment` 是否支持**多级嵌套**？是否有编辑历史？ | 决定本项目「一级回复」是**收缩**还是**跟随**（§3.1 的 IssueComment 行） | **【未核对】** | `issue.py`（Comment 定义位置待确认） |
-| **P11** | Plane 的 `IssueAttachment` 是**存文件还是存链接**？是否有类似 `storage_key` 的概念？ | 决定本项目「只存 `storage_key`、不存 URL」的表述方式（§3.1 的 IssueAttachment 行） | **【未核对】** | `issue.py`、`asset.py`（待确认） |
+| **P7** | Plane 是否有**独立的 Epic 实体**，还是只有 `Issue.parent` 自引用 + 可配置 `IssueType`？ | **直接决定 `01-module-design.md:301` 那句「与 Plane 的 Epic/Issue 两级 + 子 Issue 一致」是否成立**（§3.3） | **Plane 没有独立 Epic 实体。**「Epic」只是工作区级可配置 `IssueType` 上的布尔标记 `is_epic`；工作项层级**只有一条机制**：`Issue.parent` 自引用外键，**无层级数语义** → **`01-module-design.md:301` 的断言不成立**（§3.3 的第二分支，必须改写） | `db/models/` 31 个文件**无 `epic.py`**；`issue.py` 的 17 个模型类**无 `Epic`**，`parent = ForeignKey("self", ...)`，`type = ForeignKey("db.IssueType", ...)`（字段名是 `type`）；`issue_type.py`：`IssueType(BaseModel)` 含 `is_epic = BooleanField(default=False)`、`level = FloatField(default=0)`，另有 `ProjectIssueType(ProjectBaseModel)` 带 `level` |
+| **P8** | Plane 的 `Issue.parent` 是否有**深度限制**？是否做**环检测**？ | 决定本项目的 3 层上限与 `path.isAncestorOf` 环检测**是「与 Plane 一致」还是「主动收缩」**（§3.3、D115） | **都没有。**（已核对的四层内）`parent` 只做「父项必须属于同一项目 / 同工作区」的**引用有效性**校验；**无 `depth` 字段、无深度限制、无环检测** → 本项目的 3 层与环检测是**主动收缩 / 主动加固**（D115 的表述现在有依据） | 模型层 `Issue.save()` 只做默认 state / `completed_at` / `strip_tags` / `sequence_id` / `sort_order`，**无 parent 逻辑**；`api/serializers/issue.py` 的 `validate()` 仅 `filter(workspace_id, project_id, pk=parent).exists()`；`app/serializers/issue.py` 的 `IssueCreateSerializer.validate()` 仅同项目存在性；`api/views/issue.py` 中 `parent` 只用于 `filter(parent=OuterRef("id"))` 子项计数。**边界**：未穷举 `utils/`、`bgtasks/`、`app/views/` 全文 |
+| **P9** | Plane 的 `State` 的 **`group` 取值集合**是什么？「状态是否可跨 group 直接跳转」？ | 决定本项目「不允许跳步但允许 `SUBMITTED → APPROVED`」这一判断**是否有先例**（`02-domain-model.md` 的状态流转表） | **取值 6 个**：`backlog` / `unstarted` / `started` / `completed` / `cancelled` / `triage`。**Plane 不校验状态跨 group 跳转**——任意状态可直改 → 本项目的状态机**没有先例**，是主动加固 | `state.py`：`class StateGroup(models.TextChoices)` 恰为上述 6 值；`State.group = CharField(choices=StateGroup.choices, default=StateGroup.BACKLOG, max_length=20)`；`DEFAULT_STATES` 逐一对应该 6 个 group。序列化器侧只校验「state 属于当前项目」，**无 `state.group` 的读取与比较、无流转规则** |
+| **P10** | Plane 的 `IssueComment` 是否支持**多级嵌套**？是否有编辑历史？ | 决定本项目「一级回复」是**收缩**还是**跟随**（§3.1 的 IssueComment 行） | **支持嵌套**（`parent` 自引用，模型层无层级限制）→ 本项目的「一级回复」是**收缩**，不是跟随。**编辑历史**：只有 `edited_at` 时间戳 + `ChangeTrackerMixin`，**无独立历史模型**（对比 `Issue` 有 `IssueDescriptionVersion`，Comment **没有**） | `issue.py`：`class IssueComment(ChangeTrackerMixin, ProjectBaseModel)` 含 `parent = ForeignKey("self", on_delete=CASCADE, null=True, blank=True, related_name="parent_issue_comment")`、`edited_at = DateTimeField(null=True, blank=True)`、`TRACKED_FIELDS = ["comment_stripped","comment_json","comment_html"]`；另 `attachments = ArrayField(URLField(), size=10, ...)`（**评论内附件是 URL 数组**，与 `IssueAttachment` 的 `FileField` 机制不同） |
+| **P11** | Plane 的 `IssueAttachment` 是**存文件还是存链接**？是否有类似 `storage_key` 的概念？ | 决定本项目「只存 `storage_key`、不存 URL」的表述方式（§3.1 的 IssueAttachment 行） | **存文件本身（`FileField`），不存 URL。**「存储键」由 `upload_to` 回调**隐式生成**（`{workspace.id}/{uuid4}-{filename}`），**无独立 `storage_key` 列** → **与 M07 是同类思路（都「库里不存 URL」），不是「差异」**（§3.1 该行的定性需修正） | `issue.py`：`IssueAttachment(ProjectBaseModel)` 含 `asset = FileField(upload_to=get_upload_path, validators=[file_size])`；`asset.py`：`FileAsset(BaseModel)` 同为 `asset = FileField(upload_to=get_upload_path, max_length=800)`，含 `entity_type` / `entity_identifier` / `size` / `is_uploaded` / `storage_metadata`，并有**动态生成**的 `asset_url` 属性（URL **不落库**） |
 
 > **这 5 处不是「为了完整而查」**：P7 影响**一处已写下的断言**（`01-module-design.md:301`），
 > P8–P11 影响的是**决策的理由表述**。M06 的教训（E3/E6）证明：
@@ -218,14 +221,18 @@ License：AGPL-3.0
 
 | 陈述 | 出现在 | 处理 |
 |---|---|---|
-| Plane 的 `IssueActivity` 是「渲染用的 HTML 活动流」 | §1.1.1、§3.1 | **已标注「需查证」**。**本项目的选择（结构化 `ChangeSet`）不依赖这一陈述**——它的理由是「前端要渲染字段级对比视图」+ M05 的审计可检索要求（`01-module-design.md` §4.6） |
-| Plane 的 `IssueLink` 用于 blocked by / relates to | §3.1、§3.5 第 9 条 | **已标注「需查证」**。**不照搬的理由是「§17 只要求跨模块关联」**，与 Plane 的 `IssueLink` 具体形态无关 |
+| Plane 的 `IssueActivity` 是「渲染用的 HTML 活动流」 | §1.1.1、§3.1 | **已标注「需查证」**。**本项目的选择（结构化 `ChangeSet`）不依赖这一陈述**——它的理由是「前端要渲染字段级对比视图」+ M05 的审计可检索要求（`01-module-design.md` §4.6）。<br>**2026-09-21 补充核对**：`IssueActivity` **确为 `db/models/issue.py` 中的模型类**（`ProjectBaseModel` 子类），但**本次未逐字核对它的字段形态**——该陈述**仍为「未核对」**，不影响任何决策 |
+| Plane 的 `IssueLink` 用于 blocked by / relates to | §3.1、§3.5 第 9 条 | **已标注「需查证」**。**不照搬的理由是「§17 只要求跨模块关联」**，与 Plane 的 `IssueLink` 具体形态无关。<br>**2026-09-21 补充核对**：`IssueLink` **确为 `db/models/issue.py` 中的模型类**（`ProjectBaseModel` 子类），同文件另有 `IssueRelation` 与 `IssueRelationChoices(models.TextChoices)`（关系类型的枚举，**未逐字核对取值**）——该陈述**仍为「未核对」**，不影响任何决策 |
 | Plane 的 `Draft` 是「独立表」 | §3.1 的 Draft 行 | **本稿没有断言 Plane 的做法**——只说明「本项目不做独立实体，`DRAFT` 是状态」 |
 | Plane 的 `IssueView` 细节 | §3.1 的 View 行 | **本稿只引用 M06 已核对的 P2 结论**（`IssueView(WorkspaceBaseModel)`、无顶层 `layout`），属**已核对** |
 
 > **这张表的用途**：让评审者能一眼看出「本文档里哪些 Plane 陈述是有据的、哪些是无据的」。
-> **无据的陈述必须能被删掉而不影响任何决策**——上表三行都满足这一点（已逐条说明「选择不依赖它」）。
+> **无据的陈述必须能被删掉而不影响任何决策**——上表各行都满足这一点（已逐条说明「选择不依赖它」）。
 > 这就是「不编造」的可操作定义：**不是「不写没有依据的话」，而是「没有依据的话不能成为决策的理由」**。
+>
+> **2026-09-21 状态更新**：**P7–P11 已全部查证**（§3.2，一手源码）；
+> 上表两行（`IssueActivity` / `IssueLink`）**仍为未核对**——本次只确认了它们**存在**，
+> 未核对字段形态，**故本文档对它们不做任何断言**（与 P7–P11 无关，见 `10-open-questions.md` §7）。
 
 ### 3.3 层级结构：**兑现 `01-module-design.md:301` 的引用**
 
@@ -236,16 +243,26 @@ License：AGPL-3.0
 **本稿必须诚实说明**：那句话是**在未核对 Plane Issue 侧源码的情况下写的**（M06 只核对了 Project 侧）。
 它引用的正是本节，因此本节的任务是**把这个引用兑现或推翻**。
 
+> **✅ 已兑现（2026-09-21）**：P7 的结论是**「Plane 无独立 Epic 实体」**——
+> 见 §3.2 的 P7 行（一手来源：`db/models/` 无 `epic.py`；`issue_type.py` 的 `is_epic = BooleanField(default=False)`）。
+> 因此走**下表第二分支**：`01-module-design.md:301` **必须改写**。
+> **P8 补充**：Plane 的 `Issue.parent` **无深度限制**（即**无限层**），
+> 这正印证了本节下面「为什么这个区分重要」的预判——**决策未被误锁死的前提是理由写对**。
+
 **P7 的两种可能，以及各自需要改什么**：
 
 | 若 P7 的结论是 | 则 `01-module-design.md:301` 的表述 | 需要改什么 |
 |---|---|---|
-| Plane **有**独立 Epic 实体（或 `IssueType` 的默认取值含 Epic） | **成立**（方向正确），但应精确化为「与 Plane 的 Epic / Issue / Sub-issue 三级一致」，并附源码链接与核对日期 | 只补依据，**决策不变** |
-| Plane **无** Epic，只有 `Issue.parent` 自引用 + 可配置 `IssueType` | **不成立**，必须改写为：「**与 Plane 的『工作项可自引用成树』这一机制一致；本项目把它收紧为 3 层——3 层是本项目的主动收缩，不是跟随 Plane**」 | ① 改 `01-module-design.md:301` 的措辞；② **把「3 层」的理由从「与 Plane 一致」改为「本项目的主动收缩」** |
+| ~~Plane **有**独立 Epic 实体（或 `IssueType` 的默认取值含 Epic）~~ **【已排除】** | ~~**成立**（方向正确），但应精确化为「与 Plane 的 Epic / Issue / Sub-issue 三级一致」，并附源码链接与核对日期~~ | ~~只补依据，**决策不变**~~ |
+| **Plane 无 Epic，只有 `Issue.parent` 自引用 + 可配置 `IssueType`** ← **【2026-09-21 核对结论：本分支成立】** | **不成立**，必须改写为：「**与 Plane 的『工作项可自引用成树』这一机制一致；本项目把它收紧为 3 层——3 层是本项目的主动收缩，不是跟随 Plane**」 | ① 改 `01-module-design.md:301` 的措辞；② **把「3 层」的理由从「与 Plane 一致」改为「本项目的主动收缩」** |
 
 **为什么这个区分重要**：如果理由是「Plane 也是 3 层」，而 Plane 实际上是**无限层**，
 那么将来评审者会认为「放开到 4 层是偏离参考项目」——**理由是错的，决策就会被误锁死**。
 这与 M06 的 **E6**（`04-api-contract.md` D59 把「主动收缩」错写为「与 Plane 一致」）是**同一类错误**。
+
+> **本次核对证实了这一预判**：Plane 的 `Issue.parent` **确为无限层**（无深度限制、无环检测，
+> 见 §3.2 的 P8 行）。因此**第二分支成立，改写必须执行**（已回写 `01-module-design.md:301`）。
+> 这条「理由写错比结论写错更危险」的纪律**第二次发挥作用**（第一次是 M06 的 E6）。
 
 **本项目 3 层的真实理由**（引用 `01-module-design.md` §4.2.1，**这三条都不依赖 Plane**）：
 
@@ -253,20 +270,27 @@ License：AGPL-3.0
 |---|---|
 | 无限层的树最终会被当成「任务列表」用 | 那是 M08 的职责。需求树的作用是**表达范围**，不是**排期**。层数一深，用户就会往里塞任务 |
 | 移动时的子树批量更新代价随深度与广度增长 | 3 层 + 单项目数百需求的规模下，一次移动最多更新几百行，在事务内可接受 |
-| 3 层已经能表达「方向 → 需求 → 执行项」 | 表达力已够（**这一条才是「与 Plane 一致」能说的部分**，且只在 P7 结论支持时才说） |
+| 3 层已经能表达「方向 → 需求 → 执行项」 | 表达力已够（~~**这一条才是「与 Plane 一致」能说的部分**~~ **已改为：这是本项目自己的表达力判断，与 Plane 的层数无关**） |
 
 **层级与 M08 的边界（这是「为什么本项目不能照搬 Plane 的无限层」的实质原因）**：
 
 | | Plane | 本项目 |
 |---|---|---|
-| 一个实体承载所有层级 | ✅ Issue 树（可无限层） | ❌ M07 `requirement`（3 层）+ M08 `task`（**另一个模块**） |
-| 为什么 | Plane 没有「需求」与「任务」的**模块边界**——都是一个 Issue，靠 `IssueType` 区分 | 本项目的 M07 / M08 是**两个模块、两个聚合、两套权限点**（`requirement:*` vs `task:*`）。**若 M07 允许无限层，用户会把任务写进需求树，M08 就没有存在意义** |
+| 一个实体承载所有层级 | ✅ Issue 树（**可无限层——已核对，无深度限制**） | ❌ M07 `requirement`（3 层）+ M08 `task`（**另一个模块**） |
+| 为什么 | Plane 没有「需求」与「任务」的**模块边界**——都是一个 Issue，靠 `IssueType` 区分（**「Epic」只是 `is_epic` 布尔标记，不是实体**） | 本项目的 M07 / M08 是**两个模块、两个聚合、两套权限点**（`requirement:*` vs `task:*`）。**若 M07 允许无限层，用户会把任务写进需求树，M08 就没有存在意义** |
 | 代价 | 无 | 「需求树 → 任务」的转换需要一次**显式操作**。本阶段**不做自动转换**（§3.5 第 6 条）——用户手工建任务，或等 M08 提供 Facade |
 
 > **这一节的方法论价值**：一个设计决策**引用了参考项目**时，
 > 必须能回答「如果参考项目其实不是这样，这个决策还成立吗」。
 > 本节给出的答案是：**成立**（三条理由都不依赖 Plane）——
 > 但**表述必须改**。**能回答这个问题的引用才是有价值的引用。**
+>
+> **2026-09-21 追加的教训**：本节写下这个问题时，答案还是**假设**；核对后它变成了**事实**。
+> 一个值得注意的细节是：**P7 的两种可能中，「Plane 有 Epic」那一分支的措辞是错的**——
+> Plane 即使「有 Epic」也不是「独立实体 + 两级」，而是「单一实体 + `is_epic` 标记 + 无限层」。
+> 这说明**「两种可能」这种预案本身也会失真**：它把「Epic 是否存在」当成唯一变量，
+> 而真实情况是「Epic 的**表达方式**」与「层数**限制**」是两个独立维度。
+> **后续写「两种可能」时，应把每个分支的措辞也标为待核对**，而不是预先写好。
 
 ### 3.4 采纳：「一个工作项 = 一个详情页 + 属性区」的信息架构
 
@@ -280,7 +304,12 @@ License：AGPL-3.0
 > **与 M06 的信息架构差异**（M06 的 `08-reference-projects.md` §3.3 已记录）：
 > M06 的「项目 = 容器 + 若干视角」这一条 M07 **完全复用**——M07 的项目内需求页
 > 就是通过 M06 的 `projectTabs` 机制挂到 `/projects/:id/` 下的（`07-ui-pages.md` §2）。
-> **但「Tab 能贡献、路由不能贡献」是本稿记录的阻塞项 D103**——见 §4.1 第 5 条。
+> ~~**但「Tab 能贡献、路由不能贡献」是本稿记录的阻塞项 D103**——见 §4.1 第 5 条。~~
+> **✅ 已修复（2026-09-21，提交 `599ab1c`）**：M06 已引入**路由贡献机制**
+> （`FrontendModule.projectRoutes` + `resolveProjectSubRoutes()`，见
+> `frontend/src/app/module-registry.ts` 与 `frontend/src/modules/project/project-routes.tsx`），
+> M06 自己的 6 个子路由也已改为走同一机制。**M07 只需在自己的 `module.ts` 里加 `projectRoutes`，
+> 不需要改 M06 的任何文件**——D103 不再是阻塞项（`10-open-questions.md` §3 R2）。
 
 ### 3.5 明确不照搬（**每条都要有具体理由 + 代价**）
 
@@ -325,17 +354,17 @@ License：AGPL-3.0
 | 菜单 | 硬编码（历史） | 硬编码 | 硬编码 | `INITIAL_MENUS` 硬编码 | 硬编码 | 走 `MenuCatalogContributor` | 同（走贡献端口） |
 | 表数量 | 少量 | 中等 | 中等 | 中等 | 2 张（分区） | 7 张 | **6 张** |
 | 前端侧栏项 | — | — | — | 多项 | 6 项 | 1 项 | **1 项**（`/requirements`）+ 1 个项目内 Tab |
-| 前端路由 | — | — | — | — | `/audit/*` | `/projects/*` + `/projects/:id/*` 多模块共享 | `/requirements/*` + **`/projects/:id/requirements`（阻塞项 D103）** ⚠️ |
+| 前端路由 | — | — | — | — | `/audit/*` | `/projects/*` + `/projects/:id/*` 多模块共享 | `/requirements/*` + **`/projects/:id/requirements`（~~阻塞项 D103~~ **✅ 已修复（提交 `599ab1c`）：子路由可贡献，M07 在自己的 `module.ts` 加 `projectRoutes` 即可**）** |
 
 ### 4.1 标 ⚠️ 的差异都是刻意的（**否则会在某次「统一规范」里被抹平**）
 
 | # | 差异 | 理由 | 抹平后的后果 |
 |---|---|---|---|
-| 1 | **不建 `organization_id`**（用 `project_id` 间接表达归属） | **归属 = 项目的归属，单一真相**（`03-database-design.md` §2.2）。若需求也存一份 `organization_id`，就必须保证它与项目的 `organization_id` 始终一致——而项目是可以**改归属**的（M06 有该能力），届时两份数据会不一致，且**不报错** | 把「冗余一列方便查询」当成优化，会引入一个**静默的数据一致性问题**。M06 的 `project_member` 存部门快照列是**有明确刷新机制**的（M02 事件），而 `organization_id` 没有——**两者不能类比** |
+| 1 | **不建 `organization_id`**（用 `project_id` 间接表达归属） | **归属 = 项目的归属，单一真相**（`03-database-design.md` §2.2）。~~若需求也存一份 `organization_id`，就必须保证它与项目的 `organization_id` 始终一致——而项目是可以**改归属**的（M06 有该能力），届时两份数据会不一致，且**不报错**~~ **⚠️ 该论据已被核对推翻（2026-09-21）**：**M06 没有「项目改归属」的能力**——`ProjectController` 的端点全集为 `list` / `my` / `detail` / `create` / `PATCH update` / `transfer-lead` / `archive` / `unarchive`（**无改归属**），`Project` 领域模型中 `organizationId` 只在**构造/重建**路径出现（**无变更方法**），且 `ProjectUpdatedEvent.changedFields` 只会含 `name` / `description` / `startDate` / `targetDate` / `leadEmployeeId`（**从不含 `organizationId`**）。<br>**结论（D17 选 A）不变，但理由须换**：真实的理由是「**归属创建后不可变，因此不存在『两份数据不一致』的现成风险；但一旦 M06 开放改归属，风险立即出现**」——这才是「不存冗余列」的实质理由（避免为将来的一个能力预先埋下静默不一致）。**代价同时变化**：若评审要选 B（存快照），**必须先扩展 M06**（新增改归属命令 + 在 `ProjectUpdatedEvent.changedFields` 中登记该字段），成本高于本稿估计（`10-open-questions.md` §6 E3） | 把「冗余一列方便查询」当成优化，会引入一个**静默的数据一致性问题**。M06 的 `project_member` 存部门快照列是**有明确刷新机制**的（M02 事件），而 `organization_id` ~~没有~~ **在本项目里也不需要刷新——因为项目归属不可变**（2026-09-21 核对）——**两者不能类比** |
 | 2 | **数据范围：M07 只消费、不实现** | M07 **拿不到 `project_member` 表**（跨模块），因此**技术上无法**自己实现可见性。且「同一规则只能有一个可信实现」（AGENTS.md）——两份可见性实现分歧时，用户会看到「项目列表里有这个项目，但它的需求列表是空的」 | 若 M07 照抄 M06 的 `ProjectVisibilityResolver`，会出现**两份可见性实现**，且**没有任何测试能发现它们分歧**（因为它们各自都是「正确」的） |
 | 3 | **Schema 归属是阻塞项 D43** | `V1__init_schemas.sql` **没有 `requirement` schema**，且其 `project` 注释明确写「项目、需求、任务、缺陷、测试用例（**M06-M09**）」；§36 也未列 `requirement` | 本文档**不重新决策**——D43 必须在评审中裁决（证据支持 `project`，见 `03-database-design.md` §0） |
 | 4 | **前端侧栏 1 项 + 项目内 Tab 贡献** | 需求池是**跨项目的视角**（一个侧栏项）；项目内需求是**同一容器的另一个视角**（一个 Tab）。`order: 20` **不是本稿自选的**——M06 的 `project-tabs.ts` 注释已为 M07 预留该位置 | 若照搬「每个页面一个侧栏项」，侧栏会立刻膨胀。若 M07 另选 order，会与 M08 的预留位冲突 |
-| 5 | **项目内路由无法贡献（阻塞项 D103）** | M06 的 `frontend/src/modules/project/routes.tsx` 的子路由**硬编码 6 条**，**没有为 M07 / M08 预留位置**；而 Tab 机制（`projectTabs`）已经就绪 | **「Tab 能贡献，点了会 404」的不对称**。必须引入「路由贡献」机制，或由 M06 在 `routes.tsx` 里加两条占位路由——**两种方案都需评审**（`07-ui-pages.md` D103） |
+| 5 | ~~**项目内路由无法贡献（阻塞项 D103）**~~ **✅ 已修复（2026-09-21，提交 `599ab1c`）** | ~~M06 的 `frontend/src/modules/project/routes.tsx` 的子路由**硬编码 6 条**，**没有为 M07 / M08 预留位置**；而 Tab 机制（`projectTabs`）已经就绪~~ **现已改为贡献机制**：`FrontendModule.projectRoutes` + `resolveProjectSubRoutes()`（`frontend/src/app/module-registry.ts`），且 **M06 自己的 6 个子路由也改为走贡献**（`project-routes.tsx` 的 `PROJECT_SUB_ROUTES`） | ~~**「Tab 能贡献，点了会 404」的不对称**。必须引入「路由贡献」机制，或由 M06 在 `routes.tsx` 里加两条占位路由——**两种方案都需评审**（`07-ui-pages.md` D103）~~ **已裁决并落地：采用「路由贡献机制」，M07 只需在自己的 `module.ts` 里加 `projectRoutes`，不改 M06 任何文件**（`10-open-questions.md` §3 R2） |
 | 6 | **`path` 用两步插入（`/0/` 占位）** | 需求的 `id` 由数据库生成，而 `path` 含自身 `id`——单条 `INSERT` 无法同时确定两者（`03-database-design.md` §3） | 若照搬 M02 部门树的单步做法，会遇到「`path` 里的自身 id 从哪来」的问题。**M02 的部门 id 是可预知的（雪花/序列提前取号），需求用的是数据库自增，两者不同** |
 
 > **这六条的共性**：它们都是**M07 第一次遇到的新问题**（跨模块可见性委托、跨模块冗余列的风险、多模块共享容器的路由、编码后端生成）。
@@ -347,9 +376,9 @@ License：AGPL-3.0
 
 | 需求 | 归属 | 为什么必须改对方 |
 |---|---|---|
-| **新增 `ProjectVisibilityFacade`** | **M06** | M07 拿不到 `project_member` 表，**无法自己实现可见性**。而 M06 的 `ProjectQueryFacade` 的 Javadoc **明确写着「本门面刻意不做可见性（数据范围）过滤」**——因此这不是「M06 少做了一个方法」，而是**必须新增一个门面**（`visibleProjects` / `isProjectVisible` + `VisibleProjects(unrestricted, projectIds, truncated)`） |
+| ~~**新增 `ProjectVisibilityFacade`**~~ **✅ 已交付（2026-09-21，提交 `07d3404`）** | **M06** | M07 拿不到 `project_member` 表，**无法自己实现可见性**。而 M06 的 `ProjectQueryFacade` 的 Javadoc **明确写着「本门面刻意不做可见性（数据范围）过滤」**——因此这不是「M06 少做了一个方法」，而是**必须新增一个门面**（`visibleProjects` / `isProjectVisible` + `VisibleProjects(unrestricted, projectIds, truncated)`）。<br>**✅ 已交付且与本文档的假设逐字一致**（`ProjectVisibilityFacade.java:63` / `:77`、`VisibleProjects.java:39`）——**M07 侧无待办**。<br>**⚠️ 唯一遗留（M06 侧）**：M06 的 `docs/modules/Nexora_Project/04-api-contract.md` **仍未补该契约**（grep 命中 0 处）——**代码已交付、文档未同步**，不阻塞 M07（`10-open-questions.md` §3 R1） |
 | **`IamPermissionCatalog` 三处扩表** | **M03** | ① `TENANT_COMMON_CROSS` 追加 `"requirement:"`；② `PLATFORM_ADMIN.crossModulePrefixes` 追加 `"requirement:"`；③ `TENANT_MEMBER.crossModulePrefixes` 追加 `"requirement:view"`。**`ORG_*` 三处不补**（`05-permission-matrix.md` §8 有精确到行的说明）。**注意 O-13**：内置角色默认权限点**不随升级刷新**（`BuiltInRoleProvisioner` 刻意「已存在则跳过」），因此**已存在的租户需要一次显式的角色重算或手工补点** |
-| **`projectTabs` 已预留 → 但路由未预留** | **M06** | `project-tabs.ts` 的 `order: 20` 已为 M07 预留（**不需要改**）；但 `routes.tsx` 的子路由硬编码（**需要改**，或引入路由贡献机制）——**阻塞项 D103** |
+| **`projectTabs` 已预留 → 但路由未预留** | **M06** | `project-tabs.ts` 的 `order: 20` 已为 M07 预留（**不需要改**）；~~但 `routes.tsx` 的子路由硬编码（**需要改**，或引入路由贡献机制）——**阻塞项 D103**~~ **✅ 已修复（提交 `599ab1c`）**：`routes.tsx` 的子路由已改为**贡献机制**，**M07 不需要改 M06 的文件**（`10-open-questions.md` §3 R2） |
 
 > **一处「M06 的付出让 M07 受益」的具体例子**：M06 当时需要 M04 新增自定义字段的**写入** Facade
 > （M04 的 `CustomFieldFacade` 只有读）。**该 Facade 已交付**（`CustomFieldWriteFacade.replaceValues`），
@@ -403,56 +432,71 @@ M08 Task/Issue   → 预计同 M07（任务归属需求或项目）
 | **D116** | 是否采纳 Intake（外部收件箱） | **不采纳**（外部提交者身份模型与租户模型冲突；§17 的「**内部**需求发布」本身就限定是内部） | 采纳（需引入非租户用户模型） |
 | **D117** | 是否采纳 HTML 活动流（Plane `IssueActivity`） | **不采纳**，用结构化 `ChangeSet`（`requirement_change_log`） | 采纳（HTML 无法查询、无法审计、无法做字段级 diff） |
 | **D118** | 评论是否支持多级嵌套 | **一级回复**（`COALESCE(parent_comment_id, id)`） | 多级嵌套（UI 无法表达；P10 将核对 Plane 的做法） |
-| **D119** | 附件是否存 URL | **只存 `storage_key`**，不存 URL | 存 URL（事实分散 + URL 会过期） |
+| **D119** | 附件是否存 URL | **只存 `storage_key`**，不存 URL | 存 URL（事实分散 + URL 会过期）。**2026-09-21 核对补充（P11）**：Plane 也**不存 URL**（`IssueAttachment.asset` 是 `FileField`，URL 由 `FileAsset.asset_url` 运行时拼出）——**因此这不是「与 Plane 的差异」，而是「机制借鉴，实现不同」** |
 | **D120** | 需求 → 任务的自动转换 | **不做**（跨模块写入，违反模块边界）；§17 只要求「关联任务」，**不要求「生成任务」** | 做（需 M08 先提供 Facade；本阶段 M08 未交付） |
 | **D121** | 是否登记 Linear / Jira 为参考项目 | **不登记**（闭源 / 专有，无源码可看且 License 不兼容），仅作为**设计判断的旁证**单列（§1 的「间接参考」） | 登记（会让「参考项目清单」失去意义——清单的价值在于「能合法地看到什么」） |
 | **D122** | 是否引入 License 扫描工具 | **不引入**，**沿用 M06 的 D132**（M07 不重新决策）；但**新增一条人工规则**：PR 出现 `plane` / `makeplane` 或 Plane 特有命名 → 拒绝合入 | 引入（依赖树无 copyleft，且工具发现不了「参考项目被误复制」这个真实风险） |
 
-> **D115 是本节最需要被评审看见的一条**：它的**理由是错的**（引用了一个未核对的 Plane 事实）。
+> **D115 是本节最需要被评审看见的一条**：~~它的**理由是错的**（引用了一个未核对的 Plane 事实）。~~
+> **✅ 2026-09-21 已核对并修正**：P7 的结论确为「Plane 无独立 Epic 实体」，
+> 且 P8 进一步证实「`Issue.parent` 无深度限制（即**无限层**）」——**D115 原本的理由确实写错了**。
+> 已按 §3.3 第二分支改写 `01-module-design.md:301`，并把理由改为「本项目的主动收缩」。
+> **决策本身（3 层）不变**。
 > 本稿把它显式标出（而不是悄悄改掉），因为**发现并公开一处错误的理由，比悄悄修正更有价值**——
-> 它证明「参考项目核对」这件事确实可能推翻已有假设（M06 的 E3/E6 已经证明过一次）。
+> 它证明「参考项目核对」这件事确实可能推翻已有假设（M06 的 E3/E6 已经证明过一次，**这是第二次**）。
 
 ---
 
 ## 7. 编码阶段的第一步（**动作清单**）
 
+> **✅ 本清单已于 2026-09-21 执行完毕**（第 1–5、7 条）。
+> **执行方式的一处偏离**：本机 `git clone https://github.com/makeplane/plane` **不可用**
+> （GitHub 443 连不通），改用 **HTTP 直接取原始文件**（`raw.githubusercontent.com`）——
+> **取到的仍是仓库源码本身，属一手来源**，未使用任何博客或二手总结。
+> **核对版本已固定**：commit `02c19e1341d93141e8ad7b3278298adce208bafc`（`preview`）。
+> 第 6 条（PR 描述）**待 PR 时执行**。
+
 ```text
-□ 1. 克隆 Plane 到仓库外的临时目录（不进本仓库、不进 .git）
-     git clone --depth 1 https://github.com/makeplane/plane /tmp/plane-ref
-     注意：核对路径是 apps/api/plane/db/models/（分支 preview）
-           —— 原文的 apiserver/plane/db/models/ 已 404（M06 的 E6）
+☑ 1. 取得 Plane 源码（只读，不进本仓库、不进 .git）
+     ⚠️ git clone 在本机不可用 → 改用 raw.githubusercontent.com 直接取文件
+     核对路径：apps/api/plane/{db/models, api/serializers, app/serializers, api/views}/
+     分支 preview，commit 02c19e1（固定版本）
 
-□ 2. 按 §3.2 的 P7–P11 逐条核对，记录结论与源码位置（文件路径 + 行号）
+☑ 2. 按 §3.2 的 P7–P11 逐条核对，记录结论与源码位置（见 §3.2 表）
      **只核对 Issue 侧**；Project 侧（P1–P6）已由 M06 完成（2026-09-18），不重做
+     ⚠️ 一项「无法核对」：IssueType 的默认种子数据（未穷举 84+ 个迁移文件）——
+        不影响任何决策，见 10-open-questions.md §2.2
 
-□ 3. 用结论更新本文档 §3.1 / §3.2 / §3.3 / §3.5 / §6，并写入核对日期
+☑ 3. 用结论更新本文档 §3.1 / §3.2 / §3.3 / §3.5 / §6，并写入核对日期
 
-□ 4. **回写 `01-module-design.md:301`**
-     若 P7 的结论是「Plane 无独立 Epic 实体」→ 必须把该行改为
+☑ 4. **回写 `01-module-design.md:301`**
+     P7 的结论是「Plane 无独立 Epic 实体」→ 已把该行改为
      「与 Plane 的『工作项可自引用成树』机制一致；**3 层是本项目的主动收缩**」
-     —— 这一条最容易漏（01 是另一个文件，且那句话读起来「没问题」）
 
-□ 5. 删除临时目录
-     rm -rf /tmp/plane-ref
+☑ 5. 未在本仓库留下任何 Plane 源码副本（核对全程只读，未落盘）
 
-□ 6. 在 M07 的 PR 描述里写明：
+☐ 6. 在 M07 的 PR 描述里写明：
      - 参考了 Plane 的哪些**概念**（不是代码）
      - 表名 / 类名 / API 路径来自 §17 与 §44，与 Plane 无关
      - 未复制任何代码 / SQL / CSS / 组件名
      - **未使用** Plane 特有命名（IssueLite / CycleIssue / IntakeIssue / IssueActivity / StateGroup）
 
-□ 7. 若 P7–P11 的结论与本文档的假设冲突 → **更新文档并重新评审受影响的决策**，
-     而不是「按原计划继续」
+☑ 7. P7–P11 的结论与本文档的假设**有冲突**（P7），已更新文档；
+     **P8–P11 与假设不冲突，但 P11 的定性需修正**（由「差异」改为「机制借鉴」）。
+     受影响的决策**已逐一核对，结论均不变**（见下表）。
 ```
 
 > **第 7 条是最容易被跳过的一条**：查证的价值在于**可能推翻假设**。
 > 若查证只是为了「确认自己是对的」，那不如不查。
-> **本文档明确列出「若结论冲突则需重新评审的决策」**：
+> **本文档明确列出「若结论冲突则需重新评审的决策」**（**2026-09-21 已逐条核对**）：
 >
-> | 查证项 | 若结论冲突 → 需重新评审 |
-> |---|---|
-> | **P7** | D115 + **`01-module-design.md:301` 的措辞**（§3.3） |
-> | **P8** | `02-domain-model.md` 的环检测（`path.isAncestorOf`）与 `depth` 上限；`03-database-design.md` 的 `path` 前缀匹配索引 |
-> | **P9** | `02-domain-model.md` 的状态流转表（「不允许跳步但允许 `SUBMITTED → APPROVED`」这一判断） |
-> | **P10** | `02-domain-model.md` 的「评论一级回复」与 `03-database-design.md` 的 `COALESCE(parent_comment_id, id)` 唯一索引 |
-> | **P11** | `02-domain-model.md` 的附件「只存 `storage_key`、不存 URL」约定；`03-database-design.md` 的附件表列 |
+> | 查证项 | 若结论冲突 → 需重新评审 | **核对后的实际结论** |
+> |---|---|---|
+> | **P7** | D115 + **`01-module-design.md:301` 的措辞**（§3.3） | **冲突**：Plane 无 Epic 实体 → 措辞已改写；**D115 的 3 层决策不变** |
+> | **P8** | `02-domain-model.md` 的环检测（`path.isAncestorOf`）与 `depth` 上限；`03-database-design.md` 的 `path` 前缀匹配索引 | **不冲突**：Plane 无深度限制 / 无环检测 → 本项目的设计是**主动加固**，全部保留（且理由更充分） |
+> | **P9** | `02-domain-model.md` 的状态流转表（「不允许跳步但允许 `SUBMITTED → APPROVED`」这一判断） | **不冲突**：Plane 不校验跨 group 跳转 → 本项目的状态机**无先例**，是主动加固，全部保留 |
+> | **P10** | `02-domain-model.md` 的「评论一级回复」与 `03-database-design.md` 的 `COALESCE(parent_comment_id, id)` 唯一索引 | **不冲突**：Plane 支持嵌套 → 本项目是**主动收缩**，设计全部保留 |
+> | **P11** | `02-domain-model.md` 的附件「只存 `storage_key`、不存 URL」约定；`03-database-design.md` 的附件表列 | **不冲突**：Plane 也**不存 URL** → 设计全部保留；**但 §3.1 / D119 的「差异」定性需改为「机制借鉴」** |
+>
+> **结论：5 项查证中，只有 P7 推翻了假设（措辞级），没有任何一项推翻设计决策。**
+> 完整查证记录见 `10-open-questions.md`。

@@ -298,7 +298,7 @@ M06 的 Javadoc 说的是「Facade 不该替调用方**决定**权限」，而�
 |---|---|
 | 无限层的树最终会被当成「任务列表」用 | 那是 M08 的职责。需求树的作用是**表达范围**，不是**排期**。层数一深，用户就会往里塞任务 |
 | 移动时的子树批量更新代价随深度与广度增长 | 见 §4.2.4。3 层 + 单项目数百需求的规模下，一次移动最多更新几百行，在事务内可接受 |
-| 3 层已经能表达「方向 → 需求 → 执行项」 | 与 Plane 的 Epic/Issue 两级 + 子 Issue 一致（`08-reference-projects.md` §3.3） |
+| 3 层已经能表达「方向 → 需求 → 执行项」 | 表达力已够。~~与 Plane 的 Epic/Issue 两级 + 子 Issue 一致（`08-reference-projects.md` §3.3）~~<br>**⚠️ 2026-09-21 已查证并改写（P7）**：原句不成立——**Plane 没有独立 Epic 实体**，「Epic」只是工作区级可配置 `IssueType` 上的布尔标记 `is_epic`，工作项层级**只有 `Issue.parent` 自引用这一条机制**且**无深度限制（无限层）**（一手源码：`db/models/issue_type.py` 的 `is_epic = BooleanField(default=False)`、`db/models/issue.py` 的 `parent = ForeignKey("self", ...)`）。<br>**正确表述**：「**与 Plane 的『工作项可自引用成树』这一机制一致；本项目把它收紧为 3 层——3 层是本项目的主动收缩，不是跟随 Plane**」（`08-reference-projects.md` §3.3 第二分支；完整核对记录见 `10-open-questions.md` §2.1 与 §6 E1） |
 
 #### 4.2.2 物化路径（**复用 M02 部门子树踩坑后的成熟方案**）
 
@@ -900,7 +900,22 @@ M06 引入了治理者规则（M06 的决策 D78）：**数据范围为 `ALL` �
 
 **本稿选 A**，理由：**「单一真相」比「查询方便」重要**。
 且 B 的快照刷新需要一个 M06 的「项目换企业」事件——而 M06 的 `ProjectUpdatedEvent` 是否携带
-`organizationId` 的变化**需查证**（记为需查证事项）。
+`organizationId` 的变化~~**需查证**~~（记为需查证事项）。**✅ 已查证（2026-09-21）：`ProjectUpdatedEvent` 不携带 `organizationId` 的变化**（载荷为 `tenantId / projectId / changedFields / occurredAt`，而 `ProjectCommandService` 只会往 `changedFields` 里加 `name` / `description` / `startDate` / `targetDate` / `leadEmployeeId`）；且 **M06 没有「项目改归属」能力**（`ProjectController` 无该端点）。详见上方 §5.1 的标注与 `10-open-questions.md` §6 E3。
+
+> **✅ 已查证（2026-09-21）**：**M06 没有「项目改归属」的能力，`ProjectUpdatedEvent` 也不携带 `organizationId`。**
+> ① `ProjectController` 的端点全集为 `GET /projects`、`GET /projects/my`、`GET /projects/{id}`、
+> `POST /projects`、`PATCH /projects/{id}`、`POST /projects/{id}/transfer-lead`、
+> `POST /projects/{id}/archive`、`POST /projects/{id}/unarchive` —— **无改归属端点**；
+> ② `Project` 领域模型中 `organizationId` 只在**构造/重建**路径出现，**无变更方法**；
+> ③ `ProjectUpdatedEvent` 的载荷是 `(tenantId, projectId, changedFields, occurredAt)`，
+> 而 `ProjectCommandService` 只会往 `changedFields` 里加 `name` / `description` / `startDate` /
+> `targetDate` / `leadEmployeeId` —— **`organizationId` 从不出现**。
+>
+> **对本节的影响**：**选 A 的结论不变，且理由更强**——不只是「单一真相更好」，
+> 而是「**B 方案要依赖的事件在 M06 不存在**」。但**必须诚实记录代价**：
+> 若评审要求「按企业维度统计需求」而选 B，**需先扩展 M06**（新增改归属命令 +
+> 在 `ProjectUpdatedEvent.changedFields` 中登记该字段），**成本高于本稿的估计**。
+> 完整核对记录见 `10-open-questions.md` §3 R6 与 §6 E3。
 
 > **A 的代价必须被看见**：「某企业下所有需求」这个视图，在 M07 侧只能表达为
 > 「我可见的项目里的需求」（当我的数据范围恰好是 `ORGANIZATION + [该企业]` 时等价）。
@@ -1212,12 +1227,12 @@ Nexora_Requirement/
 
 | 模块 | 改动 | 原因 |
 |---|---|---|
-| **M06** `com.nexora.project.api` | **新增 `ProjectVisibilityFacade`**（`visibleProjects` / `isProjectVisible`）+ `VisibleProjects` record | M07 无法自行实现 `DEPARTMENT` 维度的可见性（§4.1.1）。**这是 M07 交付的硬前置** |
-| **M06** `ProjectRepository` | 新增 `listVisibleIds(long tenantId, ProjectVisibility visibility, int limit)`（或复用现有方法） | 支撑上面那个 Facade |
-| **M06** 文档 `04-api-contract.md` §10 | 补 `ProjectVisibilityFacade` 的契约；并在 `ProjectQueryFacade` 的「不做可见性过滤」说明旁**加一句指引**：「需要可见性请用 `ProjectVisibilityFacade`」 | 否则 M08/M09 的作者会重复踩同一个坑 |
+| **M06** `com.nexora.project.api` | ~~**新增 `ProjectVisibilityFacade`**（`visibleProjects` / `isProjectVisible`）+ `VisibleProjects` record~~ **✅ 已交付（2026-09-21，提交 `07d3404`）**：`ProjectVisibilityFacade.java` 含 `visibleProjects(long,long,int)` / `isProjectVisible(long,long,long)`，`VisibleProjects.java` 为 `record VisibleProjects(boolean unrestricted, List<Long> projectIds, boolean truncated)`——**与本节 §4.1.3 的假设逐字一致** | M07 无法自行实现 `DEPARTMENT` 维度的可见性（§4.1.1）。~~**这是 M07 交付的硬前置**~~ **该硬前置已解除**（核对记录：`10-open-questions.md` §3 R1） |
+| **M06** `ProjectRepository` | ~~新增 `listVisibleIds(...)`（或复用现有方法）~~ **✅ 已随 `07d3404` 一并交付**（由 `ProjectVisibilityFacadeImpl` 内部使用） | 支撑上面那个 Facade |
+| **M06** 文档 `04-api-contract.md` §10 | 补 `ProjectVisibilityFacade` 的契约；并在 `ProjectQueryFacade` 的「不做可见性过滤」说明旁**加一句指引**：「需要可见性请用 `ProjectVisibilityFacade`」 | 否则 M08/M09 的作者会重复踩同一个坑。<br>**⚠️ 2026-09-21 核对：M06 侧仍未做**——`grep "ProjectVisibilityFacade\|VisibleProjects"` 于 `docs/modules/Nexora_Project/04-api-contract.md` **命中 0 处**（**代码已交付、文档未同步**）。**M07 不阻塞**，但应作为 M06 的待办继续登记 |
 | **M03** `IamPermissionCatalog` | ① `PLATFORM_ADMIN.crossModulePrefixes` 补 `"requirement:"`；② `TENANT_COMMON_CROSS` 补 `"requirement:"`；③ `TENANT_MEMBER.crossModulePrefixes` 由 `List.of("project:view", "project:member:view")` 改为**追加** `"requirement:view"` | 否则「权限点注册了但没人有」——管理员进不去需求页且**不报错**（M04/M05/M06 连续踩过）。**`ORG_*` 一律不补**，理由见 §4.5.1 |
 | **M03** 文档 `05-permission-matrix.md` | 在「项目接口上企业上下文为 0」那条说明里**一次写清 M06 与 M07**（`/api/v1/requirements/**` 同样不匹配） | 避免两处各写一遍而漂移；也避免使用者「配了 `ORG_ADMIN` 却不生效」而无从排查 |
-| **M03** 测试 `IamPermissionCatalogTest` | 第四个测试（企业级角色不持有系统管理权限）**扩展为**「不持有 `system:*` 与 `project:*` 与 `requirement:*`」 | M06 已登记该需求但未落地；M07 交付时一并做，让约束变成可执行的 |
+| **M03** 测试 `IamPermissionCatalogTest` | 第四个测试（企业级角色不持有系统管理权限）**扩展为**「不持有 `system:*` 与 `project:*` 与 `requirement:*`」 | M06 已登记该需求但未落地；M07 交付时一并做，让约束变成可执行的。<br>**✅ 2026-09-21 核对现状**：该测试**存在**（`backend/Nexora_App/src/test/java/com/nexora/iam/IamPermissionCatalogTest.java:112-130`，第 4 个 `@Test`，`@DisplayName("企业级角色不持有任何系统管理权限")`），但**未扩展**——断言仍是 `noneMatch(code -> code.startsWith("system:"))`，**只覆盖 `system:`**，因此 `requirement:*` 与 `project:*` **同样没有测试保护**（与 M06 `05-permission-matrix.md` §8.4 的判断一致）。<br>**⚠️ 建议改进**：与其把断言写成「不持有 `system:*` 与 `project:*` 与 `requirement:*`」（**每加一个模块都要改一次**），不如改为 **「企业级角色只持有 `organization:*`」**——它与 `IamPermissionCatalog.ORG_LEVEL_CROSS = List.of("organization:")`（`IamPermissionCatalog.java:96`）**同源**，**新增模块时自动覆盖**（`10-open-questions.md` §4.3 Q3 与 §8 A9） |
 | **M04** | **无需改动** | `CustomFieldFacade` / `CustomFieldWriteFacade` / `DictionaryFacade` / `SystemConfigFacade` 均已交付（M06 时补齐） |
 | **M05** | **无需改动** | M07 的审计走端口，M05 不需要认识需求 |
 | **M00** `Nexora_Core` | **无需改动**（`MenuCatalogContributor` 由 M06 提出，若已落地则直接用；未落地则与 M06 一起做） | M07 需要的 `Degradation` / `PageSlice` / `CommandSupport` / `ModuleGuardInterceptor` 都已存在 |

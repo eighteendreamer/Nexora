@@ -796,7 +796,17 @@ POST /api/v1/requirements/{id}/reopen      权限：requirement:update
 
 > **错误响应里带 `data`**：让前端能直接渲染「哪几个子需求没完成」并给出跳转链接。
 > 这比「还有 3 个子需求未完成」的纯文本提示**可操作得多**。
-> Core 的 `Result.failure(NexoraError, String)` 是否支持带 `data` **需查证**（§10 Q1）。
+> ~~Core 的 `Result.failure(NexoraError, String)` 是否支持带 `data` **需查证**（§10 Q1）。~~
+>
+> **⚠️ 2026-09-21 查证结论：`Result.failure` 不支持带 `data`。**
+> 一手依据：`backend/Nexora_Core/src/main/java/com/nexora/core/common/response/Result.java:133-137`——
+> `failure(NexoraError, String)` 的第 3 个构造参数（`data`）**硬编码为 `null`**，
+> 类中**没有**带 `data` 的 `failure` 重载（另一个重载 `:146-148` 委托给它）。
+> **因此本节的「错误响应带 `data`」当前无法实现。**
+> **✅ 建议改法**：把「未完成子需求列表」改为**一次独立的读接口**
+> （例如 `GET /api/v1/requirements/{id}/unfinished-children`），错误响应只给错误码 + 计数。
+> 这样**不动 Core、不滥用 `success` 语义**，前端仍能拿到结构化列表。
+> 详见 `10-open-questions.md` §6 E4 与 §8 A4（若评审坚持要 Core 支持，应作为**平台级契约变更**统一登记）。
 
 ### 4.7 取消 `cancel`（**高危，支持级联**）
 
@@ -1504,8 +1514,8 @@ public record RequirementSnapshot(
 | D64 | 负责人变更是否独立接口 | **不独立**（放在 `PATCH` 里），但审计记两个动作（`requirement.update` + 高危的 `requirement.owner-change`） | 独立接口（与 M06 的 `transfer-lead` 对齐，但 M07 的换人不涉及控制权） |
 | D65 | 是否新增 `reviewer_employee_id` 列 | **不新增**（`REVIEWING` 是瞬态，从变更记录里查「谁把它变成 REVIEWING 的」） | 新增（状态变化后变成过期数据） |
 | D66 | `CANCELLED` / `DONE` 时哪些写操作仍允许 | **评论、附件允许**；**改字段、移动、状态流转、自定义字段不允许** | 全部禁止（「取消后讨论一下为什么」是合理场景） |
-| D67 | `storageKey` 由谁生成 | **前端**（它直传时已经知道最终的键） | 后端（需要 M19 先提供「预分配键」接口） |
-| D68 | 错误响应是否带 `data` | **带**（`REQUIREMENT_CHILDREN_NOT_DONE` 返回未完成的子需求列表）——**需查证 Core 的 `Result.failure` 是否支持**（§15 Q1） | 不带（前端只能显示纯文本提示，不可操作） |
+| D67 | `storageKey` 由谁生成 | **前端**（它直传时已经知道最终的键）<br>**⚠️ 2026-09-21 查证：本项依赖「前端直传」这一未被规定的假设**——实施文档只登记了 M19 Storage 模块与 S3/MinIO 选型，**未规定直传 / 中转**，且 `docs/modules/` 下**没有 M19 设计文档**（§15 Q5）。**建议把「前端直传」显式标注为假设**，待 M19 裁决 | 后端（需要 M19 先提供「预分配键」接口） |
+| D68 | 错误响应是否带 `data` | ~~**带**（`REQUIREMENT_CHILDREN_NOT_DONE` 返回未完成的子需求列表）——**需查证 Core 的 `Result.failure` 是否支持**（§15 Q1）~~ **⚠️ 2026-09-21 查证：`Result.failure` 不支持 `data`（硬编码 `null`，`Result.java:133-137`），本项无法按原方案实现。建议改为「独立读接口提供未完成子需求列表」**（`10-open-questions.md` §6 E4） | 不带（前端只能显示纯文本提示，不可操作） |
 | D69 | 树视图的节点数保护 | **超过配置阈值（2000）时降级为「只返回顶层」+ `degradations`** | 不保护（大项目会返回几 MB 响应 / 超时） |
 | D70 | 需求状态枚举是否作为 Facade 返回类型 | **不**（Facade 返回 `String`，枚举只作「已知取值清单」） | 返回枚举（M08 会写 `switch`，M07 加状态值时编译失败） |
 | D71 | 是否提供跨项目统计接口 | **不提供**（属报表模块 M18 的职责） | 提供（需要 `unrestricted` 下的全表聚合） |

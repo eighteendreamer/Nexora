@@ -515,7 +515,7 @@ public class RequirementReviewPolicy {
 ```text
 条件（三者全部满足）：
   ① 操作人的数据范围为 ALL（治理者）—— 来自 ProjectVisibilityFacade.visibleProjects().unrestricted()
-  ② 需求的 createdByEmployeeId 对应的员工**已离职**（M02 EmployeeSnapshot.status = INACTIVE）
+  ② 需求的 createdByEmployeeId 对应的员工**已离职**（M02 EmployeeSnapshot.status = "RESIGNED"）
      或 createdByEmployeeId 为 null 且 createdBy 对应的账号**已不存在**
   ③ 请求带 confirmed = true
 
@@ -532,6 +532,20 @@ public class RequirementReviewPolicy {
 |---|---|
 | 「创建者已离职」这个条件形同虚设 | 治理者可以代批任何人的需求，四眼原则彻底失效 |
 | **必须有一个客观的、可验证的条件** | 「创建者已离职」是可查证的（M02 的 `EmployeeSnapshot.status`），且它确实会导致死锁（离职的人不可能来批） |
+
+> **⚠️ 2026-09-21 查证修正（字段名写错了）**：本节原写 `EmployeeSnapshot.status = INACTIVE`，
+> **该取值不存在**。核对结果（一手来源）：
+>
+> | 项 | 事实 | 来源 |
+> |---|---|---|
+> | 员工状态枚举 | **`PENDING` / `ACTIVE` / `RESIGNED` / `DISABLED`** —— **没有 `INACTIVE`** | `backend/modules/Nexora_Organization/src/main/java/com/nexora/organization/domain/model/EmployeeStatus.java:23-34` |
+> | `EmployeeSnapshot` 字段 | `id, tenantId, organizationId, userId, employeeNo, name, email, phone, positionId, **status**, **active**, hiredAt, **resignedAt**, primaryDepartmentId, primaryDepartmentPath` —— **没有 `resigned` 字段** | `.../organization/api/EmployeeSnapshot.java:38-53` |
+> | 语义 | `status` 是 `String`（**不是枚举**，所以写错字符串**不会编译失败**）；`active` = 「当前是否在职（状态为 `ACTIVE`）」 | `EmployeeSnapshot.java:30-31`、`:48-49` |
+>
+> **因此条件 ② 必须写为 `status == "RESIGNED"`**（或语义更直接的 **`!active`**）。
+> **注意这是「静默失效」型缺陷**：`"INACTIVE"` 与 `"RESIGNED"` 类型上等价，
+> 写错**编译通过、测试若不断言也通过**，运行时例外通道**永远不触发**，需求被永久卡在评审环节且**无任何报错**。
+> 完整核对记录见 `10-open-questions.md` §6 E2。
 
 **M02 不可用时代批怎么办**：**拒绝**（`REQUIREMENT_ORGANIZATION_UNAVAILABLE`，503）。
 理由：无法验证条件 ② 就不能开例外通道。**「宁可需求卡住，也不能让内控静默失效」**。

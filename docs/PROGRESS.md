@@ -1106,4 +1106,8 @@ M06 已于 2026-09-18 用一手源码核对了 **Project 侧**（P1–P6，路�
 > **第 5 处收缩见 `09-test-plan.md` §6**：**覆盖率门禁不引入**（项目未配置 JaCoCo；
 > 若引入应作为平台级基建统一引入，否则 M07 一套、其它模块一套）。
 
+### 待查证项查证完成（2026-09-21，产出 `10-open-questions.md`）
+
+**M07 的 P7–P11 与各文档「需查证」标注已全部查实**（Plane 用**一手源码**核对：分支 `preview`，commit `02c19e1`，未用二手资料）；**发现 4 处设计文档基于错误前提**（E1 Plane 无独立 Epic 实体，`01-module-design.md:301` 的「与 Plane 的 Epic/Issue 两级一致」不成立、P8 证实 Plane 的 `parent` 无深度限制即无限层 → 决策不变但理由须改为「主动收缩」；E2 `EmployeeSnapshot` **无 `INACTIVE` 取值、无 `resigned` 字段**（枚举为 `PENDING/ACTIVE/RESIGNED/DISABLED`，判定应写 `status == "RESIGNED"` 或 `!active`）——**`status` 是 `String`，写错编译通过、例外通道静默永不触发**；E3 **M06 无「项目改归属」能力**、`ProjectUpdatedEvent.changedFields` 不含 `organizationId` → 方案 B 的快照刷新无触发源；E4 `Result.failure` **硬编码 `data = null`** → D68 的「错误响应带 `data`」无法实现，建议改独立读接口）；**两个当时的硬阻塞项已由 M06 修复**（`07d3404` 交付 `ProjectVisibilityFacade`，签名与 M07 假设**逐字一致**；`599ab1c` 实现路由贡献机制解 D103，**M07 只需在自己的 `module.ts` 加 `projectRoutes`，不改 M06 文件**）；**D43 的 `project` schema 判断成立**（`V1__init_schemas.sql:11-12` 的注释逐字覆盖 M06–M09，且无 `requirement` schema）；**另注**：本文件上文「`routes.tsx` 子路由硬编码 6 条」与「M06 文档未补 `ProjectVisibilityFacade` 契约」两条状态已变化（前者已修复，后者代码已交付而 M06 文档仍待补）。结论与逐条来源见 `docs/modules/Nexora_Requirement/10-open-questions.md`。
+
 

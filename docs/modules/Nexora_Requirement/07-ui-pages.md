@@ -290,7 +290,14 @@ export const REQUIREMENT_TABS: ProjectTab[] = [
 
 **筛选状态进 URL**（`useSearchParams`）：让「筛选后的列表」可分享、可刷新。
 **这是 M06 的 `ProjectFilters` 已确立的做法**（若 M06 用了 `useSearchParams` 则沿用；
-若 M06 用了组件内 state，M07 也应沿用——**一致性优先于「更好」**）。**需查证**（§10 Q1）。
+若 M06 用了组件内 state，M07 也应沿用——**一致性优先于「更好」**）。~~**需查证**（§10 Q1）。~~
+>
+> **✅ 已查证（2026-09-21，§10 Q1）**：M06 **确实把筛选状态放进 URL**，但**持有者是页面**而非筛选组件——
+> `ProjectListPage.tsx:59` `const [searchParams, setSearchParams] = useSearchParams();`，
+> `:135` 把状态与回调作为 props 传给 `<ProjectFilters>`；
+> 而 `ProjectFilters.tsx` 中 `grep "useSearchParams\|useState"` **命中 0 处**（**纯展示组件**）。
+> **✅ 实现指引**：M07 的 URL 状态应放在**页面组件**（如 `RequirementListPage`）里，
+> 筛选组件保持**无状态**——否则会出现「M06 页面持有、M07 组件持有」的第二套约定。
 
 **默认排序**：`updated_at DESC`（最近活跃的在前）。**不提供排序控件**（`04-api-contract.md` §1.5）。
 
@@ -610,15 +617,15 @@ export const REQUIREMENT_TABS: ProjectTab[] = [
 | `ProjectLayout` | 项目内需求页的外壳（**自动提供项目详情与归档状态**） |
 | `ArchivedBanner` | 项目内需求页的归档横幅（**直接复用**） |
 | `DegradationNotice` | **本模块也要一个**——但 M06 的实现可能只认它自己的 `dependency` 文案。**M07 复用它的渲染逻辑，传入自己的 `Degradation[]`**（若 M06 的组件签名允许；否则 M07 复制一份，见下） |
-| `Can` / `RequirePermission` | 权限判定（平台级组件） |
-| `ProjectRoleGuard` | **M07 也要一个 `RequirementRoleGuard`**——因为 M06 的 `ProjectRoleGuard` 从 `ProjectContext` 读 `myRole`，而 M07 的需求详情页的 `myRole` 来自**需求详情接口**（不是 `ProjectContext`） |
+| `Can` / `RequirePermission` | 权限判定（平台级组件）。**⚠️ `Can` 只支持权限点**（`Can.tsx:5-11` 的 `CanProps` 无角色维度），M07 的「四来源」判定需要额外的角色守卫——见下 |
+| `ProjectRoleGuard` | **M07 也要一个 `RequirementRoleGuard`**——~~因为 M06 的 `ProjectRoleGuard` 从 `ProjectContext` 读 `myRole`~~ **⚠️ 已查证：`ProjectRoleGuard` 是纯展示组件，`role` 由 prop 传入（不从 context 读）**，而 M07 的需求详情页的 `myRole` 来自**需求详情接口**（不是 `ProjectContext`）——**因此 M07 仍需自建，但形态应照抄 M06** |
 
-**`DegradationNotice` 与 `ProjectRoleGuard` 的复用问题（**需查证**）**：
+**`DegradationNotice` 与 `ProjectRoleGuard` 的复用问题（**~~需查证~~ ✅ 已查证 2026-09-21**）**：
 
 | 组件 | 能否直接复用 | 说明 |
 |---|---|---|
-| `DegradationNotice` | ⚠️ **可能可以**（若它的 props 是 `degradations: Degradation[]` 且文案映射在组件内） | 若它把 M06 的文案**硬编码**了，M07 需要自己的映射。**需查证**（§10 Q2） |
-| `ProjectRoleGuard` | ❌ **不能**（它从 `ProjectContext` 取 `myRole`） | M07 需要 `RequirementRoleGuard`（从 `RequirementContext` 取）。**但两者的角色等级比较逻辑应复用 M06 的 `roleAtLeast`**（或上提到 `@/app/permissions`） |
+| `DegradationNotice` | ⚠️ **组件可以复用，但 props 形状与本文档的假设不同** | **已查证（§10 Q2）**：`DegradationNotice.tsx:22` 的签名是 `({ text }: { text: string \| null })`——**不是** `degradations: Degradation[]`；文案映射在**组件外**（M06 的 `project-format.ts:145` `describeNameDegradation({organization?, employee?, department?})`，**M06 专用**）。<br>**✅ 因此 M07 必须自己写文案映射**，但**可以复用组件本身**（它只是渲染一个中性 `Alert`）。<br>**✅ M07 的输入形态比 M06 更好**：M07 的响应走 Core 的 `Result`，**有 `degradations` 字段**（`Result.java:68`），而 M06 用 `PageResult` **没有承载位**（`project-format.ts:132-136` 记录了该缺口）——因此 M07 可以**真正基于 `degradations[]` 做映射**，比 M06 的「按字段为 null 猜」更准确。**这一点值得在文档里写明**（它是 M07 相对 M06 的实质改进，理由是客观的） |
+| `ProjectRoleGuard` | ❌ **不能直接复用**（但形态应照抄） | **已查证（§10 Q7）**：它**不是**从 `ProjectContext` 读 `myRole`——`ProjectRoleGuard.tsx:36-40` 的 props 是 `{ atLeast: "OWNER" \| "MEMBER"; role: string \| null; children: (allowed: boolean) => ReactNode }`，`role` 由**调用方传入**（通常来自 `useProjectContext().myRole`）。<br>**✅ M07 需要 `RequirementRoleGuard`**，且应**照同一 props 形态**写（避免两套写法分叉）。**✅ 角色等级比较逻辑应复用 M06 的 `roleAtLeast`**（或上提到 `@/app/permissions`）。<br>**⚠️ 关键差异**：M06 的 `ProjectContext` **不含 `governor`**（`project-context.ts:31-36` 明确「`ProjectDetailResponse` **没有返回 `governor` 字段**，前端无从判断」）——**M07 的 `asGovernor` 无法从 M06 的 context 取得，必须由 M07 自己的响应/上下文提供** |
 
 > **`roleAtLeast` 的归属是一个真实的问题**：
 > M06 的 `permissions.ts` 里有 `roleAtLeast` 与 `PROJECT_ROLE_LEVELS`。
@@ -671,7 +678,24 @@ export const REQUIREMENT_TABS: ProjectTab[] = [
 ```
 
 > **「保留用户输入」是必须的**：若直接关闭弹窗，用户会丢失所有输入，
-> 而「并发冲突」不是用户的错。M06 的 `ProjectFormDialog` 是否这样处理**需查证**（§10 Q3）。
+> 而「并发冲突」不是用户的错。~~M06 的 `ProjectFormDialog` 是否这样处理**需查证**（§10 Q3）。~~
+>
+> **⚠️ 已查证（2026-09-21，§10 Q3）：M06 没有对 409 做特殊处理。**
+> ① `ProjectFormDialog.tsx:118` 提交时带 `version: project.version`（注释「乐观锁必填，不匹配返回 409」），
+> `:94` 把 `error={mutation.error}` 交给通用表单组件；
+> ② `frontend/src/components/form/form-dialog.tsx:74` `const apiError = error instanceof ApiError ? error : undefined;`，
+> `:90-94` 渲染为 `<p className="text-sm text-destructive">{apiError.message}（{apiError.code}）</p>`
+> —— **无按错误码分支**，**409 与 400 的呈现完全相同**（都是红字）。
+>
+> **因此本文档的「中性提示 + 刷新后重试」是对 M06 的偏离，不是「与 M06 一致」。**
+> **必须显式裁决**（三选一）：
+> **(a) 跟随 M06**（409 也用 `destructive`）——一致，但用户体验差（用户没做错事却看到红字）；
+> **(b) 偏离 M06**（本稿原方案）——更好，但两模块不一致；
+> **(c) 推动 M06 一起改**，把「409 走中性提示」提为**平台级前端约定**。
+> **✅ 建议 (c)**：理由与本文档的判断一致（「并发冲突不是用户的错」），
+> 且这是**同一个问题**（乐观锁冲突的呈现）——按 `AGENTS.md`「同一规则只能有一个可信实现」的精神应统一。
+> 若短期内 M06 无法改，则选 (b) 并在本文档中**明确记录这是一处有意的不一致**及其理由
+> （**不要写成「与 M06 一致」**）。详见 `10-open-questions.md` §3 R12.5 与 §8 A6。
 
 ### 6.3 二次确认对话框（**四个**）
 
@@ -792,10 +816,15 @@ export const requirementProjectRoutes = (
 | **B. 引入「路由贡献」机制**（与 `projectTabs` 同构）：`FrontendModule` 增加 `projectRoutes?: RouteObject[]`，由 M06 的 `routes.tsx` 或汇总层插入 | **需要改 Core 的前端注册表 + M06 的 routes.tsx**（但那是**一次性**的机制改动，之后 M07/M08/M09 都不需要改 M06） |
 | C. M07 的路由挂在 `/projects/:id/requirements` 但**不放在 `ProjectLayout` 下**，自己重新加载项目详情 | ❌ **丢失 Tab 导航与归档横幅**，且重复请求项目详情 |
 
-**本稿选 B**，并把它登记为对 Core 前端 + M06 的改动（§8）。**这是 M07 交付的一个硬前置**（与后端 `ProjectVisibilityFacade` 同级）。
+**本稿选 B**，并把它登记为对 Core 前端 + M06 的改动（§8）。~~**这是 M07 交付的一个硬前置**（与后端 `ProjectVisibilityFacade` 同级）。~~
 
-> **若不解决它**，M07 只有两个坏选择：改 M06 的文件（打破边界），或者项目内需求页没有 Tab 导航（体验断裂）。
-> 记为决策 D103（**阻塞项**）。
+> ~~**若不解决它**，M07 只有两个坏选择：改 M06 的文件（打破边界），或者项目内需求页没有 Tab 导航（体验断裂）。~~
+> ~~记为决策 D103（**阻塞项**）。~~
+>
+> **✅ 已解决（2026-09-21，提交 `599ab1c`）**：M06 已实现**路由贡献机制**
+> （`FrontendModule.projectRoutes` + `resolveProjectSubRoutes()`），**并且 M06 自己的 6 个子路由
+> 也改为走该机制**。**M07 只需在自己的 `module.ts` 里加 `projectRoutes`，不改 M06 的任何文件**——
+> D103 的硬前置已解除（详见 §10 Q4 的标注与 `10-open-questions.md` §3 R2）。
 
 ### 7.2 按钮 → 权限点 + 项目角色（**三层都要**）
 
@@ -876,9 +905,9 @@ export const requirementProjectRoutes = (
 | D100 | 树视图是否支持拖拽改父子关系 | **不支持**（拖拽的即时反馈与 `move` 的高危确认冲突；且深层树容易误操作） | 支持（交互流畅，但误操作会批量改后代） |
 | D101 | 编辑时能否改 `projectId` | **仅 `DRAFT` 可改**（换项目会改变可见性归属，是比改标题危险得多的操作） | 任何时候都可改（需要独立的高危动作 + 二次确认） |
 | D102 | `roleAtLeast` / `PROJECT_ROLE_LEVELS` 的归属 | **上提到 `@/app/permissions/role-levels.ts`**（M07/M08/M09 都需要）——**需要改 M06 的 `permissions.ts`（改为 re-export）** | 从 `@/modules/project/permissions` 导入（M08/M09 也会依赖 M06 的前端目录） |
-| D103 | **项目内需求路由如何贡献** | **引入「路由贡献」机制**（`FrontendModule` 增加 `projectRoutes?: RouteObject[]`）——**需要改 Core 前端 + M06**。**阻塞项** | 改 M06 的 `routes.tsx`（跨模块改文件，打破边界）／自己重新加载项目详情（丢失 Tab 导航） |
+| D103 | **项目内需求路由如何贡献** | **引入「路由贡献」机制**（`FrontendModule` 增加 `projectRoutes?: RouteObject[]`）——~~**需要改 Core 前端 + M06**。**阻塞项**~~ **✅ 已交付（2026-09-21，提交 `599ab1c`）**：机制为 `FrontendModule.projectRoutes` + `resolveProjectSubRoutes()`（`frontend/src/app/module-registry.ts`），M06 自己的 6 个子路由也已改为走贡献（`project-routes.tsx`）。**M07 只需在自己的 `module.ts` 里加 `projectRoutes`，不改 M06 任何文件** | 改 M06 的 `routes.tsx`（跨模块改文件，打破边界）／自己重新加载项目详情（丢失 Tab 导航） |
 | D104 | 需求池是否占侧栏项 | **占**（`/requirements`） | 不占（「提需求时可能还不知道属于哪个项目」的语义会丢失） |
-| D105 | 筛选状态是否进 URL | **进**（`useSearchParams`，可分享、可刷新）——**但必须与 M06 的 `ProjectFilters` 的做法一致**（需查证 §10 Q1） | 组件内 state（简单，但刷新丢筛选） |
+| D105 | 筛选状态是否进 URL | **进**（`useSearchParams`，可分享、可刷新）——~~**但必须与 M06 的 `ProjectFilters` 的做法一致**（需查证 §10 Q1）~~ **✅ 已查证（2026-09-21）：M06 确实进 URL，但状态持有在页面（`ProjectListPage.tsx:59`）而非筛选组件（`ProjectFilters.tsx` 是纯展示组件）——M07 应对齐「页面持有 URL 状态」** | 组件内 state（简单，但刷新丢筛选） |
 | D106 | 并发冲突时是否保留用户输入 | **保留**（不关闭弹窗，提供「刷新最新数据」与「以我的修改覆盖」） | 关闭弹窗（用户白填，且并发冲突不是用户的错） |
 | D107 | 评论与附件是否独立页面 | **不是**（详情页的标签） | 是（独立 URL 无意义，且「看需求时看不到讨论」） |
 | D108 | 需求详情的 Markdown 渲染 | **必须转义**（不做 HTML 注入，Markdown 库开启 sanitize） | 允许 HTML（持续的 XSS 风险） |
@@ -889,24 +918,35 @@ export const requirementProjectRoutes = (
 
 ## 10. 需查证事项（**不要当成已知事实使用**）
 
-| # | 事项 | 为什么重要 | 验证方式 |
-|---|---|---|---|
-| Q1 | M06 的 `ProjectFilters` 是否用 `useSearchParams` 把筛选状态放进 URL？ | §4.1 的 D105 要求与 M06 一致（**一致性优先于「更好」**） | 读 `frontend/src/modules/project/components/ProjectFilters.tsx` 与 `ProjectListPage.tsx` |
-| Q2 | M06 的 `DegradationNotice` 的 props 形状是否允许 M07 复用？ | §5.3 的复用决策 | 读 `frontend/src/modules/project/components/DegradationNotice.tsx` |
-| Q3 | M06 的 `ProjectFormDialog` 如何处理 409 并发冲突？ | §6.2 的 D106 要求与 M06 一致 | 读 `ProjectFormDialog.tsx` 与 `use-projects.ts` 的错误处理 |
-| Q4 | **M06 的 `routes.tsx` 里的 `projects/:id` 子路由是硬编码的吗？** | §7.1 的 D103 是一个**阻塞项**——它决定 M07 能否在不改 M06 文件的前提下挂载项目内需求页 | 读 `frontend/src/modules/project/routes.tsx`（**已确认：是硬编码的**，见下） |
-| Q5 | `Can` 组件是否支持「非权限点」的条件（如 `canReview` / `asGovernor`）？ | §4.2 的按钮显示需要「权限点 AND `allowedActions` AND 角色 AND `canReview`」四个来源 | 读 `frontend/src/app/permissions/Can.tsx` 与 M06 的用法 |
-| Q6 | 前端是否已有 Markdown 渲染库？ | §1.2 的「正文必须转义」依赖一个安全的渲染方案 | 查 `frontend/package.json` 是否有 `react-markdown` / `marked` 等 |
-| Q7 | M06 的 `ProjectRoleGuard` 是否真的从 `ProjectContext` 取 `myRole`？ | §5.3 的复用决策 | 读 `frontend/src/modules/project/components/ProjectRoleGuard.tsx`（**已确认：M06 的 `permissions.ts` 注释说明了 `roleAtLeast` 按真实角色判定，`ProjectRoleGuard` 应基于它**） |
+> **✅ 已全部查证（2026-09-21）**。结论见下表「查证结论」列，完整依据见 `10-open-questions.md` §4.5。
 
-> **Q4 已确认是阻塞项**：`frontend/src/modules/project/routes.tsx` 里的
-> `<Route path="projects/:id" element={<ProjectLayout />}>` 下的子路由**是硬编码的**
-> （`overview` / `cycles` / `milestones` / `members` / `views` / `settings` 六条，
-> **没有为 M07/M08 预留位置**）。
+| # | 事项 | 为什么重要 | 验证方式 | **查证结论（2026-09-21）** |
+|---|---|---|---|---|
+| Q1 | M06 的 `ProjectFilters` 是否用 `useSearchParams` 把筛选状态放进 URL？ | §4.1 的 D105 要求与 M06 一致（**一致性优先于「更好」**） | 读 `frontend/src/modules/project/components/ProjectFilters.tsx` 与 `ProjectListPage.tsx` | **【是，但状态在页面层】** `ProjectListPage.tsx:59` `useSearchParams()`，`:135` 传给 `<ProjectFilters>`；`ProjectFilters.tsx` 内**无** `useSearchParams` / `useState`（纯展示组件）。<br>**✅ D105 成立**；**实现指引**：URL 状态放**页面**，筛选组件保持无状态（见 §4.1 的标注） |
+| Q2 | M06 的 `DegradationNotice` 的 props 形状是否允许 M07 复用？ | §5.3 的复用决策 | 读 `frontend/src/modules/project/components/DegradationNotice.tsx` | **【组件可复用；文案映射必须自己写】** props 是 **`{ text: string \| null }`**（`DegradationNotice.tsx:22`），**不是** `degradations: Degradation[]`；映射函数 `describeNameDegradation` 在 `project-format.ts:145`，**M06 专用**。<br>**✅ M07 的输入形态更好**（响应有 `degradations[]`，M06 没有）——见 §5.3 的标注。<br>**⚠️ 附带发现**：`DegradationNotice.tsx:13` 的注释引用了 `describeDegradations`，该函数**在仓库中不存在**（grep 命中 0 处实现）——**注释已过期**，属 M06 待办 |
+| Q3 | M06 的 `ProjectFormDialog` 如何处理 409 并发冲突？ | §6.2 的 D106 要求与 M06 一致 | 读 `ProjectFormDialog.tsx` 与 `use-projects.ts` 的错误处理 | **【未特殊处理——按普通 `destructive` 错误渲染】** `form-dialog.tsx:74` / `:90-94`：任何 `ApiError` 都渲染为 `text-destructive` 的 `{message}（{code}）`，**409 与 400 呈现相同**。<br>**⚠️ 因此 D106 是对 M06 的偏离，不是「一致」**——必须显式裁决（见 §6.2 的标注与 `10-open-questions.md` §8 A6） |
+| Q4 | **M06 的 `routes.tsx` 里的 `projects/:id` 子路由是硬编码的吗？** | §7.1 的 D103 是一个**阻塞项**——它决定 M07 能否在不改 M06 文件的前提下挂载项目内需求页 | 读 `frontend/src/modules/project/routes.tsx`（~~**已确认：是硬编码的**~~ **⚠️ 已过期，见下**） | **【已修复！不再是硬编码】** 提交 **`599ab1c`** 引入**路由贡献机制**：`routes.tsx` 现在只挂 `<Route index/>` + `{projectDetailRoutes()}`，后者调 `resolveProjectSubRoutes(REGISTERED_MODULES)`（`frontend/src/app/module-registry.ts`）；**M06 自己的 6 个子路由也改为走贡献**（`project-routes.tsx` 的 `PROJECT_SUB_ROUTES`）。<br>**✅ D103 的阻塞已解除**——M07 只需在自己的 `module.ts` 里加 `projectRoutes`，**不改 M06 任何文件** |
+| Q5 | `Can` 组件是否支持「非权限点」的条件（如 `canReview` / `asGovernor`）？ | §4.2 的按钮显示需要「权限点 AND `allowedActions` AND 角色 AND `canReview`」四个来源 | 读 `frontend/src/app/permissions/Can.tsx` 与 M06 的用法 | **【不支持】** `Can.tsx:5-11` 的 `CanProps` **只有 `permission: string`**。<br>**✅ 建议**：`Can` + `RequirementRoleGuard` **嵌套**（见 §5.3）；**`asGovernor` 必须由 M07 自己提供**（M06 的 `ProjectContext` **不含 `governor`**，`project-context.ts:31-36`） |
+| Q6 | 前端是否已有 Markdown 渲染库？ | §1.2 的「正文必须转义」依赖一个安全的渲染方案 | 查 `frontend/package.json` 是否有 `react-markdown` / `marked` 等 | **【没有】** `package.json` 的 `dependencies` 与 `devDependencies` **均无**任何 Markdown 或 HTML 净化库（`react-markdown` / `marked` / `remark` / `rehype` / `dompurify` / `sanitize-html` 全无）。<br>**✅ 建议**：先选**纯文本 + `textContent` 转义**（零依赖、零 XSS 面，天然满足「必须转义」）；确有富文本需求时再引入渲染库**并同时引入净化** |
+| Q7 | M06 的 `ProjectRoleGuard` 是否真的从 `ProjectContext` 取 `myRole`？ | §5.3 的复用决策 | 读 `frontend/src/modules/project/components/ProjectRoleGuard.tsx`（~~**已确认：M06 的 `permissions.ts` 注释说明了 `roleAtLeast` 按真实角色判定，`ProjectRoleGuard` 应基于它**~~） | **【不是——它从 prop 取 `role`】** `ProjectRoleGuard.tsx:36-40` 的 props 为 `{ atLeast: "OWNER" \| "MEMBER"; role: string \| null; children: (allowed: boolean) => ReactNode }`，`:42` 用 `roleAtLeast(role, atLeast)`（**M07 对 `roleAtLeast` 的推测正确**）。<br>**✅ M07 需自建 `RequirementRoleGuard`**，但**照同一 props 形态**写；**`asGovernor` 必须自供**（M06 context 无 `governor`） |
+
+> ~~**Q4 已确认是阻塞项**~~ **✅ Q4 已于 2026-09-21 查证为「已修复」，不再是阻塞项**：
+> 提交 **`599ab1c`**（【feat(Nexora_Project)】项目详情页子路由改为可贡献（解 M07 阻塞项 D103））
+> 把子路由改为**贡献机制**——`frontend/src/modules/project/routes.tsx` 的
+> `<Route path="projects/:id" element={<ProjectLayout />}>` 下现在只剩
+> `<Route index element={<Navigate to="overview" replace />} />` 与 `{projectDetailRoutes()}`；
+> `projectDetailRoutes()` 调 `resolveProjectSubRoutes(modules)`（`@/app/module-registry`），
+> 而 `frontend/src/modules/project/project-routes.tsx` 用 `PROJECT_SUB_ROUTES: ProjectSubRoute[]`
+> 贡献 M06 自己的 6 个页面（**M06 自己也走贡献机制**，注释写明理由是
+> 「只有一条装配路径，就不会出现『M06 用自己的写法、M07 用贡献机制』的第二套约定」）。
+> **该提交含 `module-registry.test.ts` 与 `routes.test.tsx`，贡献机制有测试保护。**
 >
-> **这意味着 M07 交付时必然要改 M06 的 `routes.tsx`，除非先引入「路由贡献」机制。**
-> **这是 M07 的一个硬前置，必须在编码前裁决（D103）。**
+> **✅ 因此 D103 的裁决结果是「引入路由贡献机制」，且 M06 已实现**：
+> **M07 只需在自己的 `module.ts` 里加 `projectRoutes`，不需要改 M06 的任何文件。**
+> `routes.tsx` 的文件头注释已明确写「**新增一个项目内页面时不需要改本文件**」。
 >
-> 注意与 `projectTabs` 的对比：**Tab 的机制已经做好了**（`ProjectTab` + `resolveProjectTabs`），
-> **路由的机制没有**。这是一个**不对称**——Tab 能贡献，但点了 Tab 会 404。
-> **这个缺口是本文档识别出的最重要的实现障碍。**
+> **✅ 实现指引（供 M07 照抄）**：权限守卫写在**各自的 `element` 里**
+> （`project-routes.tsx` 的注释：「守卫写在 `element` 里，因此贡献方永远自己掌控这一条路由的门槛」）。
+>
+> **本文档识别出的「Tab 能贡献、路由不能」这个不对称缺口，已由 M06 关闭。**
+> 完整核对记录见 `10-open-questions.md` §3 R2。
