@@ -314,6 +314,48 @@ GET /api/v1/requirements?page=1&pageSize=5   （X-Tenant-Id: 0）
 
 ---
 
+### O-20　【P0】新建租户的 owner 永远拿不到权限，租户不可用
+
+**现状**（2026-09-22 联调实测）：用平台管理员创建租户（`ownerUserId: "1"`）成功，
+但随后以该租户的上下文（`X-Tenant-Id: 2`）请求任何接口都是 **403**
+—— 即便请求方正是该租户的 owner：
+
+```
+POST /api/v1/tenants  {"code":"acme-demo","ownerUserId":"1"}   → 201
+GET  /api/v1/projects   (X-Tenant-Id: 2)                        → 403 缺少权限 project:create
+```
+
+**根因链（已逐环验证）**：
+1. 设计文档 `Nexora_Tenant/02-domain-model.md`：`OWNER`「创建时自动产生」→ **全部租户级权限**；
+   `05-permission-matrix.md`：`TENANT_OWNER`「创建时自动授予」
+2. `TenantCommandService:119` 确实建了 `TenantMember(type=OWNER)` 记录
+3. **但 `EffectivePermissionResolver` 只读 IAM 的
+   `UserRoleRepository` / `RoleRepository` / `RolePermissionRepository`，
+   完全不读 `TenantMember`** —— 所以那条成员记录**对权限毫无作用**
+4. M03 的 `TenantCreatedListener` 本应在租户创建时分配 `TENANT_OWNER` 角色，
+   但它**永远跳过**，因为事件里的 `ownerUserId` 是 `null`：
+   ```
+   WARN TenantProvisioningService - 租户 2 的 ownerUserId 不是数值用户标识（null），跳过 TENANT_OWNER 分配
+   ```
+5. `ownerUserId` 为什么是 null：**`Tenant.java:80` 在构造 `TenantCreatedEvent` 时
+   把 owner 硬编码为 `null`**；`Tenant.assignId()` 只补齐 `tenantId`，
+   owner 原样透传 `null` —— 而请求里的 `ownerUserId` 明明有值
+
+**后果**：**`TENANT_OWNER` 从未被自动分配过**，新建租户的 owner 没有任何权限，
+**租户建完就是不可用的**。与 O-17（无法创建首个用户）叠加后，
+**「开通一个可用租户」这条链路是断的**。
+
+**建议修法**：让 `TenantCreatedEvent` 带上真实的 owner。
+最小改动是 `TenantCommandService` 在建完 `TenantMember` 后，
+**用带 owner 的事件替换掉占位事件**（`assignId` 已有同类的替换机制，照它做）；
+或在 `Tenant.create(...)` 时就把 owner 传进聚合。
+
+**需要你定**：无（这是缺陷）。**建议直接修**，并补一条
+「建租户后 owner 能立即在该租户内操作」的端到端测试 ——
+这正是 O-17/O-18 里反复出现的「从未被覆盖的路径」。
+
+---
+
 ## 二、功能性缺口：已交付模块的遗留
 
 | 编号 | 事项 | 现状 | 建议 |
