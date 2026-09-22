@@ -29,21 +29,13 @@
  * | 需求详情的 `myRole` 是**字符串**（后端 `String`，不是枚举） | 按「可能不认识的值」处理 |
  */
 
-import {
-  AUTH_TOKEN_HEADER,
-  ApiError,
-  ERROR_CODE,
-  api,
-  getAuthToken,
-  type PageResult,
-} from "@/lib/api-client";
+import { api, type ApiEnvelope, type PageResult } from "@/lib/api-client";
 
 import type {
   AddCommentPayload,
   ApproveRequirementPayload,
   CancelRequirementPayload,
   CreateRequirementPayload,
-  Degradation,
   MoveRequirementPayload,
   RegisterAttachmentPayload,
   RejectRequirementPayload,
@@ -84,119 +76,24 @@ const PROJECT_BASE = "/projects";
 // ------------------------------------------------------------ 带降级的读
 
 /**
- * 带 `degradations` 的读响应。
+ * 带 `degradations` 的读响应（= 共享客户端的 {@link ApiEnvelope}）。
  *
  * 只有**页面级**的读请求会用它：列表 / 项目内列表 / 树 / 详情 / 模板列表。
  * 子资源（评论、附件、变更记录、自定义字段）的降级与父级同源，
  * 在同一页面里重复提示只会制造噪音——**同一页最多一条降级提示**。
+ *
+ * ## 为什么必须走共享客户端，不得再自建 `fetch`
+ *
+ * 本模块曾为了读响应体里的 `degradations` 而自建一条 `fetch` 路径，绕过了
+ * `api-client`；结果那条路径**没有带 `X-Tenant-Id`**，M07 的读接口在前端
+ * 全部 400（`docs/OPEN-DECISIONS.md` 的 O-24）。根因不是「少写一个头」，
+ * 而是**同一个规则有了两个实现**（AGENTS.md：同一规则只能有一个可信实现）。
+ *
+ * 现在 `degradations` 已下沉到 `api-client`（`api.getEnvelope`），
+ * 因此**本模块不得再出现任何原生 `fetch`**：租户头 / 令牌头 / 错误语义
+ * 只有共享客户端一份实现，页面级读请求用 `api.getEnvelope` 即可拿到降级记录。
  */
-export interface WithDegradations<T> {
-  data: T;
-  degradations: Degradation[];
-}
-
-/** 后端统一响应信封（`ApiResult` 的超集：多了 `degradations`）。 */
-interface Envelope<T> {
-  code: string;
-  message: string;
-  data: T;
-  degradations?: Degradation[] | null;
-  traceId?: string;
-}
-
-/** 拼接查询串，语义与 `api-client` 的 `buildUrl` 一致（丢弃 `undefined` / `null` / 空串）。 */
-function buildUrl(
-  path: string,
-  query?: Record<string, string | number | boolean | undefined | null>,
-): string {
-  if (!query) {
-    return path;
-  }
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined && value !== null && value !== "") {
-      params.append(key, String(value));
-    }
-  }
-  const qs = params.toString();
-  return qs ? `${path}?${qs}` : path;
-}
-
-/**
- * 读一次带 `degradations` 的响应。
- *
- * ## 为什么要绕开 `api.get`
- *
- * `@/lib/api-client` 的 `request()` 只返回 `payload.data`，**把信封上的
- * `degradations` 丢掉了**。而 M07 的后端**确实**返回了它
- * （`Result.success(data, degradations)`），`07-ui-pages.md` §6.2 又把
- * 「可见范围被收窄」列为本模块**最重要的错误态**——拿不到它就只剩两种坏选择：
- *
- * | 选择 | 后果 |
- * |---|---|
- * | 按 M06 的做法「由字段为 `null` 反推」 | 推不出「可见范围被收窄」（它不是字段为空，而是**行数变少**），于是用户会以为「系统里只有我的需求」 |
- * | 本文件的做法：对 5 个页面级读请求单独读一次信封 | 多约 40 行，但降级提示**基于后端的事实**而不是猜测 |
- *
- * **这是对共享客户端的一处局部绕行，必须说清正确的长期做法**：
- * 给 `api-client` 增加一个「返回完整信封」的读取方法（例如 `api.getEnvelope`），
- * 让所有模块共享同一实现。本次交付的硬约束是「不改其它模块、不新增依赖」，
- * 因此把这处绕行**限制在本模块的 5 个只读端点上**，并在这里登记为跨模块待办。
- *
- * 复用 `api-client` 的认证头与错误类型（`AUTH_TOKEN_HEADER` / `getAuthToken` /
- * `ApiError` / `ERROR_CODE`），因此**认证与错误语义仍然只有一份实现**。
- *
- * @param path  相对路径（含 `/api/v1` 之前的部分由本函数补）
- * @param query 查询参数
- * @returns 数据与降级记录
- */
-async function getWithDegradations<T>(
-  path: string,
-  query?: Record<string, string | number | boolean | undefined | null>,
-): Promise<WithDegradations<T>> {
-  const token = getAuthToken();
-  const response = await fetch(buildUrl(`/api/v1${path}`, query), {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      ...(token === null ? {} : { [AUTH_TOKEN_HEADER]: token }),
-    },
-  });
-
-  const responseTraceId = response.headers.get("X-Trace-Id") ?? "";
-  const text = await response.text();
-
-  if (!text) {
-    throw new ApiError(
-      "INVALID_RESPONSE",
-      `响应体为空（HTTP ${response.status}）`,
-      responseTraceId,
-      response.status,
-    );
-  }
-
-  let envelope: Envelope<T>;
-  try {
-    envelope = JSON.parse(text) as Envelope<T>;
-  } catch {
-    throw new ApiError(
-      "INVALID_RESPONSE",
-      `响应体不是合法 JSON（HTTP ${response.status}）`,
-      responseTraceId,
-      response.status,
-    );
-  }
-
-  if (!response.ok || envelope.code !== ERROR_CODE.SUCCESS) {
-    throw new ApiError(
-      envelope.code || "UNKNOWN",
-      envelope.message || `请求失败（HTTP ${response.status}）`,
-      envelope.traceId || responseTraceId,
-      response.status,
-    );
-  }
-
-  return { data: envelope.data, degradations: envelope.degradations ?? [] };
-}
+export type WithDegradations<T> = ApiEnvelope<T>;
 
 /** 把界面草稿里的多值筛选序列化成后端要的逗号分隔字符串。 */
 function joinMulti(values: readonly string[] | undefined): string | undefined {
@@ -220,18 +117,20 @@ export const requirementApi = {
    * 必须被展示，否则「依赖挂了」会伪装成「没有需求」。
    */
   list: (params: RequirementListParams) =>
-    getWithDegradations<PageResult<RequirementSummary>>(BASE, {
-      status: joinMulti(params.statuses),
-      requirementType: joinMulti(params.types),
-      priority: joinMulti(params.priorities),
-      ownerEmployeeId: params.ownerEmployeeId,
-      projectId: params.projectId,
-      keyword: params.keyword,
-      dueBefore: params.dueBefore,
-      dueAfter: params.dueAfter,
-      mine: onlyTrue(params.mine),
-      pageNumber: params.page,
-      pageSize: params.pageSize,
+    api.getEnvelope<PageResult<RequirementSummary>>(BASE, {
+      query: {
+        status: joinMulti(params.statuses),
+        requirementType: joinMulti(params.types),
+        priority: joinMulti(params.priorities),
+        ownerEmployeeId: params.ownerEmployeeId,
+        projectId: params.projectId,
+        keyword: params.keyword,
+        dueBefore: params.dueBefore,
+        dueAfter: params.dueAfter,
+        mine: onlyTrue(params.mine),
+        pageNumber: params.page,
+        pageSize: params.pageSize,
+      },
     }),
 
   /**
@@ -244,7 +143,7 @@ export const requirementApi = {
     api.post<RequirementCreated>(BASE, { body: payload }),
 
   /** 需求详情。不可见时 404（**不区分「不存在」与「不可见」**，与 M06 的 D58 同构）。 */
-  detail: (id: number) => getWithDegradations<RequirementDetail>(`${BASE}/${id}`),
+  detail: (id: number) => api.getEnvelope<RequirementDetail>(`${BASE}/${id}`),
 
   /**
    * 更新需求（`PATCH` 语义，局部更新）。
@@ -266,9 +165,8 @@ export const requirementApi = {
    * （项目由路径决定，没有跨项目收窄的问题）。
    */
   projectRequirements: (projectId: number, params: Omit<RequirementListParams, "projectId">) =>
-    getWithDegradations<PageResult<RequirementSummary>>(
-      `${PROJECT_BASE}/${projectId}/requirements`,
-      {
+    api.getEnvelope<PageResult<RequirementSummary>>(`${PROJECT_BASE}/${projectId}/requirements`, {
+      query: {
         status: joinMulti(params.statuses),
         requirementType: joinMulti(params.types),
         priority: joinMulti(params.priorities),
@@ -280,7 +178,7 @@ export const requirementApi = {
         pageNumber: params.page,
         pageSize: params.pageSize,
       },
-    ),
+    }),
 
   /**
    * 需求树。
@@ -291,9 +189,11 @@ export const requirementApi = {
    * 并追加一条 `VISIBLE_SCOPE_TRUNCATED`。
    */
   projectTree: (projectId: number, params: RequirementTreeParams = {}) =>
-    getWithDegradations<RequirementTreeResult>(`${PROJECT_BASE}/${projectId}/requirements/tree`, {
-      rootId: params.rootId,
-      maxDepth: params.maxDepth,
+    api.getEnvelope<RequirementTreeResult>(`${PROJECT_BASE}/${projectId}/requirements/tree`, {
+      query: {
+        rootId: params.rootId,
+        maxDepth: params.maxDepth,
+      },
     }),
 
   // ---------------------------------------------------------------- 层级
@@ -480,8 +380,10 @@ export const requirementApi = {
    * `enabled = TRUE`），界面也不提供「包含已停用」开关。
    */
   templates: (params: RequirementTemplateListParams = {}) =>
-    getWithDegradations<RequirementTemplateListResult>(TEMPLATE_BASE, {
-      projectId: params.projectId,
+    api.getEnvelope<RequirementTemplateListResult>(TEMPLATE_BASE, {
+      query: {
+        projectId: params.projectId,
+      },
     }),
 
   /** 模板详情。不可见或不存在一律 404（项目级模板只对能看见该项目的人可见）。 */

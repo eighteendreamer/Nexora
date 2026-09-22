@@ -284,22 +284,15 @@ export function isRequirementAction(value: string): value is RequirementAction {
 /**
  * Core 的降级记录（`Result.success(data, degradations)` 的第二个参数）。
  *
- * **M07 的响应真的带它**（`Result.java` 的 `degradations` 字段），这一点比 M06 好：
- * M06 的分页统一用 Core 的 `PageResult`，**没有承载 `degradations` 的位置**，
- * 只能靠「名称为 `null`」反推（`project-format.ts` 记录了这个缺口）。
+ * **定义已下沉到共享的 `@/lib/api-client`**——它是**响应信封**的一部分，
+ * 不属于某个业务模块，各模块只应转发而不应各写一份（AGENTS.md：同一规则
+ * 只能有一个可信实现）。这里保留转发以维持既有的导入路径 `../types` 不变。
  *
- * ⚠️ **但共享的 `api-client` 只返回 `data`，会把 `degradations` 丢掉**——
- * 因此本模块在 `api.ts` 里对「页面级读请求」单独读了一次完整信封，
- * 见 `api.ts` 的 `getWithDegradations` 与其中的取舍说明。
+ * 历史：本模块曾因为「共享客户端只返回 `data`、会丢掉 `degradations`」而
+ * 自建一条 `fetch` 路径，结果那条路径没带 `X-Tenant-Id`（O-24）。现在共享
+ * 客户端提供 `api.getEnvelope`，该绕行已删除。
  */
-export interface Degradation {
-  /** 依赖模块标识：`project` / `organization` / `system`。 */
-  dependency: string;
-  /** 降级影响标识（稳定常量）。 */
-  impact: string;
-  /** 后端给出的补充说明，可为 `null`。 */
-  hint: string | null;
-}
+export type { Degradation } from "@/lib/api-client";
 
 /** 依赖模块标识常量（与后端适配器的 `DEPENDENCY` 常量一致）。 */
 export const DEGRADATION_DEPENDENCIES = {

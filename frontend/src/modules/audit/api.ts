@@ -23,7 +23,7 @@
  * | 平台级接口接受 `tenantId`（`null` / `0` / 指定租户） | **已按契约 §5 对齐**：接受可选 `tenantId`，`null` = 全部、`0` = 只看平台级 |
  * | 统计响应含 `denied` / `failed` / `byAction` / `byOperator` | 只有 `total` / `highRisk` / `byResult` / `topActions` / `topOperators`，项为 `{ key, count }` |
  */
-import { api, ApiError, AUTH_TOKEN_HEADER, getAuthToken, type PageResult } from "@/lib/api-client";
+import { api, ApiError, buildContextHeaders, type PageResult } from "@/lib/api-client";
 
 import type {
   ArchiveBatch,
@@ -175,6 +175,16 @@ export const auditApi = {
  * 3. 校验（时间窗口、二次确认、行数上限）发生在**写响应流之前**，
  *    所以失败时仍是一个结构化的 JSON 错误体，可以照常解析出 `code` 与 `traceId`。
  *
+ * ## 为什么这里可以自建 `fetch`，但仍然不能自建请求头
+ *
+ * `api-client` 的 `request` 会把响应体按 JSON 信封解析，而本接口要的是二进制流，
+ * 因此**响应解析**确实必须绕开共享客户端——这是「流式下载」这一类的合理例外。
+ *
+ * 但**上下文头不能绕开**：认证令牌与租户头一律取自
+ * `api-client` 的 `buildContextHeaders()`，本文件不自己拼这两个头。
+ * 理由即 O-24：曾有一条绕过 `api-client` 的路径漏掉 `X-Tenant-Id`，
+ * 导致整块接口 400——同一个规则（租户头来源）只能有一个可信实现。
+ *
  * 成功时直接把 blob 交给浏览器下载——**不落地到任何中间存储**：
  * 返回下载链接的方案里，链接本身就是一条数据外带通道，一旦泄露，
  * 任何人可下载且下载动作不再受权限校验。
@@ -182,13 +192,12 @@ export const auditApi = {
  * @param payload 过滤条件 + `confirmed`
  */
 export async function exportAuditCsv(payload: ExportAuditPayload): Promise<void> {
-  const token = getAuthToken();
   const response = await fetch(EXPORT_PATH, {
     method: "POST",
     headers: {
       Accept: "text/csv",
       "Content-Type": "application/json",
-      ...(token === null ? {} : { [AUTH_TOKEN_HEADER]: token }),
+      ...buildContextHeaders(),
     },
     body: JSON.stringify(payload),
   });

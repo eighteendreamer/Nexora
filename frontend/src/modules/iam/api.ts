@@ -41,18 +41,14 @@ export const iamApi = {
   /**
    * 登录。
    *
-   * <p>登录时还没有会话，拿不到租户上下文，因此租户由 {@code X-Tenant-Id}
-   * 请求头承载（后端 {@code WebSupport.resolveTenantId} 的约定）。
-   * 登录名在租户内唯一，所以这一步无法省略。
+   * <p>登录名在租户内唯一，因此这一步同样需要租户上下文。租户头由
+   * {@code api-client} 统一注入（来源是会话层落盘的租户标识），
+   * 本处不再显式传 {@code X-Tenant-Id}，也不再接收租户参数 ——
+   * 避免出现第二处租户头来源（AGENTS.md：同一规则只能有一个可信实现）。
    *
-   * @param payload  登录名与密码
-   * @param tenantId 租户标识
+   * @param payload 登录名与密码
    */
-  login: (payload: LoginPayload, tenantId: string) =>
-    api.post<LoginResult>(`${BASE}/auth/login`, {
-      body: payload,
-      headers: { "X-Tenant-Id": tenantId },
-    }),
+  login: (payload: LoginPayload) => api.post<LoginResult>(`${BASE}/auth/login`, { body: payload }),
 
   /** 登出。 */
   logout: () => api.post<void>(`${BASE}/auth/logout`),

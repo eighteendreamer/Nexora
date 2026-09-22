@@ -603,6 +603,26 @@ POST /api/v1/projects/1/members  {"employeeIds":[1],"role":"MEMBER"}
 
 **需要你定**：无（这是缺陷）。**建议直接修**。
 
+**已修复**（2026-09-23，前端）：
+
+- 把 `degradations` 的支持**下沉到共享 `api-client`**：新增 `api.getEnvelope<T>(path, options)`，
+  返回 `{ data, degradations, traceId }`（`ApiEnvelope<T>`）。它复用与 `api.get` **完全相同**的
+  请求实现（同一份租户头 / 令牌头 / 错误语义），**既有的 `api.get(...)` 签名不变**。
+  内部把原 `request()` 拆成 `requestEnvelope()`（返回完整信封）与 `request()`（只回 `data`）。
+- `Degradation` 类型也一并下沉到 `api-client`（它是响应信封的一部分）；`requirement/types.ts`
+  改为**转发**该类型，保持既有导入路径不变。
+- **删掉需求模块那份自实现的 `fetch`**（`getWithDegradations` / 本地 `buildUrl` / `Envelope`），
+  5 个页面级读接口改为调用 `api.getEnvelope`，行为不变（仍能拿到 `degradations`）。
+  并在 `requirement/api.ts` 的注释里写明**为什么必须走同一个客户端**（避免以后再写第二条路径）。
+- **排查了其它原生 `fetch` 调用点**：仅剩 `modules/audit` 的 CSV 流式导出
+  （`exportAuditCsv`）——它的响应体是 `text/csv`，**响应解析**确实必须绕开 JSON 信封。
+  但它此前**同样没带 `X-Tenant-Id`**（同一类缺陷），已改为从 `api-client` 新增的
+  `buildContextHeaders()` 取上下文头（令牌 + 租户），并**在注释里写明「可以绕开响应解析、
+  不能绕开请求头」**。这样租户头的来源仍然只有一处。
+- 补测试：`api-client.test.ts` 新增 `getEnvelope` 的信封形状 / 无降级归一 / 租户头注入 3 条；
+  新增 `modules/requirement/api.test.ts`，断言需求模块的请求带 `X-Tenant-Id`、
+  且 `degradations` 仍能拿到（O-24 的回归守门）。
+
 ---
 
 ## 二、功能性缺口：已交付模块的遗留

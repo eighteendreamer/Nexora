@@ -13,12 +13,12 @@
 import { create } from "zustand";
 
 import { ApiError, setAuthToken } from "@/lib/api-client";
+import { writeStoredTenant } from "@/lib/tenant";
 
 import { iamApi } from "../api";
 import type { LoginPayload, MenuNode, RoleBrief, UserProfile } from "../types";
 
 const TOKEN_KEY = "nexora.iam.token";
-const TENANT_KEY = "nexora.iam.tenant";
 
 /** 会话状态机。{@code idle} 表示尚未尝试引导。 */
 export type AuthStatus = "idle" | "loading" | "authenticated" | "anonymous";
@@ -57,24 +57,6 @@ function writeStoredToken(token: string | null): void {
   }
 }
 
-/** 记住上次使用的租户标识，避免每次登录都手输。 */
-export function readStoredTenant(): string {
-  try {
-    return sessionStorage.getItem(TENANT_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-/** 记住租户标识。 */
-export function writeStoredTenant(tenantId: string): void {
-  try {
-    sessionStorage.setItem(TENANT_KEY, tenantId);
-  } catch {
-    // 忽略
-  }
-}
-
 export const useAuthStore = create<AuthState>((set) => ({
   status: "idle",
   user: null,
@@ -86,10 +68,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   async login(payload, tenantId) {
     set({ status: "loading", error: null });
     try {
-      const result = await iamApi.login(payload, tenantId);
+      // 先落盘租户，再发登录请求：api-client 统一从存储里读租户注入请求头，
+      // 这样登录请求也自然带上 X-Tenant-Id，无需在 iam/api.ts 里开特例。
+      writeStoredTenant(tenantId);
+      const result = await iamApi.login(payload);
       setAuthToken(result.token);
       writeStoredToken(result.token);
-      writeStoredTenant(tenantId);
       // 登录响应已带权限与角色，但菜单要 /me 才有；统一走一次 me 保证状态完整
       const me = await iamApi.me();
       set({

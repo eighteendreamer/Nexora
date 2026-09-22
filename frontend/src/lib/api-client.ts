@@ -9,13 +9,36 @@
  * 这一层的职责是**把后端的契约差异吸收干净**，让页面代码只面对
  * 「成功拿到 data」或「抛出带 code / traceId 的错误」两种结果。
  */
+import { readStoredTenant, TENANT_HEADER } from "./tenant";
 
-/** 后端统一响应体（§45）。 */
+/**
+ * Core 的降级记录（后端 `Result.java` 的 `degradations` 元素）。
+ *
+ * 它描述的是**一次成功的响应里缺失了哪部分数据、为什么缺失**，不是一个错误：
+ * `code` 仍是 `SUCCESS`，只是某几列为 `null` 或某几项没渲染。定义放在这里
+ * （而不是各业务模块）是因为它是**响应信封**的一部分，各模块只应转发、不应各写一份。
+ */
+export interface Degradation {
+  /** 不可用的依赖模块标识（如 `organization`）。 */
+  dependency: string;
+  /** 降级影响的稳定标识（如 `ORGANIZATION_NAME_UNAVAILABLE`），供前端按它决定提示还是隐藏。 */
+  impact: string;
+  /** 面向用户的提示文案，可为 `null`。 */
+  hint: string | null;
+}
+
+/**
+ * 后端统一响应体（§45）。
+ *
+ * `degradations` 仅在确有降级时出现（后端 `@JsonInclude(NON_EMPTY)`），
+ * 因此这里是可选的：无降级时字段缺席，由本层归一成空数组。
+ */
 export interface ApiResult<T> {
   code: string;
   message: string;
   data: T;
   traceId: string;
+  degradations?: Degradation[] | null;
 }
 
 /** 分页响应体（§45）。 */
@@ -24,6 +47,21 @@ export interface PageResult<T> {
   page: number;
   pageSize: number;
   total: number;
+}
+
+/**
+ * 完整响应信封：业务数据 + 本次响应的降级记录 + 链路标识。
+ *
+ * 绝大多数调用方只关心 `data`（{@link api.get} 等直接返回它）；只有**页面级**的
+ * 读请求需要 `degradations` 才能区分「真的没有数据」与「依赖挂了所以少了一部分数据」，
+ * 用 {@link api.getEnvelope} 取完整信封。两者的请求实现完全共用。
+ */
+export interface ApiEnvelope<T> {
+  data: T;
+  /** 本次响应的降级记录；无降级时为空数组（不是 `undefined`）。 */
+  degradations: Degradation[];
+  /** 后端返回或响应头回传的链路标识。 */
+  traceId: string;
 }
 
 /** 业务错误码常量，与后端各模块的错误码枚举保持一致。 */
@@ -120,13 +158,50 @@ export function getAuthToken(): string | null {
   return authToken;
 }
 
-async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+/**
+ * 组装「上下文请求头」：认证令牌 + 租户。
+ *
+ * 这是这两个头的**唯一**组装处（AGENTS.md：同一规则只能有一个可信实现）。
+ * 供两类调用方复用：
+ * - `requestEnvelope`——常规 JSON 请求；
+ * - 少数**必须自己发请求**的调用方，例如 `modules/audit` 的 CSV 流式导出：
+ *   它的响应体是 `text/csv` 而不是 JSON 信封，无法走 `requestEnvelope`。
+ *
+ * 即便如此，那类调用方也只能从**这里**取上下文头，不能再自己拼一遍——
+ * 否则就会重演 O-24：绕过共享实现的路径静默漏掉 `X-Tenant-Id`，整个模块 400。
+ *
+ * 值为空（尚未填租户 / 未登录）时不注入空值；调用方可在其后覆盖。
+ */
+export function buildContextHeaders(): Record<string, string> {
+  const tenantId = readStoredTenant();
+  return {
+    ...(authToken === null ? {} : { [AUTH_TOKEN_HEADER]: authToken }),
+    ...(tenantId === "" ? {} : { [TENANT_HEADER]: tenantId }),
+  };
+}
+
+/**
+ * 执行一次请求并返回**完整信封**（`data` + `degradations` + `traceId`）。
+ *
+ * 这是全前端**唯一**的出网实现：租户头 / 令牌头 / 错误语义只有这一份。
+ * 任何模块若为了拿响应上的某个字段而自建 `fetch`，就会绕过这里注入的
+ * `X-Tenant-Id`——需求模块曾因此整块 400（docs/OPEN-DECISIONS.md 的 O-24）。
+ * 需要额外字段时应扩展本层（如 `api.getEnvelope`），**不要另起一条路径**。
+ */
+async function requestEnvelope<T>(
+  method: string,
+  path: string,
+  options: RequestOptions = {},
+): Promise<ApiEnvelope<T>> {
   const response = await fetch(buildUrl(path, options.query), {
     method,
     headers: {
       Accept: "application/json",
       ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(authToken === null ? {} : { [AUTH_TOKEN_HEADER]: authToken }),
+      // 租户上下文由本层统一注入：登录时还没有会话，但登录名在租户内唯一，
+      // 后端同样要求该头，因此这里不区分「是否已登录」。
+      ...buildContextHeaders(),
+      // 调用方的显式值放在最后，保留覆盖能力
       ...options.headers,
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -137,12 +212,12 @@ async function request<T>(method: string, path: string, options: RequestOptions 
 
   // 204 或空响应体：后端部分写接口不返回数据
   if (response.status === 204) {
-    return undefined as T;
+    return { data: undefined as T, degradations: [], traceId: responseTraceId };
   }
 
   const text = await response.text();
   if (!text) {
-    return undefined as T;
+    return { data: undefined as T, degradations: [], traceId: responseTraceId };
   }
 
   let payload: ApiResult<T>;
@@ -166,7 +241,17 @@ async function request<T>(method: string, path: string, options: RequestOptions 
     );
   }
 
-  return payload.data;
+  return {
+    data: payload.data,
+    // 无降级时后端不序列化该字段，这里把「缺席」与「空数组」归一成同一种「没有降级」。
+    degradations: payload.degradations ?? [],
+    traceId: payload.traceId || responseTraceId,
+  };
+}
+
+/** 执行一次请求并只返回 `data`——绝大多数调用方要的形状。 */
+async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+  return (await requestEnvelope<T>(method, path, options)).data;
 }
 
 /** 后端 API 基址。开发期由 Vite proxy 转发到后端，见 vite.config.ts。 */
@@ -174,6 +259,15 @@ const BASE = "/api/v1";
 
 export const api = {
   get: <T>(path: string, options?: RequestOptions) => request<T>("GET", `${BASE}${path}`, options),
+  /**
+   * 读**完整信封**（`data` + `degradations` + `traceId`）。
+   *
+   * 与 {@link api.get} 走完全相同的请求路径（同一份租户头 / 令牌头 / 错误语义），
+   * 只是把 `degradations` 一并交回调用方。页面级读请求需要它来区分
+   * 「真的没有数据」与「依赖挂了所以少了一部分数据」。
+   */
+  getEnvelope: <T>(path: string, options?: RequestOptions) =>
+    requestEnvelope<T>("GET", `${BASE}${path}`, options),
   post: <T>(path: string, options?: RequestOptions) =>
     request<T>("POST", `${BASE}${path}`, options),
   put: <T>(path: string, options?: RequestOptions) => request<T>("PUT", `${BASE}${path}`, options),

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "@/lib/api-client";
+import { TENANT_HEADER, writeStoredTenant } from "@/lib/tenant";
 
 /**
  * api-client 是前端的契约吸收层，分支最多、最值得测。
@@ -30,8 +31,15 @@ function stubFetch(responder: () => Response) {
   return fn;
 }
 
+/** 取出一次 fetch 调用的请求头。 */
+function headersOf(init: RequestInit | undefined): Record<string, string> {
+  return (init?.headers ?? {}) as Record<string, string>;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  // 租户存在 sessionStorage，用例之间必须清掉，否则互相污染
+  sessionStorage.clear();
 });
 
 describe("api-client 契约吸收", () => {
@@ -120,5 +128,96 @@ describe("api-client 契约吸收", () => {
     await api.get("/tenants");
     const init2 = noBody.mock.calls[0]?.[1] as RequestInit;
     expect((init2.headers as unknown as Record<string, string>)["Content-Type"]).toBeUndefined();
+  });
+});
+
+describe("api-client 租户头注入", () => {
+  it("存储里有租户时，所有请求都统一带上 X-Tenant-Id", async () => {
+    writeStoredTenant("t-42");
+    const fn = stubFetch(() => fakeResponse({ status: 204 }));
+
+    await api.get("/iam/auth/me");
+
+    expect(headersOf(fn.mock.calls[0]?.[1])[TENANT_HEADER]).toBe("t-42");
+  });
+
+  it("未填写租户时不应注入空值", async () => {
+    const fn = stubFetch(() => fakeResponse({ status: 204 }));
+
+    await api.get("/iam/auth/me");
+
+    expect(TENANT_HEADER in headersOf(fn.mock.calls[0]?.[1])).toBe(false);
+  });
+
+  it("调用方显式指定的 X-Tenant-Id 优先，不被存储值覆盖", async () => {
+    writeStoredTenant("t-42");
+    const fn = stubFetch(() => fakeResponse({ status: 204 }));
+
+    await api.get("/iam/users", { headers: { [TENANT_HEADER]: "t-explicit" } });
+
+    expect(headersOf(fn.mock.calls[0]?.[1])[TENANT_HEADER]).toBe("t-explicit");
+  });
+});
+
+describe("api-client 完整信封（getEnvelope）", () => {
+  it("成功时应返回 data + degradations + traceId", async () => {
+    stubFetch(() =>
+      fakeResponse({
+        status: 200,
+        text: JSON.stringify({
+          code: "SUCCESS",
+          message: "success",
+          data: { records: [] },
+          traceId: "t-env",
+          degradations: [
+            {
+              dependency: "organization",
+              impact: "ORGANIZATION_NAME_UNAVAILABLE",
+              hint: "组织模块当前不可用",
+            },
+          ],
+        }),
+      }),
+    );
+
+    await expect(api.getEnvelope("/requirements")).resolves.toEqual({
+      data: { records: [] },
+      degradations: [
+        {
+          dependency: "organization",
+          impact: "ORGANIZATION_NAME_UNAVAILABLE",
+          hint: "组织模块当前不可用",
+        },
+      ],
+      traceId: "t-env",
+    });
+  });
+
+  it("无降级时（后端不序列化该字段）归一为空数组", async () => {
+    stubFetch(() =>
+      fakeResponse({
+        status: 200,
+        text: JSON.stringify({
+          code: "SUCCESS",
+          message: "success",
+          data: { id: 1 },
+          traceId: "t",
+        }),
+      }),
+    );
+
+    const envelope = await api.getEnvelope<{ id: number }>("/requirements/1");
+
+    expect(envelope.degradations).toEqual([]);
+    expect(envelope.data).toEqual({ id: 1 });
+  });
+
+  it("与 api.get 共用同一条路径，同样统一注入 X-Tenant-Id", async () => {
+    writeStoredTenant("t-42");
+    const fn = stubFetch(() => fakeResponse({ status: 204 }));
+
+    await api.getEnvelope("/requirements");
+
+    expect(headersOf(fn.mock.calls[0]?.[1])[TENANT_HEADER]).toBe("t-42");
   });
 });

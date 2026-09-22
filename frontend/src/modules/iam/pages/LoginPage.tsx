@@ -19,7 +19,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-import { readStoredTenant, useAuthStore } from "../auth/auth-store";
+import { readStoredTenant } from "@/lib/tenant";
+
+import { useAuthStore } from "../auth/auth-store";
 
 const loginSchema = z.object({
   tenantId: z.string().min(1, "请填写租户标识"),

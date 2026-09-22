@@ -29,7 +29,7 @@ import { DEGRADATION_DEPENDENCIES, DEGRADATION_IMPACTS, type Degradation } from 
  * ## 同一页最多一条提示
  *
  * 子资源（评论 / 附件 / 变更记录）的降级与父级同源，因此**只有页面级读请求**
- * 才渲染本组件（`api.ts` 的 `getWithDegradations` 也只用在页面级端点上）。
+ * 才渲染本组件（`api.ts` 的 `api.getEnvelope` 也只用在页面级端点上）。
  * 重复提示只会制造噪音，并让用户以为出了好几件事。
  */
 export interface RequirementDegradationNoticeProps {
