@@ -10,6 +10,10 @@
 > 含阻塞性的租户解析契约、Flyway 乱序迁移，以及各模块的功能缺口。
 > （权限拦截启用时机原为 O-3，已于 2026-09-18 决策并落地，见 D-5。）
 
+> **待项目方拍板的事项：一页版 [`DECISIONS-NEEDED.md`](DECISIONS-NEEDED.md)**；
+> 完整背景见 [`OPEN-DECISIONS.md`](OPEN-DECISIONS.md)。
+
+
 
 ---
 
