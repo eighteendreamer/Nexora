@@ -437,6 +437,45 @@ GET  /api/v1/iam/users   (X-Tenant-Id: 3, 平台管理员)  → 403 缺少权限
 
 **需要你定**：用哪种方式打通租户开通。
 
+**已按方案 A 实现（待确认）**（2026-09-23）
+
+原问题描述与三个方案**原样保留**；下面是按方案 A 的落地情况，供你确认或否决。
+
+*接口*：`POST /api/v1/iam/platform/tenants/{tenantId}/users`（**平台级独立路径**）
+
+- 与 M05 的 `/api/v1/audit/platform/logs` 同构：**平台上下文（`X-Tenant-Id: 0`）+ 目标租户走路径**，
+  不在既有 `POST /api/v1/iam/users` 上加 `tenantId` 参数——理由同 M05 契约：
+  一旦现有接口接受 `tenantId`，权限校验就必须在每个调用点判断归属，漏一处即跨租户越权。
+- *权限点*：`iam:platform:manage`（高危），**只授予 `PLATFORM_ADMIN`**，已登记进 `IamPermissionCatalog`。
+  命名沿用 M05 的 `audit:platform:view`（`模块:platform:动作`）；原先设想的 `iam:platform:user:manage`
+  是**四段**，而权限点编码受控为最多三段（`PermissionCode` 正则与库层
+  `core.iam_permission.ck_iam_permission_code_format` 一致），无法注册。
+- *行为*：校验目标租户**存在**（不存在显式报 `IAM_TARGET_TENANT_NOT_FOUND`，不建孤儿账号）
+  → 复用 `UserCommandService` 建账号 → 复用 `RoleAssignmentCommandService` 授予**目标租户内的租户级角色**
+  （至少 `TENANT_OWNER`）→ 写一条高危审计 `iam.platform.user.provision`。
+  授权上限在**操作人自己的租户**（平台租户）判定，而不是目标租户——否则平台管理员在目标租户内
+  没有任何角色，一条合法授权会被判成「授出自己没有的权限」。
+- *刻意不做*：不授予平台级 / 企业级角色（前者会让「平台级角色只属于平台租户」失效，
+  后者需要具体企业上下文）；不提供跨租户改密、禁用等能力。
+
+*验证*：端到端集成测试走通「平台建租户 → 平台级建 owner 账号 → 授 `TENANT_OWNER` →
+**用该账号真实登录** → 在该租户内调 `GET /api/v1/iam/users` 返回 **200**」，
+并覆盖：非平台管理员 403、目标租户不存在显式报错、未二次确认被拒、
+平台级角色不可跨租户授予、审计高危留痕。
+
+**若最终选 B 或 C，本接口应如何处理**：
+
+- **选 B（建租户时一并建 owner 账号）**：B 覆盖了「首个账号」场景，本接口不再是唯一入口。
+  建议**保留**并降级为「平台运维在已有租户内补建账号」的工具（owner 账号丢失、存量租户补人）；
+  若项目方认为不需要，删除本接口与其测试，并移除 `iam:platform:manage` 权限点与
+  `IamPermissionCatalog` 条目即可。**注意**：`RoleAssignmentCommandService#assignWithinCeiling`
+  这个重载是「授权上限基准 ≠ 分配租户」的通用语义，B 方案下建租户时以系统身份授权同样用得上，
+  删除本接口时不必回退它。
+- **选 C（明确由外部系统开户）**：本接口与 C 的前提冲突（C 假定开户发生在系统之外），应**删除**，
+  并把「首个账号由外部 HR 系统提供」写入实施文档的部署前置条件；
+  `iam:platform:manage` 与 `IamErrorCode.IAM_TARGET_TENANT_NOT_FOUND` 一并移除。
+  外部系统未接入前系统仍不可用——这一点必须写明。
+
 ---
 
 ## 二、功能性缺口：已交付模块的遗留

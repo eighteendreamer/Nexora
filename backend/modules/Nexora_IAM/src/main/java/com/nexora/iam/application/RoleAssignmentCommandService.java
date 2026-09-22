@@ -75,6 +75,10 @@ public class RoleAssignmentCommandService {
      * 重复授予 → 授权上限 → 高危二次确认。把「存在性」放在最前，
      * 使错误信息指向真正的原因而不是被后续校验掩盖。
      *
+     * <p>授权上限以<strong>分配所在租户</strong>为基准——这是租户内授权的正确语义。
+     * 跨租户供给（平台管理员在目标租户内建号并授权）走
+     * {@link #assignWithinCeiling(long, long, long, AssignRoleCommand, String)}。
+     *
      * @param tenantId   租户标识
      * @param userId     用户标识
      * @param command    授予命令
@@ -85,6 +89,40 @@ public class RoleAssignmentCommandService {
     @Transactional
     public UserRole assign(
             long tenantId, long userId, AssignRoleCommand command, String operatorId) {
+        return assignWithinCeiling(tenantId, tenantId, userId, command, operatorId);
+    }
+
+    /**
+     * 授予角色，并显式指定<strong>授权上限的判定租户</strong>。
+     *
+     * <p>存在的理由（{@code docs/OPEN-DECISIONS.md} O-21 方案 A）：平台管理员的角色分配
+     * 位于<strong>平台保留租户（0）</strong>，当他在<strong>目标租户</strong>内为新建账号
+     * 授权时，若仍以目标租户为上限基准，解析出的操作人权限集恒为空，
+     * 于是一条合法的授权会被判成「授出自己没有的权限」。
+     *
+     * <p><strong>为什么不直接跳过上限校验</strong>：跳过等于把这道闸门摘掉，
+     * 而它是「不能授出自己没有的权限」的唯一落点。这里只把<strong>基准租户</strong>
+     * 换成操作人自己所在的租户——平台管理员在平台租户里的权限集就是他的真实上限，
+     * 校验照旧生效，且对<strong>任何操作人</strong>都成立（普通租户调用方传入自己的租户，
+     * 行为与 {@link #assign} 完全一致）。
+     *
+     * <p>除上限基准外，其余校验、事件、审计与 {@link #assign} 共用同一份实现。
+     *
+     * @param ceilingTenantId 授权上限的判定租户（操作人权限的解析上下文）
+     * @param tenantId        分配归属租户
+     * @param userId          用户标识
+     * @param command         授予命令
+     * @param operatorId      操作人
+     * @return 新建的分配
+     * @throws NexoraException 校验失败
+     */
+    @Transactional
+    public UserRole assignWithinCeiling(
+            long ceilingTenantId,
+            long tenantId,
+            long userId,
+            AssignRoleCommand command,
+            String operatorId) {
         requireUser(tenantId, userId);
         Role role = roleRepository
                 .findById(tenantId, command.roleId())
@@ -107,7 +145,7 @@ public class RoleAssignmentCommandService {
                     "用户 " + userId + " 已在作用域 " + command.scopeId() + " 下持有角色 "
                             + role.getCode().value());
         }
-        assertWithinCeiling(tenantId, role, operatorId);
+        assertWithinCeiling(ceilingTenantId, tenantId, role, operatorId);
         if (role.isPlatformScope()) {
             CommandSupport.requireConfirmed(command.confirmed(), "授予平台级角色");
         }
@@ -168,11 +206,31 @@ public class RoleAssignmentCommandService {
 
     // ------------------------------------------------------------ 内部
 
-    private void assertWithinCeiling(long tenantId, Role role, String operatorId) {
-        Set<Long> chain = roleInheritancePolicy.expandAncestors(tenantId, List.of(role.getId()));
-        List<PermissionCode> codes = rolePermissionRepository.findByRoles(tenantId, chain);
+    /**
+     * 断言操作人没有授出自己不具备的权限点。
+     *
+     * <p>两个租户维度刻意分开：<strong>待授出的权限点</strong>按角色所属租户解析
+     * （{@code roleTenantId}），<strong>操作人的权限上限</strong>按操作人自己所在的租户解析
+     * （{@code ceilingTenantId}）。正常租户内授权时两者相同；跨租户供给时前者是目标租户、
+     * 后者是平台租户——混用会让上限基准落在一个操作人没有任何角色的租户里，
+     * 把合法授权误判为提权（O-21 现象）。
+     *
+     * @param ceilingTenantId 操作人权限的解析租户
+     * @param roleTenantId    角色所属租户
+     * @param role            目标角色
+     * @param operatorId      操作人
+     */
+    private void assertWithinCeiling(
+            long ceilingTenantId, long roleTenantId, Role role, String operatorId) {
+        Set<Long> chain =
+                roleInheritancePolicy.expandAncestors(roleTenantId, List.of(role.getId()));
+        List<PermissionCode> codes = rolePermissionRepository.findByRoles(roleTenantId, chain);
         OperatorSupport.assertWithinCeiling(
-                effectivePermissionResolver, permissionGrantPolicy, tenantId, operatorId, codes);
+                effectivePermissionResolver,
+                permissionGrantPolicy,
+                ceilingTenantId,
+                operatorId,
+                codes);
     }
 
     private void requireUser(long tenantId, long userId) {

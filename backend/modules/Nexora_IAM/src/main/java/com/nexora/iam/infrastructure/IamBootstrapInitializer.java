@@ -84,10 +84,15 @@ public class IamBootstrapInitializer {
     public void initialize() {
         int registered = registerPermissionPoints();
         builtInRoleProvisioner.ensurePlatformTemplates();
+        // 平台模板「已存在则跳过」，若不刷新，本次发布新增的权限点永远进不去
+        // PLATFORM_ADMIN——接口存在但恒为 403，且不报错（O-13）。
+        // 只刷新 tenant_id = 0；租户级裁剪不受影响。
+        int refreshed = builtInRoleProvisioner.refreshPlatformTemplatePermissions();
         log.info(
-                "IAM 初始化完成：权限点 {} 个，内置角色模板 {} 个",
+                "IAM 初始化完成：权限点 {} 个，内置角色模板 {} 个，模板权限刷新 {} 个",
                 registered,
-                IamPermissionCatalog.BUILT_IN_ROLES.size());
+                IamPermissionCatalog.BUILT_IN_ROLES.size(),
+                refreshed);
     }
 
     /**

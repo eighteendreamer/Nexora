@@ -44,6 +44,17 @@ public enum IamErrorCode implements NexoraError {
     /** 原密码不正确。 */
     IAM_OLD_PASSWORD_MISMATCH("IAM_OLD_PASSWORD_MISMATCH", "原密码不正确", HttpStatus.BAD_REQUEST),
 
+    // ---------------------------------------------------------------- 平台级跨租户供给
+
+    /**
+     * 目标租户不存在（平台级「在指定租户内建账号」时目标租户缺失）。
+     *
+     * <p>刻意与「权限不足」区分：调用方是平台管理员，权限没问题，
+     * 问题在目标租户标识本身。若不显式报错，就会建出一个不属于任何租户的孤儿账号。
+     */
+    IAM_TARGET_TENANT_NOT_FOUND(
+            "IAM_TARGET_TENANT_NOT_FOUND", "目标租户不存在", HttpStatus.NOT_FOUND),
+
     // ---------------------------------------------------------------- 角色
 
     /** 角色不存在。 */

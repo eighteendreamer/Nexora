@@ -10,6 +10,7 @@ import com.nexora.iam.domain.repository.RolePermissionRepository;
 import com.nexora.iam.domain.repository.RoleRepository;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +29,12 @@ import org.springframework.transaction.annotation.Transactional;
  * <p><strong>幂等且不覆盖</strong>：角色已存在时只跳过，不改动其权限点——
  * 内置角色的权限点允许被租户裁剪（决策 D16），若每次启动都按模板覆盖，
  * 租户的裁剪会在下次重启时被静默抹掉。
+ *
+ * <p><strong>唯一的例外是平台模板</strong>（{@code tenant_id = 0}）：它没有「租户裁剪」语义，
+ * 若也「已存在则跳过」，新增的权限点将永远进不去 {@code PLATFORM_ADMIN}
+ * （{@code docs/OPEN-DECISIONS.md} O-13），表现为「权限点注册了但没人有」且不报错。
+ * 因此平台模板由 {@link #refreshPlatformTemplatePermissions()} 在启动时按代码默认值刷新，
+ * 租户级裁剪（{@code tenant_id = 租户}）不受影响。
  */
 @Component
 public class BuiltInRoleProvisioner {
@@ -57,6 +64,53 @@ public class BuiltInRoleProvisioner {
     }
 
     /**
+     * 按代码默认值刷新平台保留租户（{@code tenant_id = 0}）内置角色模板的权限点。
+     *
+     * <p><strong>为什么必须有这一步</strong>（{@code docs/OPEN-DECISIONS.md} O-13）：
+     * {@link #ensure} 刻意「已存在则跳过」，于是某次发布新增的权限点
+     * <strong>永远不会进入已存在的 {@code PLATFORM_ADMIN}</strong>——权限点注册了、
+     * 但没有任何角色持有，平台管理员进不去新功能页，且<strong>全程不报错</strong>。
+     * O-21 方案 A 新增的平台级权限点正会踩中这一点：接口存在，但除全新部署外
+     * 恒为 403。
+     *
+     * <p><strong>只刷新平台模板</strong>：{@code tenant_id = 租户} 的行是租户对内置角色的
+     * 裁剪（决策 D16），必须原样保留——这也是 O-13 建议的边界
+     * （「平台模板每次启动按代码默认值刷新、租户级裁剪仍不动」）。
+     * 本方法不触碰 {@link #ensureForTenant}，租户侧行为完全不变。
+     *
+     * <p>幂等：权限点集合已一致时直接跳过，避免每次启动都做无谓的删 + 插。
+     * 本方法按 O-13 的<strong>建议</strong>实现，<strong>待项目方确认</strong>。
+     *
+     * @return 实际发生刷新的角色数量
+     */
+    @Transactional
+    public int refreshPlatformTemplatePermissions() {
+        Set<String> registeredCodes = registeredPermissionCodes();
+        int refreshed = 0;
+        for (IamPermissionCatalog.BuiltInRoleDefinition definition :
+                IamPermissionCatalog.BUILT_IN_ROLES) {
+            Optional<Role> role = roleRepository.findByCode(
+                    Role.PLATFORM_TENANT_ID, RoleCode.of(definition.code()));
+            if (role.isEmpty()) {
+                continue;
+            }
+            List<PermissionCode> expected = resolvePermissions(definition, registeredCodes);
+            List<PermissionCode> current = rolePermissionRepository.findByRole(
+                    Role.PLATFORM_TENANT_ID, role.get().getId());
+            if (new LinkedHashSet<>(current).equals(new LinkedHashSet<>(expected))) {
+                continue;
+            }
+            rolePermissionRepository.replace(Role.PLATFORM_TENANT_ID, role.get().getId(), expected);
+            refreshed++;
+            log.info(
+                    "平台内置角色模板权限已按代码默认值刷新：code={} 权限点数={}",
+                    definition.code(),
+                    expected.size());
+        }
+        return refreshed;
+    }
+
+    /**
      * 为指定租户建立内置角色副本。
      *
      * @param tenantId 租户标识
@@ -67,10 +121,7 @@ public class BuiltInRoleProvisioner {
     }
 
     private void ensure(long tenantId) {
-        Set<String> registeredCodes =
-                permissionRepository.findAll().stream()
-                        .map(Permission::codeValue)
-                        .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        Set<String> registeredCodes = registeredPermissionCodes();
 
         for (IamPermissionCatalog.BuiltInRoleDefinition definition :
                 IamPermissionCatalog.BUILT_IN_ROLES) {
@@ -106,6 +157,13 @@ public class BuiltInRoleProvisioner {
                     definition.code(),
                     permissions.size());
         }
+    }
+
+    /** 已注册的权限点编码（权限点注册表是唯一可信来源）。 */
+    private Set<String> registeredPermissionCodes() {
+        return permissionRepository.findAll().stream()
+                .map(Permission::codeValue)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**

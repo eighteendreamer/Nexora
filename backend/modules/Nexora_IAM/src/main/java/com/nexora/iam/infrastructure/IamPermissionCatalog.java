@@ -62,7 +62,24 @@ public final class IamPermissionCatalog {
                             "iam:role:manage",
                             "创建 / 修改 / 删除角色，配置权限点与菜单，变更角色继承",
                             true),
-                    new PermissionPoint("iam:role:assign", "为用户授予 / 撤销角色（含数据范围）", true));
+                    new PermissionPoint("iam:role:assign", "为用户授予 / 撤销角色（含数据范围）", true),
+                    // 平台级权限点（docs/OPEN-DECISIONS.md O-21 方案 A）：
+                    // 「在指定租户内建账号」。它是平台运营方打通「租户开通 → 可被使用」
+                    // 这条链路的唯一入口，属跨租户高危操作。
+                    //
+                    // 为什么必须是独立的权限点而不是复用 iam:user:manage：后者是
+                    // **租户内**的账号管理能力，租户所有者天然持有；若复用，任何一个
+                    // 租户所有者都会因此获得「在别的租户建账号」的能力（提权）。
+                    // 这里只有 PLATFORM_ADMIN 持有（它按 iam: 前缀拿到全部 iam:*）。
+                    //
+                    // 命名沿用 M05 的 audit:platform:view（模块:platform:动作）。
+                    // 之所以不是 iam:platform:user:manage：权限点编码受控为最多三段
+                    // （PermissionCode 的正则与 core.iam_permission 的
+                    // ck_iam_permission_code_format 一致），四段无法注册。
+                    new PermissionPoint(
+                            "iam:platform:manage",
+                            "平台级：在指定租户内创建账号（跨租户高危操作）",
+                            true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
