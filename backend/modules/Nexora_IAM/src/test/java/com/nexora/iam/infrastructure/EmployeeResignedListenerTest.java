@@ -245,6 +245,12 @@ class EmployeeResignedListenerTest {
         }
 
         @Override
+        public long countAll() {
+            // 离职事件订阅用不到跨租户计数，与其它未使用的方法一致地不支持
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public PageSlice<User> page(
                 long tenantId, UserStatus status, String keyword, int pageNumber, int pageSize) {
             throw new UnsupportedOperationException();

@@ -97,6 +97,18 @@ nexora:
     # 默认开启；关闭只用于排障。
     permission-enforcement-enabled: true
 
+    # 首个平台管理员引导（O-17）：应用就绪后，**仅当系统内一个用户都没有时**
+    # 建立平台管理员（租户 0）并授予内置角色 PLATFORM_ADMIN。
+    # 幂等：已有任何用户的环境启动多少次都不会重复创建，也不会覆盖已有密码。
+    bootstrap:
+      # 首个平台管理员的登录名（租户内唯一，故首次登录需用 X-Tenant-Id: 0 指定平台租户）
+      admin-username: ${NEXORA_IAM_BOOTSTRAP_ADMIN_USERNAME:admin}
+      # 首个平台管理员的初始密码。留空 = 生成 24 位随机密码并一次性打印到 WARN 日志，
+      # 运维须立即记录并在首次登录后修改。
+      # 生产环境用环境变量 NEXORA_IAM_BOOTSTRAP_ADMIN_PASSWORD 注入，**不要写进本文件**：
+      # 配置提供的密码不会被打印到日志（日志只说明来源），写进仓库才是真正的泄露。
+      admin-password: ${NEXORA_IAM_BOOTSTRAP_ADMIN_PASSWORD:}
+
   modules:
     tenant:
       artifact: Nexora_Tenant

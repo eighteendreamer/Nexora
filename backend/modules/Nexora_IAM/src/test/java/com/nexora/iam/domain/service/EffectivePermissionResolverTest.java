@@ -216,6 +216,12 @@ class EffectivePermissionResolverTest {
         }
 
         @Override
+        public long countAll() {
+            // 权限判定用不到跨租户计数，与其它未使用的方法一致地不支持
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public com.nexora.core.common.pagination.PageSlice<User> page(
                 long tenantId,
                 com.nexora.iam.domain.model.UserStatus status,

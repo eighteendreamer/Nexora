@@ -55,6 +55,20 @@ public interface UserRepository {
     boolean existsByUsername(long tenantId, Username username);
 
     /**
+     * 统计<strong>全部租户</strong>的账号总数。
+     *
+     * <p>刻意不带 {@code tenantId}：这是本仓储<strong>唯一</strong>跨租户的读方法，
+     * 服务于「全新部署」这一平台级判断——{@code PlatformAdminBootstrapInitializer}
+     * 用它决定是否建立首个平台管理员。平台管理员不属于任何租户，
+     * 「系统里有没有用户」自然也不能按租户提问，否则永远查不到自己刚建出来的账号。
+     *
+     * <p>除引导外不得使用：业务查询一律走 {@link #page} 等带租户的方法。
+     *
+     * @return 账号总数
+     */
+    long countAll();
+
+    /**
      * 分页查询租户下的账号。
      *
      * @param tenantId   租户标识

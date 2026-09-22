@@ -13,7 +13,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.method.HandlerMethod;
@@ -42,6 +44,16 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * 前置数据，若它没初始化成功，系统会表现为「谁都没有权限」——这种状态比启动失败
  * 更难排查。因此这里不做 try/catch 吞掉异常（AGENTS.md：禁止吞错、静默降级），
  * 让问题在启动时就暴露出来。
+ *
+ * <p><strong>执行顺序必须显式声明</strong>：本类与 {@link PlatformAdminBootstrapInitializer}
+ * 都监听 {@code ApplicationReadyEvent}，而后者建立的平台管理员必须绑到一个
+ * <strong>已经带好权限点</strong>的 {@code PLATFORM_ADMIN} 上。内置角色是「缺则补」，
+ * 若角色先被建出来、权限点后注册，角色会永久停在没有权限点的状态——
+ * 引导出来的管理员能登录却什么也做不了，且全程不报错。
+ * 因此这里取最高优先级，引导器紧随其后（{@code HIGHEST_PRECEDENCE + 1}）。
+ * 注解必须标在<strong>方法</strong>上：Spring 用
+ * {@code ApplicationListenerMethodAdapter#resolveOrder} 解析顺序，它只看监听方法本身，
+ * 标在类上不会生效（这也是最容易写错的地方）。
  */
 @Component
 public class IamBootstrapInitializer {
@@ -66,6 +78,7 @@ public class IamBootstrapInitializer {
     }
 
     /** 应用就绪后执行初始化；失败将中断启动。 */
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void initialize() {

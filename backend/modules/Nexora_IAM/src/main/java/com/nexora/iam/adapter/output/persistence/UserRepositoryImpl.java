@@ -75,6 +75,12 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
+    public long countAll() {
+        // 空条件即「全部租户」：用于平台管理员引导判断系统是否一个用户都没有
+        return userMapper.selectCountByQuery(QueryWrapper.create());
+    }
+
+    @Override
     public PageSlice<User> page(
             long tenantId, UserStatus status, String keyword, int pageNumber, int pageSize) {
         QueryWrapper wrapper = QueryWrapper.create().where(USER_ENTITY.TENANT_ID.eq(tenantId));

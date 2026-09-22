@@ -163,6 +163,50 @@
 
 **需要你定**：用哪种方式提供首个用户。
 
+**已实现**（2026-09-22，按建议 1 + 建议 3）：
+
+- **新增引导组件**：`Nexora_IAM` 的 `infrastructure` 包
+  - `PlatformAdminBootstrapInitializer`：监听 `ApplicationReadyEvent`，用 `@Order`
+    （标在**方法**上）声明紧随 `IamBootstrapInitializer` 之后执行
+  - `PlatformAdminProvisioner`：事务内建账号并授予内置角色 `PLATFORM_ADMIN`
+  - `BootstrapPasswordGenerator`：未配置密码时生成 24 位随机密码
+  - `UserRepository.countAll()`：新增唯一一个跨租户读方法，用于「系统内是否一个用户都没有」
+- **顺序为什么必须显式声明**：内置角色是「缺则补」，若引导先跑（权限点尚未注册），
+  `PLATFORM_ADMIN` 会被建出来且权限点为空，之后初始化再也不修正它——管理员能登录却
+  什么也做不了，全程不报错。`@Order` 标在类上无效（Spring 只解析监听方法），
+  且一旦顺序失效，引导会在角色缺失时直接失败而不是静默降级。
+- **触发条件**：仅当全库账号数为 0。已有任何用户的环境启动多少次都不建账号、不改密码，
+  日志记「已存在 N 个用户，跳过引导」。
+- **创建内容**：登录名 `admin`（`nexora.iam.bootstrap.admin-username` 可配），
+  归属平台保留租户 `tenant_id = 0`，角色 `PLATFORM_ADMIN`。
+  账号创建复用 `UserCommandService`（密码策略、散列、审计都只有那一份实现）。
+- **密码从哪来**（优先级）：
+  1. 配置项 `nexora.iam.bootstrap.admin-password`，
+     可用环境变量 `NEXORA_IAM_BOOTSTRAP_ADMIN_PASSWORD` 注入；
+     使用时不打印密码值，日志只记「已使用配置提供的密码」。
+  2. 未配置时生成 24 位随机密码（含大小写字母、数字、符号，剔除 `0Oo1lI` 便于抄录），
+     **一次性**打印到 `WARN` 日志，提示立即记录并在首次登录后修改。
+  **没有硬编码默认密码**。生成密码的明文输出是 AGENTS.md「Secrets 不进日志」的一处
+  显式例外：它是随机的一次性初始凭据，除日志外没有别的交付渠道；
+  而配置提供的密码另有渠道，故不打印（避免把泄露面扩大到会被留存的日志系统）。
+- **幂等与并发**：判断依据是账号总数；判断与写入不在同一原子操作里，多实例同时启动时
+  两个进程都可能通过判断，因此由数据库唯一约束 `uk_iam_user_username (tenant_id, username)`
+  兜底——至多一个插入成功，另一个捕获 `DataIntegrityViolationException` 后按「已引导」跳过。
+  捕获点刻意在事务**之外**：冲突所在事务已被标记 rollback-only，在事务内捕获并继续，
+  提交时会抛 `UnexpectedRollbackException`。
+- **运维须知**：
+  1. 首次登录租户用请求头 `X-Tenant-Id: 0`（平台保留租户），这是 O-1 的既有契约；
+  2. 生产请用环境变量注入密码，**不要把密码写进 `application.yml`**（那个文件在仓库里）；
+  3. 引导日志只出现一次，错过即需按「重置密码」流程处理——系统不保存明文；
+  4. 已上线的环境不会因为本次改动被重建管理员或改动密码。
+- **测试**：`Nexora_App/src/test/java/com/nexora/iam/`
+  - `PlatformAdminBootstrapIntegrationTest`：引导建号后**走真实登录接口**
+    `POST /api/v1/iam/auth/login` 验证可登录且带 `PLATFORM_ADMIN` 权限；
+    幂等（不新建、密码散列逐字节不变）；唯一约束兜底；随机密码满足密码策略；
+    两个初始化器的顺序守卫。
+  - `PlatformAdminBootstrapConfiguredPasswordIntegrationTest`：配置提供密码时，
+    密码确实被采用，且**不出现在日志里**（测试内无密码字面量，值运行时生成）。
+
 ---
 
 ## 二、功能性缺口：已交付模块的遗留
