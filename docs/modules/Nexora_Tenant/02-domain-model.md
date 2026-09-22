@@ -118,6 +118,14 @@ public class Tenant {
 | `ADMIN` | 租户管理员 | 除转让所有权外的租户级权限 |
 | `MEMBER` | 普通成员 | 由 M03 IAM 的角色决定 |
 
+> **「权限来源」一列的实现口径（`docs/OPEN-DECISIONS.md` O-20 修复时澄清）**：
+> `TenantMember` 只承载**成员治理**（成员类型、状态，以及「至少一个 OWNER」不变式），
+> **不参与权限判定**。`EffectivePermissionResolver` 也**刻意不读** `TenantMember`——
+> 权限的唯一来源是 M03 IAM 的 `UserRole` / `Role` / `RolePermission`。
+> 上表「权限来源」的落地方式是：租户创建时发布 `TenantCreatedEvent(ownerUserId)`，
+> M03 订阅后为该用户分配内置角色 `TENANT_OWNER`（其默认权限点覆盖各租户级前缀）。
+> 这条链一旦断开，「OWNER 自动获得全部租户级权限」就是空的（正是 O-20）。
+
 ### 3.3 不变式
 
 1. 同一 `(tenantId, userId)` 只能有一条 `ACTIVE` 记录

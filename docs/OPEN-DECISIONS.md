@@ -354,6 +354,42 @@ GET  /api/v1/projects   (X-Tenant-Id: 2)                        → 403 缺少�
 「建租户后 owner 能立即在该租户内操作」的端到端测试 ——
 这正是 O-17/O-18 里反复出现的「从未被覆盖的路径」。
 
+**已修复**（2026-09-22）：
+
+*修法*：让 `TenantCreatedEvent` 带上真实的 owner。`Tenant` 聚合新增 `assignOwner(String)`，
+在 `TenantCommandService` 建完 `TenantMember(OWNER)` 之后回填创建事件——
+与既有的 `assignId()` 补齐 `tenantId` 是同一套「先占位、后回填」机制。
+
+*为什么不在 `Tenant.create(...)` 时就把 owner 传进聚合*：`ownerUserId` 描述的是
+`TenantMember` 聚合的事实（谁是本租户的 OWNER 成员），而成员以 `tenantId` 为标识的
+一部分、必须等租户落库拿到主键之后才能建立。`create` 当刻所有者成员尚不存在，
+把请求里的字符串直接写进事件等于让事件宣称一件还没发生的事。因此保留占位 + 回填。
+
+*改动文件*：
+- `backend/modules/Nexora_Tenant/.../domain/model/Tenant.java`：新增 `assignOwner`（含说明），
+  `create` 处补占位注释
+- `backend/modules/Nexora_Tenant/.../application/TenantCommandService.java`：建完成员后回填
+- `backend/Nexora_App/src/test/java/com/nexora/iam/TenantOwnerProvisioningIntegrationTest.java`（新增）
+
+**顺带确认：`EffectivePermissionResolver` 不读 `TenantMember` 是「有意为之」，不是缺陷。**
+
+- `TenantMember(OWNER)` 与 IAM 角色**不是两套并行的权限机制**。`TenantMember` 是 M01 的
+  **成员治理**记录，只服务于「租户至少保留一个 OWNER」这一不变式（`TenantOwnershipPolicy`），
+  **不参与权限判定**；权限的唯一来源是 M03 IAM 的 `UserRole` / `Role` / `RolePermission`。
+- 「OWNER 自动获得全部租户级权限」这条设计的落地方式，正是本 O-20 修的这条链：
+  M01 发布 `TenantCreatedEvent(ownerUserId)` → M03 `TenantCreatedListener` 为该用户分配
+  内置角色 `TENANT_OWNER`（其默认权限点覆盖 `tenant:*` / `iam:*` / `organization:*`
+  等租户级前缀，见 `Nexora_IAM/05-permission-matrix.md`）。
+- 还有一条**架构硬约束**：`IamArchitectureTest.不得依赖其它模块内部实现` 明令 M03 不得引用
+  `com.nexora.tenant.domain.model..`（只允许 `tenant::api` / `tenant::events`），
+  所以让 IAM 去读 `TenantMember` 判权限在架构上就不允许。
+- 结论：这条设计**并不落空**，它的实现入口就是上述事件订阅；O-20 断掉的正是这条链，
+  于是「OWNER 有全部权限」表现为完全失效。已在
+  `docs/modules/Nexora_Tenant/02-domain-model.md` §3.2 补一条口径说明。
+
+*测试*：新增端到端集成测试覆盖「创建租户 → 事件带真实 owner → 自动分配 TENANT_OWNER →
+owner 带该租户上下文调需要租户权限的接口（断言非 403）」，并断言事件载荷与重复投递的幂等。
+
 ---
 
 ## 二、功能性缺口：已交付模块的遗留

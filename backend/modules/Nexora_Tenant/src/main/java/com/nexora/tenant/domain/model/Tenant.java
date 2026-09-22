@@ -77,6 +77,8 @@ public class Tenant {
         Instant now = Instant.now();
         Tenant tenant = new Tenant(
                 null, code, name, TenantStatus.ACTIVE, expiredAt, 0L, now, operatorId, now, operatorId);
+        // 占位事件：tenantId 待持久化后由 assignId 补齐，owner 待成员建立后由 assignOwner 回填
+        // （两者都只能在此之后确定，见 assignOwner 的说明）
         tenant.domainEvents.add(TenantCreatedEvent.of(0L, code.value(), name.value(), null));
         return tenant;
     }
@@ -237,6 +239,41 @@ public class Tenant {
                         i,
                         TenantCreatedEvent.of(
                                 id, created.code(), created.name(), created.ownerUserId()));
+            }
+        }
+    }
+
+    /**
+     * 回填所有者。租户成员记录建立后由应用服务调用，使已收集的创建事件带上真实所有者。
+     *
+     * <p><strong>为什么所有者不能在 {@link #create} 时确定</strong>：{@code ownerUserId}
+     * 描述的是「谁是本租户的 {@code OWNER} 成员」，那是 {@link TenantMember} 聚合的事实，
+     * 不是 {@code Tenant} 聚合的属性；而成员以 {@code tenantId} 为标识的一部分，
+     * 只能等租户落库拿到主键之后才能建立。因此在 {@code create} 当刻，本租户的
+     * 所有者成员尚不存在——若此时就把请求里的字符串写进事件，等于让事件宣称
+     * 一件还没发生的事（设计文档 {@code 02-domain-model.md} §3.2 把 OWNER 定义为
+     * 「创建时自动产生」的成员，而非租户自身的字段）。
+     *
+     * <p>于是 {@code create} 先收集一个 owner 为空的<strong>占位事件</strong>，
+     * 待成员建立后由应用服务回填——与 {@link #assignId} 补齐 {@code tenantId} 是
+     * 同一机制：领域事件必须在状态变化的<strong>当刻</strong>收集（否则会漏事件），
+     * 而事件的部分载荷要等后续步骤才能确定，于是先占位、后回填。
+     *
+     * <p>订阅方（M03 的 {@code TenantCreatedListener}）据此才能拿到真实的
+     * {@code ownerUserId} 并自动分配 {@code TENANT_OWNER} 角色。缺了这一步，
+     * 新建租户的所有者永远拿不到任何权限、租户建完即不可用
+     * （见 {@code docs/OPEN-DECISIONS.md} O-20）。
+     *
+     * @param ownerUserId 所有者用户标识
+     */
+    public void assignOwner(String ownerUserId) {
+        for (int i = 0; i < domainEvents.size(); i++) {
+            Object event = domainEvents.get(i);
+            if (event instanceof TenantCreatedEvent created && created.ownerUserId() == null) {
+                domainEvents.set(
+                        i,
+                        TenantCreatedEvent.of(
+                                created.tenantId(), created.code(), created.name(), ownerUserId));
             }
         }
     }

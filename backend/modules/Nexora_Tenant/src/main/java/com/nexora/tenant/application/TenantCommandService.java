@@ -120,6 +120,12 @@ public class TenantCommandService {
                 tenant.getId(), command.ownerUserId(), MemberType.OWNER, operatorId);
         memberRepository.save(owner);
 
+        // 所有者成员已建立，回填创建事件里的 owner：owner 是成员聚合的事实，
+        // Tenant.create 时成员尚不存在，只能先占位（见 Tenant.assignOwner）。
+        // 少了这一步，M03 订阅方拿到的 ownerUserId 恒为 null，TENANT_OWNER
+        // 永远不会被自动分配，新建租户的所有者拿不到任何权限（O-20）。
+        tenant.assignOwner(command.ownerUserId());
+
         // 刻意不在创建时把默认配置/开关写成本租户的记录：
         // 那样会让「租户覆盖」与「平台默认」无法区分，且平台默认值变更后
         // 无法传导到未显式覆盖的租户。默认值统一由 TenantDefaults 在读取时解析。
