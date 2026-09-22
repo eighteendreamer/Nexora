@@ -478,6 +478,34 @@ GET  /api/v1/iam/users   (X-Tenant-Id: 3, 平台管理员)  → 403 缺少权限
 
 ---
 
+### O-22　「员工不可加入项目」的错误消息不准确，会误导排查
+
+**现状**（2026-09-23 联调实测）：新建员工默认状态是 `PENDING`（未入职），
+此时把他加为项目成员会被拒：
+
+```
+POST /api/v1/projects/1/members  {"employeeIds":[1],"role":"MEMBER"}
+→ 409 PROJECT_MEMBER_EMPLOYEE_INACTIVE
+     「员工已离职或已禁用，不可加入项目：1」
+```
+
+**但该员工的真实状态是 `PENDING`（尚未入职）** —— 既不是离职，也不是禁用。
+
+**根因**：M06 用 `employee.active()` 做布尔判定
+（`ProjectAccessGuard:431`、`ProjectMemberCommandService:251`），
+而 M02 的 `EmployeeStatus` 有 **4 个**取值：`PENDING` / `ACTIVE` / `RESIGNED` / `DISABLED`。
+`active()` 为 false 的原因有**三种**，消息只列了两种。
+
+**影响**：运维/前端看到「已离职或已禁用」会去查离职与禁用记录，
+而真实原因是「还没办入职」——**排查方向被引偏**。
+这也是**最常见的失败原因**（新建员工默认就是 PENDING）。
+
+**建议**：错误消息按真实状态分支，或至少改为覆盖三种原因的表述
+（如「员工当前状态（PENDING/RESIGNED/DISABLED）不可加入项目」）。
+**需要你定**：改消息即可，还是要在错误里带上具体状态值。
+
+---
+
 ## 二、功能性缺口：已交付模块的遗留
 
 | 编号 | 事项 | 现状 | 建议 |
