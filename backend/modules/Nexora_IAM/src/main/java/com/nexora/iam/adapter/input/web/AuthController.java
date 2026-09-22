@@ -18,7 +18,6 @@ import com.nexora.iam.application.query.CurrentUserProfile;
 import com.nexora.iam.application.query.LoginResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -54,15 +53,16 @@ public class AuthController {
     /**
      * 登录。
      *
-     * @param request     登录请求
-     * @param httpRequest 原始请求，用于解析租户标识
+     * <p>租户在会话建立之前就要确定（登录名在租户内唯一），取自
+     * {@code TenantContextInterceptor} 依据 {@code X-Tenant-Id} 写入的上下文。
+     *
+     * @param request 登录请求
      * @return 令牌与身份信息
      */
     @Operation(summary = "登录")
     @PostMapping("/login")
-    public Result<LoginResponse> login(
-            @Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
-        long tenantId = WebSupport.resolveTenantId(httpRequest);
+    public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        long tenantId = WebSupport.resolveTenantId();
         LoginResult result =
                 authCommandService.login(
                         tenantId, new LoginCommand(request.username(), request.password()));
@@ -82,29 +82,26 @@ public class AuthController {
     /**
      * 登出。
      *
-     * @param httpRequest 原始请求
      * @return 空响应
      */
     @Operation(summary = "登出")
     @PostMapping("/logout")
-    public Result<Void> logout(HttpServletRequest httpRequest) {
-        authCommandService.logout(
-                WebSupport.resolveTenantId(httpRequest), operatorResolver.resolve());
+    public Result<Void> logout() {
+        authCommandService.logout(WebSupport.resolveTenantId(), operatorResolver.resolve());
         return Result.success(null);
     }
 
     /**
      * 当前用户（身份 + 权限 + 可见菜单）。
      *
-     * @param httpRequest 原始请求
      * @return 当前用户档案
      */
     @Operation(summary = "当前用户")
     @GetMapping("/me")
-    public Result<CurrentUserResponse> me(HttpServletRequest httpRequest) {
+    public Result<CurrentUserResponse> me() {
         CurrentUserProfile profile =
                 authQueryService.currentProfile(
-                        WebSupport.resolveTenantId(httpRequest), WebSupport.currentUserId());
+                        WebSupport.resolveTenantId(), WebSupport.currentUserId());
         return Result.success(
                 new CurrentUserResponse(
                         UserProfileResponse.from(profile.user()),
@@ -116,16 +113,14 @@ public class AuthController {
     /**
      * 自助改密。
      *
-     * @param request     改密请求
-     * @param httpRequest 原始请求
+     * @param request 改密请求
      * @return 空响应
      */
     @Operation(summary = "自助改密")
     @PostMapping("/password")
-    public Result<Void> changePassword(
-            @Valid @RequestBody ChangePasswordRequest request, HttpServletRequest httpRequest) {
+    public Result<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         authCommandService.changeOwnPassword(
-                WebSupport.resolveTenantId(httpRequest),
+                WebSupport.resolveTenantId(),
                 WebSupport.currentUserId(),
                 new ChangeOwnPasswordCommand(request.oldPassword(), request.newPassword()));
         return Result.success(null);

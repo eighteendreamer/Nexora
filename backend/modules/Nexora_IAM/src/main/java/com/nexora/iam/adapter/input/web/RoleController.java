@@ -20,7 +20,6 @@ import com.nexora.iam.domain.model.Role;
 import com.nexora.iam.domain.model.RoleScope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -63,18 +62,17 @@ public class RoleController {
      * 查询角色列表。
      *
      * @param scope       作用域筛选
-     * @param httpRequest 原始请求
      * @return 角色列表
      */
     @Operation(summary = "查询角色列表")
     @RequiresPermission("iam:role:view")
     @GetMapping
     public Result<List<RoleResponse>> list(
-            @RequestParam(required = false) String scope, HttpServletRequest httpRequest) {
+            @RequestParam(required = false) String scope) {
         RoleScope scopeFilter = scope == null || scope.isBlank() ? null : RoleScope.valueOf(scope);
         return Result.success(
                 queryService
-                        .listRoles(WebSupport.resolveTenantId(httpRequest), scopeFilter)
+                        .listRoles(WebSupport.resolveTenantId(), scopeFilter)
                         .stream()
                         .map(RoleResponse::from)
                         .toList());
@@ -84,36 +82,33 @@ public class RoleController {
      * 查询角色详情。
      *
      * @param roleId      角色标识
-     * @param httpRequest 原始请求
      * @return 角色详情
      */
     @Operation(summary = "查询角色详情")
     @RequiresPermission("iam:role:view")
     @GetMapping("/{roleId}")
     public Result<RoleDetailResponse> detail(
-            @PathVariable long roleId, HttpServletRequest httpRequest) {
+            @PathVariable long roleId) {
         return Result.success(
                 RoleDetailResponse.from(
                         queryService.getRoleDetail(
-                                WebSupport.resolveTenantId(httpRequest), roleId)));
+                                WebSupport.resolveTenantId(), roleId)));
     }
 
     /**
      * 创建角色。
      *
      * @param request     创建请求
-     * @param httpRequest 原始请求
      * @return 新建角色
      */
     @Operation(summary = "创建角色")
     @RequiresPermission("iam:role:manage")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Result<RoleResponse> create(
-            @Valid @RequestBody CreateRoleRequest request, HttpServletRequest httpRequest) {
+    public Result<RoleResponse> create(@Valid @RequestBody CreateRoleRequest request) {
         Role role =
                 commandService.createRole(
-                        WebSupport.resolveTenantId(httpRequest),
+                        WebSupport.resolveTenantId(),
                         new CreateRoleCommand(
                                 request.code(),
                                 request.name(),
@@ -128,7 +123,6 @@ public class RoleController {
      *
      * @param roleId      角色标识
      * @param request     修改请求
-     * @param httpRequest 原始请求
      * @return 修改后的角色
      */
     @Operation(summary = "修改角色")
@@ -136,11 +130,10 @@ public class RoleController {
     @PatchMapping("/{roleId}")
     public Result<RoleResponse> update(
             @PathVariable long roleId,
-            @Valid @RequestBody UpdateRoleRequest request,
-            HttpServletRequest httpRequest) {
+            @Valid @RequestBody UpdateRoleRequest request) {
         Role role =
                 commandService.updateRole(
-                        WebSupport.resolveTenantId(httpRequest),
+                        WebSupport.resolveTenantId(),
                         roleId,
                         new UpdateRoleCommand(request.name(), request.description()),
                         operatorResolver.resolve());
@@ -152,7 +145,6 @@ public class RoleController {
      *
      * @param roleId      角色标识
      * @param confirmed   是否已二次确认
-     * @param httpRequest 原始请求
      * @return 空响应
      */
     @Operation(summary = "删除角色")
@@ -160,10 +152,9 @@ public class RoleController {
     @DeleteMapping("/{roleId}")
     public Result<Void> delete(
             @PathVariable long roleId,
-            @RequestParam(defaultValue = "false") boolean confirmed,
-            HttpServletRequest httpRequest) {
+            @RequestParam(defaultValue = "false") boolean confirmed) {
         commandService.deleteRole(
-                WebSupport.resolveTenantId(httpRequest),
+                WebSupport.resolveTenantId(),
                 roleId,
                 new DeleteRoleCommand(confirmed),
                 operatorResolver.resolve());
@@ -175,7 +166,6 @@ public class RoleController {
      *
      * @param roleId      角色标识
      * @param request     替换请求
-     * @param httpRequest 原始请求
      * @return 空响应
      */
     @Operation(summary = "替换角色权限点")
@@ -183,10 +173,9 @@ public class RoleController {
     @PutMapping("/{roleId}/permissions")
     public Result<Void> replacePermissions(
             @PathVariable long roleId,
-            @Valid @RequestBody ReplaceRolePermissionsRequest request,
-            HttpServletRequest httpRequest) {
+            @Valid @RequestBody ReplaceRolePermissionsRequest request) {
         commandService.replacePermissions(
-                WebSupport.resolveTenantId(httpRequest),
+                WebSupport.resolveTenantId(),
                 roleId,
                 new ReplaceRolePermissionsCommand(request.permissions(), request.confirmed()),
                 operatorResolver.resolve());
@@ -201,7 +190,6 @@ public class RoleController {
      *
      * @param roleId      角色标识
      * @param request     替换请求
-     * @param httpRequest 原始请求
      * @return 空响应
      */
     @Operation(summary = "替换角色菜单")
@@ -209,10 +197,9 @@ public class RoleController {
     @PutMapping("/{roleId}/menus")
     public Result<Void> replaceMenus(
             @PathVariable long roleId,
-            @Valid @RequestBody ReplaceRoleMenusRequest request,
-            HttpServletRequest httpRequest) {
+            @Valid @RequestBody ReplaceRoleMenusRequest request) {
         commandService.replaceMenus(
-                WebSupport.resolveTenantId(httpRequest),
+                WebSupport.resolveTenantId(),
                 roleId,
                 new ReplaceRoleMenusCommand(request.menuCodes()),
                 operatorResolver.resolve());
@@ -224,7 +211,6 @@ public class RoleController {
      *
      * @param roleId       子角色标识
      * @param parentRoleId 父角色标识
-     * @param httpRequest  原始请求
      * @return 空响应
      */
     @Operation(summary = "建立角色继承")
@@ -232,10 +218,9 @@ public class RoleController {
     @PostMapping("/{roleId}/inherit/{parentRoleId}")
     public Result<Void> addInheritance(
             @PathVariable long roleId,
-            @PathVariable long parentRoleId,
-            HttpServletRequest httpRequest) {
+            @PathVariable long parentRoleId) {
         commandService.addInheritance(
-                WebSupport.resolveTenantId(httpRequest),
+                WebSupport.resolveTenantId(),
                 roleId,
                 parentRoleId,
                 operatorResolver.resolve());
@@ -247,7 +232,6 @@ public class RoleController {
      *
      * @param roleId       子角色标识
      * @param parentRoleId 父角色标识
-     * @param httpRequest  原始请求
      * @return 空响应
      */
     @Operation(summary = "解除角色继承")
@@ -255,10 +239,9 @@ public class RoleController {
     @DeleteMapping("/{roleId}/inherit/{parentRoleId}")
     public Result<Void> removeInheritance(
             @PathVariable long roleId,
-            @PathVariable long parentRoleId,
-            HttpServletRequest httpRequest) {
+            @PathVariable long parentRoleId) {
         commandService.removeInheritance(
-                WebSupport.resolveTenantId(httpRequest),
+                WebSupport.resolveTenantId(),
                 roleId,
                 parentRoleId,
                 operatorResolver.resolve());

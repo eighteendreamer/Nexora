@@ -11,16 +11,26 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 /**
  * IAM 模块 Web 层装配。
  *
- * <p>注册四类拦截器：
+ * <p>注册五类拦截器：
  * <ol>
  *   <li>{@link ModuleGuardInterceptor}——模块启停守卫，路径限定本模块 API；</li>
  *   <li>{@link OrganizationContextInterceptor}——企业上下文解析，路径为
  *       {@code /api/v1/**}：权限判定可能发生在任何模块的接口上，而企业维度体现在
  *       M02 的 URL 里，因此必须全前缀生效；它只在路径命中
  *       {@code /organizations/{id}} 时才写入上下文，对其它路径无副作用；</li>
+ *   <li>{@link TenantContextInterceptor}——租户上下文解析，路径为
+ *       {@code /api/v1/**}：租户是所有业务数据的隔离维度，任何模块的接口都读它，
+ *       因此必须全前缀生效；它只从 {@code X-Tenant-Id} 请求头取值，
+ *       缺头时保持「无租户上下文」（登录、存活探针不需要租户）；</li>
  *   <li>{@link AuthenticationInterceptor}——登录态校验（第一步），未登录一律 401；</li>
  *   <li>{@link RequiresPermissionInterceptor}——权限点校验（第二步），无权限一律 403。</li>
  * </ol>
+ *
+ * <p><strong>为什么租户拦截器在登录态拦截器之前</strong>：租户上下文是权限判定的
+ * 输入之一（{@code PermissionCheckerImpl} 用 {@code TenantContext.requireId()}），
+ * 排在它之后会让「有租户才能判权限」变成「判权限时没有租户」。
+ * 登录接口本身<strong>不</strong>被租户拦截器排除：登录名在租户内唯一，
+ * 会话建立之前同样需要租户（{@code WebSupport} 已改为只读这里写入的上下文）。
  *
  * <p><strong>为什么分成两步</strong>：401（登录态）与 403（权限点）是两类不同的故障。
  * 合并成一步时，一个「调用失败」既可能是令牌没传对、也可能是角色没配对，
@@ -73,6 +83,10 @@ public class IamWebConfiguration implements WebMvcConfigurer {
                 .addPathPatterns("/api/v1/iam/**");
 
         registry.addInterceptor(new OrganizationContextInterceptor())
+                .addPathPatterns("/api/v1/**");
+
+        // 租户上下文必须先于登录态与权限点写入：两者都依赖它（O-18 的根因即此处缺失）
+        registry.addInterceptor(new TenantContextInterceptor())
                 .addPathPatterns("/api/v1/**");
 
         // 顺序即优先级：先判登录态（401），再判权限点（403）

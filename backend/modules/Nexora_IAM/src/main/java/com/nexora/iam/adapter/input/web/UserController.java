@@ -20,7 +20,6 @@ import com.nexora.iam.domain.model.User;
 import com.nexora.iam.domain.model.UserStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -63,7 +62,6 @@ public class UserController {
      * @param keyword     关键字，匹配登录名或显示名
      * @param page        页码
      * @param pageSize    每页条数
-     * @param httpRequest 原始请求
      * @return 分页结果
      */
     @Operation(summary = "分页查询用户")
@@ -73,9 +71,8 @@ public class UserController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int pageSize,
-            HttpServletRequest httpRequest) {
-        long tenantId = WebSupport.resolveTenantId(httpRequest);
+            @RequestParam(defaultValue = "20") int pageSize) {
+        long tenantId = WebSupport.resolveTenantId();
         UserStatus filter =
                 status == null || status.isBlank() ? null : UserStatus.valueOf(status);
         PageSlice<User> slice =
@@ -92,24 +89,21 @@ public class UserController {
      * 查询用户详情。
      *
      * @param userId      用户标识
-     * @param httpRequest 原始请求
      * @return 用户详情
      */
     @Operation(summary = "查询用户详情")
     @RequiresPermission("iam:user:view")
     @GetMapping("/{userId}")
-    public Result<UserResponse> detail(
-            @PathVariable long userId, HttpServletRequest httpRequest) {
+    public Result<UserResponse> detail(@PathVariable long userId) {
         return Result.success(
                 UserResponse.from(
-                        queryService.getUser(WebSupport.resolveTenantId(httpRequest), userId)));
+                        queryService.getUser(WebSupport.resolveTenantId(), userId)));
     }
 
     /**
      * 创建用户。
      *
      * @param request     创建请求
-     * @param httpRequest 原始请求
      * @return 新建用户
      */
     @Operation(summary = "创建用户")
@@ -117,10 +111,10 @@ public class UserController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Result<UserResponse> create(
-            @Valid @RequestBody CreateUserRequest request, HttpServletRequest httpRequest) {
+            @Valid @RequestBody CreateUserRequest request) {
         User user =
                 commandService.createUser(
-                        WebSupport.resolveTenantId(httpRequest),
+                        WebSupport.resolveTenantId(),
                         new CreateUserCommand(
                                 request.username(),
                                 request.displayName(),
@@ -136,7 +130,6 @@ public class UserController {
      *
      * @param userId      用户标识
      * @param request     修改请求
-     * @param httpRequest 原始请求
      * @return 修改后的用户
      */
     @Operation(summary = "修改用户")
@@ -144,11 +137,10 @@ public class UserController {
     @PatchMapping("/{userId}")
     public Result<UserResponse> update(
             @PathVariable long userId,
-            @Valid @RequestBody UpdateUserRequest request,
-            HttpServletRequest httpRequest) {
+            @Valid @RequestBody UpdateUserRequest request) {
         User user =
                 commandService.updateUser(
-                        WebSupport.resolveTenantId(httpRequest),
+                        WebSupport.resolveTenantId(),
                         userId,
                         new UpdateUserCommand(
                                 request.displayName(), request.email(), request.phone()),
@@ -161,7 +153,6 @@ public class UserController {
      *
      * @param userId      用户标识
      * @param request     禁用请求
-     * @param httpRequest 原始请求
      * @return 禁用后的用户
      */
     @Operation(summary = "禁用用户")
@@ -169,11 +160,10 @@ public class UserController {
     @PostMapping("/{userId}/disable")
     public Result<UserResponse> disable(
             @PathVariable long userId,
-            @Valid @RequestBody DisableUserRequest request,
-            HttpServletRequest httpRequest) {
+            @Valid @RequestBody DisableUserRequest request) {
         User user =
                 commandService.disableUser(
-                        WebSupport.resolveTenantId(httpRequest),
+                        WebSupport.resolveTenantId(),
                         userId,
                         new DisableUserCommand(request.reason(), request.confirmed()),
                         operatorResolver.resolve());
@@ -184,18 +174,16 @@ public class UserController {
      * 启用用户。
      *
      * @param userId      用户标识
-     * @param httpRequest 原始请求
      * @return 启用后的用户
      */
     @Operation(summary = "启用用户")
     @RequiresPermission("iam:user:manage")
     @PostMapping("/{userId}/enable")
-    public Result<UserResponse> enable(
-            @PathVariable long userId, HttpServletRequest httpRequest) {
+    public Result<UserResponse> enable(@PathVariable long userId) {
         return Result.success(
                 UserResponse.from(
                         commandService.enableUser(
-                                WebSupport.resolveTenantId(httpRequest),
+                                WebSupport.resolveTenantId(),
                                 userId,
                                 operatorResolver.resolve())));
     }
@@ -204,18 +192,17 @@ public class UserController {
      * 解锁用户。
      *
      * @param userId      用户标识
-     * @param httpRequest 原始请求
      * @return 解锁后的用户
      */
     @Operation(summary = "解锁用户")
     @RequiresPermission("iam:user:manage")
     @PostMapping("/{userId}/unlock")
     public Result<UserResponse> unlock(
-            @PathVariable long userId, HttpServletRequest httpRequest) {
+            @PathVariable long userId) {
         return Result.success(
                 UserResponse.from(
                         commandService.unlockUser(
-                                WebSupport.resolveTenantId(httpRequest),
+                                WebSupport.resolveTenantId(),
                                 userId,
                                 operatorResolver.resolve())));
     }
@@ -225,7 +212,6 @@ public class UserController {
      *
      * @param userId      用户标识
      * @param request     重置请求
-     * @param httpRequest 原始请求
      * @return 目标用户（不含任何密码材料）
      */
     @Operation(summary = "重置他人密码")
@@ -233,11 +219,10 @@ public class UserController {
     @PostMapping("/{userId}/reset-password")
     public Result<UserResponse> resetPassword(
             @PathVariable long userId,
-            @Valid @RequestBody ResetPasswordRequest request,
-            HttpServletRequest httpRequest) {
+            @Valid @RequestBody ResetPasswordRequest request) {
         User user =
                 commandService.resetPassword(
-                        WebSupport.resolveTenantId(httpRequest),
+                        WebSupport.resolveTenantId(),
                         userId,
                         new ResetPasswordCommand(request.newPassword(), request.confirmed()),
                         operatorResolver.resolve());

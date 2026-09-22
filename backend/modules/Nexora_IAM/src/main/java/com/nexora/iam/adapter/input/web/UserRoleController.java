@@ -10,7 +10,6 @@ import com.nexora.iam.application.RoleQueryService;
 import com.nexora.iam.application.command.AssignRoleCommand;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -51,17 +50,15 @@ public class UserRoleController {
      * 查询用户的角色分配。
      *
      * @param userId      用户标识
-     * @param httpRequest 原始请求
      * @return 分配列表
      */
     @Operation(summary = "查询用户的角色分配")
     @RequiresPermission("iam:user:view")
     @GetMapping
-    public Result<List<UserRoleResponse>> list(
-            @PathVariable long userId, HttpServletRequest httpRequest) {
+    public Result<List<UserRoleResponse>> list(@PathVariable long userId) {
         return Result.success(
                 queryService
-                        .listAssignments(WebSupport.resolveTenantId(httpRequest), userId)
+                        .listAssignments(WebSupport.resolveTenantId(), userId)
                         .stream()
                         .map(UserRoleResponse::from)
                         .toList());
@@ -72,7 +69,6 @@ public class UserRoleController {
      *
      * @param userId      用户标识
      * @param request     授予请求
-     * @param httpRequest 原始请求
      * @return 新建的分配
      */
     @Operation(summary = "授予角色")
@@ -81,12 +77,11 @@ public class UserRoleController {
     @ResponseStatus(HttpStatus.CREATED)
     public Result<UserRoleResponse> assign(
             @PathVariable long userId,
-            @Valid @RequestBody AssignRoleRequest request,
-            HttpServletRequest httpRequest) {
+            @Valid @RequestBody AssignRoleRequest request) {
         return Result.success(
                 UserRoleResponse.from(
                         commandService.assign(
-                                WebSupport.resolveTenantId(httpRequest),
+                                WebSupport.resolveTenantId(),
                                 userId,
                                 new AssignRoleCommand(
                                         request.roleId(),
@@ -103,7 +98,6 @@ public class UserRoleController {
      *
      * @param userId       用户标识
      * @param assignmentId 分配标识
-     * @param httpRequest  原始请求
      * @return 空响应
      */
     @Operation(summary = "撤销角色分配")
@@ -111,10 +105,9 @@ public class UserRoleController {
     @DeleteMapping("/{assignmentId}")
     public Result<Void> revoke(
             @PathVariable long userId,
-            @PathVariable long assignmentId,
-            HttpServletRequest httpRequest) {
+            @PathVariable long assignmentId) {
         commandService.revoke(
-                WebSupport.resolveTenantId(httpRequest), assignmentId, operatorResolver.resolve());
+                WebSupport.resolveTenantId(), assignmentId, operatorResolver.resolve());
         return Result.success(null);
     }
 }

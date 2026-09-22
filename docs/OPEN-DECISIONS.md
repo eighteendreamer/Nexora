@@ -247,6 +247,36 @@
 
 **需要你定**：无（这是缺陷，不是选择）。**建议直接修**。
 
+**已修复**（2026-09-22，原问题描述保留在上方）：
+
+新增 `com.nexora.iam.infrastructure.TenantContextInterceptor`：从 `X-Tenant-Id` 读租户、
+写入 `TenantContext`。
+
+- **注册位置**：`IamWebConfiguration` 注册到 `/api/v1/**`，位于登录态拦截器
+  `AuthenticationInterceptor` **之前**（租户上下文是权限判定的输入之一）。
+  刻意**不排除登录接口**：登录名在租户内唯一，会话建立之前同样需要租户。
+- **放行规则**（与 `WebSupport` 原实现一致）：缺请求头**不抛异常**，保持「无租户上下文」，
+  由真正需要它的地方（`TenantContext.requireId()` / 权限判定）自己抛 `TENANT_REQUIRED`；
+  请求头存在但格式非法**抛** `TENANT_REQUIRED`。
+- **清理**：`afterCompletion` 把上下文恢复成「请求进入前的绑定」——进入前无绑定时即清空。
+  生产链路上进入前恒为无绑定，因此等价于无条件清理：**本请求写入的租户不会残留给下一个
+  请求**（线程复用导致串租户不会报错，比接口不可用严重得多）。选择「快照 + 恢复」而不是
+  无条件清空，是为了不误伤**非 HTTP 链路**在同一线程上的绑定（启动期引导、测试夹具直接
+  调服务层）；顺带修掉了 `TenantController.switchTenant` 一次性 `TenantContext.set` 的残留。
+- **单一实现**：`WebSupport.resolveTenantId` 不再自己读请求头，改为只读拦截器写入的
+  `TenantContext`（IAM 的 4 个控制器随之去掉只用于解析租户的 `HttpServletRequest` 参数）。
+  同一规则只剩一处实现，不会再出现「登录能用、登录后不能用」这种分叉。
+- **测试**（`Nexora_App/src/test/java/com/nexora/iam/`）：
+  - `TenantContextInterceptorIntegrationTest`（走 HTTP）：带 token + `X-Tenant-Id` 调
+    `/api/v1/iam/users` 与 `/api/v1/system/configs` 返回 200（不再 `TENANT_REQUIRED`）；
+    缺请求头时仍报 `TENANT_REQUIRED`；缺请求头不影响存活探针；非法请求头报
+    `TENANT_REQUIRED` 且不写入上下文；同一线程连续处理两个租户的请求互不串租（含
+    「请求结束后线程无残留」断言）。
+  - `TenantContextInterceptorTest`（拦截器层单元测试）：逐条钉死写入、清理、缺头不抛异常、
+    非法头抛错、以及「恢复进入前绑定」的语义。
+  - 这些用例**刻意不手工设置 `TenantContext`**：既有 663 个测试正是因为都显式传
+    `tenantId` / 手工设上下文，才让本缺陷躲过了全部断言。
+
 ---
 
 ## 二、功能性缺口：已交付模块的遗留
