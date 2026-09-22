@@ -23,6 +23,9 @@ const 需求模块: FrontendModule = {
 
 describe("项目详情页子路由贡献机制", () => {
   it("M06 自己的页面也通过同一机制注册（只有一条装配路径）", () => {
+    // M07 交付后，默认注册表里除了 M06 的 6 条，还有 M07 贡献的 2 条
+    // （`requirements` / `requirements/tree`）——它们正是「Tab 能贡献、路由不能」
+    // 那个缺口在真实交付里的落点。
     expect(resolveProjectSubRoutes().map((route) => route.path)).toEqual([
       "overview",
       "cycles",
@@ -30,6 +33,8 @@ describe("项目详情页子路由贡献机制", () => {
       "members",
       "views",
       "settings",
+      "requirements",
+      "requirements/tree",
     ]);
   });
 
@@ -45,7 +50,8 @@ describe("项目详情页子路由贡献机制", () => {
   it("未贡献子路由的模块不引入空项", () => {
     const 无路由模块: FrontendModule = { ...需求模块, name: "task", projectRoutes: undefined };
     const routes = resolveProjectSubRoutes([...REGISTERED_MODULES, 无路由模块]);
-    expect(routes).toHaveLength(6);
+    // 6（M06）+ 2（M07）——注入的模块没有 projectRoutes，因此不增加条数
+    expect(routes).toHaveLength(8);
     expect(routes.every((route) => route.path.length > 0)).toBe(true);
   });
 });

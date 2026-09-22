@@ -1,0 +1,665 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ApiError } from "@/lib/api-client";
+
+import { useUpdateRequirement } from "../hooks/use-requirement-mutations";
+import { useRequirementPriorities } from "../hooks/use-requirement-priorities";
+import { useCreateRequirement } from "../hooks/use-requirements";
+import { useRequirementTemplates } from "../hooks/use-requirement-templates";
+import { useVisibleProjects } from "../hooks/use-visible-projects";
+import { roleAtLeast } from "../permissions";
+import {
+  addDaysFromToday,
+  buildUpdatePayload,
+  describeRequirementError,
+  displayProjectName,
+  isConcurrentModification,
+  toDateInput,
+} from "../lib/requirement-format";
+import {
+  REQUIREMENT_LIMITS,
+  REQUIREMENT_TYPES,
+  REQUIREMENT_TYPE_DEPTH,
+  REQUIREMENT_TYPE_LABELS,
+  type RequirementDetail,
+  type RequirementTemplate,
+} from "../types";
+
+import { RequirementOwnerPicker } from "./RequirementOwnerPicker";
+import { RequirementParentPicker } from "./RequirementParentPicker";
+import { RequirementTextarea } from "./RequirementTextarea";
+
+/**
+ * 需求创建 / 编辑对话框（**Dialog 而不是页面**）。
+ *
+ * ## 为什么是 Dialog（`07-ui-pages.md` §4.6）
+ *
+ * | 理由 | 说明 |
+ * |---|---|
+ * | 创建是**高频动作** | Dialog 不离开当前列表上下文，创建完立刻能在列表里看到 |
+ * | 编辑**需要看到原上下文** | 独立页面会让「编辑时看不到评论 / 附件」 |
+ *
+ * ## 三个不能省的规则
+ *
+ * ### ① 「不传」与「传 `null`」的区别（契约 §3.4）
+ *
+ * 编辑用 `clearXxx` 标志表达「设为空」。请求体由 `buildUpdatePayload` 组装，
+ * 它保证**值与标志不同时出现**——后端在命令构造之前就拒绝矛盾输入（400），
+ * 且错误信息与真正原因无关。表单里四个可空字段各配一个「清空」复选框。
+ *
+ * ### ② 并发冲突**保留用户输入**（决策 D106）
+ *
+ * 保存收到 409 `REQUIREMENT_CONCURRENT_MODIFICATION` 时：
+ *
+ * - **不关闭对话框**（关闭会让用户白填，而并发冲突不是用户的错）；
+ * - 给出两个明确的选择：「刷新最新数据」（丢弃我的修改，关闭对话框）
+ *   与「以我的修改覆盖」；
+ * - 「覆盖」是**两步**：先拉取最新版本号，再点一次确认才重发
+ *   （它是危险动作：会盖掉别人的修改）。**不静默重试**——后端不允许跳过版本检查。
+ *
+ * ⚠️ **这是一处对 M06 的有意偏离**：M06 的 `ProjectFormDialog` 对 409
+ * **没有特殊处理**（任何 `ApiError` 都渲染成红字，409 与 400 呈现相同，
+ * `07-ui-pages.md` §10 Q3 已查证）。本模块选择偏离，理由与 §6.2 一致
+ * （「并发冲突不是用户的错」），并**如实记为不一致**，而不是「与 M06 一致」。
+ *
+ * ### ③ 「从模板创建」是前端预填 + 后端合并（决策 D110）
+ *
+ * 选中模板后用模板的默认值**预填**表单（用户可见、可改），提交时**同时带 `templateId`**：
+ * 前端预填是**体验**，后端合并是**契约**（自定义字段的默认值必须经过后端校验，
+ * 且绕过前端调用时也要生效）。**已填的字段不被覆盖**。
+ *
+ * ## 与文档的两处差异（如实记录）
+ *
+ * | 文档 | 本实现 | 理由 |
+ * |---|---|---|
+ * | 表单含「自定义字段」区块（§4.6） | **创建时**只展示「模板会预填 N 项自定义字段」；**编辑时**自定义字段在详情页的「详情」标签里编辑 | 编辑时自定义字段走独立接口（`PUT .../custom-fields`），而它的**响应不返回新的 `version`**。若与核心字段在同一次提交里改，第二次写入必然用过期版本（409）。拆开是唯一不需要额外往返的做法 |
+ * | 「编辑时仅 `DRAFT` 可改项目」（D101） | 编辑时项目**只读**（任何状态） | 后端的 `UpdateRequirementRequest` **没有 `projectId` 字段**——换项目在当前接口下无法表达，它需要与 `move` 同级的高危动作 |
+ *
+ * ## 表单状态为什么放在内层组件
+ *
+ * 对话框是**复用同一个实例**的（`open` 切换），而 `useForm` 的 `defaultValues`
+ * 只在挂载时生效。常见做法是用 `useEffect` 在 `open` 变化时 `reset`，
+ * 但那需要 `eslint-disable react-hooks/exhaustive-deps`（`reset` 依赖
+ * `defaultValues` 的引用，而它在每次渲染时都是新对象），且容易写成
+ * 「重置循环」。这里改为**只在 `open` 时渲染表单主体**：主体每次打开都重新挂载，
+ * 状态天然是干净的，不需要 effect，也不需要禁用 lint 规则。
+ */
+export interface RequirementFormDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** 编辑时传入需求详情；创建时传 `null` / 省略。 */
+  requirement?: RequirementDetail | null;
+  /** 创建时的默认值（来自入口上下文：项目内页面、树节点的「添加子需求」）。 */
+  defaults?: {
+    projectId?: number | null;
+    parentId?: number | null;
+  };
+  /**
+   * 当前项目的负责人候选企业（创建且未选项目时由调用方兜底提供）。
+   *
+   * 编辑模式与「已选定项目」时不需要它——那时从可见项目列表里解析。
+   */
+  fallbackOrganizationId?: number | null;
+  /**
+   * 拉取最新的需求版本号（并发冲突时「以我的修改覆盖」用）。
+   *
+   * 返回 `null` 表示拿不到（例如详情已被删除）。不传时「覆盖」按钮不可用。
+   */
+  fetchLatestVersion?: () => Promise<number | null>;
+}
+
+const formSchema = z.object({
+  title: z.string().min(1, "请填写标题").max(256, "标题不能超过 256 个字符"),
+  description: z.string().max(20000, "正文不能超过 20000 个字符"),
+  clearDescription: z.boolean(),
+  priority: z.string(),
+  clearPriority: z.boolean(),
+  /** 员工标识的字符串形式；空串表示未设置。 */
+  ownerEmployeeId: z.string(),
+  clearOwner: z.boolean(),
+  dueDate: z.string(),
+  clearDueDate: z.boolean(),
+  requirementType: z.string().min(1, "请选择类型"),
+});
+
+type FormValues = z.infer<typeof formSchema>;
+
+/** 「未设置」的哨兵值（`SelectItem` 不接受空字符串 value）。 */
+const UNSET = "__unset__";
+
+const EMPTY_VALUES: FormValues = {
+  title: "",
+  description: "",
+  clearDescription: false,
+  priority: UNSET,
+  clearPriority: false,
+  ownerEmployeeId: "",
+  clearOwner: false,
+  dueDate: "",
+  clearDueDate: false,
+  requirementType: "STORY",
+};
+
+/** 由需求详情构造表单默认值（编辑模式）。 */
+function toFormValues(requirement: RequirementDetail): FormValues {
+  return {
+    title: requirement.title,
+    description: requirement.description ?? "",
+    clearDescription: false,
+    priority: requirement.priority ?? UNSET,
+    clearPriority: false,
+    ownerEmployeeId:
+      requirement.ownerEmployeeId === null ? "" : String(requirement.ownerEmployeeId),
+    clearOwner: false,
+    dueDate: toDateInput(requirement.dueDate),
+    clearDueDate: false,
+    requirementType: requirement.requirementType,
+  };
+}
+
+/** 外层：只负责对话框外壳与「打开时挂载表单主体」。 */
+export function RequirementFormDialog({
+  open,
+  onOpenChange,
+  requirement = null,
+  defaults,
+  fallbackOrganizationId = null,
+  fetchLatestVersion,
+}: RequirementFormDialogProps) {
+  const editing = requirement !== null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{editing ? "编辑需求" : "新建需求"}</DialogTitle>
+          <DialogDescription>
+            {editing
+              ? "保存时使用乐观锁：若这条需求已被他人修改，会提示你选择刷新还是覆盖。"
+              : "创建后需求处于「草稿」，可以自由修改；提交评审前必须关联项目。"}
+          </DialogDescription>
+        </DialogHeader>
+
+        {/* 只在打开时挂载：关闭即卸载，下次打开时表单状态天然是干净的 */}
+        {open ? (
+          <RequirementFormBody
+            requirement={requirement}
+            defaults={defaults}
+            fallbackOrganizationId={fallbackOrganizationId}
+            fetchLatestVersion={fetchLatestVersion}
+            onClose={() => onOpenChange(false)}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface RequirementFormBodyProps {
+  requirement: RequirementDetail | null;
+  defaults?: { projectId?: number | null; parentId?: number | null };
+  fallbackOrganizationId: number | null;
+  fetchLatestVersion?: () => Promise<number | null>;
+  onClose: () => void;
+}
+
+function RequirementFormBody({
+  requirement,
+  defaults,
+  fallbackOrganizationId,
+  fetchLatestVersion,
+  onClose,
+}: RequirementFormBodyProps) {
+  const editing = requirement !== null;
+
+  const create = useCreateRequirement();
+  const update = useUpdateRequirement(requirement?.id ?? 0);
+  const priorities = useRequirementPriorities();
+  const visibleProjects = useVisibleProjects();
+  const templates = useRequirementTemplates(
+    { projectId: editing ? undefined : (defaults?.projectId ?? undefined) },
+    !editing,
+  );
+
+  const [projectId, setProjectId] = useState<number | null>(
+    requirement?.projectId ?? defaults?.projectId ?? null,
+  );
+  const [parentId, setParentId] = useState<number | null>(
+    requirement?.parentId ?? defaults?.parentId ?? null,
+  );
+  const [templateId, setTemplateId] = useState<number | null>(null);
+  /** 「以我的修改覆盖」拿到的版本号；`null` 表示仍用详情里的版本。 */
+  const [overrideVersion, setOverrideVersion] = useState<number | null>(null);
+  const [overrideArmed, setOverrideArmed] = useState(false);
+  const [fetchingVersion, setFetchingVersion] = useState(false);
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(formSchema),
+    defaultValues: requirement === null ? EMPTY_VALUES : toFormValues(requirement),
+  });
+
+  // 负责人候选企业：编辑时按需求所属项目解析，创建时按选中的项目解析
+  const effectiveProjectId = editing ? (requirement?.projectId ?? null) : projectId;
+  const selectedProject = visibleProjects.projects.find(
+    (project) => project.id === effectiveProjectId,
+  );
+  const organizationId = selectedProject?.organizationId ?? fallbackOrganizationId;
+
+  /**
+   * 选中的项目里「我的角色」是否不足以创建需求。
+   *
+   * 创建需求要求**项目成员及以上**（后端 `REQUIREMENT_PROJECT_ROLE_INSUFFICIENT`）。
+   * `ProjectListItem.myRole` 是「我的真实成员角色」，不是成员时为 `null`
+   * （治理者在这里也是 `null`，因此 `null` 只能**提示**、不能拦——真正的判定在后端）。
+   * 提前提示的理由很实际：这个错误是**必然发生**的，让用户填完一整张表单再被拒
+   * 是最差的顺序。
+   */
+  const selectedProjectRoleInsufficient =
+    selectedProject !== undefined && !roleAtLeast(selectedProject.myRole, "MEMBER");
+
+  const mutationError = create.error ?? update.error;
+  const submitting = create.isPending || update.isPending;
+  const concurrent = isConcurrentModification(mutationError);
+
+  const applyTemplate = (template: RequirementTemplate) => {
+    setTemplateId(template.id);
+    // **已填的字段不覆盖**（决策 D110 的「用户输入优先」）
+    if (form.getValues("requirementType") === "STORY" && template.defaultType !== null) {
+      form.setValue("requirementType", template.defaultType);
+    }
+    if (form.getValues("priority") === UNSET && template.defaultPriority !== null) {
+      form.setValue("priority", template.defaultPriority);
+    }
+    if (form.getValues("ownerEmployeeId") === "" && template.defaultOwnerEmployeeId !== null) {
+      form.setValue("ownerEmployeeId", String(template.defaultOwnerEmployeeId));
+    }
+    if (form.getValues("dueDate") === "" && template.defaultDueOffsetDays !== null) {
+      form.setValue("dueDate", addDaysFromToday(template.defaultDueOffsetDays));
+    }
+  };
+
+  const submit = form.handleSubmit(async (values) => {
+    if (editing && requirement !== null) {
+      await update.mutateAsync(
+        buildUpdatePayload(
+          {
+            title: values.title,
+            description: values.description,
+            clearDescription: values.clearDescription,
+            priority: values.priority === UNSET ? "" : values.priority,
+            clearPriority: values.clearPriority,
+            ownerEmployeeId: values.ownerEmployeeId === "" ? null : Number(values.ownerEmployeeId),
+            clearOwner: values.clearOwner,
+            dueDate: values.dueDate,
+            clearDueDate: values.clearDueDate,
+            requirementType: values.requirementType,
+          },
+          requirement,
+          overrideVersion ?? requirement.version,
+        ),
+      );
+      onClose();
+      return;
+    }
+
+    await create.mutateAsync({
+      projectId,
+      title: values.title.trim(),
+      description: values.description.trim() === "" ? null : values.description.trim(),
+      requirementType: values.requirementType,
+      priority: values.priority === UNSET ? null : values.priority,
+      parentId,
+      ownerEmployeeId: values.ownerEmployeeId === "" ? null : Number(values.ownerEmployeeId),
+      dueDate: values.dueDate.trim() === "" ? null : values.dueDate,
+      templateId,
+    });
+    onClose();
+  });
+
+  const errors = form.formState.errors;
+  const templateItems = templates.data?.data.items ?? [];
+  const selectedTemplate = templateItems.find((item) => item.id === templateId);
+
+  return (
+    <form className="space-y-4" onSubmit={submit}>
+      <div className="space-y-2">
+        <Label htmlFor="requirement-title">
+          标题 <span className="text-destructive">*</span>
+        </Label>
+        <Input
+          id="requirement-title"
+          {...form.register("title")}
+          aria-invalid={errors.title !== undefined}
+          placeholder="一句话说清要做什么"
+        />
+        {errors.title ? <p className="text-xs text-destructive">{errors.title.message}</p> : null}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="requirement-description">正文</Label>
+        <RequirementTextarea
+          id="requirement-description"
+          {...form.register("description")}
+          className="min-h-32"
+          placeholder="背景、目标、验收标准……（纯文本，换行会被保留；当前没有 Markdown 渲染库）"
+        />
+        {errors.description ? (
+          <p className="text-xs text-destructive">{errors.description.message}</p>
+        ) : null}
+        {editing ? (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" {...form.register("clearDescription")} />
+            清空正文（与「不修改」不同：后端用 clear 标志表达「设为空」）
+          </label>
+        ) : null}
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="requirement-type">
+            类型 <span className="text-destructive">*</span>
+          </Label>
+          <Select
+            value={form.watch("requirementType")}
+            onValueChange={(value) => form.setValue("requirementType", value)}
+          >
+            <SelectTrigger id="requirement-type" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {REQUIREMENT_TYPES.map((type) => (
+                <SelectItem key={type} value={type}>
+                  {REQUIREMENT_TYPE_LABELS[type]}（通常在第 {REQUIREMENT_TYPE_DEPTH[type] + 1} 层）
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            类型表达「通常位于哪一层」，不强制层级：树深上限是{" "}
+            {REQUIREMENT_LIMITS.TREE_MAX_DEPTH + 1} 层。
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="requirement-priority">优先级</Label>
+          <Select
+            value={form.watch("priority")}
+            disabled={priorities.unavailable}
+            onValueChange={(value) => form.setValue("priority", value)}
+          >
+            <SelectTrigger id="requirement-priority" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={UNSET}>未设置</SelectItem>
+              {priorities.options.map((option) => (
+                <SelectItem key={option.code} value={option.code}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {priorities.unavailable
+              ? "字典服务（M04）不可用，暂时不能设置优先级——选项来自租户的 PRIORITY 字典，前端不能硬编码。"
+              : "选项来自租户的 PRIORITY 字典（M04）；后端写入时会校验取值是否在字典内。"}
+          </p>
+          {editing ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearPriority")} />
+              清空优先级
+            </label>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="requirement-project">项目</Label>
+        {editing ? (
+          <Input
+            id="requirement-project"
+            readOnly
+            disabled
+            value={displayProjectName(
+              requirement?.projectId ?? null,
+              requirement?.projectName ?? null,
+            )}
+            title="更新接口不接受 projectId：换项目会改变需求的可见性归属，需要独立的高危动作"
+          />
+        ) : (
+          <Select
+            value={projectId === null ? UNSET : String(projectId)}
+            onValueChange={(value) => setProjectId(value === UNSET ? null : Number(value))}
+          >
+            <SelectTrigger id="requirement-project" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={UNSET}>不关联项目（草稿可以留空）</SelectItem>
+              {visibleProjects.projects.map((project) => (
+                <SelectItem key={project.id} value={String(project.id)}>
+                  {project.code} · {project.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <p className="text-xs text-muted-foreground">
+          {editing
+            ? "项目归属不可修改：换项目会改变需求的可见性归属，比改标题危险得多，需要独立的高危动作（当前接口也不接受该字段）。"
+            : "草稿可以留空；提交评审前必须关联项目——没有项目的需求提交后除创建者外没人看得见。只能选择你有权看到且未归档的项目。"}
+        </p>
+        {!editing && visibleProjects.possiblyTruncated ? (
+          <p className="text-xs text-muted-foreground">
+            可见项目超过 {visibleProjects.projects.length} 个，列表只显示前{" "}
+            {visibleProjects.projects.length} 个（按更新时间倒序）。请先在「项目」页面确认目标项目。
+          </p>
+        ) : null}
+        {!editing && selectedProjectRoleInsufficient ? (
+          <p className="text-xs text-destructive">
+            你在「{selectedProject?.name}」里不是成员（或只有查看权限），后端会拒绝创建
+            （需求创建要求项目成员及以上）。请换一个项目，或先让项目负责人把你加为成员。
+          </p>
+        ) : null}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="requirement-parent">父需求</Label>
+        <RequirementParentPicker
+          id="requirement-parent"
+          projectId={editing ? (requirement?.projectId ?? null) : projectId}
+          currentRequirementId={requirement?.id ?? null}
+          value={parentId}
+          allowRoot
+          rootLabel="无父需求（顶层）"
+          onChange={setParentId}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="requirement-owner">负责人</Label>
+        <RequirementOwnerPicker
+          id="requirement-owner"
+          organizationId={organizationId}
+          value={
+            form.watch("ownerEmployeeId") === "" ? null : Number(form.watch("ownerEmployeeId"))
+          }
+          onChange={(employeeId) =>
+            form.setValue("ownerEmployeeId", employeeId === null ? "" : String(employeeId))
+          }
+          emptyOptionLabel="未设置负责人"
+        />
+        {editing ? (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" {...form.register("clearOwner")} />
+            清空负责人
+          </label>
+        ) : null}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="requirement-due-date">截止日期</Label>
+        <Input
+          id="requirement-due-date"
+          type="date"
+          {...form.register("dueDate")}
+          className="w-48"
+        />
+        <p className="text-xs text-muted-foreground">
+          允许早于今天（后端不拦）：过期未完成是正常现象，前端只提示、不阻止。
+        </p>
+        {editing ? (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" {...form.register("clearDueDate")} />
+            清空截止日期
+          </label>
+        ) : null}
+      </div>
+
+      {!editing ? (
+        <div className="space-y-2 rounded-lg border p-3">
+          <Label htmlFor="requirement-template">从模板创建</Label>
+          <Select
+            value={templateId === null ? UNSET : String(templateId)}
+            disabled={templates.isLoading}
+            onValueChange={(value) => {
+              if (value === UNSET) {
+                setTemplateId(null);
+                return;
+              }
+              const template = templateItems.find((item) => item.id === Number(value));
+              if (template !== undefined) {
+                applyTemplate(template);
+              }
+            }}
+          >
+            <SelectTrigger id="requirement-template" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={UNSET}>不使用模板</SelectItem>
+              {templateItems.map((template) => (
+                <SelectItem key={template.id} value={String(template.id)}>
+                  {template.name}
+                  {template.projectId === null ? "（租户级）" : "（项目级）"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            选中模板会预填类型 / 优先级 / 负责人 / 截止日期（<strong>已填的字段不会被覆盖</strong>
+            ）。提交时会同时带上模板标识，由后端补齐你没填的字段并校验自定义字段的默认值
+            ——因此模板的自定义字段默认值不需要（也无法）在这里编辑。
+          </p>
+          {selectedTemplate !== undefined ? (
+            <p className="text-xs text-muted-foreground">
+              该模板会预填 {Object.keys(selectedTemplate.defaultCustomFields).length}{" "}
+              项自定义字段的默认值（由后端合并与校验）。
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {mutationError !== null && mutationError !== undefined ? (
+        <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+          <p className="text-sm text-destructive">{describeRequirementError(mutationError)}</p>
+
+          {concurrent ? (
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">
+                你的输入<strong>仍在表单里</strong>，没有丢失。请选择如何处理：
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={onClose}>
+                  刷新最新数据（放弃我的修改）
+                </Button>
+
+                {overrideArmed ? (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => void submit()}
+                  >
+                    确认覆盖并重新提交
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    disabled={fetchingVersion || fetchLatestVersion === undefined}
+                    title={
+                      fetchLatestVersion === undefined
+                        ? "当前上下文无法获取最新版本号，请关闭后刷新页面再试"
+                        : "会先读取最新版本号，然后需要你再确认一次"
+                    }
+                    onClick={() => {
+                      if (fetchLatestVersion === undefined) {
+                        return;
+                      }
+                      setFetchingVersion(true);
+                      void fetchLatestVersion()
+                        .then((latest) => {
+                          if (latest === null) {
+                            return;
+                          }
+                          setOverrideVersion(latest);
+                          setOverrideArmed(true);
+                        })
+                        .finally(() => setFetchingVersion(false));
+                    }}
+                  >
+                    {fetchingVersion ? "读取最新版本…" : "以我的修改覆盖"}
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                「覆盖」会盖掉别人刚才的修改，因此需要再确认一次。后端不允许跳过版本检查，
+                所以这里不会静默重试。
+              </p>
+            </div>
+          ) : null}
+
+          {mutationError instanceof ApiError ? (
+            <p className="text-xs text-muted-foreground">
+              错误码 {mutationError.code}
+              {mutationError.traceId ? ` · 追踪号 ${mutationError.traceId}` : ""}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          取消
+        </Button>
+        <Button type="submit" disabled={submitting}>
+          {submitting ? "保存中…" : editing ? "保存修改" : "创建需求"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
