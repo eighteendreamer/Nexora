@@ -209,6 +209,46 @@
 
 ---
 
+### O-18　【P0】HTTP 请求从不填充租户上下文，所有业务接口返回 TENANT_REQUIRED
+
+**现状**（2026-09-22 首次联调实测，带**有效 token** + `X-Tenant-Id: 1`）：
+
+| 接口 | 结果 |
+|---|---|
+| `GET /api/v1/iam/users` | 400 `TENANT_REQUIRED` |
+| `GET /api/v1/iam/roles` | 400 `TENANT_REQUIRED` |
+| `GET /api/v1/tenants` | 400 `TENANT_REQUIRED` |
+| `GET /api/v1/organizations` | 400 `TENANT_REQUIRED` |
+| `GET /api/v1/system/configs` | 400 `TENANT_REQUIRED` |
+| `GET /api/v1/projects` | 400 `TENANT_REQUIRED` |
+| `GET /api/v1/requirements` | 400 `TENANT_REQUIRED` |
+
+**登录可以成功**（返回 token 与 71 个权限），**但登进去之后任何业务接口都不可用**。
+
+**根因**：**没有任何组件把请求头里的租户写进 `TenantContext`**。
+- `TenantContext.set` 在 main 代码里**只有一处**：`TenantController:253`（一次性使用）
+- 已注册的拦截器只有 `ModuleGuardInterceptor`、`OrganizationContextInterceptor`、
+  `AuthenticationInterceptor`、`RequiresPermissionInterceptor` —— **都不设租户上下文**
+- `OrganizationContextInterceptor` 处理的是**企业**上下文（从 URL 路径段取），不是租户
+- `X-Tenant-Id` 只被 `WebSupport`（IAM 内部读请求头）与引导类使用
+
+**为什么测试没抓到**：663 个后端测试**全部直接调服务层并显式传 `tenantId`**，
+**没有任何一个测试走 HTTP 并断言「租户上下文从请求头建立」**。
+这与 O-17 是同一类问题：**测试覆盖了「逻辑对不对」，没覆盖「接线通不通」。**
+
+**建议修法**：新增一个 `TenantContextInterceptor`，从 `X-Tenant-Id` 读租户、
+写入 `TenantContext`，并在 `afterCompletion` 清理（避免线程复用串租户）。
+放行规则与 `WebSupport.resolveTenantId` 保持一致（**同一规则只能有一个可信实现**，
+最好让 `WebSupport` 改为复用它）。
+
+**与 O-1 的关系**：`X-Tenant-Id` 本身仍是待决项（O-1）。
+但**本项是「已实现的约定没有被接线」**，与 O-1 定不定无关 —— 无论最终用哪种方式
+识别租户，都必须有人把它写进 `TenantContext`。
+
+**需要你定**：无（这是缺陷，不是选择）。**建议直接修**。
+
+---
+
 ## 二、功能性缺口：已交付模块的遗留
 
 | 编号 | 事项 | 现状 | 建议 |
