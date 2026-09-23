@@ -34,8 +34,15 @@ import java.util.regex.Pattern;
  */
 public record StorageKey(String value) {
 
-    /** 键最大长度，与库层 {@code task_attachment.storage_key varchar(512)} 一致。 */
-    public static final int MAX_LENGTH = 512;
+    /**
+     * 键最大长度，与库层 {@code ck_task_attachment_key_length}（{@code <= 511}）一致。
+     *
+     * <p><strong>不是 {@code varchar(512)} 的 512</strong>：库层另有
+     * {@code length(storage_key) <= 511} 的 CHECK，值对象必须与它对齐——
+     * 否则会出现「值对象放行、数据库拒绝」的不一致（与 {@code V404} 放宽
+     * {@code ConfigKey} 时同一个理由）。
+     */
+    public static final int MAX_LENGTH = 511;
 
     /**
      * 字符集与首字符约束。

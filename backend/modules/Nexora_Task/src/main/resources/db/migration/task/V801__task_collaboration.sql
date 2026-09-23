@@ -90,10 +90,17 @@ CREATE TABLE project.task_attachment (
     --    （源码 RE_DUP_MAX），超出会报
     --    「invalid regular expression: invalid repetition count(s)」——
     --    而这是一个**只在写入时**才暴露的运行时错误（建表本身成功）。
-    --    用 * 表达「任意多个」，长度上界由列类型 varchar(512) 承担
-    --    （M07 的 V701 用了 {0,510}，同一个缺陷，见实现报告）。
+    --    用 * 表达「任意多个」，长度上界由下一条独立 CHECK 承担
+    --    （M07 的 V701 用了 {0,510}，同一个缺陷；那里已应用，
+    --      用 V703 先 DROP 再 ADD 补救）。
     CONSTRAINT ck_task_attachment_key_format
         CHECK (storage_key ~ '^[A-Za-z0-9][A-Za-z0-9/_.-]*$'),
+
+    -- 长度上界：等价于原正则 ^[A-Za-z0-9][A-Za-z0-9/_.-]{0,510}$
+    -- 的闭区间上界（首字符 1 + 后续最多 510 = 511）。
+    -- **不能只靠列类型 varchar(512)**：那会放宽到 512，与原意不符。
+    CONSTRAINT ck_task_attachment_key_length
+        CHECK (length(storage_key) <= 511),
 
     -- 正则允许了 '.'，因此 a/../b 能通过；拆成第二条 CHECK 拒绝连续的点
     -- （PostgreSQL 正则不支持 lookahead，无法在一条里表达「不含 ..」）
