@@ -733,6 +733,45 @@ POST /api/v1/projects/1/members  {"employeeIds":[1],"role":"MEMBER"}
 
 ---
 
+### O-26　【P0】审计统计接口 500：SQL 缺 GROUP BY
+
+**现状**（2026-09-23 **前端全路由扫描**发现）：打开「审计日志 → 登录日志」页时
+前端报「加载失败」，网络日志：
+
+```
+[HTTP 500] /api/v1/audit/statistics?from=...&to=...
+```
+
+后端日志的确切原因：
+
+```
+Caused by: org.postgresql.util.PSQLException:
+  ERROR: column "audit_log.occurred_at" must appear in the GROUP BY clause
+         or be used in an aggregate function
+```
+
+**即：审计统计的 SQL 选了 `occurred_at`（或按它排序），但没有放进 `GROUP BY`
+或聚合函数里** —— PostgreSQL 直接拒绝，返回 500。
+
+**为什么测试没抓到**：`AuditQueryIntegrationTest` **确实覆盖了 `statistics`**，
+但显然没用「触发这个组合」的参数。**说明测试的入参与前端真实调用的入参不一致**
+—— 前端传的是一个跨越若干天的时间区间（`from`/`to` 相差 7 天）。
+
+**影响**：**审计的登录日志页（以及任何调用 statistics 的页面）数据区加载失败。**
+统计是审计模块的主要用途之一。
+
+**未完成**：本轮**未定位到具体那条 SQL**（M05 主代码里没有静态 `GROUP BY`，
+查询可能是动态拼的）。**下一步该查**：
+`Nexora_Audit/.../adapter/output/persistence/AuditLogRepositoryImpl.java` 里
+与 `statistics` 对应的方法，以及它的调用链。
+
+**建议**：修 SQL（把非聚合列放进 `GROUP BY` 或改用聚合），
+并**把测试的入参改成与前端一致的时间区间** —— 否则修完还是测不到。
+
+**需要你定**：无（这是缺陷）。**建议直接修**。
+
+---
+
 ## 二、功能性缺口：已交付模块的遗留
 
 | 编号 | 事项 | 现状 | 建议 |
