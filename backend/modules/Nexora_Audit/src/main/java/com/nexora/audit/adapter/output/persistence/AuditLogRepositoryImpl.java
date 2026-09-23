@@ -106,7 +106,16 @@ public class AuditLogRepositoryImpl implements AuditLogRepository {
 
     @Override
     public long count(AuditLogQuery query) {
-        return auditLogMapper.selectCountByQuery(toWrapper(query));
+        // **计数不能带 ORDER BY**：MyBatis-Flex 的 selectCountByQuery 把查询列换成
+        // COUNT(*) 后**保留 ORDER BY**，于是生成
+        // `SELECT COUNT(*) ... ORDER BY occurred_at DESC, id DESC`。
+        // PostgreSQL 把 `SELECT count(*)` 视为聚合查询（隐式单组），
+        // ORDER BY 里的非聚合列直接报
+        // 「column "audit_log.occurred_at" must appear in the GROUP BY clause
+        //   or be used in an aggregate function」，统计接口整体 500。
+        // 列表分页走 paginate，其计数路径（MapperUtil.optimizeCountQueryWrapper）
+        // 会先剥掉 ORDER BY，所以列表页不受影响——这正是该缺陷只在统计接口暴露的原因。
+        return auditLogMapper.selectCountByQuery(toConditionWrapper(query));
     }
 
     @Override
@@ -179,7 +188,16 @@ public class AuditLogRepositoryImpl implements AuditLogRepository {
                 .and(AUDIT_LOG_ENTITY.OCCURRED_AT.lt(to));
     }
 
-    private static QueryWrapper toWrapper(AuditLogQuery query) {
+    /**
+     * 构造「条件」包装器：只有 WHERE，**没有 ORDER BY**。
+     *
+     * <p>计数与列表共用条件，但只有列表需要排序——见 {@link #count(AuditLogQuery)}：
+     * 给计数带上 ORDER BY 会让 PostgreSQL 拒绝整条 SQL。
+     *
+     * @param query 查询条件
+     * @return 查询包装器（未排序）
+     */
+    private static QueryWrapper toConditionWrapper(AuditLogQuery query) {
         QueryWrapper wrapper = QueryWrapper.create()
                 .where(AUDIT_LOG_ENTITY.OCCURRED_AT.ge(query.from()))
                 .and(AUDIT_LOG_ENTITY.OCCURRED_AT.lt(query.to()));
@@ -220,6 +238,17 @@ public class AuditLogRepositoryImpl implements AuditLogRepository {
             wrapper.and(AUDIT_LOG_ENTITY.TRACE_ID.eq(filter.traceId()));
         }
 
+        return wrapper;
+    }
+
+    /**
+     * 构造「条件 + 排序」包装器，供列表分页使用。
+     *
+     * @param query 查询条件
+     * @return 查询包装器（已排序）
+     */
+    private static QueryWrapper toWrapper(AuditLogQuery query) {
+        QueryWrapper wrapper = toConditionWrapper(query);
         // id 参与排序是为了给同一毫秒内的多条记录一个稳定顺序：
         // 只按 occurred_at DESC 排，分页时同毫秒的记录在不同页里可能重复或遗漏
         wrapper.orderBy(AUDIT_LOG_ENTITY.OCCURRED_AT.desc(), AUDIT_LOG_ENTITY.ID.desc());

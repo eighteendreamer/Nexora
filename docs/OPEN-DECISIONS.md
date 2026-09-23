@@ -770,6 +770,57 @@ Caused by: org.postgresql.util.PSQLException:
 
 **需要你定**：无（这是缺陷）。**建议直接修**。
 
+**已修复**（2026-09-23）。
+
+**真实根因（与最初的假设不同）**：**不是** `select(...)` 追加到 `SELECT *`。
+MyBatis-Flex 的 `select(...)` 是**替换**查询列（`CommonsDialectImpl.buildSelectColumnSql`
+只在查询列为空时才回退到 `*`），三条分组查询生成的 SQL 本身是对的。
+真正出错的是 `statistics` 里**第一个**查询 —— `AuditLogRepositoryImpl.count(...)`：
+
+`count` 复用了列表用的 `toWrapper(...)`，而它带 `ORDER BY occurred_at DESC, id DESC`。
+MyBatis-Flex 的 `selectCountByQuery` 把查询列换成 `COUNT(*)` 后**保留 ORDER BY**，
+实际生成（已用真实日志核对）：
+
+```
+SELECT COUNT(*) FROM "core"."audit_log"
+ WHERE "occurred_at" >= ? AND "occurred_at" < ? AND "tenant_id" = ?
+ ORDER BY "occurred_at" DESC, "id" DESC
+```
+
+PostgreSQL 把 `SELECT count(*)` 当作**聚合查询（隐式单组）**，ORDER BY 里的非聚合列
+`occurred_at` 被直接拒绝，报的正是「must appear in the GROUP BY clause or be used in an
+aggregate function」——**报错里的 GROUP BY 是 PostgreSQL 对聚合查询的措辞，
+不是 SQL 里真的写了 GROUP BY**。这也是最初顺着「缺 GROUP BY」去猜 `select *` 会走偏的原因。
+
+**为什么列表页没坏、只有统计接口 500**：列表走 `paginate`，它的计数路径
+（`MapperUtil.optimizeCountQueryWrapper`）会**先剥掉 ORDER BY**；而 `count(...)` 直接调
+`selectCountByQuery`，不剥。同一个包装器在列表里没事、在统计里 500。
+
+**修复**：把「条件」与「排序」拆开 —— `count` 只用 `toConditionWrapper`（无 ORDER BY），
+列表仍用 `toWrapper`（带排序）。计数本就不需要排序。
+
+**为什么原来的测试没抓到（入参差异，但比「入参差异」更根本）**：
+`AuditQueryIntegrationTest` 里唯一碰 `statistics` 的用例是「统计窗口更严」，它传的是
+**40 天**窗口 —— 在 `validateWindow` 阶段就被拒（`statisticsMaxDays = 31`），
+**根本没走到仓储层**：`count` 与三条分组查询一次都没执行过。也就是说，它覆盖的是
+「窗口超限被拒绝」这条分支，而不是统计本身。
+前端「登录日志」页传的是**跨 7 天**（合法窗口），于是走到了真正的 SQL 并 500。
+**教训（对其它模块同样适用）**：只断言「非法入参被拒」的用例会给人一种「这个接口测过了」
+的错觉，却一行真实 SQL 都没跑到；关键接口至少要有一条**合法入参走通全链路**的用例。
+
+**新增/改造的测试**：`统计跨多天窗口` —— 用 **7 天**窗口（与前端一致）调 `statistics`，
+断言 `total` / `highRisk` / `byResult`（`GROUP BY result`）/ `topActions`（`GROUP BY action`）/
+`topOperators`（`GROUP BY operator_id`）内容正确，并验证跨租户隔离。
+该用例在修复前**必然失败**（已确认：`BadSqlGrammar` + 上述 PSQLException），修复后通过。
+
+**同款写法排查**：审计模块内 `countHighRisk` 与三条分组查询的包装器都不带 ORDER BY，无此问题；
+其余模块（M01–M04、M06–M08）的 `selectCountByQuery` 调用点也都用**不带排序的独立包装器**
+（M07 `RequirementRepositoryImpl` 甚至写了注释「count 会临时改写查询列」），
+**未发现第二处同款写法**。
+
+**验证**：`mvn -B clean install -Dnexora.test.datasource=local` → BUILD SUCCESS，
+**691** 用例全绿（基线 690 + 新增 1）、Checkstyle 0 违规。
+
 ---
 
 ## 二、功能性缺口：已交付模块的遗留

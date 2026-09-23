@@ -3,6 +3,7 @@ package com.nexora.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.nexora.AbstractIntegrationTest;
 import com.nexora.audit.application.AuditCommandService;
@@ -10,8 +11,10 @@ import com.nexora.audit.application.AuditQueryService;
 import com.nexora.audit.domain.AuditErrorCode;
 import com.nexora.audit.domain.AuditSettings;
 import com.nexora.audit.domain.model.AuditCallContext;
+import com.nexora.audit.domain.model.AuditGroupCount;
 import com.nexora.audit.domain.model.AuditLog;
 import com.nexora.audit.domain.model.AuditLogQuery;
+import com.nexora.audit.domain.model.AuditResult;
 import com.nexora.core.audit.AuditEvent;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
@@ -62,10 +65,15 @@ class AuditQueryIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void 写入(long tenantId, String action) {
+        写入(tenantId, action, true, false, "u-1");
+    }
+
+    private void 写入(
+            long tenantId, String action, boolean success, boolean highRisk, String operatorId) {
         commandService.record(
                 new AuditEvent(
-                        action, "test", "r-" + action, String.valueOf(tenantId), "u-1",
-                        true, false, "查询集成测试", Instant.now()),
+                        action, "test", "r-" + action, String.valueOf(tenantId), operatorId,
+                        success, highRisk, "查询集成测试", Instant.now()),
                 AuditCallContext.NON_HTTP);
     }
 
@@ -75,6 +83,21 @@ class AuditQueryIntegrationTest extends AbstractIntegrationTest {
 
     private static Instant 终点() {
         return Instant.now().plus(2, ChronoUnit.HOURS);
+    }
+
+    /**
+     * 统计的起始时间：**跨 7 天**，与前端「登录日志」页真实调用一致（页面默认拉最近 7 天）。
+     *
+     * <p>O-26 的根因是统计 SQL 本身非法（计数查询带了 ORDER BY），与窗口宽度无关；
+     * 旧测试没抓到是因为它只跑了「40 天超限被拒」这条分支，**从未走到仓储层**。
+     * 这里用合法的 7 天窗口，才能真正把统计的每一条 SQL 执行一遍。
+     */
+    private static Instant 统计起点() {
+        return Instant.now().minus(7, ChronoUnit.DAYS);
+    }
+
+    private static Instant 统计终点() {
+        return Instant.now().plus(1, ChronoUnit.HOURS);
     }
 
     private static AuditLogQuery.Filter 前缀过滤() {
@@ -179,6 +202,44 @@ class AuditQueryIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(ex.getErrorCode()).isEqualTo(AuditErrorCode.AUDIT_QUERY_TIME_RANGE_TOO_WIDE);
         assertThat(settings.statisticsMaxDays()).isLessThan(settings.queryMaxDays());
+    }
+
+    @Test
+    @DisplayName("统计跨 7 天窗口（与前端一致）不报错，且三类分组内容正确")
+    void 统计跨多天窗口() {
+        // 用**跨 7 天**的窗口而不是 2 小时：前端「登录日志」页默认就是最近 7 天，
+        // 旧测试只用「超限被拒绝」的路径，永远走不到真正的统计 SQL（O-26）。
+        写入(TENANT_A, "iam.auth.login", true, false, "u-1");
+        写入(TENANT_A, "iam.auth.login.failed", false, false, "u-1");
+        写入(TENANT_A, "test.query.high", true, true, "u-2");
+        // 另一个租户的记录不得进入统计（跨租户隔离）
+        写入(TENANT_B, "test.query.other", true, false, "u-9");
+
+        AuditQueryService.AuditStatistics stats =
+                queryService.statistics(TENANT_A, 统计起点(), 统计终点(), 10);
+
+        assertThat(stats.total()).isEqualTo(3);
+        assertThat(stats.highRisk()).isEqualTo(1);
+
+        // countByResult：GROUP BY result
+        assertThat(stats.byResult())
+                .extracting(AuditGroupCount::key, AuditGroupCount::count)
+                .containsExactlyInAnyOrder(
+                        tuple(AuditResult.SUCCEEDED.name(), 2L),
+                        tuple(AuditResult.FAILED.name(), 1L));
+
+        // topActions：GROUP BY action
+        assertThat(stats.topActions())
+                .extracting(AuditGroupCount::key, AuditGroupCount::count)
+                .containsExactlyInAnyOrder(
+                        tuple("iam.auth.login", 1L),
+                        tuple("iam.auth.login.failed", 1L),
+                        tuple("test.query.high", 1L));
+
+        // topOperators：GROUP BY operator_id（只统计 USER / AGENT）
+        assertThat(stats.topOperators())
+                .extracting(AuditGroupCount::key, AuditGroupCount::count)
+                .containsExactlyInAnyOrder(tuple("u-1", 2L), tuple("u-2", 1L));
     }
 
     @Test
