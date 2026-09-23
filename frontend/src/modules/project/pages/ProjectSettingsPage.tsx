@@ -40,7 +40,7 @@ import {
   formatDateTime,
   formatLocalDate,
 } from "../lib/project-format";
-import { PROJECT_PERMISSIONS, roleAtLeast } from "../permissions";
+import { PROJECT_PERMISSIONS, roleAtLeastOrGovernor } from "../permissions";
 import { useProjectContext } from "../project-context";
 
 /** 只读的「标签 : 值」行。 */
@@ -54,7 +54,7 @@ function FieldRow({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function ProjectSettingsPage() {
-  const { project, myRole, archived } = useProjectContext();
+  const { project, myRole, governor, archived } = useProjectContext();
   const labels = useLabelList(project.id);
 
   const [editOpen, setEditOpen] = useState(false);
@@ -62,7 +62,8 @@ export function ProjectSettingsPage() {
   const [archiveOpen, setArchiveOpen] = useState(false);
 
   const writable = !archived;
-  const isOwner = roleAtLeast(myRole, "OWNER");
+  /** 「负责人及以上」：治理者（数据范围为全部）在后端等同 OWNER，因此也算达标。 */
+  const isOwner = roleAtLeastOrGovernor(myRole, "OWNER", governor);
 
   return (
     <div className="space-y-4">
@@ -110,7 +111,7 @@ export function ProjectSettingsPage() {
 
           <div className="pt-1">
             <Can permission={PROJECT_PERMISSIONS.UPDATE}>
-              <ProjectRoleGuard atLeast="OWNER" role={myRole}>
+              <ProjectRoleGuard atLeast="OWNER" role={myRole} asGovernor={governor}>
                 {() => (
                   <Button
                     variant="outline"
@@ -143,7 +144,7 @@ export function ProjectSettingsPage() {
           </p>
         }
       >
-        <ProjectRoleGuard atLeast="MEMBER" role={myRole}>
+        <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
           {() =>
             project.customFields.length === 0 ? (
               <p className="text-xs text-muted-foreground">
@@ -191,7 +192,7 @@ export function ProjectSettingsPage() {
               </p>
             </div>
             <Can permission={PROJECT_PERMISSIONS.UPDATE}>
-              <ProjectRoleGuard atLeast="OWNER" role={myRole}>
+              <ProjectRoleGuard atLeast="OWNER" role={myRole} asGovernor={governor}>
                 {() => (
                   <Button
                     variant="outline"
@@ -217,7 +218,7 @@ export function ProjectSettingsPage() {
               </p>
             </div>
             <Can permission={PROJECT_PERMISSIONS.ARCHIVE}>
-              <ProjectRoleGuard atLeast="OWNER" role={myRole}>
+              <ProjectRoleGuard atLeast="OWNER" role={myRole} asGovernor={governor}>
                 {() => (
                   <Button
                     variant="outline"
@@ -236,8 +237,8 @@ export function ProjectSettingsPage() {
           {isOwner ? null : (
             <p className="text-xs text-muted-foreground">
               危险操作需要「项目负责人」角色（权限点 {PROJECT_PERMISSIONS.ARCHIVE} /{" "}
-              {PROJECT_PERMISSIONS.UPDATE}）。按钮被禁用或隐藏不代表后端一定拒绝：
-              数据范围为「全部」的调用方在后端被视作隐式负责人，但接口未返回该标记，前端无从判断。
+              {PROJECT_PERMISSIONS.UPDATE}）。若你的数据范围是「全部」，后端会把你在本项目内
+              视作负责人（治理者），界面同样按此放开这些按钮。
             </p>
           )}
         </div>

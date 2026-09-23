@@ -38,7 +38,7 @@ import { ProjectRoleGuard } from "../components/ProjectRoleGuard";
 import { ProjectViewFormDialog } from "../components/ProjectViewFormDialog";
 import { useDeleteView, useViewList } from "../hooks/use-project-views";
 import { describeViewOwnership, toFilterEntries } from "../lib/project-format";
-import { PROJECT_PERMISSIONS, roleAtLeast } from "../permissions";
+import { PROJECT_PERMISSIONS, roleAtLeastOrGovernor } from "../permissions";
 import { useProjectContext } from "../project-context";
 import {
   PROJECT_LIMITS,
@@ -57,7 +57,7 @@ function summarizeFilter(filter: Record<string, unknown> | null): string {
 }
 
 export function ProjectViewPage() {
-  const { project, myRole, archived } = useProjectContext();
+  const { project, myRole, governor, archived } = useProjectContext();
   const currentUserId = useAuthStore((state) => state.user?.id);
   const currentUserIdText = currentUserId === undefined ? undefined : String(currentUserId);
 
@@ -76,7 +76,7 @@ export function ProjectViewPage() {
   /** 本人创建的视图，或当前用户是项目负责人（可以管理他人的视图）。 */
   const canManage = (view: ProjectSavedView) =>
     (currentUserIdText !== undefined && view.ownerId === currentUserIdText) ||
-    roleAtLeast(myRole, "OWNER");
+    roleAtLeastOrGovernor(myRole, "OWNER", governor);
 
   return (
     <div className="space-y-4">
@@ -91,7 +91,7 @@ export function ProjectViewPage() {
           </p>
         </div>
         <Can permission={PROJECT_PERMISSIONS.VIEW_CONFIG_MANAGE}>
-          <ProjectRoleGuard atLeast="MEMBER" role={myRole}>
+          <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
             {() => (
               <Button
                 disabled={!writable || limitReached}
@@ -156,7 +156,7 @@ export function ProjectViewPage() {
                       打开
                     </Button>
                     <Can permission={PROJECT_PERMISSIONS.VIEW_CONFIG_MANAGE}>
-                      <ProjectRoleGuard atLeast="MEMBER" role={myRole}>
+                      <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
                         {() => (
                           <>
                             <Button

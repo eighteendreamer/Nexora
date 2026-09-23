@@ -24,11 +24,18 @@ export interface ProjectContextValue {
    * 当前用户在本项目里的**真实成员角色**；不是成员时为 `null`。
    *
    * **不含「治理者」**：数据范围为 `ALL` 的调用方在后端被视作隐式 `OWNER`（决策 D78），
-   * 但 `ProjectDetailResponse` **没有返回 `governor` 字段**，前端无从判断。
-   * 因此界面按真实角色显隐按钮，并在角色为 `null` 时给出可读解释
-   * （而不是让用户对着一堆消失的按钮猜测）。
+   * 那是 `governor`（见下）而不是成员角色。两者分开表达，界面才分得清
+   * 「真的是成员」与「被治理者规则放行」。
    */
   myRole: string | null;
+  /**
+   * 是否因数据范围为 `ALL` 而在本项目内**等同 `OWNER`**（「治理者」，决策 D78）。
+   *
+   * **必须参与角色门禁**（`ProjectRoleGuard` / `roleAtLeast` 的调用点）：
+   * 后端按治理者规则放行写操作，界面若只看 `myRole` 就会把按钮禁用——
+   * 「界面挡住后端允许的操作」且没有任何错误信息（缺陷 O-25）。
+   */
+  governor: boolean;
   /** 项目是否已归档（用后端 `status` 字段判断，而不是 `archivedAt` 是否为空）。 */
   archived: boolean;
   /** 重新拉取项目详情（归档状态变化、并发冲突后刷新时用）。 */

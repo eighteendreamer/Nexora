@@ -45,7 +45,7 @@ import { useProjectContext } from "../project-context";
 import type { ProjectMilestone } from "../types";
 
 export function ProjectMilestonePage() {
-  const { project, myRole, archived } = useProjectContext();
+  const { project, myRole, governor, archived } = useProjectContext();
   const milestones = useMilestoneList(project.id);
 
   const complete = useCompleteMilestone(project.id);
@@ -87,7 +87,7 @@ export function ProjectMilestonePage() {
         </div>
         <span className="text-sm">{milestoneStatusLabel(milestone.status)}</span>
         <Can permission={PROJECT_PERMISSIONS.MILESTONE_MANAGE}>
-          <ProjectRoleGuard atLeast="MEMBER" role={myRole}>
+          <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
             {() => (
               <div className="flex shrink-0 items-center gap-2">
                 {completed ? (
@@ -148,7 +148,7 @@ export function ProjectMilestonePage() {
           </p>
         </div>
         <Can permission={PROJECT_PERMISSIONS.MILESTONE_MANAGE}>
-          <ProjectRoleGuard atLeast="MEMBER" role={myRole}>
+          <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
             {() => (
               <Button
                 disabled={!writable}

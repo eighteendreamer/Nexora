@@ -227,6 +227,14 @@ public class ProjectQueryService {
     /**
      * 项目详情。
      *
+     * <p>响应里带<strong>治理者标记</strong>（{@code governor}，决策 D78）：数据范围为
+     * {@code ALL} 的调用方在项目内等同 {@code OWNER}，后端据此放行写操作，
+     * 前端也必须能拿到同一个事实——否则界面会挡住后端允许的操作，
+     * 且没有任何错误信息（缺陷 O-25）。
+     *
+     * <p>标记取自 {@link ProjectAccessGuard#governor()}（与写路径同一判定），
+     * <strong>不在这里重新推导</strong>（AGENTS.md：同一规则只能有一个可信实现）。
+     *
      * @param projectId       项目标识
      * @param includeInactive 是否包含 {@code INACTIVE} 成员（「历史成员」视角）
      * @return 详情读模型
@@ -253,7 +261,10 @@ public class ProjectQueryService {
                 customFieldService.list(projectId),
                 members,
                 docLinks,
-                project.version());
+                project.version(),
+                // 治理者标记（决策 D78）：复用 ProjectAccessGuard 的既有判定，
+                // 不在这里另写一套。前端靠它判断写操作按钮是否可用（缺陷 O-25）。
+                guard.governor());
     }
 
     /**

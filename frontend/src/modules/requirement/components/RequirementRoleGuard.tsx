@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { REQUIREMENT_ROLE_TOOLTIP, roleAtLeast } from "../permissions";
+import { REQUIREMENT_ROLE_TOOLTIP, roleAtLeastOrGovernor } from "../permissions";
 
 /**
  * 需求页的项目角色守卫（**组件，不是路由守卫**）。
@@ -12,14 +12,22 @@ import { REQUIREMENT_ROLE_TOOLTIP, roleAtLeast } from "../permissions";
  * 但 M07 的 `myRole` 来自**需求详情响应**（`RequirementDetailResponse.myRole`），
  * 而需求详情页挂在 `/requirements/:id` 下、**不在 M06 的 `ProjectLayout` 内**，
  * 拿不到 `ProjectContext`。既然数据来源不同，就自建一个，但**照同一 props 形态**
- * （`{ atLeast, role, children: (allowed) => ReactNode }`）写，避免两套写法分叉。
+ * （`{ atLeast, role, asGovernor, children: (allowed) => ReactNode }`）写，
+ * 避免两套写法分叉。
  *
  * ## 多出来的 `asGovernor`
  *
- * M06 的 context 里**没有** `governor`（`project-context.ts` 明确记录
- * 「`ProjectDetailResponse` 没有返回该字段」），而 M07 的详情响应**有** `asGovernor`。
- * 治理者绕过项目角色（后端视作隐式 `OWNER`），因此这里必须把它纳入判定——
- * 否则界面会隐藏按钮，而后端其实会放行（用户会认为「功能坏了」）。
+ * 治理者（数据范围为 `ALL`）在后端被视作隐式 `OWNER`，因此这里必须把它纳入判定——
+ * 否则界面会隐藏按钮，而后端其实会放行（用户会认为「功能坏了」，缺陷 O-25）。
+ *
+ * 它有两个来源，**语义完全相同**：
+ *
+ * | 使用位置 | `role` / `asGovernor` 来源 |
+ * |---|---|
+ * | 需求详情页（`/requirements/:id`） | `RequirementDetailResponse` 的 `myRole` / `asGovernor` |
+ * | 项目内需求页（`/projects/:id/requirements*`） | M06 `ProjectContext` 的 `myRole` / `governor` |
+ *
+ * 两处判定收在 M06 的 `roleAtLeastOrGovernor` 里（同一规则只有一个可信实现）。
  *
  * ## 两类不足的处理方式不同（沿用 M06 §7.2 的判据）
  *
@@ -49,7 +57,7 @@ export function RequirementRoleGuard({
   asGovernor = false,
   children,
 }: RequirementRoleGuardProps) {
-  const allowed = asGovernor || roleAtLeast(role, atLeast);
+  const allowed = roleAtLeastOrGovernor(role, atLeast, asGovernor);
 
   if (allowed) {
     return <>{children(true)}</>;

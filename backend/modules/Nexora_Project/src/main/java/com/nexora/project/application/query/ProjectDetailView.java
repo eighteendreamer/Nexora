@@ -18,18 +18,30 @@ import java.util.List;
  * <p><strong>{@code version} 必须返回</strong>（§2.3）：更新接口需要它做乐观锁。
  * 不返回会让调用方无法更新——这是一个「接口看起来完整、实际不可用」的缺口。
  *
+ * <p><strong>{@code governor} 与 {@code item.myRole} 是两回事</strong>：前者表示
+ * 「当前用户因数据范围为 {@code ALL} 而在本项目内等同 {@code OWNER}」（决策 D78），
+ * 后者表示「成员表里的角色」。两者<strong>必须分开返回</strong>——把治理者直接写成
+ * {@code myRole = OWNER} 会让「我的角色」与「成员表里的角色」含义不一致，
+ * 前端也就无法区分「真的是成员」与「被治理者规则放行」。
+ *
+ * <p><strong>为什么必须返回它</strong>：后端按治理者规则放行写操作，而前端只能按
+ * {@code myRole} 显隐按钮——没有这个标记时，租户管理员在自己有权操作的项目里
+ * <strong>所有写操作按钮都点不动，且没有任何错误信息</strong>（缺陷 O-25）。
+ *
  * @param item         列表项同构部分
  * @param customFields 自定义字段（定义 + 取值合并），只含启用中的定义
  * @param members      项目成员
  * @param docLinks     文档链接
  * @param version      乐观锁版本
+ * @param governor     当前用户是否因数据范围为 {@code ALL} 而在本项目内等同 {@code OWNER}
  */
 public record ProjectDetailView(
         ProjectListView item,
         List<ProjectCustomFieldView> customFields,
         List<ProjectMemberView> members,
         List<ProjectDocLinkView> docLinks,
-        long version) {
+        long version,
+        boolean governor) {
 
     public ProjectDetailView {
         customFields = customFields == null ? List.of() : List.copyOf(customFields);

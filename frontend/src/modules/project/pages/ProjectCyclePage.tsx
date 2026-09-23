@@ -60,7 +60,7 @@ function CycleStatusBadge({ status }: { status: string }) {
 }
 
 export function ProjectCyclePage() {
-  const { project, myRole, archived } = useProjectContext();
+  const { project, myRole, governor, archived } = useProjectContext();
   const cycles = useCycleList(project.id);
 
   const activate = useActivateCycle(project.id);
@@ -114,7 +114,7 @@ export function ProjectCyclePage() {
       headClassName: "w-56",
       cell: (row) => (
         <Can permission={PROJECT_PERMISSIONS.CYCLE_MANAGE}>
-          <ProjectRoleGuard atLeast="MEMBER" role={myRole}>
+          <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
             {() => (
               <div className="flex flex-wrap items-center gap-2">
                 {row.status === "PLANNED" ? (
@@ -191,7 +191,7 @@ export function ProjectCyclePage() {
           </p>
         </div>
         <Can permission={PROJECT_PERMISSIONS.CYCLE_MANAGE}>
-          <ProjectRoleGuard atLeast="MEMBER" role={myRole}>
+          <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
             {() => (
               <Button
                 disabled={!writable}

@@ -18,7 +18,7 @@
  * | `GET /projects` 接受 `labelCode` | **不接受**该参数 | 不传（界面也没有该筛选项） |
  * | `GET /projects` 接受 `leadEmployeeId` | 接受但**显式抛 400**（查询模型未暴露该维度） | 不传（界面也没有该筛选项） |
  * | `GET /projects` 的 `status` 默认只返回 `ACTIVE` | `null` 与 `ALL` **都归一为 `ACTIVE`** | 只传 `ACTIVE` / `ARCHIVED`，界面不提供「全部」 |
- * | `GET /projects/{id}` 含 `limits` / `governor` | **都没有** | 上限硬编码，治理者不可判定 |
+ * | `GET /projects/{id}` 含 `limits` / `governor` | `governor` **已补齐**（缺陷 O-25 的修复）；`limits` **仍没有** | 治理者由 `governor` 驱动各页面的角色门禁；上限仍硬编码 |
  * | `POST /projects/{id}/members` 部分失败返回失败明细 | **遇到第一个非法员工即抛异常**（400 + 该员工错误码），**不给逐条明细** | 提示文案写明「整批未生效，请逐个确认成员有效性」 |
  * | `PUT /projects/{id}/custom-fields` | 「取值非空」时返回 **503**（M04 未交付 `CustomFieldWriteFacade`） | 由调用点识别并给出可读提示，见 `lib/project-format.ts` |
  */

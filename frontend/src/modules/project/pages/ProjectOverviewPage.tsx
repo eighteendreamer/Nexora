@@ -10,9 +10,9 @@
  * 1. **统计区的免责说明必须显示**（决策 D68）：`GET /statistics` 只含 M06 自有数据，
  *    刻意没有 `taskCount` / `doneRate`。不说明的话用户会问「为什么任务数是 0」，
  *    而实际是「M06 不知道任务数」——**一行灰字比一个错误的 0 好**；
- * 2. **「我的身份」要解释治理者规则**：数据范围为 `ALL` 的调用方在后端被视作隐式
- *    `OWNER`（决策 D78），但**响应里没有 `governor` 字段**。因此这里如实写
- *    「接口未返回该标记」，而不是伪造一个「否」——伪造会让能归档的人以为按钮是 bug；
+ * 2. **「我的身份」要如实显示治理者标记**：数据范围为 `ALL` 的调用方在后端被视作
+ *    隐式 `OWNER`（决策 D78），项目详情**返回** `governor`。因此这里直接显示是 / 否，
+ *    而不是写「接口未返回该标记」——旧文案在缺陷 O-25 修复后已不成立；
  * 3. **自定义字段无定义时整个区块不渲染**：渲染一个空区块会让人以为「加载失败」。
  *    这里的字段是**只读展示**，编辑统一在设置页（`PUT` 是整体替换，两处可写会互相覆盖）；
  * 4. **负责人不在在职成员中时要告警**：`project.ownerless` 的 UI 面。
@@ -36,7 +36,7 @@ import {
   formatLocalDate,
   formatPercent,
 } from "../lib/project-format";
-import { PROJECT_PERMISSIONS, roleAtLeast } from "../permissions";
+import { PROJECT_PERMISSIONS, roleAtLeastOrGovernor } from "../permissions";
 import { useProjectContext } from "../project-context";
 
 /** 一行「标签 : 值」。 */
@@ -50,7 +50,7 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function ProjectOverviewPage() {
-  const { project, myRole, archived } = useProjectContext();
+  const { project, myRole, governor, archived } = useProjectContext();
   const statistics = useProjectStatistics(project.id);
 
   const leadMember = project.members.find((member) => member.employeeId === project.leadEmployeeId);
@@ -100,12 +100,16 @@ export function ProjectOverviewPage() {
                 <ProjectRoleBadge role={myRole} />
               </InfoRow>
               <InfoRow label="治理者">
-                <span className="text-muted-foreground">接口未返回该标记，无法判定</span>
+                {governor ? (
+                  <span>是（数据范围为「全部」，本项目内等同负责人）</span>
+                ) : (
+                  <span className="text-muted-foreground">否</span>
+                )}
               </InfoRow>
               <p className="text-xs text-muted-foreground">
-                数据范围为「全部」的调用方在后端会被当作本项目的隐式负责人（可执行归档等操作），
-                但项目详情响应里没有这个标记。因此如果你不是成员却仍能操作，那是治理者规则在生效，
-                而不是界面出错——界面只能按真实成员角色显隐按钮。
+                数据范围为「全部」的调用方在后端会被当作本项目的隐式负责人（可执行归档等操作）。
+                这一事实由后端在项目详情里返回（{governor ? "当前为是" : "当前为否"}），
+                因此界面上的写操作按钮与它保持一致——不再出现「按钮点不动而后端其实放行」。
               </p>
               <Separator />
               <p className="text-xs text-muted-foreground">
@@ -208,10 +212,10 @@ export function ProjectOverviewPage() {
       <ProjectDocLinkList
         projectId={project.id}
         links={project.docLinks}
-        writable={!archived && roleAtLeast(myRole, "MEMBER")}
+        writable={!archived && roleAtLeastOrGovernor(myRole, "MEMBER", governor)}
       />
 
-      {roleAtLeast(myRole, "MEMBER") ? null : (
+      {roleAtLeastOrGovernor(myRole, "MEMBER", governor) ? null : (
         <p className="text-xs text-muted-foreground">
           文档链接的增删改需要「项目成员」及以上角色（权限点 {PROJECT_PERMISSIONS.UPDATE}）。
           你可以正常查看已有链接。

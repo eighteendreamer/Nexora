@@ -75,6 +75,7 @@ export type RequirementPermission =
 export {
   PROJECT_ROLE_LEVELS as REQUIREMENT_ROLE_LEVELS,
   roleAtLeast,
+  roleAtLeastOrGovernor,
 } from "../project/permissions";
 
 /**

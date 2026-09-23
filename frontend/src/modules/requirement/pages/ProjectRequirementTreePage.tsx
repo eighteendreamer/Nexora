@@ -51,7 +51,7 @@ import { REQUIREMENT_TREE_DEPTH_HINT, type RequirementTreeNode } from "../types"
  * 「负责人请在列表视图查看」——比显示一列 `—` 诚实。
  */
 export function ProjectRequirementTreePage() {
-  const { project, myRole, archived } = useProjectContext();
+  const { project, myRole, governor, archived } = useProjectContext();
 
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set<number>());
   /** 顶层的「新建需求」（空态入口）。 */
@@ -83,7 +83,7 @@ export function ProjectRequirementTreePage() {
 
   const createButton = (label: string) => (
     <Can permission={REQUIREMENT_PERMISSIONS.CREATE}>
-      <RequirementRoleGuard atLeast="MEMBER" role={myRole}>
+      <RequirementRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
         {() => (
           <Button
             disabled={archived}

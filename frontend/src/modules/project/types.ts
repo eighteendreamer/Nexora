@@ -7,7 +7,7 @@
  *
  * | 契约文档 | 后端实现 | 本文件取值 |
  * |---|---|---|
- * | `GET /projects/{id}` 响应含 `governor`（§8 对齐点 3） | **没有该字段**，`myRole` 取的是「真实成员角色」（治理者非成员时为 `null`） | 无 `governor` 字段，见 {@link ProjectDetail} |
+ * | `GET /projects/{id}` 响应含 `governor`（§8 对齐点 3） | **已补齐**（缺陷 O-25 的修复）：`myRole` 仍是「真实成员角色」（治理者非成员时为 `null`），治理者由独立的 `governor` 字段表达 | 含 `governor`，见 {@link ProjectDetail}。**列表项没有该字段**（只有详情返回），见 {@link ProjectListItem} |
  * | `GET /projects/{id}` 响应含 `limits`（决策 D113 依赖它，Q10） | **没有该字段** | 上限值只能硬编码，见 {@link PROJECT_LIMITS} |
  * | `GET /projects` 接受 `leadEmployeeId` | 接受参数但**显式抛 400**（查询模型未暴露该维度） | 前端不放该筛选项，见 {@link ProjectListParams} |
  * | `GET /projects` 接受 `labelCode`（§2.2） | **不接受该参数**（标签项目内私有，决策 D59） | 前端不放该筛选项 |
@@ -376,8 +376,8 @@ export interface ProjectListItem {
    * 当前用户在该项目里的**真实成员角色**；不是成员时为 `null`。
    *
    * 注意：数据范围为 `ALL` 的「治理者」（决策 D78）在**不是成员**时这里也是 `null`
-   * ——响应里没有 `governor` 字段（见文件头）。前端据此只做「按钮显隐」，
-   * 真正的拦截在后端。
+   * ——「治理者」由**详情**响应里独立的 `governor` 字段表达（见 {@link ProjectDetail}），
+   * **列表项没有该字段**。前端据此只做「按钮显隐」，真正的拦截在后端。
    */
   myRole: string | null;
 }
@@ -425,14 +425,24 @@ export interface ProjectDocLink {
 /**
  * 项目详情。
  *
- * 与 `ProjectDetailResponse` 对齐：列表项的全部字段 + 三个子资源 + `version`。
- * **不含迭代 / 里程碑 / 标签 / 视图**（各有独立接口，契约 §2.3）。
- * **不含 `governor`、不含 `limits`**（见文件头）。
+ * 与 `ProjectDetailResponse` 对齐：列表项的全部字段 + 三个子资源 + `version`
+ * + `governor`。**不含迭代 / 里程碑 / 标签 / 视图**（各有独立接口，契约 §2.3）。
+ * **不含 `limits`**（见文件头）。
  */
 export interface ProjectDetail extends ProjectListItem {
   customFields: ProjectCustomField[];
   members: ProjectMember[];
   docLinks: ProjectDocLink[];
+  /**
+   * 是否因数据范围为 `ALL` 而在本项目内**等同 `OWNER`**（「治理者」，决策 D78）。
+   *
+   * 与 `myRole` 是两回事：`myRole` 是「成员表里的角色」，本字段是「后端会不会按
+   * 治理者规则放行写操作」。**界面必须用它参与角色门禁**，否则会挡住后端允许的操作
+   * 且没有任何错误信息（缺陷 O-25）。
+   *
+   * 后端保证：数据范围为 `ALL` → `true`；普通成员 / 跨租户 → `false`。
+   */
+  governor: boolean;
   /** 乐观锁版本号。更新接口必填，缺失会让调用方无法更新。 */
   version: number;
 }

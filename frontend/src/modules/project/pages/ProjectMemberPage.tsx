@@ -46,7 +46,7 @@ import {
   displayEmployeeName,
   formatDateTime,
 } from "../lib/project-format";
-import { PROJECT_PERMISSIONS, roleAtLeast } from "../permissions";
+import { PROJECT_PERMISSIONS, roleAtLeastOrGovernor } from "../permissions";
 import { useProjectContext } from "../project-context";
 import {
   MEMBER_PAGE_SIZE,
@@ -67,7 +67,7 @@ import {
 const ALL_ROLES = "__all__";
 
 export function ProjectMemberPage() {
-  const { project, myRole, archived } = useProjectContext();
+  const { project, myRole, governor, archived } = useProjectContext();
 
   const [keywordDraft, setKeywordDraft] = useState("");
   const [roleDraft, setRoleDraft] = useState<string>(ALL_ROLES);
@@ -157,7 +157,7 @@ export function ProjectMemberPage() {
             </span>
           }
         >
-          <ProjectRoleGuard atLeast="OWNER" role={myRole}>
+          <ProjectRoleGuard atLeast="OWNER" role={myRole} asGovernor={governor}>
             {() => (
               <Select
                 value={row.role}
@@ -225,7 +225,7 @@ export function ProjectMemberPage() {
         }
         return (
           <Can permission={PROJECT_PERMISSIONS.MEMBER_MANAGE}>
-            <ProjectRoleGuard atLeast="OWNER" role={myRole}>
+            <ProjectRoleGuard atLeast="OWNER" role={myRole} asGovernor={governor}>
               {() => (
                 <Button
                   variant="ghost"
@@ -263,7 +263,7 @@ export function ProjectMemberPage() {
           </p>
         </div>
         <Can permission={PROJECT_PERMISSIONS.MEMBER_MANAGE}>
-          <ProjectRoleGuard atLeast="OWNER" role={myRole}>
+          <ProjectRoleGuard atLeast="OWNER" role={myRole} asGovernor={governor}>
             {() => (
               <Button
                 disabled={!writable || limitReached}
@@ -380,7 +380,7 @@ export function ProjectMemberPage() {
         且接口不会返回逐条明细——失败时请逐个确认成员有效性。
       </p>
 
-      {roleAtLeast(myRole, "OWNER") ? null : (
+      {roleAtLeastOrGovernor(myRole, "OWNER", governor) ? null : (
         <p className="text-xs text-muted-foreground">
           添加 / 移除成员与变更角色需要「项目负责人」角色（权限点{" "}
           {PROJECT_PERMISSIONS.MEMBER_MANAGE}）。你可以正常查看成员名单。

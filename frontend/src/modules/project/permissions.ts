@@ -64,9 +64,10 @@ export const PROJECT_ROLE_LEVELS = {
  * `actualRole` 为 `null`（不是项目成员）时**恒为 false**——
  * 与后端 `ProjectMembershipPolicy.requireAtLeast` 对 `null` 的处理一致。
  *
- * **治理者例外不在这里**：数据范围为 `ALL` 的调用方在后端被视作隐式 `OWNER`
- * （决策 D78），但**响应里没有 `governor` 字段**，前端无从判断。
- * 因此这里只按真实角色判定，界面上会解释「按钮被隐藏但后端可能放行」。
+ * **治理者例外不在这里**：治理者不是「角色」，它是数据范围为 `ALL` 时后端给出的
+ * 一个独立事实（决策 D78），由 {@link roleAtLeastOrGovernor} 合并。把治理者塞进
+ * 本函数会让 `roleAtLeast(null, "OWNER")` 在治理者场景下返回 `true`，
+ * 从而让「我的角色」与「判定结果」两件事纠缠在一起。
  *
  * @param actualRole 当前用户在项目里的角色，`null` 表示不是成员
  * @param required   要求的最低角色
@@ -84,6 +85,29 @@ export function roleAtLeast(
     return false;
   }
   return actual >= PROJECT_ROLE_LEVELS[required];
+}
+
+/**
+ * 判断「实际角色达标**或**当前用户是治理者」。
+ *
+ * 治理者（数据范围为 `ALL`）在后端被视作本项目内的隐式 `OWNER`（决策 D78），
+ * 因此界面必须用同一个事实判定——否则会出现**界面挡住后端允许的操作**，
+ * 且没有任何错误信息（缺陷 O-25：租户管理员在自己有权操作的项目里点不动任何按钮）。
+ *
+ * **这是「治理者等同 OWNER」在前端的唯一实现**：`ProjectRoleGuard` /
+ * `RequirementRoleGuard` 与各页面直接比较角色的地方都走它，
+ * 避免某个调用点忘记带上 `governor` 而悄悄退回旧行为。
+ *
+ * @param actualRole 当前用户在项目里的真实角色，`null` 表示不是成员
+ * @param required   要求的最低角色
+ * @param governor   当前用户是否因数据范围为 `ALL` 而等同 `OWNER`
+ */
+export function roleAtLeastOrGovernor(
+  actualRole: string | null | undefined,
+  required: keyof typeof PROJECT_ROLE_LEVELS,
+  governor: boolean,
+): boolean {
+  return governor || roleAtLeast(actualRole, required);
 }
 
 /**

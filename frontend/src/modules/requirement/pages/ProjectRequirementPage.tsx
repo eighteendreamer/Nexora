@@ -51,8 +51,9 @@ import {
  * ## 项目上下文来自 M06 的 Layout，不重复请求
  *
  * 本页是 `/projects/:id/*` 下的子路由，因此自动获得项目头部、Tab 导航、归档横幅与
- * `ProjectContext`。`useProjectContext()` 的 `project` / `myRole` / `archived`
- * 就是**同一个** `GET /projects/{id}` 的结果——本页不再发一次请求。
+ * `ProjectContext`。`useProjectContext()` 的 `project` / `myRole` / `governor` /
+ * `archived` 就是**同一个** `GET /projects/{id}` 的结果——本页不再发一次请求。
+ * 「新建需求」的角色门禁必须带上 `governor`，否则治理者会被界面挡住（缺陷 O-25）。
  *
  * ## 归档项目：列表可读，写操作禁用并说明原因
  *
@@ -67,7 +68,7 @@ import {
  * 差别只在需求池多一个 `project`——因为它才有项目筛选器。
  */
 export function ProjectRequirementPage() {
-  const { project, myRole, archived } = useProjectContext();
+  const { project, myRole, governor, archived } = useProjectContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.toString();
   const applied = parseProjectSearch(new URLSearchParams(search));
@@ -154,7 +155,7 @@ export function ProjectRequirementPage() {
           </Button>
 
           <Can permission={REQUIREMENT_PERMISSIONS.CREATE}>
-            <RequirementRoleGuard atLeast="MEMBER" role={myRole}>
+            <RequirementRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
               {() => (
                 <Button
                   disabled={archived}

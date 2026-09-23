@@ -5,6 +5,7 @@ import {
   PROJECT_PERMISSIONS,
   PROJECT_ROLE_LEVELS,
   roleAtLeast,
+  roleAtLeastOrGovernor,
 } from "@/modules/project/permissions";
 
 /**
@@ -410,5 +411,18 @@ describe("权限点与角色等级（07-ui-pages §8 对齐点 1 / 2）", () => 
     expect(roleAtLeast("MEMBER", "MEMBER")).toBe(true);
     expect(roleAtLeast("MEMBER", "OWNER")).toBe(false);
     expect(roleAtLeast("OWNER", "OWNER")).toBe(true);
+  });
+
+  it("治理者（数据范围为全部）等同 OWNER，且不改动 roleAtLeast 本身", () => {
+    // 治理者不是成员：roleAtLeast 仍如实为 false，两者不纠缠
+    expect(roleAtLeast(null, "OWNER")).toBe(false);
+    expect(roleAtLeastOrGovernor(null, "OWNER", true)).toBe(true);
+    expect(roleAtLeastOrGovernor(null, "MEMBER", true)).toBe(true);
+    // 非治理者时完全等于 roleAtLeast（逐项比对，防止 helper 悄悄放宽）
+    for (const role of [null, "VIEWER", "MEMBER", "OWNER", "UNKNOWN"]) {
+      for (const required of ["VIEWER", "MEMBER", "OWNER"] as const) {
+        expect(roleAtLeastOrGovernor(role, required, false)).toBe(roleAtLeast(role, required));
+      }
+    }
   });
 });

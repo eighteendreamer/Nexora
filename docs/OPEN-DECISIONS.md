@@ -658,6 +658,79 @@ POST /api/v1/projects/1/members  {"employeeIds":[1],"role":"MEMBER"}
 **需要你定**：用 `governor` 布尔字段，还是让 `myRole` 直接返回 `OWNER`。
 （前者更明确；后者改动小但会让「我的角色」与「成员表里的角色」含义不一致。）
 
+**已按方案 A 修复**（2026-09-23，原问题描述保留在上方）
+
+*后端*：`GET /api/v1/projects/{id}` 新增 `governor: boolean`。
+
+- `ProjectDetailResponse` 加字段；`ProjectDetailView` 加同名字段；`ProjectQueryService.detail`
+  在组装时填入。**判定复用 `ProjectAccessGuard.governor()`**（即
+  `visibility().unrestricted()`，也就是 `DataScopeSnapshot` 为 `ALL`）——
+  与写路径 `requireWritableProject` 用的是**同一个方法**，**没有另写一套治理者判定**
+  （AGENTS.md：同一规则只能有一个可信实现）。因此「详情报告 governor=true」与
+  「写操作被放行」在实现上不可能分叉。
+- **`myRole` 语义未动**：仍表示「成员表里的角色」，治理者非成员时仍为 `null`。
+  两者分开返回，前端才能区分「真的是成员」与「被治理者规则放行」，
+  也让「我的角色」这一展示项不失真。
+- 跨租户天然为 `false`：数据范围按**当前租户上下文**解析，在租户 A 是治理者
+  不代表在租户 B 也是（已用测试钉死）。
+
+*前端*：把 `governor` 接进所有角色门禁。
+
+- `ProjectDetail` 加 `governor`；`ProjectContextValue` 加 `governor`，由 `ProjectLayout`
+  从详情响应提供。**列表项没有该字段**（方案 A 只改详情接口）。
+- 新增 `roleAtLeastOrGovernor(role, required, governor)`（`project/permissions.ts`），
+  作为「治理者等同 `OWNER`」在前端的**唯一实现**；`ProjectRoleGuard` 与
+  `RequirementRoleGuard` 都改走它，页面里直接比较角色的地方也改走它。
+- **全仓同类门禁点（`myRole` 驱动的写操作显隐）与处理**：
+
+  | # | 位置 | 处理 |
+  |---|---|---|
+  | 1 | `ProjectLayout`（恢复归档按钮 `canRestore`） | ✅ 接上 |
+  | 2 | `ProjectSettingsPage`（编辑项目 / 自定义字段 / 转移负责人 / 归档，4 处） | ✅ 接上 |
+  | 3 | `ProjectMemberPage`（添加成员 / 移除 / 变更角色，3 处 + 1 处文案） | ✅ 接上 |
+  | 4 | `ProjectCyclePage`（创建 / 激活 / 关闭 / 编辑 / 删除，2 处） | ✅ 接上 |
+  | 5 | `ProjectMilestonePage`（创建 / 完成 / 重开 / 编辑 / 删除，2 处） | ✅ 接上 |
+  | 6 | `ProjectViewPage`（创建视图 / 编辑 / 删除，2 处 + `canManage`） | ✅ 接上 |
+  | 7 | `ProjectOverviewPage`（文档链接增删改 + 2 处提示文案） | ✅ 接上 |
+  | 8 | `ProjectRequirementPage`（新建需求） | ✅ 接上（O-25 的原始入口） |
+  | 9 | `ProjectRequirementTreePage`（新建需求 / 添加子需求） | ✅ 接上 |
+
+- 顺带把三处「接口未返回该标记，前端无从判断」的文案改成如实显示（`ProjectLayout`
+  的成员提示、`ProjectSettingsPage` 的危险操作说明、`ProjectOverviewPage` 的「我的身份」
+  现在直接显示治理者「是 / 否」）。
+
+*如实报告的遗留（未接上，且**按方案 A 无法**接上）*：
+
+- `RequirementFormDialog`（`selectedProjectRoleInsufficient`）用**可见项目列表**的
+  `ProjectListItem.myRole` 判断「选中的项目里我是不是成员」，不是成员时显示一条
+  红色提示「后端会拒绝创建」。对治理者（数据范围为 `ALL`）这条提示是**误报**。
+  但它**不是门禁**（只提示、不禁用提交按钮），且方案 A 只给**详情**接口加
+  `governor`，列表响应里没有该字段。**若要修，需要把 `governor` 也加到
+  `GET /projects` 的列表项**（那会把「治理者是用户级事实」重复到每一条列表项上，
+  属另一处契约变更），故本次未动，如实登记在此。
+
+*测试*：
+
+- 后端 `Nexora_App/src/test/java/com/nexora/project/`：
+  - `ProjectDetailGovernorIntegrationTest`（新增，3 条）：数据范围 `ALL` → `governor=true`
+    且 `myRole` 仍为 `null`；普通成员（`SELF`）→ `false`；**跨租户不得为 `true`**
+    （同一用户在租户 A 为 `true`、租户 B 为 `false`）。
+  - `ProjectGovernorApiIntegrationTest`（新增，1 条，**端到端**）：走真实登录接口以
+    `TENANT_OWNER` 身份，断言 `GET /api/v1/projects/{id}` 返回 `governor: true`
+    **且同一身份 `POST /api/v1/requirements` 返回 201** —— 两者一致，
+    正是 O-25 里「后端允许、界面挡住」的那条不一致。
+- 前端：`RequirementRoleGuard.test.tsx`（新增，6 条）、`ProjectRoleGuard.test.tsx`
+  （新增，5 条）断言 `asGovernor=true` 时按钮可点（含「不是成员也能点」），
+  并钉死 `asGovernor` 缺省时行为不变；`project/api.test.ts` 增 1 条覆盖
+  `roleAtLeastOrGovernor`（非治理者时**逐项**等于 `roleAtLeast`）。
+  **断言用 `toBeEnabled` / `toBeDisabled` 而不是读 `button.disabled`**：组件用
+  `fieldset[disabled]` 禁用，此时 `button.disabled` 仍读作 `false`
+  （正是本项里写明的「连自动化探针都不容易发现」）。
+- 验证：`mvn -B clean install -Dnexora.test.datasource=local` → BUILD SUCCESS，
+  **690** 用例全绿（基线 686 + 新增 4）、Checkstyle 0 违规；
+  前端 `typecheck` / `lint`（0 error）/ `format:check` / `test`（**108** 用例全绿，
+  基线 96 + 新增 12）/ `build` 全部通过。
+
 ---
 
 ## 二、功能性缺口：已交付模块的遗留

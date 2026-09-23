@@ -17,7 +17,7 @@ import {
   isForbidden,
   isProjectNotFound,
 } from "../lib/project-format";
-import { PROJECT_PERMISSIONS, roleAtLeast } from "../permissions";
+import { PROJECT_PERMISSIONS, roleAtLeastOrGovernor } from "../permissions";
 import { ProjectContext } from "../project-context";
 
 import { ArchivedBanner } from "./ArchivedBanner";
@@ -36,8 +36,10 @@ import { ProjectStatusBadge } from "./ProjectStatusBadge";
  * 3. 渲染二级 Tabs（从 `REGISTERED_MODULES` 的 `projectTabs` 收集，见 §2.4）；
  * 4. 归档时渲染归档横幅；
  * 5. 名称类降级时渲染降级提示；
- * 6. 通过 React Context 向下提供 `{ project, myRole, archived }`，
+ * 6. 通过 React Context 向下提供 `{ project, myRole, governor, archived }`，
  *    **避免每个 Tab 页重复请求**（4 个 Tab = 4 次请求 + 切换闪烁）。
+ *    `governor` 是「数据范围为全部 → 本项目内等同 OWNER」的标记（决策 D78），
+ *    各 Tab 页的角色门禁必须带上它（缺陷 O-25）。
  *
  * **本容器不做权限守卫**：可见性由后端的数据范围决定（不可见 → 404），
  * 前端没有数据范围信息，重复判定只会引入不一致。各 Tab 页与按钮各自守卫。
@@ -133,6 +135,7 @@ export function ProjectLayout() {
 
   const archived = isArchivedProject(project);
   const myRole = project.myRole;
+  const governor = project.governor;
   const activeTab = location.pathname.split("/")[3] ?? "overview";
 
   const degradationText = describeNameDegradation({
@@ -150,6 +153,7 @@ export function ProjectLayout() {
       value={{
         project,
         myRole,
+        governor,
         archived,
         refresh: () => void query.refetch(),
         refreshing: query.isFetching,
@@ -167,12 +171,16 @@ export function ProjectLayout() {
             <span className="text-lg">{project.name}</span>
             <ProjectStatusBadge status={project.status} />
             <ProjectRoleBadge role={myRole} />
-            {myRole === null ? (
+            {myRole !== null ? null : governor ? (
               <span className="text-xs text-muted-foreground">
-                你不是本项目成员：界面上的写操作按钮会被隐藏。若你是租户管理员（数据范围为全部），
-                后端会按「治理者」放行写操作，但接口响应未返回该标记，因此前端无法判断。
+                你不是本项目成员，但你的数据范围是「全部」：后端按「治理者」把你在本项目内
+                视作负责人，写操作会被放行（并记入审计）。界面上的写操作按钮已按此放开。
               </span>
-            ) : null}
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                你不是本项目成员：界面上的写操作按钮会被隐藏。如需操作本项目，请让项目负责人把你加为成员。
+              </span>
+            )}
           </div>
 
           <Tabs
@@ -201,8 +209,11 @@ export function ProjectLayout() {
 
         {archived ? (
           <ArchivedBanner
-            // 恢复归档需要「权限点 AND 项目角色」两层都满足（`project:archive` + `≥ OWNER`）
-            canRestore={can(PROJECT_PERMISSIONS.ARCHIVE) && roleAtLeast(myRole, "OWNER")}
+            // 恢复归档需要「权限点 AND 项目角色」两层都满足（`project:archive` + `≥ OWNER`）。
+            // 治理者（数据范围为全部）在后端等同 OWNER，因此这里也必须算上（缺陷 O-25）。
+            canRestore={
+              can(PROJECT_PERMISSIONS.ARCHIVE) && roleAtLeastOrGovernor(myRole, "OWNER", governor)
+            }
             restoring={unarchive.isPending}
             onRestore={() => unarchive.mutate(project.id)}
           />
