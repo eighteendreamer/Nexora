@@ -823,6 +823,40 @@ aggregate function」——**报错里的 GROUP BY 是 PostgreSQL 对聚合查�
 
 ---
 
+### O-27　移动需求的错误消息没提 `parentProvided`，调用方要试两次
+
+**现状**（2026-09-24 联调实测）：`POST /api/v1/requirements/{id}/move` 的请求体是
+
+```java
+public record MoveRequirementRequest(
+        Long newParentId,
+        Boolean parentProvided,   // ← 区分「不修改」与「显式置空（提升为根）」
+        @NotNull Long version,
+        Boolean confirmed) { }
+```
+
+**只传 `newParentId` 会得到**：
+
+```
+400 「移动必须明确目标父需求（newParentId 可为 null 表示提升为根，但必须显式提供）」
+```
+
+**但真正缺的是 `parentProvided`** —— 消息里只提了 `newParentId`。
+我按消息补了 `newParentId` 仍然 400，**读 DTO 源码才发现还有 `parentProvided`**。
+
+**设计本身是对的**：`parentProvided` 用来区分「不修改父需求」与「显式置空」，
+与其它接口用 `clear` 标志表达同一件事的做法一致（这是必要的，否则 `null` 有歧义）。
+
+**问题只在消息**：它描述的字段与真正缺失的字段不一致，**会把调用方引向错误方向**。
+（这与 O-22 同类：**错误消息不准确**。）
+
+**建议**：消息里点明真正缺的字段，例如
+「必须显式提供 `parentProvided`；若为 true，`newParentId` 可为 null 表示提升为根」。
+
+**需要你定**：无（改文案即可）。**建议直接改。**
+
+---
+
 ## 二、功能性缺口：已交付模块的遗留
 
 | 编号 | 事项 | 现状 | 建议 |
