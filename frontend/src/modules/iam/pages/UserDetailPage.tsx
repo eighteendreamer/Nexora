@@ -314,8 +314,11 @@ export function UserDetailPage() {
               }}
             />
 
+            {/* key 必须带对话框自身的标识：本页有两个对话框，若都用
+                「open/closed」当 key，同时处于关闭态就会撞成重复 key（React 告警）。
+                保留 open/closed 维度，以维持「开关一次即重挂载、表单随之重置」的语义。 */}
             <FormDialog<ResetFormValues>
-              key={resetOpen ? "open" : "closed"}
+              key={`reset-password-${resetOpen ? "open" : "closed"}`}
               open={resetOpen}
               onOpenChange={setResetOpen}
               title="重置密码"
@@ -351,7 +354,7 @@ export function UserDetailPage() {
             </FormDialog>
 
             <FormDialog<AssignFormValues>
-              key={assignOpen ? "open" : "closed"}
+              key={`assign-role-${assignOpen ? "open" : "closed"}`}
               open={assignOpen}
               onOpenChange={setAssignOpen}
               title="授予角色"

@@ -97,7 +97,8 @@ public class RequirementMoveCommandService {
         if (command == null || !command.parentProvided()) {
             throw new NexoraException(
                     ErrorCode.BAD_REQUEST,
-                    "移动必须明确目标父需求（newParentId 可为 null 表示提升为根，但必须显式提供）");
+                    "必须显式提供 parentProvided（表示是否要修改父需求）；"
+                            + "若为 true，newParentId 可为 null 以提升为根");
         }
         RequirementAccessGuard.RequirementAccess access =
                 guard.requireWritableRequirement(requirementId, ProjectRole.MEMBER);

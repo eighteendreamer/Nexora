@@ -855,6 +855,27 @@ public record MoveRequirementRequest(
 
 **需要你定**：无（改文案即可）。**建议直接改。**
 
+**已修复**（2026-09-24，原问题描述保留在上方）：
+
+- `RequirementMoveCommandService.move` 的前置校验改为报
+  「必须显式提供 `parentProvided`（表示是否要修改父需求）；若为 true，
+  `newParentId` 可为 null 以提升为根」——**点明真正缺失的标志字段**，
+  并顺带说明 `null` 的语义。**只改文案，判定逻辑与错误码（400）未动**。
+- 新增 `RequirementMoveCommandServiceTest`（需求模块单测）：
+  断言缺 `parentProvided`（含命令为 `null` 两种输入）时错误消息**含
+  `parentProvided` 字样**，并断言不再沿用旧的「必须明确目标父需求」措辞。
+  用消息内容断言，防止以后被改回去。
+
+**顺带检查（M07 其它用「显式提供」标志的接口）**：未发现同类问题。
+
+| 接口 | 标志 | 结论 |
+|---|---|---|
+| `PATCH /requirements/{id}` | `clearDescription` / `clearPriority` / `clearOwner` / `clearDueDate` | ✅ 矛盾输入的消息是「字段 X 不能同时提供新值与 clear 标志」——**值与标志都点到了** |
+| `POST/PATCH /requirements/templates` | `projectProvided` | ✅ 该标志为 `false` 时语义是「保留原作用域」，**不产生「必须提供」类错误**，故无消息可误导 |
+| `POST /requirements/{id}/reject` | `reasonProvided`（仅审计明细） | ✅ 不是错误消息 |
+
+即：**只有移动这一处**把「缺标志」错报成「缺值字段」。
+
 ---
 
 ### O-28　新建项目表单要求手输内部数字 ID（UX）
@@ -885,6 +906,46 @@ public record MoveRequirementRequest(
   （**需求表单里已经有「按姓名 / 工号搜索员工」的输入框，可复用那套**）
 
 **需要你定**：无（这是 UX 缺陷）。**建议直接改。**
+
+---
+
+### O-29　用户详情页的 React 重复 key 警告
+
+**现状**（2026-09-23 **真实浏览器全路由扫描**发现）：打开用户详情页
+`/system/iam/users/:id` 时控制台报
+
+```
+Encountered two children with the same key, `%s`. Keys should be unique ...
+```
+
+**根因**：该页有**两个对话框**（重置密码 / 授予角色），它们都用
+`key={xxxOpen ? "open" : "closed"}` 作为 key，且是**同一个父节点的兄弟**。
+两个对话框初始都处于关闭态，于是两个 key 都解析成字符串 `"closed"`——**撞成重复 key**。
+
+- 这个 key 的本意是「开关一次即重挂载，让表单状态随之重置」，本身是合理的；
+  问题在于**两个对话框共用了同一套取值**（都只有 `open`/`closed` 两个值），
+  没有带上各自的标识。
+- 页面自身的列表（角色分配表用 `row.id`、角色下拉用 `role.id`）**都用的是主键，没有问题**
+  ——即：**警告来自对话框的 key，不是列表**（与最初「列表用非唯一字段」的猜测不同）。
+
+**影响**：只是开发期告警，功能正常。但会误导排查方向，也会在数据更新时
+让 React 无法正确复用/识别子节点。
+
+**建议**：给两个 key 各自加上唯一前缀（如 `reset-password-…` / `assign-role-…`），
+**不要改成索引**——索引会掩盖问题（数据重复时索引能骗过 React，但列表更新会错位）。
+
+**需要你定**：无（这是缺陷）。**建议直接改。**
+
+**已修复**（2026-09-24，原问题描述保留在上方）：
+
+- `UserDetailPage.tsx`：两个 `FormDialog` 的 key 分别改为
+  `reset-password-${resetOpen ? "open" : "closed"}` 与
+  `assign-role-${assignOpen ? "open" : "closed"}`——**带对话框自身标识 + 保留
+  open/closed 维度**，既消除重复 key，又不改变「开关即重挂载」的语义。
+  页面**没有用索引当 key**，也没有改动列表的 `rowKey`（它们本就用主键）。
+- 新增 `UserDetailPage.test.tsx`（前端单测）：渲染该页并断言
+  **控制台不出现「same key」警告**（修复前该用例必然失败——已确认）。
+  因为该页原先没有测试，这是「列表/兄弟节点 key 唯一」的回归守门。
 
 ---
 
