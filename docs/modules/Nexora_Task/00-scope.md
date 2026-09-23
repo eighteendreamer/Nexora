@@ -179,3 +179,57 @@ Bug 额外两条：`REOPENED`（DONE 之后重新打开）、`VERIFIED`（确认
 
 **其中 3 与 O-14 相关** —— 但**不影响 M08 开工**：V1 里 `project` 的注释
 本就写了「任务、缺陷」，M08 按它做不会错。
+
+---
+
+## 八、⚠️ 更正：既有骨架已把 Task / Issue / TestCase 建成**三个独立模块**
+
+**本文件初稿（第一至七节）是在没有查看既有骨架的情况下写的**，其中
+「Issue 建模为 Task 的类型」（第三节 D1）**与既有骨架冲突**。核实结果：
+
+```
+backend/modules/ 下实际存在（含 pom.xml 与 package-info.java）：
+  Nexora_Task      ← M08
+  Nexora_Issue     ← 独立模块骨架
+  Nexora_TestCase  ← 独立模块骨架（M09）
+```
+
+以及：
+- `backend/Nexora_App/src/main/resources/application.yml:143-149`
+  把 `task`（order 80）、`issue`（order 90）、`testcase` 依次注册为**独立模块**
+- `backend/pom.xml:52` 声明 `<module>modules/Nexora_Issue</module>`
+- 前端 `module-registry.ts` 的注释写明
+  「`/projects/:id/board` 与 `/projects/:id/issues` 属于 **M08**」
+
+**即：项目骨架早就决定「Task / Issue / TestCase 是三个独立模块」**，
+且开发顺序第 9 步的原文就是「**Task / Issue / TestCase**」（三个并列）。
+
+### 这推翻了我原来的建议
+
+| | 我原来的建议（D1） | 既有骨架 |
+|---|---|---|
+| Issue | Task 的一种类型 | **独立模块 `Nexora_Issue`** |
+| 模块数 | 1（`Nexora_Task`） | 3（Task / Issue / TestCase） |
+
+**我建议的方向是错的** —— 理由（字段重叠、状态机只差两条）在纸面上成立，
+但**既有骨架是更强的事实来源**（AGENTS.md 信源优先级第 1 条：当前仓库中的现有代码、
+配置、测试、脚本）。而且改成独立模块的成本已经付过了（骨架、pom、application.yml 都在）。
+
+### 更正后的建议
+
+| # | 问题 | **更正后**的建议 |
+|---|---|---|
+| 1 | 模块命名 | `Nexora_Task`（M08 只做 Task；Issue 是 `Nexora_Issue`） |
+| 2 | Issue 是否建模为 Task 的类型 | **否** —— 独立模块 `Nexora_Issue`，**但两者可共享状态机与子任务/评论等机制**（抽到 Core 或各自复用，不要复制两套） |
+| 3 | schema | `project`（不变） |
+| 4 | 关联需求 | 多对多（不变） |
+| 5 | 工时 | 明细表（不变） |
+
+**待你拍板**：确认「Task / Issue / TestCase 三个独立模块」，
+还是反过来改骨架（代价大，不建议）。
+
+> **我犯的错与 O-14 那次同类**：**没核实既有事实就下结论**。
+> 这次是没查 `backend/modules/` 与 `application.yml`；
+> 上次是没读 `V1__init_schemas.sql` 的注释。
+> **两次都只需一条命令。**
+> 教训：**写设计文档的第一步不是「想」，是「查仓库里已有什么」。**
