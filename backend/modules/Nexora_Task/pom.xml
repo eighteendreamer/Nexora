@@ -23,18 +23,50 @@
       <artifactId>Nexora_Core</artifactId>
     </dependency>
     <!--
-      **本轮（基础层）刻意不引入任何跨模块依赖**：
-      M06 project.api（ProjectVisibilityFacade / ProjectQueryFacade）、
-      M02 organization.api（EmployeeSnapshot）、M04 system.api（DictionaryFacade /
-      SystemConfigFacade）都发生在**应用层**（命令服务 / 查询服务），
-      而本轮只交付「迁移 + 领域 + 持久化」。
+      **基础层（迁移 + 领域 + 持久化）刻意不引入任何跨模块依赖**；
+      应用层落地时按需补齐。本轮（应用层 + API 层 + 对外 Facade）补上四个编译期依赖，
+      全部**只引用对方的 api 包**（模块边界规则）。
 
-      领域层保持「无 IO、可纯单测」：需要跨模块数据的地方，由调用方把快照作为参数传进来
-      （例如 TaskVerificationPolicy 只接收两个员工标识，不自己去查 M02）。
-      因此本模块当前源码里**没有任何 com.nexora 之外的模块 import**——
-      这一点可以用 grep 验证。等到应用层落地时，再按需补 Nexora_Project /
-      Nexora_Organization / Nexora_System 的编译期依赖。
-
+      M06 project.api：ProjectQueryFacade（项目存在性 / 可写性 / 项目角色 / 标签 /
+      迭代 / 成员）、ProjectVisibilityFacade + VisibleProjects（任务可见性的**唯一**来源）。
+      M08 拿不到 project_member 表，技术上无法实现 DEPARTMENT 维度，自行拼条件会产生
+      两套可见性真相（01-module-design.md §4.2）。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Project</artifactId>
+    </dependency>
+    <!--
+      M02 organization.api：EmployeeSnapshot（负责人在职校验、当前用户的员工标识）。
+      **注意实际字段名**：status 的取值是 PENDING / ACTIVE / RESIGNED / DISABLED
+      （**没有 INACTIVE**），且**没有 resigned 字段**；离职判定只能写
+      status == "RESIGNED" 或 !active。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Organization</artifactId>
+    </dependency>
+    <!--
+      M04 system.api：DictionaryFacade（PRIORITY 字典 → 优先级写入校验）、
+      CustomFieldFacade / CustomFieldWriteFacade（自定义字段定义与取值，
+      **entityType 用 "task"**，与 M07 的 "requirement" 同源）、
+      SystemConfigFacade（本模块的配置项，nexora.task.*）。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <!--
+      M07 requirement.api：RequirementQueryFacade + RequirementSnapshot。
+      任务可以关联需求（04-api-contract.md §8），关联前要校验「需求存在、可见、
+      同项目、可写」——这些判定全在 M07 的门面里，M08 只编排不重算。
+      M07 **不依赖** M08（其 pom 已核对），因此本依赖不构成循环。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Requirement</artifactId>
+    </dependency>
+    <!--
       **刻意不依赖 M05 audit**（01-module-design.md §4.5.3「明确禁止」）：
       审计走 Core 的端口（CommandSupport.audit + AuditEventPublisher）。
       依赖它会让「M05 出问题时任务模块不可用」，而 M05 出问题时恰恰最需要继续记录。

@@ -145,7 +145,10 @@ public final class IamPermissionCatalog {
                                     // M06：平台管理员必须持有全部已注册权限点，漏一个守卫测试直接红
                                     "project:",
                                     // M07：同上，这是三处改动里**唯一会主动报错**的一处
-                                    "requirement:")),
+                                    "requirement:",
+                                    // M08：同上。平台管理员必须持有全部已注册权限点，
+                                    // 漏一个 IamPermissionCatalogTest 直接红
+                                    "task:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",

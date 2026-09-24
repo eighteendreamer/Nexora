@@ -123,15 +123,16 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                     BuiltInRoleProvisioner.resolvePermissions(definition, registered).stream()
                             .map(PermissionCode::value)
                             .collect(Collectors.toSet());
-            // M06 / M07 交付时按各自 05-permission-matrix.md §8.4 扩展：
-            // ORG_* 一律不补 project: 与 requirement:（UserRole.effectiveIn(tenantId, 0)
+            // M06 / M07 / M08 交付时按各自 05-permission-matrix.md §8.4 扩展：
+            // ORG_* 一律不补 project: / requirement: / task:（UserRole.effectiveIn(tenantId, 0)
             // 对 ORGANIZATION 作用域恒 false，补进去是无效授予）。
             // 不扩展断言的话，这条约束没有测试保护，只能靠文档 + 评审
             assertThat(permissions)
                     .as("企业级角色 %s 不应持有系统管理权限", definition.code())
                     .noneMatch(code -> code.startsWith("system:")
                             || code.startsWith("project:")
-                            || code.startsWith("requirement:"));
+                            || code.startsWith("requirement:")
+                            || code.startsWith("task:"));
         }
     }
 }
