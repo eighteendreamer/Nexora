@@ -1,0 +1,500 @@
+/// <reference types="node" />
+/**
+ * O-33 守卫测试：前端硬编码的后端错误文案 ↔ 后端错误码默认文案。
+ *
+ * ## 为什么放在前端
+ *
+ * 这是一条**跨前后端**的守卫。放前端的理由：
+ * 1. **失败方是前端** —— 差异要么是前端副本过期，要么是前端该更新；放前端离责任人最近。
+ * 2. **CI 里跑得快** —— 它只读后端 Java 源文件（不做任何后端构建/启动），
+ *    不必等 Maven 打包，也不会因为后端模块多而变慢。
+ * 3. **不需要数据库/Spring 上下文** —— 纯文本解析 + 导入前端常量。
+ *
+ * ## 比对什么
+ *
+ * 前端在三份 `types.ts` 里维护了「错误码 → 展示层文案」的映射，用它覆盖后端返回的
+ * `message`（后端改文案，界面不变 —— 这就是 O-33）。本测试：
+ * - **后端侧**：解析各模块的 `XxxErrorCode.java`，取枚举常量第二个构造参数（默认文案）。
+ * - **前端侧**：导入三份 `*_ERROR_MESSAGES` 映射。
+ * - **只比对错误码**：以前缀 `PROJECT_` / `REQUIREMENT_` / `TASK_` 开头的键。
+ *   同一批文件里的**枚举标签**（`ACTIVE: "活跃"`、`OWNER: "负责人"`）**不参与比对**
+ *   —— 它们不是错误码，误把它们算进来正是 O-33 里「283 vs 47」那次数错的来源。
+ *
+ * ## 差异如何处理
+ *
+ * 前端这份映射的定位是**展示层文案**（见各 `types.ts` 的注释）：它在后端事实描述之外
+ * 补「然后我该做什么」，因此与后端默认文案**有意不同** —— 逐字相等不是目标。
+ * 因此每条差异都登记在 {@link KNOWN_DIFFERENCES}：**同时钉住前端与后端两侧的快照**。
+ * 任一侧改动（后端改文案、前端改副本、或某条差异消失）都会让本测试失败并指出是哪一条、
+ * 两边各是什么 —— 这正是要防的漂移。
+ *
+ * 若某条差异**没有正当理由**（不是「补建议 / 改写措辞」，而是过期或说错了事实），
+ * 必须登记进 {@link UNJUSTIFIED_DIFFERENCES} 并写明原因，不得伪装成正常差异。
+ *
+ * ## 本守卫**不覆盖**什么
+ *
+ * - **后端新增错误码而前端没加**：前端映射本来就允许「只覆盖需要解释的码」，
+ *   未覆盖的码由 `describeXxxError` 回落到后端 `message`（这是**设计内行为**，不是缺口），
+ *   所以本测试不会、也不该因为「后端多了个码」而失败。
+ * - **前端删掉某个码的映射**：同样回落后端 `message`，行为正确；仅当该码已在
+ *   {@link KNOWN_DIFFERENCES} 登记时会报「登记失效」，提示同步清理清单。
+ * - **平台级错误码**（`FORBIDDEN` / `MODULE_DISABLED` / `CONFIRMATION_REQUIRED`）：
+ *   它们定义在 Core，不属于本测试解析的三个模块枚举，故不在比对范围。
+ * - **文案的语义正确性**：本测试只保证「两侧快照没变」，不判断文案写得好不好。
+ */
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+
+import { describe, expect, it } from "vitest";
+
+import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
+import { REQUIREMENT_ERROR_MESSAGES } from "@/modules/requirement/types";
+import { TASK_ERROR_MESSAGES } from "@/modules/task/types";
+
+/** 参与比对的模块错误码前缀。平台级码（`FORBIDDEN` 等）不在内。 */
+const MODULE_PREFIXES = ["PROJECT_", "REQUIREMENT_", "TASK_"];
+
+/** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
+const BACKEND_ENUMS = [
+  "backend/modules/Nexora_Project/src/main/java/com/nexora/project/domain/ProjectErrorCode.java",
+  "backend/modules/Nexora_Requirement/src/main/java/com/nexora/requirement/domain/RequirementErrorCode.java",
+  "backend/modules/Nexora_Task/src/main/java/com/nexora/task/domain/TaskErrorCode.java",
+];
+
+/**
+ * 匹配一条枚举常量：`CODE("CODE", "默认文案", HttpStatus.XXX)`。
+ *
+ * `\s*` 允许跨行（多行书写，如 `PROJECT_ORGANIZATION_REQUIRED(` 的换行）。
+ * 类注释里出现的错误码（如 `PROJECT_API_DEPENDENCY_MISSING`）后面没有 `("…"`，
+ * 因此不会被误匹配；构造器声明（`ProjectErrorCode(String code, …)`）同理。
+ */
+const ENUM_ENTRY =
+  /([A-Z][A-Z0-9_]*)\s*\(\s*"([A-Z][A-Z0-9_]*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*HttpStatus\./g;
+
+/** 从测试文件位置向上找到同时含 `backend/` 与 `frontend/` 的目录（仓库根）。 */
+function findRepoRoot(): string {
+  let dir = process.cwd();
+  for (;;) {
+    if (existsSync(path.join(dir, "backend")) && existsSync(path.join(dir, "frontend"))) {
+      return dir;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      throw new Error(
+        `未找到仓库根目录（从 ${process.cwd()} 向上未发现同时含 backend/ 与 frontend/ 的目录）`,
+      );
+    }
+    dir = parent;
+  }
+}
+
+/** 解析三个后端枚举 → `错误码 → 默认文案`。 */
+function parseBackendMessages(): Map<string, string> {
+  const out = new Map<string, string>();
+  const root = findRepoRoot();
+  for (const relative of BACKEND_ENUMS) {
+    const source = readFileSync(path.join(root, relative), "utf8");
+    for (const match of source.matchAll(ENUM_ENTRY)) {
+      out.set(match[2], match[3]);
+    }
+  }
+  return out;
+}
+
+/** 汇总三份前端映射 → `错误码 → 前端文案`。 */
+function collectFrontendMessages(): Map<string, string> {
+  const out = new Map<string, string>();
+  const sources: Array<Record<string, string | undefined>> = [
+    PROJECT_ERROR_MESSAGES,
+    REQUIREMENT_ERROR_MESSAGES,
+    TASK_ERROR_MESSAGES,
+  ];
+  for (const source of sources) {
+    for (const [code, message] of Object.entries(source)) {
+      if (message !== undefined) {
+        out.set(code, message);
+      }
+    }
+  }
+  return out;
+}
+
+function isModuleCode(code: string): boolean {
+  return MODULE_PREFIXES.some((prefix) => code.startsWith(prefix));
+}
+
+/**
+ * 已知差异清单：前端文案与后端默认文案不同的每一条都在此登记。
+ *
+ * 值的语义：`[前端文案, 后端默认文案]` —— **两侧快照**。
+ * 任一侧改动都会让守卫失败，强制重新核对（这正是 O-33 要防的「后端改了、界面没改」）。
+ *
+ * 这些差异为什么是**有意**的：前端这份映射是展示层文案，它在后端事实描述之外补
+ * 「然后我该做什么」或改写为更面向用户的措辞（见各 `types.ts` 的注释）。
+ * 逐字相等不是目标，但两侧的**快照**必须被显式登记。
+ *
+ * 不属于上述理由的差异（过期、说错事实）必须登记进 {@link UNJUSTIFIED_DIFFERENCES}。
+ */
+const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: string]> = {
+  PROJECT_NOT_FOUND: ["项目不存在或你没有访问权限。", "项目不存在或无权访问"],
+  PROJECT_ARCHIVED: ["项目已归档，内容为只读。恢复归档后可继续编辑。", "项目已归档，内容只读"],
+  PROJECT_NOT_ARCHIVED: ["项目未归档，无需恢复。", "项目未归档，无法恢复"],
+  PROJECT_CONCURRENT_MODIFICATION: [
+    "该项目已被他人修改，请刷新后重试。",
+    "项目已被他人修改，请刷新后重试",
+  ],
+  PROJECT_ROLE_INSUFFICIENT: ["你在本项目中的角色不足，请联系项目负责人。", "项目内角色不足"],
+  PROJECT_LAST_OWNER_REMOVAL: [
+    "项目必须至少有一个负责人：请先指定新的负责人。",
+    "不能移除或降级项目最后一个负责人",
+  ],
+  PROJECT_CODE_DUPLICATE: ["该编码在本租户内已被占用，请换一个。", "项目编码已被占用"],
+  PROJECT_CODE_INVALID: ["项目编码格式非法（编码创建后不可修改）。", "项目编码格式非法"],
+  PROJECT_ORGANIZATION_DISABLED: ["归属企业已停用，不能在其下创建项目。", "归属企业已停用"],
+  PROJECT_ORGANIZATION_UNAVAILABLE: [
+    "组织服务暂时不可用，无法校验企业与员工，请稍后重试。",
+    "组织模块不可用，暂时无法完成该操作",
+  ],
+  PROJECT_DEPENDENCY_UNAVAILABLE: [
+    "依赖服务暂时不可用，请稍后重试。",
+    "依赖模块不可用，暂时无法完成该操作",
+  ],
+  PROJECT_MEMBER_DUPLICATE: ["该员工已经是项目成员。", "该员工已是项目成员"],
+  PROJECT_MEMBER_EMPLOYEE_NOT_FOUND: ["员工不存在或不属于本租户。", "员工不存在"],
+  PROJECT_MEMBER_EMPLOYEE_INACTIVE: [
+    "员工已离职或已禁用，不可加入项目。",
+    "员工当前状态不可加入项目（待入职 / 已离职 / 已禁用）",
+  ],
+  PROJECT_MEMBER_LIMIT_EXCEEDED: ["成员数已达上限，请联系管理员调整。", "项目成员数已达上限"],
+  PROJECT_VIEW_LIMIT_EXCEEDED: ["视图数已达上限，请先删除不再使用的视图。", "项目视图数已达上限"],
+  PROJECT_DOC_LINK_LIMIT_EXCEEDED: [
+    "文档链接数已达上限，请先删除不再使用的链接。",
+    "项目文档链接数已达上限",
+  ],
+  PROJECT_CYCLE_STATE_INVALID: [
+    "当前迭代状态不允许该操作（同一时间只能有一个进行中的迭代）。",
+    "迭代状态不允许该操作",
+  ],
+  PROJECT_CYCLE_DATE_INVALID: ["迭代的结束日期不能早于开始日期。", "迭代起止日期非法"],
+  PROJECT_VIEW_LAYOUT_INVALID: ["视图布局不在允许的取值内。", "视图布局非法"],
+  PROJECT_VIEW_FILTER_INVALID: ["视图筛选条件必须是合法的 JSON 对象。", "视图筛选条件非法"],
+  PROJECT_LABEL_CODE_DUPLICATE: ["该标签编码在项目内已存在。", "标签编码在该项目内已存在"],
+  PROJECT_LABEL_COLOR_INVALID: ["标签颜色格式非法，须为 #RRGGBB。", "标签颜色格式非法"],
+  PROJECT_DOC_LINK_URL_INVALID: ["文档链接必须是 http / https 绝对地址。", "文档链接地址非法"],
+  PROJECT_CUSTOM_FIELD_UNKNOWN: [
+    "自定义字段定义不存在（可能已被停用或删除）。",
+    "自定义字段不存在",
+  ],
+  PROJECT_CUSTOM_FIELD_DISABLED: ["该自定义字段已停用，无法写入取值。", "自定义字段已停用"],
+  PROJECT_CUSTOM_FIELD_REQUIRED_MISSING: [
+    "必填的自定义字段未提供取值。",
+    "必填自定义字段未提供取值",
+  ],
+  PROJECT_CUSTOM_FIELD_TYPE_MISMATCH: [
+    "自定义字段取值与字段类型不符。",
+    "自定义字段取值与类型不符",
+  ],
+  PROJECT_CUSTOM_FIELD_REFERENCE_INVALID: [
+    "自定义字段引用的用户 / 部门 / 项目无效。",
+    "自定义字段引用的对象无效",
+  ],
+  PROJECT_CUSTOM_FIELD_SENSITIVE_VALUE: [
+    "取值命中凭据形态，已拒绝写入。",
+    "自定义字段取值疑似凭据，拒绝写入",
+  ],
+  PROJECT_DATA_SCOPE_UNSUPPORTED: [
+    "当前数据范围类型（CUSTOM）第一阶段不支持。",
+    "当前数据范围类型不受支持",
+  ],
+  REQUIREMENT_NOT_FOUND: [
+    "需求不存在或你没有访问权限。出于安全考虑，两种情况返回同一个提示——请确认链接是否正确，或联系管理员确认你的数据范围。",
+    "需求不存在或你没有访问权限",
+  ],
+  REQUIREMENT_PROJECT_NOT_FOUND: [
+    "项目不存在或你没有访问权限。请确认需求归属的项目，或联系管理员确认你的数据范围。",
+    "项目不存在或你没有访问权限",
+  ],
+  REQUIREMENT_PROJECT_REQUIRED: [
+    "提交前必须关联项目：没有项目的需求提交后除创建者外没人看得见，评审无法进行。请先补上项目。",
+    "提交前必须关联项目",
+  ],
+  REQUIREMENT_PROJECT_ARCHIVED: [
+    "项目已归档，不能写需求。如需继续推进，请先让项目负责人恢复归档。",
+    "项目已归档，不能写需求",
+  ],
+  REQUIREMENT_PROJECT_ROLE_INSUFFICIENT: [
+    "你在该项目里的角色不足（需要项目成员及以上）。请联系项目负责人添加你为成员。",
+    "项目角色不足",
+  ],
+  REQUIREMENT_STATUS_TRANSITION_INVALID: [
+    "该操作在当前状态下不可用——通常是别人先操作了。已为你刷新最新状态，请确认后重试。",
+    "需求状态不允许该操作",
+  ],
+  REQUIREMENT_SELF_REVIEW_FORBIDDEN: [
+    "不能评审自己创建的需求（四眼原则）。请让其他有评审权限的人处理。",
+    "不能评审自己创建的需求",
+  ],
+  REQUIREMENT_CHILDREN_NOT_DONE: [
+    "还有子需求未完成或未取消，无法完成本需求。已列出未完成的子需求，请先处理它们，或改用「取消」并选择级联取消。",
+    "还有子需求未完成或未取消",
+  ],
+  REQUIREMENT_HIERARCHY_SELF_PARENT: ["不能把需求移到自己下面。", "不能把需求移到自己下面"],
+  REQUIREMENT_HIERARCHY_CYCLE: [
+    "不能把需求移到自己的子需求下面——那会形成环，子需求会变成自己的祖先。",
+    "不能把需求移到自己的子需求下面",
+  ],
+  REQUIREMENT_HIERARCHY_CROSS_PROJECT: [
+    "子需求必须与父需求属于同一个项目，不支持跨项目移动。",
+    "子需求必须与父需求属于同一项目",
+  ],
+  REQUIREMENT_TREE_DEPTH_EXCEEDED: [
+    "需求树深超过上限（史诗 → 需求 → 子需求，最多 3 层）。请换一个层级更浅的父需求。",
+    "需求树深超过上限",
+  ],
+  REQUIREMENT_CHILDREN_LIMIT_EXCEEDED: [
+    "该父需求的子需求数已达上限。请拆到另一个父需求下，或先把部分子需求归档。",
+    "子需求数已达上限",
+  ],
+  REQUIREMENT_PRIORITY_INVALID: [
+    "优先级不在租户的 PRIORITY 字典中（字典项可能刚被删除）。请重新选择。",
+    "优先级不在字典中",
+  ],
+  REQUIREMENT_CONCURRENT_MODIFICATION: [
+    "这条需求已被他人修改，你的修改尚未保存。请选择「刷新最新数据」（放弃我的修改）或「以我的修改覆盖」。",
+    "需求已被他人修改，请刷新后重试",
+  ],
+  REQUIREMENT_COMMENT_DELETED: ["这条评论已被删除。", "评论已删除"],
+  REQUIREMENT_COMMENT_NOT_FOUND: ["评论不存在（可能已被删除）。", "评论不存在"],
+  REQUIREMENT_ATTACHMENT_NOT_FOUND: ["附件不存在（可能已被删除）。", "附件不存在"],
+  REQUIREMENT_ATTACHMENT_LIMIT_EXCEEDED: [
+    "附件数已达上限。请先删除不再需要的附件。",
+    "附件数已达上限",
+  ],
+  REQUIREMENT_ATTACHMENT_SIZE_EXCEEDED: ["附件超过大小上限。", "附件超过大小上限"],
+  REQUIREMENT_ATTACHMENT_STATUS_INVALID: [
+    "附件上传状态不允许该操作（只允许 上传中→可用/失败、失败→重试）。",
+    "附件上传状态不允许该操作",
+  ],
+  REQUIREMENT_TEMPLATE_NOT_FOUND: ["模板不存在或已停用。", "模板不存在或已停用"],
+  REQUIREMENT_TEMPLATE_NAME_CONFLICT: [
+    "模板名已存在（同一作用域内唯一）。请换一个名字。",
+    "模板名已存在",
+  ],
+  REQUIREMENT_TEMPLATE_DEFAULT_INVALID: [
+    "模板的默认值已失效（某个自定义字段的默认取值不再合法）。请修改模板后重试。",
+    "模板的默认值已失效",
+  ],
+  REQUIREMENT_CUSTOM_FIELD_UNKNOWN: ["自定义字段不存在（定义可能已被删除）。", "自定义字段不存在"],
+  REQUIREMENT_CUSTOM_FIELD_REQUIRED: ["有必填的自定义字段未填写。", "必填的自定义字段未提供取值"],
+  REQUIREMENT_CUSTOM_FIELD_TYPE_INVALID: [
+    "自定义字段取值与它的类型不符。",
+    "自定义字段取值与类型不符",
+  ],
+  REQUIREMENT_CUSTOM_FIELD_REFERENCE_INVALID: [
+    "自定义字段引用的对象无效（员工或部门可能已停用）。",
+    "自定义字段引用的对象无效",
+  ],
+  REQUIREMENT_CUSTOM_FIELD_SENSITIVE: [
+    "自定义字段的取值疑似凭据（密码 / 令牌 / 密钥），已拒绝写入。请改为引用凭据管理系统。",
+    "自定义字段取值疑似凭据，拒绝写入",
+  ],
+  REQUIREMENT_PROJECT_UNAVAILABLE: [
+    "项目模块暂时不可用，无法完成该操作。需求列表与详情也依赖它，请稍后重试。",
+    "项目模块不可用，暂时无法完成该操作",
+  ],
+  REQUIREMENT_ORGANIZATION_UNAVAILABLE: [
+    "组织模块暂时不可用，无法完成该操作。负责人姓名为空是它的表现之一。",
+    "组织模块不可用，暂时无法完成该操作",
+  ],
+  REQUIREMENT_DICTIONARY_UNAVAILABLE: [
+    "字典服务暂时不可用，无法校验优先级。请稍后重试。",
+    "字典服务不可用，暂时无法完成该操作",
+  ],
+  REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE: [
+    "自定义字段服务暂时不可用。需求的其它字段不受影响。",
+    "自定义字段服务不可用，暂时无法完成该操作",
+  ],
+  TASK_NOT_FOUND: [
+    "任务不存在或你没有访问权限。出于安全考虑，两种情况返回同一个提示——请确认链接是否正确，或联系管理员确认你的数据范围。",
+    "任务不存在或你没有访问权限",
+  ],
+  TASK_STATUS_TRANSITION_INVALID: [
+    "该操作在当前状态下不可用——通常是别人先操作了。已为你刷新最新状态，请确认后重试。",
+    "任务状态不允许该操作",
+  ],
+  TASK_VERIFY_ONLY_FOR_BUG: [
+    "只有缺陷（Bug）任务有「确认修复」环节。当前任务不是缺陷，因此没有这一步。",
+    "只有缺陷任务可以确认修复",
+  ],
+  TASK_REOPEN_ONLY_FOR_BUG: [
+    "只有缺陷（Bug）任务可以「重新打开」。当前任务不是缺陷，如需继续推进请走正常流转。",
+    "只有缺陷任务可以重新打开",
+  ],
+  TASK_VERIFY_SAME_AS_ASSIGNEE: [
+    "确认修复需由修复者之外的人执行（四眼原则）。请让其他有「确认修复」权限的同事处理。",
+    "不能确认修复自己负责的缺陷",
+  ],
+  TASK_VERSION_CONFLICT: [
+    "这条任务已被他人修改，你的操作尚未生效。请刷新后重试——当前接口不返回最新版本号，因此无法自动合并。",
+    "任务已被他人修改，请刷新后重试",
+  ],
+  TASK_VERSION_MISSING: [
+    "写请求必须携带版本号。这通常是前端缺陷，请刷新页面后重试。",
+    "写请求必须携带版本号",
+  ],
+  TASK_PROJECT_ARCHIVED: [
+    "项目已归档，任务只读。如需继续推进，请先让项目负责人恢复归档。",
+    "项目已归档，不能写任务",
+  ],
+  TASK_PROJECT_NOT_FOUND: [
+    "项目不存在或你没有访问权限。请确认任务归属的项目，或联系管理员确认你的数据范围。",
+    "项目不存在或你没有访问权限",
+  ],
+  TASK_TYPE_CHANGE_NOT_ALLOWED: [
+    "该任务当前的类型 / 状态组合不允许变更类型（例如把已验证的缺陷改成普通任务会留下一个非法状态）。",
+    "只有待办状态的任务可以修改类型",
+  ],
+  TASK_PARENT_CROSS_PROJECT: [
+    "父任务必须与任务属于同一个项目，不支持跨项目移动。",
+    "父任务必须与子任务属于同一项目",
+  ],
+  TASK_PARENT_SELF: ["不能把任务挂到自己下面。", "不能把任务挂到自己下面"],
+  TASK_PARENT_CYCLE: [
+    "不能把任务移到自己的子任务下面——那会形成环，子任务会变成自己的祖先。",
+    "不能把任务移到自己的子任务下面",
+  ],
+  TASK_DEPTH_EXCEEDED: [
+    "任务层级超过上限（最多 3 层）。请换一个层级更浅的父任务。",
+    "任务层级超过上限",
+  ],
+  TASK_ASSIGNEE_NOT_PROJECT_MEMBER: [
+    "负责人必须是项目成员。请先把该员工加进项目，或换一位成员。",
+    "负责人必须是项目成员",
+  ],
+  TASK_CYCLE_NOT_IN_PROJECT: ["迭代不属于这个项目。请重新选择迭代。", "迭代不属于该项目"],
+  TASK_REQUIREMENT_NOT_FOUND: ["关联的需求不存在或你没有访问权限。", "需求不存在或你没有访问权限"],
+  TASK_REQUIREMENT_PROJECT_MISMATCH: [
+    "只能关联同一个项目下的需求（跨项目关联会让可见性判定变得无法解释）。",
+    "需求必须与任务属于同一项目",
+  ],
+  TASK_REQUIREMENT_READ_ONLY: [
+    "该需求处于只读状态（已完成或已取消），不能再被关联。",
+    "需求已结束，不能新增关联",
+  ],
+  TASK_LABEL_NOT_IN_PROJECT: ["标签不属于这个项目（标签是项目内私有的）。", "标签不属于该项目"],
+  TASK_COMMENT_NOT_FOUND: ["评论不存在（可能已被删除）。", "评论不存在"],
+  TASK_COMMENT_REPLY_DEPTH: ["只支持一级回复：不能回复一条回复。", "只支持对顶层评论的一级回复"],
+  TASK_ATTACHMENT_NOT_FOUND: ["附件不存在（可能已被删除）。", "附件不存在"],
+  TASK_ATTACHMENT_TOO_LARGE: ["附件超过大小上限。", "附件超过大小上限"],
+  TASK_ATTACHMENT_STATUS_INVALID: [
+    "附件上传状态不允许该操作（只允许 上传中→可用/失败、失败→重试）。",
+    "附件上传状态不允许该操作",
+  ],
+  TASK_WORK_LOG_NOT_FOUND: ["工时记录不存在（可能已被删除）。", "工时记录不存在"],
+  TASK_WORK_LOG_HOURS_INVALID: [
+    "工时数值非法（必须为正数，且不超过一天的上限）。",
+    "单条工时必须在 0 到 24 小时之间",
+  ],
+  TASK_WORK_LOG_DATE_IN_FUTURE: [
+    "工时日期不能是未来——尚未发生的时间不能被登记。",
+    "工时日期不能晚于今天",
+  ],
+  TASK_CUSTOM_FIELD_INVALID: [
+    "自定义字段取值与它的类型不符，或引用的对象无效。",
+    "自定义字段取值不合法",
+  ],
+  TASK_PERMISSION_DENIED: [
+    "你在该项目里的角色不足（需要项目成员及以上）。请联系项目负责人添加你为成员。",
+    "没有执行该操作的权限",
+  ],
+};
+
+/**
+ * 无正当理由的差异：既不是「补操作建议」也不是「改写措辞」，
+ * 而是**过期或说错事实**的副本。这里显式登记，不得伪装成正常差异。
+ */
+const UNJUSTIFIED_DIFFERENCES: Record<string, string> = {
+  PROJECT_MEMBER_EMPLOYEE_INACTIVE:
+    "【无正当理由】前端仍是旧文案（只列「已离职 / 已禁用」两种原因），后端已按 O-22 改为「员工当前状态不可加入项目（待入职 / 已离职 / 已禁用）」。前端既没有补充操作建议、也没有别的理由 —— 这正是 O-33 描述的漂移本身。本轮只加守卫、不改文案，故显式登记于此。",
+};
+
+describe("前端错误文案与后端错误码默认文案的守卫（O-33）", () => {
+  const backendMessages = parseBackendMessages();
+  const frontendMessages = collectFrontendMessages();
+
+  it("后端错误码解析有效（防止解析失效导致的假绿）", () => {
+    // 解析失效（正则不匹配 / 路径变了）会让下面的比对「无差异可报」而假绿。
+    // 这里钉住一个下限：三个枚举合计远超 100 条。
+    expect(backendMessages.size).toBeGreaterThan(100);
+    for (const prefix of MODULE_PREFIXES) {
+      const count = [...backendMessages.keys()].filter((code) => code.startsWith(prefix)).length;
+      expect(count, `${prefix} 前缀的后端错误码解析数量异常`).toBeGreaterThan(20);
+    }
+    expect(frontendMessages.size).toBeGreaterThan(50);
+  });
+
+  it("前端映射里的模块错误码都能在后端错误码枚举中找到", () => {
+    const unknown = [...frontendMessages.keys()]
+      .filter(isModuleCode)
+      .filter((code) => !backendMessages.has(code));
+    expect(
+      unknown,
+      `以下前端错误码在后端枚举里不存在（拼写错误或后端已删除）：${unknown.join("、")}`,
+    ).toEqual([]);
+  });
+
+  it("两侧文案的差异都已登记，且任一侧漂移都会被指出", () => {
+    const problems: string[] = [];
+
+    for (const [code, frontendText] of frontendMessages) {
+      if (!isModuleCode(code)) {
+        continue;
+      }
+      const backendText = backendMessages.get(code);
+      if (backendText === undefined) {
+        // 上一条用例已覆盖，这里跳过以免重复报错。
+        continue;
+      }
+      const known = KNOWN_DIFFERENCES[code];
+
+      if (frontendText === backendText) {
+        if (known) {
+          problems.push(`[多余登记] ${code}：两侧文案已一致，请从 KNOWN_DIFFERENCES 移除`);
+        }
+        continue;
+      }
+      if (!known) {
+        problems.push(
+          `[未登记差异] ${code}\n      前端：${frontendText}\n      后端：${backendText}`,
+        );
+        continue;
+      }
+      if (known[0] !== frontendText) {
+        problems.push(
+          `[前端文案已变] ${code}\n      登记：${known[0]}\n      现在：${frontendText}`,
+        );
+      }
+      if (known[1] !== backendText) {
+        problems.push(
+          `[后端文案已变] ${code}\n      登记：${known[1]}\n      现在：${backendText}`,
+        );
+      }
+    }
+
+    for (const code of Object.keys(KNOWN_DIFFERENCES)) {
+      if (!frontendMessages.has(code)) {
+        problems.push(`[登记失效] ${code}：前端映射里已没有这个键，请从 KNOWN_DIFFERENCES 移除`);
+      }
+    }
+
+    expect(problems, `\n${problems.join("\n")}\n`).toEqual([]);
+  });
+
+  it("无正当理由的差异仅限已登记的那一条", () => {
+    for (const code of Object.keys(UNJUSTIFIED_DIFFERENCES)) {
+      expect(KNOWN_DIFFERENCES[code], `${code} 未登记为已知差异`).toBeDefined();
+    }
+    expect(Object.keys(UNJUSTIFIED_DIFFERENCES)).toEqual(["PROJECT_MEMBER_EMPLOYEE_INACTIVE"]);
+  });
+});
