@@ -431,9 +431,49 @@ public class ProjectAccessGuard {
         if (!employee.active()) {
             throw new NexoraException(
                     ProjectErrorCode.PROJECT_MEMBER_EMPLOYEE_INACTIVE,
-                    "员工已离职或已禁用，不可加入项目：" + employeeId);
+                    employeeInactiveMessage(employee));
         }
         return employee;
+    }
+
+    /**
+     * 构造「员工当前状态不可加入项目」的错误文案（O-22）。
+     *
+     * <p>{@link EmployeeSnapshot#status()} 携带 M02 的具体状态
+     * （{@code PENDING} / {@code ACTIVE} / {@code RESIGNED} / {@code DISABLED}），
+     * 因此文案直接带上它。原先只凭 {@code active()} 布尔判定，把三种「非在职」
+     * 原因一律说成「已离职或已禁用」，而<strong>最常见的原因恰恰是「待入职」</strong>
+     * （{@code PENDING}，新建员工的默认状态）——排查者会去翻离职 / 禁用记录，
+     * 方向被引偏。
+     *
+     * <p>带上<strong>原始状态值</strong>而不是只给中文：排查者据此可直接对照库里的
+     * {@code employee.status}，不必再从「离职 / 禁用」两条线索里猜。
+     *
+     * @param employee 员工快照（状态非在职）
+     * @return 错误文案
+     */
+    static String employeeInactiveMessage(EmployeeSnapshot employee) {
+        String status = employee.status() == null || employee.status().isBlank()
+                ? "UNKNOWN" : employee.status();
+        return "员工当前状态为 " + status + "（" + employeeStatusLabel(status)
+                + "），不可加入项目：" + employee.id();
+    }
+
+    /**
+     * 员工状态的中文说明（未知状态原样返回状态值）。
+     *
+     * @param status M02 的员工状态取值
+     * @return 中文说明
+     */
+    private static String employeeStatusLabel(String status) {
+        return switch (status) {
+            case "PENDING" -> "待入职";
+            case "ACTIVE" -> "在职";
+            case "RESIGNED" -> "已离职";
+            case "DISABLED" -> "已禁用";
+            case "UNKNOWN" -> "未知";
+            default -> status;
+        };
     }
 
     /**

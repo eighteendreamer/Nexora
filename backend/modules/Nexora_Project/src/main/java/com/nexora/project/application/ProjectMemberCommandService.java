@@ -240,19 +240,13 @@ public class ProjectMemberCommandService {
      * @param employeeId 员工标识
      * @param role       项目角色
      * @param operator   操作人
-     * @throws NexoraException 员工不存在 / 已离职 / 已是成员
+     * @throws NexoraException 员工不存在 / 非在职（待入职、已离职或已禁用）/ 已是成员
      */
     private void addOne(
             long tenantId, long projectId, long employeeId, ProjectRole role, String operator) {
-        EmployeeSnapshot employee = guard.requireEmployee(employeeId)
-                .orElseThrow(() -> new NexoraException(
-                        ProjectErrorCode.PROJECT_MEMBER_EMPLOYEE_NOT_FOUND,
-                        "员工不存在或不属于本租户：" + employeeId));
-        if (!employee.active()) {
-            throw new NexoraException(
-                    ProjectErrorCode.PROJECT_MEMBER_EMPLOYEE_INACTIVE,
-                    "员工已离职或已禁用，不可加入项目：" + employeeId);
-        }
+        // 员工存在性 + 在职校验收在守卫里（同一规则只有一处实现）：
+        // 这样「不可加入项目」的文案（含具体员工状态，O-22）只在一处维护
+        EmployeeSnapshot employee = guard.requireActiveEmployee(employeeId);
         DepartmentRef department =
                 DepartmentRef.of(employee.primaryDepartmentId(), employee.primaryDepartmentPath());
         Optional<ProjectMember> existing = memberRepository.find(tenantId, projectId, employeeId);

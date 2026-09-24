@@ -91,9 +91,15 @@ public enum ProjectErrorCode implements NexoraError {
     PROJECT_MEMBER_EMPLOYEE_NOT_FOUND(
             "PROJECT_MEMBER_EMPLOYEE_NOT_FOUND", "员工不存在", HttpStatus.NOT_FOUND),
 
-    /** 员工已离职或已禁用，不可加入项目。 */
+    /**
+     * 员工当前状态不可加入项目（待入职 / 已离职 / 已禁用）。
+     *
+     * <p>抛出时由 {@code ProjectAccessGuard} 用员工的具体状态覆盖本条默认文案
+     * （决策 O-22）：默认文案只是兜底，不能把「待入职」误说成「已离职或已禁用」。
+     */
     PROJECT_MEMBER_EMPLOYEE_INACTIVE(
-            "PROJECT_MEMBER_EMPLOYEE_INACTIVE", "员工已离职或已禁用，不可加入项目",
+            "PROJECT_MEMBER_EMPLOYEE_INACTIVE",
+            "员工当前状态不可加入项目（待入职 / 已离职 / 已禁用）",
             HttpStatus.CONFLICT),
 
     /** 成员数已达上限（默认 500，可配置）。 */

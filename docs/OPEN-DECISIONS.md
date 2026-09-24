@@ -504,6 +504,18 @@ POST /api/v1/projects/1/members  {"employeeIds":[1],"role":"MEMBER"}
 （如「员工当前状态（PENDING/RESIGNED/DISABLED）不可加入项目」）。
 **需要你定**：改消息即可，还是要在错误里带上具体状态值。
 
+**已修复**（2026-09-25）：**采用「带上具体状态值」**——M06 拿得到具体状态
+（`EmployeeSnapshot.status` 是 M02 的 `EmployeeStatus` 名，有
+`PENDING`/`ACTIVE`/`RESIGNED`/`DISABLED` 四个取值），无需退化为「覆盖三种」的笼统表述。
+`ProjectAccessGuard.requireActiveEmployee` 改为按 `status` 生成文案，
+形如「员工当前状态为 PENDING（待入职），不可加入项目：1」；带上原始状态值，
+排查者可直接对照库里的 `employee.status`。
+`ProjectMemberCommandService.addOne` 不再自己用 `employee.active()` 判一遍，
+改为复用 `guard.requireActiveEmployee`（同一规则一处实现），因此两个入口文案一致。
+`ProjectErrorCode.PROJECT_MEMBER_EMPLOYEE_INACTIVE` 的默认文案同步改为
+「员工当前状态不可加入项目（待入职 / 已离职 / 已禁用）」。
+新增 `ProjectAccessGuardTest`，对 `PENDING` / `RESIGNED` / `DISABLED` 各断言一条消息内容。
+
 ---
 
 ### O-23　【P0】前端只在登录请求带租户头，登录后所有请求都失败
@@ -1122,9 +1134,60 @@ POST /api/v1/tasks/{taskId}/verify  {"version":3}
 
 **需要你定**：无（改文案即可）。**建议直接改。**
 
+**已修复**（2026-09-25）：在 `TaskTransitionService.verify` 里显式区分两种情形
+（此处能确定 null 的来源就是「当前登录账号未绑定员工」）：
+未绑定 → 400「当前账号未绑定员工档案，无法作为确认人；请联系管理员」；
+`TaskVerificationPolicy` / `Task.verify` 的兜底文案保持「确认修复必须指定确认人」，
+留给「调用方确实未指定确认人」这一「其它情形」。
+新增 `TaskTransitionServiceTest`，断言账号未绑定员工时返回新文案、且不再出现
+「必须指定确认人」。
+
 > 与 **O-22 / O-27 同类：错误消息不准确**。这是第四处。
 > 值得考虑做一次**全仓错误消息审查** —— 这类问题不影响任何测试，
 > 却是排查时的第一手信息。
+
+---
+
+### O-33　前端硬编码了后端错误消息的副本，导致后端改文案在界面不可见
+
+**现状**（2026-09-25 修 O-22 时发现）：
+
+后端把 `PROJECT_MEMBER_EMPLOYEE_INACTIVE` 的消息改准确了
+（由「员工已离职或已禁用」改为带具体状态，如「员工当前状态为 PENDING（待入职）」），
+**但界面上看到的仍是旧文案** ——
+
+`frontend/src/modules/project/types.ts:325`：
+
+```ts
+PROJECT_MEMBER_EMPLOYEE_INACTIVE: "员工已离职或已禁用，不可加入项目。",
+```
+
+**前端维护了一份后端错误消息的本地副本**，用它覆盖后端返回的 `message`。
+**后端改文案，界面不变**。
+
+**影响**：
+- **O-22 的修复在用户可见层面无效**（后端对了，用户看到的还是错的）
+- 更普遍地：**任何错误消息的后端改动都不会体现在界面上**，
+  而排查问题的人**看到的正是界面文案**
+- 前端这份副本**没有机制与后端同步**，只会随时间漂移
+
+**这是同一个系统性模式的第三次出现**（值得单独记）：
+| 编号 | 两份来源 |
+|---|---|
+| O-24 | 两个请求客户端（`api-client` 与需求模块自实现的 `fetch`） |
+| O-25 | 两处角色来源（`myRole` 与治理者规则） |
+| **O-33** | **两份错误消息（后端 message 与前端硬编码副本）** |
+
+**建议**（需你定取舍）：
+1. **删掉前端副本，直接用后端 `message`** —— 单一来源，但前端失去「离线兜底」能力
+2. **保留副本但加守卫测试**：断言前端副本与后端 `ProjectErrorCode` 的默认文案一致
+   （改动小，能防漂移，但仍是两份）
+3. **后端提供错误码 → 文案的接口**，前端只存错误码
+
+**我倾向 1**（AGENTS.md：同一规则只能有一个可信实现）；
+若要保留前端兜底能力，则 **2**。
+
+**需要你定**：1 / 2 / 3。
 
 ---
 

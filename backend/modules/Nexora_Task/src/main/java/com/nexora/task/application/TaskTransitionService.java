@@ -1,6 +1,7 @@
 package com.nexora.task.application;
 
 import com.nexora.core.application.CommandSupport;
+import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.task.application.command.CancelTaskCommand;
 import com.nexora.task.application.command.ReopenTaskCommand;
@@ -231,10 +232,19 @@ public class TaskTransitionService {
      * （{@code verified_by_employee_id} 是库层的必填列）。因此平台管理员
      * （没有员工档案）不能执行确认修复——这是本模块的既定取舍，如实登记。
      *
+     * <p><strong>此处显式区分「账号未绑定员工」与「调用方未指定确认人」</strong>（O-32）：
+     * 确认人取自当前登录用户绑定的员工，请求体里<strong>没有</strong>这个字段
+     * （{@code TransitionRequest} 只有 {@code version}）。因此为 {@code null} 时，
+     * 沿用「必须指定确认人」的说法会把用户引去翻一个不存在的字段——
+     * 这里能确定 null 的来源，给出可操作的提示；领域层的兜底文案
+     * （{@code TaskVerificationPolicy} / {@code Task.verify}）保持「未指定确认人」，
+     * 供「其它情形」使用。
+     *
      * @param taskId  任务标识
      * @param command 流转命令
      * @return 流转后的状态视图
-     * @throws NexoraException 四眼原则不满足（409）／仅 Bug 可确认（409）／其它同 {@link #start}
+     * @throws NexoraException 账号未绑定员工档案（400）／四眼原则不满足（409）／
+     *                         仅 Bug 可确认（409）／其它同 {@link #start}
      */
     @Transactional
     public TaskTransitionView verify(long taskId, TransitionCommand command) {
@@ -243,6 +253,11 @@ public class TaskTransitionService {
         Task task = access.task();
         writeSupport.requireVersion(task, command.version());
         Long verifierEmployeeId = guard.currentEmployeeId().orElse(null);
+        if (verifierEmployeeId == null) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "当前账号未绑定员工档案，无法作为确认人；请联系管理员");
+        }
         // 四眼原则在调用聚合之前完成（先校验后副作用）
         verificationPolicy.requireCanVerify(task, verifierEmployeeId, access.actor());
 
