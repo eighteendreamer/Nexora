@@ -6,6 +6,7 @@ import { organizationModule } from "@/modules/organization/module";
 import { projectModule } from "@/modules/project/module";
 import { requirementModule } from "@/modules/requirement/module";
 import { systemModule } from "@/modules/system/module";
+import { taskModule } from "@/modules/task/module";
 import { tenantModule } from "@/modules/tenant/module";
 
 /**
@@ -111,6 +112,7 @@ export const REGISTERED_MODULES: FrontendModule[] = [
   auditModule,
   projectModule,
   requirementModule,
+  taskModule,
 ];
 
 /** 后端模块描述符，对应 NexoraModule 的 JSON 形状。 */
@@ -148,8 +150,8 @@ export function resolveNavItems(backendModules: BackendModule[] | undefined): Mo
  * 计算最终生效的项目内 Tab。
  *
  * 与 {@link resolveNavItems} **完全同构**（收集 → 过滤 → 排序 → 摊平），
- * 因此不引入新概念。当前只有 M06 贡献 6 个 Tab：M07 的 `requirements`
- * 与 M08 的 `board` / `issues` 尚未交付，贡献 0 个。
+ * 因此不引入新概念。当前 M06 贡献 6 个 Tab，M07 贡献 `requirements`，
+ * M08 贡献 `board` / `issues`。
  *
  * 权限过滤不在这里做：权限是运行时的（`Can` 判定），而本函数只回答
  * 「哪些 Tab 在当前启用的模块里存在」。`ProjectLayout` 再用 `Can` 逐项判权限。

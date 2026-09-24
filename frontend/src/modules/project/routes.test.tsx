@@ -54,7 +54,11 @@ describe("项目详情页路由装配", () => {
   });
 
   it("未注册的路径解析不到（与上一条形成对照）", () => {
-    expect(matchRoutes(装配注入模块的路由(), "/projects/42/board")).toBeNull();
+    // 对照路径必须是一个**没有任何模块贡献**的路径。
+    // 原先用的是 `board`，但 M08 交付后 `board` / `issues` / `tasks/tree`
+    // 已由 `taskModule` 贡献，因此对照路径改为一个真正不存在的子路径
+    // ——断言强度不变（仍是「解析不到」），只是换了一个仍然成立的样本。
+    expect(matchRoutes(装配注入模块的路由(), "/projects/42/no-such-tab")).toBeNull();
   });
 
   it("成员与设置路由保留各自的权限守卫", () => {

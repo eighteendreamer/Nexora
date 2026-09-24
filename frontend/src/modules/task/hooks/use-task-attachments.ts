@@ -1,0 +1,68 @@
+/**
+ * 任务附件的 TanStack Query 封装（列表 / 登记 / 删除）。
+ *
+ * ## ⚠️ M19（对象存储）未交付
+ *
+ * 契约里的附件是「登记元数据 + 状态流转」两段式，但**当前没有对象存储**：
+ *
+ * - `storageKey` 只能由**前端生成**（`buildTaskStorageKey`）；
+ * - **文件本体没有地方可传**——因此登记后的附件永远是 `PENDING`，
+ *   而 M08 **没有交付**「更新上传状态」的端点（只有登记与删除）。
+ *
+ * 界面必须明确写出这一点，而不是假装上传成功了：让用户以为文件已经存好，
+ * 是这类「半交付」功能最容易造成的实际损失。
+ *
+ * ## 列表**返回数组而不是分页**
+ *
+ * `GET /tasks/{taskId}/attachments` 返回 `List<TaskAttachmentResponse>`
+ * （不是 `{items, total}`，也不是 `PageResult`）。一条任务的附件数上限是几十，
+ * 分页只会引入「第 2 页的附件看不见」这类问题。
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { taskApi } from "../api";
+import type { RegisterTaskAttachmentPayload } from "../types";
+
+import { taskKeys } from "./use-tasks";
+
+/** 附件列表。`enabled` 由调用方控制（只在「附件」标签激活时请求）。 */
+export function useTaskAttachments(taskId: number, enabled = true) {
+  return useQuery({
+    queryKey: taskKeys.attachments(taskId),
+    queryFn: () => taskApi.attachments(taskId),
+    enabled: enabled && Number.isFinite(taskId) && taskId > 0,
+  });
+}
+
+/** 登记附件元数据（**不传文件本体**：见文件头注释）。 */
+export function useRegisterTaskAttachment(taskId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: RegisterTaskAttachmentPayload) =>
+      taskApi.registerAttachment(taskId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: taskKeys.attachments(taskId) });
+      // 详情里的 `attachmentCount` 也变了。
+      void queryClient.invalidateQueries({ queryKey: taskKeys.detail(taskId) });
+    },
+  });
+}
+
+/**
+ * 删除附件（**高危**：物理删除元数据，外部对象键随之失效）。
+ *
+ * `confirmed: true` 由本 hook 带上——界面必须已经弹过确认框。
+ * 注意它是 `DELETE` **带请求体**（`DeleteTaskAttachmentRequest`），
+ * 与 M06 的 `removeMember`（`confirmed` 走查询参数）不同。
+ */
+export function useDeleteTaskAttachment(taskId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (attachmentId: number) =>
+      taskApi.deleteAttachment(taskId, attachmentId, { confirmed: true }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: taskKeys.attachments(taskId) });
+      void queryClient.invalidateQueries({ queryKey: taskKeys.detail(taskId) });
+    },
+  });
+}

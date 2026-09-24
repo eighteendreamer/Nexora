@@ -15,6 +15,7 @@ import { invitationRoute, organizationRoutes } from "@/modules/organization/rout
 import { projectRoutes } from "@/modules/project/routes";
 import { requirementRoutes } from "@/modules/requirement/routes";
 import { systemRoutes } from "@/modules/system/routes";
+import { taskRoutes } from "@/modules/task/routes";
 import { tenantRoutes } from "@/modules/tenant/routes";
 
 /**
@@ -74,6 +75,7 @@ function AuthenticatedApp() {
             {auditRoutes}
             {projectRoutes}
             {requirementRoutes}
+            {taskRoutes}
             <Route
               path="*"
               element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}
