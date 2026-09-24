@@ -103,7 +103,11 @@ public final class IamPermissionCatalog {
                     "project:",
                     // M07 Nexora_Requirement 交付时新增（Nexora_Requirement/05-permission-matrix.md §8.2）：
                     // 同一坑，漏掉的后果同样是静默的
-                    "requirement:");
+                    "requirement:",
+                    // M08 Nexora_Task 交付时新增（Nexora_Task/05-permission-matrix.md §4.1）：
+                    // TENANT_OWNER / TENANT_ADMIN 共用本清单，故追加一次即两者都生效。
+                    // 不加这一项，租户所有者/管理员进不去任务页、所有写接口恒为 403 且**不报错**
+                    "task:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -183,7 +187,11 @@ public final class IamPermissionCatalog {
                             // 放宽是租户可以自己做的（自定义角色），收紧会让已用起来的租户突然失去能力。
                             // M07：普通成员默认能看到需求（只读），
                             // 放宽是租户可以自己做的，收紧会让已用起来的租户突然失去能力
-                            List.of("project:view", "project:member:view", "requirement:view")),
+                            // M08：只给 task:view 这一个（不是 "task:" 前缀）。
+                            // 「普通成员默认能改任务」是不可接受的默认值，而放宽是租户可以自己做的
+                            // （Nexora_Task/05-permission-matrix.md §8.1 ③）
+                            List.of("project:view", "project:member:view", "requirement:view",
+                                    "task:view")),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
                             "企业所有者",

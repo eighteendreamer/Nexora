@@ -1019,6 +1019,37 @@ M07 的 `V701` **已应用**，改它会破坏 Flyway 校验和（子代理已�
 
 ---
 
+### O-31　【P0】漏传 `confirmed` 时 NPE → 500，而契约要求 428
+
+**现状**（2026-09-24 实现 M08 Web 层时发现，**尚未修**）：
+
+`04-api-contract.md` §1.8 与用例 178 要求：**高危操作漏传 `confirmed` 应返回 428
+`CONFIRMATION_REQUIRED`**（与 M07 一致，M07 的行为是「漏传 → `VALIDATION_ERROR`，
+不传就当成未确认」）。
+
+但 M08 应用层有 **3 处**对 `Boolean confirmed` **直接拆箱**：
+
+| 文件 | 行 |
+|---|---|
+| `TaskTransitionService.cancel` | 177 |
+| `TaskCommandService.changeType` | 202 |
+| `TaskHierarchyCommandService.move` | 86 |
+
+**`Boolean` 为 null 时自动拆箱抛 NPE → 500「服务器内部错误」**，
+而不是 428。调用方看到 500 会去查服务端故障，**而真正的原因是请求少传了一个字段**。
+
+**当前处置**：Web 层的 3 个 DTO 用 `Boolean.TRUE.equals(...)` 归一规避 ——
+**这只是绕开，没有根治**（应用层若被别的入口调用仍会 NPE）。
+
+**建议修法**：应用层按 M07 的写法改为 `Boolean.TRUE.equals(command.confirmed())`。
+
+**需要你定**：无（这是缺陷）。**建议直接修。**
+
+> **同类问题值得扫一遍**：M01–M07 里有没有别的「`Boolean` 直接拆箱」？
+> `null` 拆箱抛 NPE 是**静默的类型陷阱** —— 编译期不报错，只有真实请求漏传字段才暴露。
+
+---
+
 ## 二、功能性缺口：已交付模块的遗留
 
 | 编号 | 事项 | 现状 | 建议 |

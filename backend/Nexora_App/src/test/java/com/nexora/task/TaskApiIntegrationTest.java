@@ -1,0 +1,358 @@
+package com.nexora.task;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import com.nexora.AuthenticatedApiIntegrationTest;
+import com.nexora.project.domain.model.Project;
+import com.nexora.project.domain.model.ProjectCode;
+import com.nexora.project.domain.model.ProjectName;
+import com.nexora.project.domain.repository.ProjectRepository;
+import java.util.List;
+import org.hamcrest.Matchers;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
+
+/**
+ * M08 任务接口的<strong>端到端集成测试</strong>（走 HTTP + 真实登录会话 + 真实库）。
+ *
+ * <p>覆盖 {@code 09-test-plan.md} §3.4 的<strong>四类必测</strong>，外加 O-25 的
+ * 治理者回归与附件写入可查：
+ *
+ * <ol>
+ *   <li><strong>写入可查</strong>（用例 131–133）：写 → <em>独立的读请求</em> →
+ *       逐字段一致。写接口返回 2xx <strong>不等于</strong>数据落库了；</li>
+ *   <li><strong>跨租户隔离</strong>（用例 138–140）：租户 2 查不到租户 1 的任务，
+ *       返回 <strong>404 而不是空列表</strong>——空列表会泄露「这个 id 存在」；</li>
+ *   <li><strong>敏感值不外泄</strong>（用例 144–145）：任务描述正文不出现在变更记录里；</li>
+ *   <li><strong>状态机跳步被拒且数据未变</strong>（用例 149）：只断言 409 是不够的，
+ *       必须<strong>回读数据未变</strong>——8 步顺序写反时接口仍返回 409，但数据已经脏了。</li>
+ * </ol>
+ *
+ * <p><strong>O-25 的回归</strong>：{@code governor = true} 与 {@code allowedActions}
+ * 非空必须同时成立——只断言其中一个会漏掉「后端放行、界面挡住」这条缺陷。
+ *
+ * <p>身份用真实登录接口建立（{@link AuthenticatedApiIntegrationTest}），角色取
+ * {@code TENANT_OWNER}（数据范围 {@code ALL}，即治理者）。刻意<strong>不</strong>直接调
+ * 服务层：O-17 / O-18 / O-23 / O-24 的共同教训是「逻辑对不对」有测试覆盖，
+ * 「接线通不通」没有。
+ */
+class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
+
+    private static final long TENANT_ID = 9_600_801L;
+    private static final long ORGANIZATION_ID = 7_700_801L;
+    private static final long OTHER_TENANT_ID = 9_600_802L;
+
+    @Autowired
+    private ProjectRepository projectRepository;
+
+    private long projectId;
+
+    /**
+     * 建一个项目（M06 的可见性以它为准）。
+     */
+    @BeforeEach
+    void 建项目() {
+        Project project = Project.create(
+                TENANT_ID,
+                ORGANIZATION_ID,
+                new ProjectCode("TAPI"),
+                new ProjectName("任务接口集成测试项目"),
+                null,
+                null,
+                null,
+                null,
+                "integration-test");
+        projectId = projectRepository.save(project).id();
+    }
+
+    /**
+     * 发起创建任务请求，失败时把响应体带进断言消息（否则只能看到 403）。
+     *
+     * @param body 请求体
+     * @return 结果
+     * @throws Exception 请求失败
+     */
+    private MvcResult 创建任务(String body) throws Exception {
+        MvcResult result = perform(post("/api/v1/tasks")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andReturn();
+        if (result.getResponse().getStatus() != 201) {
+            throw new AssertionError("创建任务失败：状态=" + result.getResponse().getStatus()
+                    + "，响应=" + result.getResponse().getContentAsString());
+        }
+        return result;
+    }
+
+    /**
+     * 建一个任务并返回其标识。
+     *
+     * @param title       标题
+     * @param taskType    类型，可为 {@code null}
+     * @param description 描述，可为 {@code null}
+     * @return 任务标识
+     * @throws Exception 请求失败
+     */
+    private long 建任务(String title, String taskType, String description) throws Exception {
+        String body =
+                """
+                {"projectId":%d,"title":"%s","taskType":%s,"description":%s,
+                 "dueDate":"2026-09-30","estimatedHours":8.5}
+                """
+                        .formatted(
+                                projectId,
+                                title,
+                                taskType == null ? "null" : "\"" + taskType + "\"",
+                                description == null ? "null" : "\"" + description + "\"");
+
+        MvcResult result = 创建任务(body);
+        Number id = JsonPath.read(result.getResponse().getContentAsString(), "$.data.id");
+        return id.longValue();
+    }
+
+    @Test
+    @DisplayName("写入可查：创建 → 详情 → PATCH → 详情（version +1）→ start → 详情")
+    void 写入可查() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+
+        String createBody =
+                """
+                {"projectId":%d,"title":"登录页在 Safari 上白屏","taskType":"BUG",
+                 "description":"复现步骤：打开登录页","dueDate":"2026-09-30","estimatedHours":8.5}
+                """
+                        .formatted(projectId);
+
+        MvcResult created = 创建任务(createBody);
+        String createdJson = created.getResponse().getContentAsString();
+
+        // O-25：治理者必须同时拿到 governor 与非空的 allowedActions
+        assertThat((Boolean) JsonPath.read(createdJson, "$.data.governor"))
+                .as("治理者（数据范围 ALL）在详情里必须被标记")
+                .isTrue();
+        assertThat((List<?>) JsonPath.read(createdJson, "$.data.allowedActions"))
+                .as("O-25 的正面验证：治理者的 allowedActions 不得为空")
+                .isNotEmpty();
+        assertThat((String) JsonPath.read(createdJson, "$.data.status")).isEqualTo("TODO");
+
+        long taskId = ((Number) JsonPath.read(createdJson, "$.data.id")).longValue();
+
+        // 独立的读请求：逐字段一致
+        perform(get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("登录页在 Safari 上白屏"))
+                .andExpect(jsonPath("$.data.taskType").value("BUG"))
+                .andExpect(jsonPath("$.data.dueDate").value("2026-09-30"))
+                .andExpect(jsonPath("$.data.estimatedHours").value(8.5))
+                .andExpect(jsonPath("$.data.version").value(0));
+
+        // PATCH：改标题 → version +1
+        perform(patch("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":0,"title":"登录页在 Safari 与 Firefox 上白屏"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("登录页在 Safari 与 Firefox 上白屏"))
+                .andExpect(jsonPath("$.data.version").value(1));
+
+        perform(get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("登录页在 Safari 与 Firefox 上白屏"))
+                .andExpect(jsonPath("$.data.version").value(1));
+
+        // 状态流转：TODO → IN_PROGRESS，version +1
+        perform(post("/api/v1/tasks/" + taskId + "/start")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":1}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.data.version").value(2))
+                .andExpect(jsonPath("$.data.allowedActions").isNotEmpty());
+
+        perform(get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.data.version").value(2));
+    }
+
+    @Test
+    @DisplayName("跨租户隔离：租户 2 查租户 1 的任务返回 404（不是空列表）")
+    void 跨租户隔离() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+        long taskId = 建任务("租户 1 的任务", "TASK", null);
+
+        String otherToken = 建立额外会话(OTHER_TENANT_ID, "TENANT_OWNER");
+
+        performAs(otherToken, get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(OTHER_TENANT_ID)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TASK_NOT_FOUND"));
+
+        // 跨租户改任务同样 404（与「不存在」刻意不区分，契约 §2.3）
+        performAs(otherToken, patch("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(OTHER_TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":0,"title":"越权改名"}
+                                """))
+                .andExpect(status().isNotFound());
+
+        // 跨租户读子资源也必须是 404（子资源接口遵守同一条，用例 141）
+        performAs(otherToken, get("/api/v1/tasks/" + taskId + "/comments")
+                        .header("X-Tenant-Id", String.valueOf(OTHER_TENANT_ID)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("状态机跳步被拒：TODO → complete 返回 409，且回读数据未变")
+    void 状态机跳步被拒且数据未变() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+        long taskId = 建任务("跳步宿主", "TASK", null);
+
+        perform(post("/api/v1/tasks/" + taskId + "/complete")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":0}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TASK_STATUS_TRANSITION_INVALID"))
+                // O-27 的教训：消息必须含「当前状态」与「允许的动作」
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("TODO")));
+
+        // ★ 最强断言：数据未被修改（先校验状态、再产生副作用的直接验证）
+        perform(get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("TODO"))
+                .andExpect(jsonPath("$.data.version").value(0));
+    }
+
+    @Test
+    @DisplayName("敏感值不外泄：任务描述正文不出现在变更记录里")
+    void 描述正文不进变更记录() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+        String marker = "SENSITIVE-DESC-MARKER";
+        long taskId = 建任务("敏感值宿主", "TASK", "初始描述 " + marker);
+
+        // 先改标题（正向对照：标题变更确实会进变更记录）
+        perform(patch("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":0,"title":"改过的标题"}
+                                """))
+                .andExpect(status().isOk());
+
+        // 再改描述（负向：正文不得进变更记录）
+        perform(patch("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":1,"description":"改过的描述 SENSITIVE-DESC-MARKER"}
+                                """))
+                .andExpect(status().isOk());
+
+        MvcResult logs = perform(get("/api/v1/tasks/" + taskId + "/change-logs")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.records").isNotEmpty())
+                .andReturn();
+
+        String json = logs.getResponse().getContentAsString();
+        assertThat(json)
+                .as("任务描述正文属于内容禁令（02-domain-model.md §7.3），不得出现在变更记录里")
+                .doesNotContain(marker);
+        assertThat(json).as("标题变更应当进变更记录").contains("title");
+    }
+
+    @Test
+    @DisplayName("附件写入可查：POST 登记 → GET 列表能查到（M07 的 O-30 教训）")
+    void 附件写入可查() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+        long taskId = 建任务("附件宿主", "TASK", null);
+
+        perform(post("/api/v1/tasks/" + taskId + "/attachments")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fileName":"safari-blank.png","fileSize":204800,
+                                 "contentType":"image/png",
+                                 "storageKey":"tasks/1/safari-blank.png","uploadStatus":"READY"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.fileName").value("safari-blank.png"))
+                .andExpect(jsonPath("$.data.uploadStatus").value("READY"))
+                .andExpect(jsonPath("$.data.downloadable").value(true));
+
+        perform(get("/api/v1/tasks/" + taskId + "/attachments")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].fileName").value("safari-blank.png"))
+                .andExpect(jsonPath("$.data[0].fileSize").value(204800));
+    }
+
+    @Test
+    @DisplayName("高危操作漏传 confirmed 返回 428 且数据未变（用例 178）")
+    void 高危操作漏传二次确认() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+        long taskId = 建任务("高危宿主", "TASK", null);
+
+        perform(post("/api/v1/tasks/" + taskId + "/cancel")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":0,"reason":"不再需要"}
+                                """))
+                .andExpect(status().isPreconditionRequired())
+                .andExpect(jsonPath("$.code").value("CONFIRMATION_REQUIRED"));
+
+        // ★ 用例 178 的另一半：二次确认缺失时**数据不得被改动**。
+        //   只断言 428 会漏掉「先改了数据再抛 428」这种顺序写反的缺陷。
+        perform(get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("TODO"))
+                .andExpect(jsonPath("$.data.version").value(0));
+    }
+
+    @Test
+    @DisplayName("租户成员默认可读不可写：GET 200、POST 403")
+    void 租户成员只读() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+        long taskId = 建任务("只读宿主", "TASK", null);
+
+        String memberToken = 建立额外会话(TENANT_ID, "TENANT_MEMBER");
+
+        performAs(memberToken, get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk());
+
+        performAs(memberToken, post("/api/v1/tasks")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"projectId":%d,"title":"成员不该能建"}
+                                """.formatted(projectId)))
+                .andExpect(status().isForbidden());
+    }
+}
