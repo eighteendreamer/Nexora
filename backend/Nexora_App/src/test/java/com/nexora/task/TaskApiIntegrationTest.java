@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -332,6 +333,41 @@ class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                         .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("TODO"))
+                .andExpect(jsonPath("$.data.version").value(0));
+    }
+
+    @Test
+    @DisplayName("O-31：改类型 / 移动任务漏传 confirmed 一律 428，不是 500 也不是 400")
+    void 高危操作漏传二次确认_改类型与移动() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+        long taskId = 建任务("O-31 宿主", "TASK", null);
+
+        // 改类型：请求体不带 confirmed。应用层收到 null 后必须走「未确认」分支。
+        // 修复前这里会因为 Boolean 自动拆箱抛 NPE → 500。
+        perform(post("/api/v1/tasks/" + taskId + "/type")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":0,"taskType":"BUG"}
+                                """))
+                .andExpect(status().isPreconditionRequired())
+                .andExpect(jsonPath("$.code").value("CONFIRMATION_REQUIRED"));
+
+        // 移动任务：同上。parentId = null 表示移到根（合法输入）。
+        perform(put("/api/v1/tasks/" + taskId + "/parent")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":0,"parentId":null}
+                                """))
+                .andExpect(status().isPreconditionRequired())
+                .andExpect(jsonPath("$.code").value("CONFIRMATION_REQUIRED"));
+
+        // 两次高危操作都不得留下副作用：类型与层级都没变，版本号仍是 0
+        perform(get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.taskType").value("TASK"))
                 .andExpect(jsonPath("$.data.version").value(0));
     }
 

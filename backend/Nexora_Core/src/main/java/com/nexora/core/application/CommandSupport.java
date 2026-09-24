@@ -49,12 +49,26 @@ public final class CommandSupport {
      *
      * <p>客户端必须显式声明「我知道自己在做什么」，而不是靠一个默认勾选蒙混过去。
      *
-     * @param confirmed 客户端显式声明的确认位
+     * <p><strong>为什么参数是包装类型 {@link Boolean} 而不是原始 {@code boolean}</strong>：
+     * 请求体里的 {@code confirmed} 字段缺失时，JSON 反序列化得到的是 {@code null}，
+     * 而契约把「没传确认」与「确认了」定义为两种不同的结果
+     * （{@code 04-api-contract.md} §1.8：{@code confirmed} 不为 {@code true} → 428）。
+     * 若这里收原始类型，调用方传入的 {@code null} 会在<strong>方法入口处自动拆箱</strong>
+     * 抛 {@code NullPointerException}，被全局异常处理器兜成 500「服务器内部错误」——
+     * 调用方看到 500 会去查服务端故障，而真正的原因只是请求少传了一个字段。
+     * 收包装类型后，{@code null} 走「未确认」分支，稳定返回 428。
+     *
+     * <p><strong>这是全平台二次确认语义的唯一实现</strong>（AGENTS.md：同一规则只能有
+     * 一个可信实现）：调用方<strong>不得</strong>在传参前用
+     * {@code Boolean.TRUE.equals(...)} 之类的写法自行归一，否则「null 视为未确认」
+     * 这条规则就出现了第二套链路，闸门会随抄写次数逐渐走样。
+     *
+     * @param confirmed 客户端显式声明的确认位；{@code null} 表示未声明，等价于未确认
      * @param action    动作描述，用于拼出可读的拒绝信息
-     * @throws NexoraException 未确认
+     * @throws NexoraException 未确认（含未声明）
      */
-    public static void requireConfirmed(boolean confirmed, String action) {
-        if (!confirmed) {
+    public static void requireConfirmed(Boolean confirmed, String action) {
+        if (!Boolean.TRUE.equals(confirmed)) {
             throw new NexoraException(
                     ErrorCode.CONFIRMATION_REQUIRED, action + "属高危操作，需二次确认");
         }

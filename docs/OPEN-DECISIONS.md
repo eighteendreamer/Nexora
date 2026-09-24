@@ -1048,6 +1048,54 @@ M07 的 `V701` **已应用**，改它会破坏 Flyway 校验和（子代理已�
 > **同类问题值得扫一遍**：M01–M07 里有没有别的「`Boolean` 直接拆箱」？
 > `null` 拆箱抛 NPE 是**静默的类型陷阱** —— 编译期不报错，只有真实请求漏传字段才暴露。
 
+**状态：已修复**（2026-09-24，见下方「已修复」小节）。
+
+---
+
+### O-31 已修复（2026-09-24）
+
+**根因确认**：`CommandSupport.requireConfirmed` 原签名为
+`(boolean confirmed, String action)`。调用方传的是 `command.confirmed()`（装箱
+`Boolean`），字段缺失时为 `null`，在方法入口自动拆箱 → `NullPointerException` → 500。
+
+**采用的修法**：把参数改为 `Boolean`，`null` 视为「未确认」→ 抛
+`CONFIRMATION_REQUIRED`（428）。选它的理由：
+
+- **一处修复所有调用方**（AGENTS.md：同一规则只能有一个可信实现）。原始 `boolean`
+  实参可自动装箱，**向后兼容**，所有调用方无需改动。
+- 语义正确：`null` 就是「没传确认」，与 `false` 等价，都走 428。
+- 同步**移除了 M08 各处的 `Boolean.TRUE.equals(...)` 适配层归一**——否则「null 视为
+  未确认」这条规则会出现第二套链路，闸门会随抄写次数走样。
+
+**核实后的影响分类**（全仓共 25 个 `requireConfirmed` 调用点）：
+
+| 分类 | 处数 | 说明 |
+|---|---|---|
+| **真会 500（应用层 NPE）** | **3** | 全在 M08：`TaskTransitionService:177`（取消任务）、`TaskCommandService:202`（改类型）、`TaskHierarchyCommandService:86`（移动任务）。命令字段是装箱 `Boolean` 且被直接拆箱。**但当时已被 3 个 DTO 的 `Boolean.TRUE.equals(...)` 归一遮蔽，HTTP 层实际返回 428——并非当前可观测的 500**，属潜伏缺陷，仅当应用层被别的入口直接调用时暴露。 |
+| **返回 400（校验层拦截）** | **14** | M02 Organization 4、M03 IAM 5、M04 System 1（`DisableModule`）、M05 Audit 2、M06 Project 2（`TransferLead` / `Archive`）。**经核实，这些不是契约不符**：M02–M06 的 `04-api-contract.md` §1 明文规定「布尔字段一律用装箱类型 + `@NotNull`，避免客户端漏传被静默当作 false」，M01 契约也把 `confirmed` 定为必填字段。即「漏传 → 400、显式 `false` → 428」是这些模块的**设计内行为**。 |
+| **已正确返回 428** | **8** | M04 的 3 个 `@RequestParam(defaultValue="false")`、M06 的移除成员 / 更新项目、M07 全部 5 处、M08 的删工时 / 删附件。 |
+
+> **与本次任务说明的一处出入（重要）**：任务假设「M03 的 `@NotNull` 是契约不符」。
+> 实测 M03 `04-api-contract.md` §1.2 第 29 行**明确要求**布尔字段用 `@NotNull`，
+> 故 400 是合规行为，**不是** O-31 的同类缺陷。是否要把 M01–M06 的 `confirmed`
+> 统一改成「漏传 → 428」，是一次**跨模块契约取舍**，需要你拍板（不在本次修复范围）。
+> 附带发现：M03 内部本身也不一致——请求体式高危接口漏传 → 400，而查询参数式的
+> 「删除角色」接口漏传 → 428（`@RequestParam` 默认 `false`）。
+
+**改动文件**：
+
+- `Nexora_Core/.../core/application/CommandSupport.java`（签名 + null 语义 + 文档）
+- `Nexora_Task`：`CancelTaskRequest` / `ChangeTaskTypeRequest` / `MoveTaskRequest`
+  （去掉适配层归一）、`TaskWorkLogCommandService` / `TaskAttachmentCommandService`
+  （去掉调用点归一）
+- 测试：新增 `Nexora_Core/.../core/application/CommandSupportTest.java`（4 条）；
+  `TaskApiIntegrationTest` 增加「改类型 / 移动漏传 → 428 且无副作用」；
+  `IamApiIntegrationTest` 增加「删除角色漏传 → 428」与「禁用用户漏传 → 400（钉住现状）」
+- `docs/OPEN-DECISIONS.md`（本节）
+
+**验证**：`mvn -B clean install -Dnexora.test.datasource=local` —— **775 测试全绿**
+（基线 768 + 新增 7），Checkstyle 0 违规。
+
 ---
 
 ## 二、功能性缺口：已交付模块的遗留

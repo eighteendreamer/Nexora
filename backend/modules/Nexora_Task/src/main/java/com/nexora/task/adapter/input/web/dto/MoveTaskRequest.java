@@ -16,11 +16,10 @@ import jakarta.validation.constraints.NotNull;
  * （一次操作可能影响整棵子树）。响应里的 {@code affectedCount} 让这个批量副作用可见
  * （契约 §3.7）。
  *
- * <p><strong>{@code confirmed} 用包装类型并在适配层归一</strong>：JSON 里缺少该字段时
- * 反序列化结果为 {@code null}。应用层的 {@code CommandSupport.requireConfirmed}
- * 接收原始 {@code boolean}，直接把 {@code null} 交下去会抛 {@code NullPointerException}
- * （500）而不是契约要求的 428。因此这里用 {@code Boolean.TRUE.equals(...)} 归一：
- * 只有显式 {@code true} 才算已确认（{@code 04-api-contract.md} §1.8）。
+ * <p><strong>{@code confirmed} 用包装类型，且<u>不做</u>适配层归一</strong>：JSON 里缺少
+ * 该字段时反序列化结果为 {@code null}，与显式 {@code false} 一样都走 428 ——
+ * 「{@code null} 视为未确认」由 {@code CommandSupport.requireConfirmed} 唯一实现
+ * （契约 {@code 04-api-contract.md} §1.8），适配层再归一就会多出第二套链路。
  *
  * @param version   乐观锁版本，必填
  * @param parentId  新父任务标识，可为 {@code null}（移到根）
@@ -38,6 +37,6 @@ public record MoveTaskRequest(
      * @return 移动命令
      */
     public MoveTaskCommand toCommand() {
-        return new MoveTaskCommand(version, parentId, Boolean.TRUE.equals(confirmed));
+        return new MoveTaskCommand(version, parentId, confirmed);
     }
 }

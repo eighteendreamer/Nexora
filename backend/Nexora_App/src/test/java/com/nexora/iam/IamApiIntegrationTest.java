@@ -1,6 +1,7 @@
 package com.nexora.iam;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -226,6 +227,38 @@ class IamApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                                 .content(body))
                 .andExpect(status().isPreconditionRequired())
                 .andExpect(jsonPath("$.code").value("CONFIRMATION_REQUIRED"));
+    }
+
+    @Test
+    @DisplayName("O-31 回归：删除角色漏传 confirmed 走查询参数默认未确认，返回 428")
+    void 删除角色漏传二次确认返回428() throws Exception {
+        long roleId = createRole();
+
+        // 删除角色是查询参数式高危接口（契约 §1.8：?confirmed=true）。
+        // 漏传时 @RequestParam 默认 false，应用层把它当「未确认」→ 428，
+        // 而不是 400 或 500。
+        perform(delete("/api/v1/iam/roles/" + roleId))
+                .andExpect(status().isPreconditionRequired())
+                .andExpect(jsonPath("$.code").value("CONFIRMATION_REQUIRED"));
+    }
+
+    @Test
+    @DisplayName("O-31 核实：请求体式高危接口漏传 confirmed 由 @NotNull 拦为 400（契约 §1.2 明文要求）")
+    void 禁用用户漏传二次确认返回400() throws Exception {
+        long userId = createUser(uniqueUsername());
+
+        // 契约 §1.2「布尔字段一律用装箱类型 + @NotNull，避免漏传被静默当作 false」：
+        // 请求体式接口的 confirmed 是必填字段，漏传在校验层被拦为 400 VALIDATION_ERROR，
+        // 不会到达应用层。这是**契约规定的**行为（与查询参数式的 428 并存），
+        // 此处钉住现状，避免被误当作 O-31 的同类缺陷而改错。
+        perform(
+                        post("/api/v1/iam/users/" + userId + "/disable")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"reason":"离职"}
+                                        """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
     @Test

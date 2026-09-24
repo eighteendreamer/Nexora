@@ -113,8 +113,7 @@ public class TaskAttachmentCommandService {
     public void delete(long taskId, long attachmentId, DeleteTaskAttachmentCommand command) {
         long tenantId = guard.tenantId();
         TaskAccessGuard.TaskAccess access = guard.requireWritableTask(taskId, ProjectRole.MEMBER);
-        CommandSupport.requireConfirmed(
-                command != null && Boolean.TRUE.equals(command.confirmed()), "删除附件");
+        CommandSupport.requireConfirmed(command.confirmed(), "删除附件");
 
         attachmentRepository.findById(tenantId, attachmentId)
                 .filter(found -> found.taskId() == taskId)

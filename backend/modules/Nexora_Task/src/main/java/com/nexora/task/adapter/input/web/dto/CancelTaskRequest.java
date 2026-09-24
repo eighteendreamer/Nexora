@@ -17,13 +17,12 @@ import jakarta.validation.constraints.Size;
  * <p><strong>{@code reason} 必填</strong>：取消是一条会进入审计与变更记录的
  * 事实，没有理由的取消在事后无法解释。
  *
- * <p><strong>{@code confirmed} 用包装类型并在适配层归一</strong>：JSON 里缺少该字段时
- * 反序列化结果为 {@code null}，与显式 {@code false} 是两种输入。应用层的
- * {@code CommandSupport.requireConfirmed} 接收原始 {@code boolean}，直接把 {@code null}
- * 交下去会抛 {@code NullPointerException}（500）而不是契约要求的 428。
- * 因此这里统一用 {@code Boolean.TRUE.equals(...)} 归一：<strong>只有显式
- * {@code true} 才算已确认</strong>，漏传与 {@code false} 一律走 428
- * （{@code 04-api-contract.md} §1.8、{@code 09-test-plan.md} 用例 178）。
+ * <p><strong>{@code confirmed} 用包装类型，且<u>不做</u>适配层归一</strong>：
+ * JSON 里缺少该字段时反序列化结果为 {@code null}，与显式 {@code false} 是两种输入，
+ * 但二者在本平台<strong>都</strong>走 428 —— 「{@code null} 视为未确认」这条规则由
+ * {@code CommandSupport.requireConfirmed} 唯一实现（契约 {@code 04-api-contract.md}
+ * §1.8、{@code 09-test-plan.md} 用例 178）。适配层若再用 {@code Boolean.TRUE.equals(...)}
+ * 归一，就会在同一规则上出现第二套链路，因此这里原样透传 {@code null}。
  *
  * @param reason    取消理由（1–1000），必填
  * @param version   乐观锁版本，必填
@@ -43,6 +42,6 @@ public record CancelTaskRequest(
      * @return 取消命令
      */
     public CancelTaskCommand toCommand() {
-        return new CancelTaskCommand(reason, version, Boolean.TRUE.equals(confirmed));
+        return new CancelTaskCommand(reason, version, confirmed);
     }
 }

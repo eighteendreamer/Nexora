@@ -156,8 +156,7 @@ public class TaskWorkLogCommandService {
     public void delete(long taskId, long workLogId, DeleteTaskWorkLogCommand command) {
         long tenantId = guard.tenantId();
         TaskAccessGuard.TaskAccess access = guard.requireWritableTask(taskId, ProjectRole.MEMBER);
-        CommandSupport.requireConfirmed(
-                command != null && Boolean.TRUE.equals(command.confirmed()), "删除工时");
+        CommandSupport.requireConfirmed(command.confirmed(), "删除工时");
 
         requireWorkLog(tenantId, taskId, workLogId);
         if (workLogRepository.delete(tenantId, workLogId) == 0) {
