@@ -104,7 +104,7 @@ public class PostgresAuditArchiveStore implements AuditArchiveStore {
         Long count = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM pg_class c"
                         + " JOIN pg_namespace n ON n.oid = c.relnamespace"
-                        + " WHERE n.nspname = 'core' AND c.relname = ? AND c.relkind = 'r'",
+                        + " WHERE n.nspname = 'audit' AND c.relname = ? AND c.relkind = 'r'",
                 Long.class,
                 partitionName.value());
         return count != null && count > 0L;
@@ -178,14 +178,14 @@ public class PostgresAuditArchiveStore implements AuditArchiveStore {
     public void detach(ArchivePartitionName partitionName) {
         // DETACH 不删数据：分区变成一张独立的普通表，仍可 ATTACH 回来（可回滚窗口）
         jdbcTemplate.execute(
-                "ALTER TABLE core.audit_log DETACH PARTITION core." + partitionName.value());
+                "ALTER TABLE audit.audit_log DETACH PARTITION audit." + partitionName.value());
     }
 
     @Override
     public void drop(ArchivePartitionName partitionName) {
         // IF EXISTS：重复 purge 不该因为「表已经没了」而失败。
         // 状态机已经保证只有 DETACHED 才能走到这里，所以这里丢的必定是已分离的表
-        jdbcTemplate.execute("DROP TABLE IF EXISTS core." + partitionName.value());
+        jdbcTemplate.execute("DROP TABLE IF EXISTS audit." + partitionName.value());
     }
 
     private long writeRows(ArchivePartitionName partitionName, BufferedWriter writer) {
@@ -193,7 +193,7 @@ public class PostgresAuditArchiveStore implements AuditArchiveStore {
         // 的<strong>前导列</strong>就是它，因此这个排序可以直接走索引扫描，
         // 不需要额外排序；而按 occurred_at 排会退化成「全分区扫描 + 大排序」。
         // 有序输出是为了让同一份数据每次导出的校验和一致（可复现、可比对）
-        String sql = "SELECT " + COLUMN_LINE + " FROM core." + partitionName.value() + " ORDER BY id";
+        String sql = "SELECT " + COLUMN_LINE + " FROM audit." + partitionName.value() + " ORDER BY id";
         try {
             Long rows = jdbcTemplate.query(sql, (ResultSetExtractor<Long>) rs -> {
                 long count = 0L;

@@ -29,7 +29,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  *
  * <p><strong>为什么必须存在</strong>：{@code CommandSupport.audit(...)} 是各模块写审计的
  * 唯一入口，而 {@code AuditCommandService} 只是落库能力本身——两者之间没有连接时，
- * 全平台的审计会退化成「只打日志」，{@code core.audit_log} 一条都不会有，
+ * 全平台的审计会退化成「只打日志」，{@code audit.audit_log} 一条都不会有，
  * 且<strong>不会有任何报错</strong>。Core 用 {@code @ConditionalOnMissingBean} 注册了
  * 日志兜底实现，本类就是那个「让兜底让位」的实现。
  *

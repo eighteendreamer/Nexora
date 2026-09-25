@@ -19,7 +19,7 @@
 
 | 编号 | **决定** | 备注 |
 |---|---|---|
-| **O-14** | **M05 的表迁到 `audit` schema** | ⚠️ 与助手建议相反（助手建议接受现状）—— **按项目方决定执行** |
+| **O-14** | **M05 的表迁到 `audit` schema** | ✅ **已完成**（`V503` 迁移 + 守卫测试）。⚠️ 原与助手建议相反（助手建议接受现状）—— **按项目方决定执行** |
 | **O-16** | **加**（`Result.failure` 支持可选 `data`） | |
 | **O-21** | **确认方案 A**（平台级建账号接口） | 已实现并端到端验证 |
 | **O-19** | **允许**租户 0 查询项目/需求 | 需消除「同一模块两种行为」 |
@@ -82,14 +82,16 @@
 
 ---
 
-### O-14　各模块的数据库 schema 归属（**已阻塞 M06、M07**）
+### O-14　各模块的数据库 schema 归属（**已阻塞 M06、M07**）—— ✅ 已解决（2026-09-25）
+
+> **决议**：M05 迁到 `audit` schema。**已实施完毕**，见下方「实施记录」。
 
 **现状（2026-09-20 实测各模块迁移脚本）**：
 
 | 模块 | 迁移目录 | 实际 schema | `V1__init_schemas.sql` 的预留 |
 |---|---|---|---|
-| M01–M04 | 各自模块名 | `core` | `core` 注释写「M01-M05」✓ 一致 |
-| **M05 Audit** | `audit` | **`core`** | `audit` 注释写「审计日志归档与检索（M05）」✗ **冲突** |
+| M01–M04 | 各自模块名 | `core` | `core` 注释写「M01-M05」✗ 含多余的 M05 |
+| **M05 Audit** | `audit` | ~~`core`~~ → **`audit`** | `audit` 注释写「审计日志归档与检索（M05）」✓ **现已一致** |
 | **M06 Project** | `project` | `project` | `project` 注释写「M06-M09」✓ 一致 |
 | **M07 Requirement** | `requirement`（拟） | 拟 `project` | **无 `requirement` schema**；`project` 注释含「需求」 |
 
@@ -101,20 +103,64 @@
 2. **M07 无专属 schema**：`project` 的注释明确覆盖「项目、需求、任务、缺陷、测试用例
    （M06-M09）」，即 M06–M09 **共用一个 schema**。M07 的设计文档据此写 `project`（D43）。
 
-**影响面**：M07 及后续模块的表结构。**编码前必须定**——定错了要改迁移与所有实体映射。
+**原建议**：**接受现状**（M01–M05 在 `core`），并把 `V1` 的 `core` 注释剔除 M05。
 
-**建议**：
-- **接受现状**：M01–M05 在 `core`、M06–M09 在 `project`，
-  并把 `V1` 的 `core` 注释改为「M01-M05」中剔除 M05（或注明 M05 实际在 core）
-- M07 用 `project`（与 M06 同 schema），迁移号段仍用 V7xx
-- 顺带清理 `V1` 里**没有任何模块使用**的 schema（`devops` / `infra` / `observability` /
-  `data` / `platform` 属后续模块，保留；`audit` 若最终不用，应在注释里说明）
-
-**需要你定**：
-1. M05 是否迁到 `audit` schema（要改已应用的迁移，代价大），还是**承认在 `core`** 并改 `V1` 注释
-2. M07 用 `project` 还是新建 `requirement` schema（后者要改 `V1`）
+**项目方决议（2026-09-25）**：**执行迁移**，M05 的表从 `core` 迁到 `audit`。
+即不采纳「接受现状」，而是让实现向文档靠拢（`audit` schema 本来就是为 M05 预留的）。
 
 ---
+
+#### 实施记录（2026-09-25）
+
+**迁移脚本**：`Nexora_Audit/src/main/resources/db/migration/audit/V503__move_audit_tables_to_audit_schema.sql`
+
+**⚠️ 实施中最关键的发现（实测，非推断）**：
+
+> **PostgreSQL 的 `ALTER TABLE <父表> SET SCHEMA` 不会带走它的分区。**
+
+实测（PostgreSQL 18.6）：
+
+| 对象 | `SET SCHEMA` 后 | 是否跟随父表 |
+|---|---|---|
+| 父表 `audit_log` | `core` → `audit` | ✓ |
+| 父表主键 `pk_audit_log` | → `audit` | ✓ |
+| 父表索引（3 个） | → `audit` | ✓ |
+| 序列 `audit_log_id_seq` | → `audit` | ✓ |
+| **分区 `audit_log_2026_09` 等** | **仍在 `core`** | ✗ **不跟** |
+| **DEFAULT 分区 `audit_log_default`** | **仍在 `core`** | ✗ **不跟** |
+| 分区的索引 / pkey | **仍在 `core`** | ✗ **不跟**（随各自分区） |
+
+**这个错误不报错**：「父表在 audit、分区在 core」是合法状态，插入也成功
+（PostgreSQL 按分区键路由，不关心分区在哪个 schema）。
+**它是典型的静默故障**，只表现为 `\d+ audit.audit_log` 看不到分区、按分区名归档时找不到表。
+
+**因此 V503 用 `DO` 块遍历 `pg_inherits` 动态迁移分区**，而不是只迁父表、也不是硬编码分区名——
+分区是**运行期动态创建**的（`AuditPartitionMaintainer` 预建未来 2 个月），
+写脚本时无法枚举（实测环境里已有 `2026_09/10/11/12` 四个 + DEFAULT，共 **5 个分区**）。
+
+**迁移脚本末尾带不变量断言**：若父表与任一分区不在同一 schema，或 `core` 下仍有 `audit_` 对象，
+迁移**直接失败**，而不是留下静默错位。
+
+**「不改 V1」这一点是刻意的**：本条目原先估计「要改已应用的迁移，代价大」——
+实际解法**不需要改 V1**。`COMMENT ON SCHEMA` 是幂等 DDL，
+在新迁移里重发即可覆盖，因此 V1 保持原样（改了会破坏 Flyway 校验和，让所有已迁移环境起不来，
+M07 的 V701 已实测踩到这个坑）。V503 里同时重发了 `core` 与 `audit` 的注释。
+
+**同步改动**（`core.audit_log` → `audit.audit_log`）：
+- 实体：`AuditLogEntity` / `AuditArchiveBatchEntity` 的 `@Table(schema = ...)`
+- SQL 字面量：`AuditPartitionMaintainer`（建分区 + `partitionExists` 查 `nspname` + DEFAULT 分区查询）、
+  `PostgresAuditArchiveStore`（`DETACH` / `DROP` / `SELECT` 三处）
+- 集成测试 6 个文件里的 `FROM core.audit_log` 等字面量
+- 注意区分：`com.nexora.core.audit.AuditEvent` 是 **Java 包名**（Nexora_Core 的审计子包），**不能改**
+
+**守卫测试**（防止将来漂回 `core`）：
+- `AuditSchemaPlacementGuardTest`（不依赖数据库）：断言实体 `@Table` 的 schema、源码里无 `core.audit_*` 字面量、V503 已修注释矛盾、**V1 未被改动**
+- `AuditSchemaPlacementIntegrationTest`（查真实库）：断言 `audit` schema 下有表、`core` 下零残留、**分区与父表同 schema**、DEFAULT 分区也已迁移、分区数 > 0
+
+**M07 的 schema 归属**：仍用 `project`（与 M06 同 schema），未受本次迁移影响。
+
+---
+
 
 ### O-14-旧　M06 及后续模块的数据库 schema
 
@@ -1424,6 +1470,54 @@ M04 的权限点前缀缺失、M05 的授权缺失）。
 > **这是「上轮 P1 同款形态」的第二次**：**功能都在，但没有守门人。**
 > 上轮是 M06 的刷新方法「存在但零调用方」，
 > 本轮是 M02 的 `DataScopeResolver` 行为「存在但零测试」。
+
+---
+
+### O-40　「只告警」的方法会让应用**起不来**（实现与意图相反）
+
+**发现场景**：执行 O-14（M05 迁 schema）时，为验证守卫测试「不是假绿」，
+我手工把 `audit.audit_log_default` 分区挪回 `core` 模拟漏迁，随后发现
+**应用启动直接失败**，报：
+
+```
+org.springframework.jdbc.BadSqlGrammarException:
+  StatementCallback; bad SQL grammar [SELECT count(*) FROM audit.audit_log_default]
+```
+
+**代码**：`AuditPartitionMaintainer#warnIfDefaultPartitionNotEmpty()`
+
+```java
+private void warnIfDefaultPartitionNotEmpty() {
+    Long rows = jdbcTemplate.queryForObject(          // ← DEFAULT 分区不存在时直接抛异常
+            "SELECT count(*) FROM audit.audit_log_default", Long.class);
+    if (rows != null && rows > 0L) {
+        log.warn("audit.audit_log_default 分区非空（{} 行）...", rows);
+    }
+}
+```
+
+**问题**：该方法的**设计意图与实现相反**。类的 Javadoc 明确写着：
+
+> **DEFAULT 分区非空只告警、不中断**：那说明历史上漏建过分区，数据已经在那里了，
+> 此时把平台拦在启动之外只会让补救更困难（运维需要平台提供的归档/查询能力来处置）。
+
+但 `queryForObject` 在**表不存在**时抛异常 → **中断启动**。
+即「**你想让它降级，它偏要拦你**」。
+
+**触发条件是真实存在的**（不是理论风险）：
+- `AuditArchiveService` 的归档流程会 `DETACH` / `DROP` 分区 —— 虽然 DEFAULT 分区
+  当前不被 `ArchivePartitionName` 接受，但**人工维护**（按类的 Javadoc 指引
+  「把数据搬运到正确的月份分区」）必然要动它
+- 运维按提示「搬运前请勿删除 DEFAULT 分区」操作时，**一旦它真的不存在了，平台起不来**
+
+**与 O-31 同源**：都是「**一个不该中断的路径中断了**」。
+O-31 是 `Boolean` 拆箱 NPE 把 428 变成 500；本条是查询不存在的关系表把「告警」变成「启动失败」。
+
+**需要你定**：无（这是缺陷，且与代码自己的注释矛盾）。**建议直接修。**
+
+**修法**：用「关系是否存在」先探一次（复用同类的 `partitionExists` 思路），
+不存在时**只告警**，而不是让 `queryForObject` 抛异常。**并补测试**：
+断言「DEFAULT 分区不存在时，本方法不抛异常」。
 
 ---
 

@@ -6,13 +6,13 @@ import com.mybatisflex.annotation.Table;
 import java.time.Instant;
 
 /**
- * 审计归档批次持久化实体，对应 {@code core.audit_archive_batch}。
+ * 审计归档批次持久化实体，对应 {@code audit.audit_archive_batch}。
  *
  * <p><strong>本模块唯一带 {@code updatedAt} / {@code updatedBy} 的实体</strong>：
  * 它是流程表（状态机），而 {@link AuditLogEntity} 是不可变记录表。
  * 这个差异是有意的，不是遗漏——评审时请勿「统一」两者。
  */
-@Table(value = "audit_archive_batch", schema = "core")
+@Table(value = "audit_archive_batch", schema = "audit")
 public class AuditArchiveBatchEntity {
 
     @Id(keyType = KeyType.Auto)

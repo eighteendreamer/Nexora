@@ -8,7 +8,7 @@ import com.nexora.audit.adapter.output.persistence.InetTypeHandler;
 import java.time.Instant;
 
 /**
- * 审计记录持久化实体，对应 {@code core.audit_log}。
+ * 审计记录持久化实体，对应 {@code audit.audit_log}。
  *
  * <p>列名由 MyBatis-Flex 的 camelToUnderline（默认开启）自动转换。
  *
@@ -25,7 +25,7 @@ import java.time.Instant;
  * 列拆开是为了让「脱敏比例」这个安全指标可以用 SQL 直接聚合，
  * 不必解析 detail 文本。
  */
-@Table(value = "audit_log", schema = "core")
+@Table(value = "audit_log", schema = "audit")
 public class AuditLogEntity {
 
     @Id(keyType = KeyType.Auto)

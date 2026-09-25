@@ -50,7 +50,7 @@ class AuditExportRowLimitIntegrationTest extends AbstractIntegrationTest {
 
     @AfterEach
     void 清理审计数据() {
-        jdbcTemplate.update("DELETE FROM core.audit_log WHERE action LIKE 'test.%'");
+        jdbcTemplate.update("DELETE FROM audit.audit_log WHERE action LIKE 'test.%'");
     }
 
     @Test

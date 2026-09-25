@@ -60,8 +60,8 @@ class AuditQueryIntegrationTest extends AbstractIntegrationTest {
 
     @AfterEach
     void 清理审计数据() {
-        jdbcTemplate.update("DELETE FROM core.audit_log WHERE action LIKE 'test.%'");
-        jdbcTemplate.update("DELETE FROM core.audit_log WHERE action LIKE 'iam.auth.%'");
+        jdbcTemplate.update("DELETE FROM audit.audit_log WHERE action LIKE 'test.%'");
+        jdbcTemplate.update("DELETE FROM audit.audit_log WHERE action LIKE 'iam.auth.%'");
     }
 
     private void 写入(long tenantId, String action) {

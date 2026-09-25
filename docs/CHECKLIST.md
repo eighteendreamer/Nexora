@@ -16,7 +16,18 @@
 
 ## 一、需要你拍板（11 条）
 
-### [ ] 1. O-14　各模块的表建在哪个 schema？　【越拖代价越大】
+### [x] 1. O-14　各模块的表建在哪个 schema？　【越拖代价越大】✅ 已执行（2026-09-25）
+
+**决议**：M05 迁到 `audit` schema（项目方决定，与助手原建议「接受现状」相反）。
+
+**已实施**：`V503__move_audit_tables_to_audit_schema.sql` + 守卫测试。
+详见 `OPEN-DECISIONS.md` 的 O-14「实施记录」。
+
+**实施中的关键发现**：PostgreSQL 的 `ALTER TABLE <父表> SET SCHEMA` **不带走分区**
+（实测确认，且不报错 → 静默故障）。V503 因此用 `DO` 块遍历 `pg_inherits` 动态迁移全部分区。
+
+**「不改 V1」不代表没修注释**：矛盾的根因是 V1 的注释，但 V1 已应用不能改（破坏校验和）。
+改用 V503 重发 `COMMENT ON SCHEMA` 覆盖，两条注释现已一致。
 
 **现状**：`V1__init_schemas.sql` 自身矛盾 —— `core` 注释写「M01-M05」，
 

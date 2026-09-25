@@ -71,7 +71,7 @@ class AuditExportIntegrationTest extends AbstractIntegrationTest {
     @AfterEach
     void 清理审计数据() {
         TenantContext.clear();
-        jdbcTemplate.update("DELETE FROM core.audit_log"
+        jdbcTemplate.update("DELETE FROM audit.audit_log"
                 + " WHERE action LIKE 'test.%'"
                 + " OR action LIKE 'audit.log.export'"
                 + " OR action LIKE 'audit.archive.%'");

@@ -52,11 +52,11 @@ class AuditArchiveIntegrationTest extends AbstractIntegrationTest {
 
     @AfterEach
     void 清理测试分区与批次() {
-        jdbcTemplate.execute("DROP TABLE IF EXISTS core." + 待分离分区);
-        jdbcTemplate.execute("DROP TABLE IF EXISTS core." + 待清除分区);
+        jdbcTemplate.execute("DROP TABLE IF EXISTS audit." + 待分离分区);
+        jdbcTemplate.execute("DROP TABLE IF EXISTS audit." + 待清除分区);
         jdbcTemplate.update(
-                "DELETE FROM core.audit_archive_batch WHERE partition_name LIKE 'audit_log_2099_%'");
-        jdbcTemplate.update("DELETE FROM core.audit_log"
+                "DELETE FROM audit.audit_archive_batch WHERE partition_name LIKE 'audit_log_2099_%'");
+        jdbcTemplate.update("DELETE FROM audit.audit_log"
                 + " WHERE action LIKE 'test.%' OR action LIKE 'audit.archive.%'");
     }
 
@@ -66,8 +66,8 @@ class AuditArchiveIntegrationTest extends AbstractIntegrationTest {
 
     private void 建测试分区(String 分区名) {
         ArchivePartitionName name = ArchivePartitionName.of(分区名);
-        jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS core." + 分区名
-                + " PARTITION OF core.audit_log FOR VALUES FROM ('" + name.rangeStart()
+        jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS audit." + 分区名
+                + " PARTITION OF audit.audit_log FOR VALUES FROM ('" + name.rangeStart()
                 + "') TO ('" + name.rangeEnd() + "')");
     }
 
@@ -76,7 +76,7 @@ class AuditArchiveIntegrationTest extends AbstractIntegrationTest {
                 "SELECT count(*) FROM pg_inherits i"
                         + " JOIN pg_class c ON c.oid = i.inhrelid"
                         + " JOIN pg_namespace n ON n.oid = c.relnamespace"
-                        + " WHERE n.nspname = 'core' AND c.relname = ?",
+                        + " WHERE n.nspname = 'audit' AND c.relname = ?",
                 Integer.class,
                 分区名);
         return count != null && count > 0;
@@ -86,7 +86,7 @@ class AuditArchiveIntegrationTest extends AbstractIntegrationTest {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM pg_class c"
                         + " JOIN pg_namespace n ON n.oid = c.relnamespace"
-                        + " WHERE n.nspname = 'core' AND c.relname = ? AND c.relkind = 'r'",
+                        + " WHERE n.nspname = 'audit' AND c.relname = ? AND c.relkind = 'r'",
                 Integer.class,
                 分区名);
         return count != null && count > 0;

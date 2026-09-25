@@ -21,7 +21,7 @@ import org.springframework.stereotype.Repository;
  *
  * <p>与 {@link AuditLogRepositoryImpl} 的关键差别：<strong>本实现有更新</strong>。
  * 批次是状态机，状态推进就是更新——但这条更新能力<strong>只对
- * {@code core.audit_archive_batch} 有效</strong>，碰不到 {@code core.audit_log}
+ * {@code audit.audit_archive_batch} 有效</strong>，碰不到 {@code audit.audit_log}
  * 的任何一行。两者是不同聚合、不同表，不要因为「都在审计模块里」而合并。
  */
 @Repository

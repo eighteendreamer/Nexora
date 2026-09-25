@@ -91,7 +91,7 @@ class PlatformTenantUserProvisioningIntegrationTest extends AuthenticatedApiInte
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         template.executeWithoutResult(
                 status -> jdbcTemplate.update(
-                        "DELETE FROM core.audit_log WHERE action = ?", AUDIT_ACTION));
+                        "DELETE FROM audit.audit_log WHERE action = ?", AUDIT_ACTION));
     }
 
     // ------------------------------------------------------------ 核心验收

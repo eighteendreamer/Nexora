@@ -56,7 +56,7 @@ class AuditWriteIntegrationTest extends AbstractIntegrationTest {
 
     @AfterEach
     void 清理审计数据() {
-        jdbcTemplate.update("DELETE FROM core.audit_log WHERE action LIKE 'test.%'");
+        jdbcTemplate.update("DELETE FROM audit.audit_log WHERE action LIKE 'test.%'");
     }
 
     private static AuditEvent event(String action, String detail, Instant occurredAt) {
@@ -139,7 +139,7 @@ class AuditWriteIntegrationTest extends AbstractIntegrationTest {
         assertThat(log.detail().redacted()).isTrue();
 
         Integer plaintext = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM core.audit_log WHERE action = ? AND detail LIKE '%Abc123!%'",
+                "SELECT count(*) FROM audit.audit_log WHERE action = ? AND detail LIKE '%Abc123!%'",
                 Integer.class,
                 "test.write.redact");
         assertThat(plaintext).isZero();
