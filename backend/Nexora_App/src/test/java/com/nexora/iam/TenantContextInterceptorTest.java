@@ -17,13 +17,20 @@ import org.springframework.mock.web.MockHttpServletResponse;
  * {@link TenantContextInterceptor} 的行为单元测试。
  *
  * <p>端到端用例（{@link TenantContextInterceptorIntegrationTest}）证明「接线通了」，
- * 本类把拦截器的三条约定逐条钉死——它们都是<strong>看不到的</strong>语义，
+ * 本类把拦截器的约定逐条钉死——它们都是<strong>看不到的</strong>语义，
  * 一旦被改坏不会有任何接口报错：
  * <ol>
- *   <li>请求头写入上下文；</li>
+ *   <li>请求头写入上下文（无会话时的回落路径）；</li>
  *   <li>请求结束清理（残留即跨租户泄露）；</li>
- *   <li>缺头不抛异常、非法头抛 {@code TENANT_REQUIRED} 且不写入半成品。</li>
+ *   <li>缺头不抛异常、非法头抛 {@code TENANT_REQUIRED} 且不写入半成品；</li>
+ *   <li>请求结束恢复进入前的绑定，不误伤非 HTTP 链路。</li>
  * </ol>
+ *
+ * <p><strong>本类为什么只覆盖回落路径</strong>：它是纯单元测试，没有 Spring、
+ * 没有 Sa-Token 的 Web 上下文，因此 {@code TenantSession.current()} 恒返回
+ * {@code null}，拦截器走的是「会话无租户 → 读请求头」的回落分支。
+ * 「会话优先」这条主路径由 {@link TenantFromSessionIntegrationTest} 走 HTTP 覆盖
+ * ——那里才有真实会话，也才验证得了「伪造头不能覆盖会话」。
  */
 class TenantContextInterceptorTest {
 

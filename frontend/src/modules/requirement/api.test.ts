@@ -67,8 +67,7 @@ afterEach(() => {
 });
 
 describe("requirementApi 统一走共享客户端", () => {
-  it("页面级读请求带 X-Tenant-Id（O-24 回归）", async () => {
-    writeStoredTenant("t-42");
+  it("页面级读请求走共享客户端，不带 X-Tenant-Id（O-24 回归 + O-1）", async () => {
     const fn = stubFetch(() => pageEnvelope());
 
     await requirementApi.projectRequirements(1, { page: 1, pageSize: 20 });
@@ -77,10 +76,14 @@ describe("requirementApi 统一走共享客户端", () => {
     expect(url.startsWith("/api/v1/projects/1/requirements?")).toBe(true);
     expect(queryOf(url).get("pageNumber")).toBe("1");
     expect(queryOf(url).get("pageSize")).toBe("20");
-    expect(headersOf(init)[TENANT_HEADER]).toBe("t-42");
+    // O-24 的回归点是「这条路径必须走共享客户端」，用共享客户端固有的 Accept 头判定；
+    // O-1 之后租户头不再由前端提供，改断言它不在。
+    expect(headersOf(init).Accept).toBe("application/json");
+    expect(TENANT_HEADER in headersOf(init)).toBe(false);
   });
 
-  it("未填租户时也不注入空值（与 api-client 行为一致）", async () => {
+  it("本地记住租户也不影响请求头（O-1）", async () => {
+    writeStoredTenant("t-42");
     const fn = stubFetch(() => pageEnvelope());
 
     await requirementApi.list({ page: 1, pageSize: 20 });

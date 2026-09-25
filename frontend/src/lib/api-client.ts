@@ -9,7 +9,7 @@
  * 这一层的职责是**把后端的契约差异吸收干净**，让页面代码只面对
  * 「成功拿到 data」或「抛出带 code / traceId 的错误」两种结果。
  */
-import { readStoredTenant, TENANT_HEADER } from "./tenant";
+import { TENANT_HEADER } from "./tenant";
 
 /**
  * Core 的降级记录（后端 `Result.java` 的 `degradations` 元素）。
@@ -113,6 +113,13 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
   /** 额外请求头。 */
   headers?: Record<string, string>;
+  /**
+   * 显式租户标识。
+   *
+   * <p>只有登录这类「会话尚未建立、但后端必须先知道租户」的请求需要传它。
+   * 其余请求一律留空，由后端从会话推导（O-1）。
+   */
+  tenantId?: string;
   /** 中止信号。 */
   signal?: AbortSignal;
 }
@@ -159,24 +166,25 @@ export function getAuthToken(): string | null {
 }
 
 /**
- * 组装「上下文请求头」：认证令牌 + 租户。
+ * 组装「上下文请求头」：认证令牌 + 租户（可选覆盖）。
  *
- * 这是这两个头的**唯一**组装处（AGENTS.md：同一规则只能有一个可信实现）。
- * 供两类调用方复用：
- * - `requestEnvelope`——常规 JSON 请求；
- * - 少数**必须自己发请求**的调用方，例如 `modules/audit` 的 CSV 流式导出：
- *   它的响应体是 `text/csv` 而不是 JSON 信封，无法走 `requestEnvelope`。
+ * <p>O-1 之后，<strong>租户不再由本层全局注入</strong>：后端在登录成功时把租户写进会话，
+ * 之后每个请求由后端的租户拦截器从会话推导。前端只有在<strong>一个场景</strong>下
+ * 需要显式带租户 —— <strong>登录请求本身</strong>（此时还没有会话，而后端必须知道
+ * 在哪个租户里校验凭据，因为登录名在租户内唯一）。该场景由调用方通过
+ * {@code tenantId} 参数显式声明，不再依赖本地存储里的残留值。
  *
- * 即便如此，那类调用方也只能从**这里**取上下文头，不能再自己拼一遍——
- * 否则就会重演 O-24：绕过共享实现的路径静默漏掉 `X-Tenant-Id`，整个模块 400。
+ * <p>这样收窄的原因：租户若由前端「记住并注入」，就存在两份状态
+ * （本地存储 + 后端会话），二者不一致时表现为「有的接口好用、有的不好用」，
+ * 而且客户端可以改这个头 —— 服务端无从校验归属。收窄到登录一处后，
+ * 租户的权威来源只有一个（后端会话）。
  *
- * 值为空（尚未填租户 / 未登录）时不注入空值；调用方可在其后覆盖。
+ * @param tenantId 显式租户标识；仅在登录这类「尚无会话」的请求上需要
  */
-export function buildContextHeaders(): Record<string, string> {
-  const tenantId = readStoredTenant();
+export function buildContextHeaders(tenantId?: string): Record<string, string> {
   return {
     ...(authToken === null ? {} : { [AUTH_TOKEN_HEADER]: authToken }),
-    ...(tenantId === "" ? {} : { [TENANT_HEADER]: tenantId }),
+    ...(tenantId === undefined || tenantId === "" ? {} : { [TENANT_HEADER]: tenantId }),
   };
 }
 
@@ -198,9 +206,9 @@ async function requestEnvelope<T>(
     headers: {
       Accept: "application/json",
       ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
-      // 租户上下文由本层统一注入：登录时还没有会话，但登录名在租户内唯一，
-      // 后端同样要求该头，因此这里不区分「是否已登录」。
-      ...buildContextHeaders(),
+      // 上下文头：令牌恒带；租户仅在调用方显式声明时带（登录请求）。
+      // 常规请求不带租户头 —— 后端从会话推导（O-1）。
+      ...buildContextHeaders(options.tenantId),
       // 调用方的显式值放在最后，保留覆盖能力
       ...options.headers,
     },

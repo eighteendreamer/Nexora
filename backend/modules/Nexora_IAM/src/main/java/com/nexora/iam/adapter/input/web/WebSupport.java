@@ -46,8 +46,10 @@ final class WebSupport {
     /**
      * 读取当前租户标识。
      *
-     * <p>取值来源是 {@code TenantContextInterceptor} 依据 {@code X-Tenant-Id} 写入的上下文；
-     * 登录接口在会话建立之前调用，同样依赖它——这正是租户拦截器不排除登录接口的原因。
+     * <p>取值来源是 {@code TenantContextInterceptor} 写入的上下文，而拦截器
+     * <strong>优先从会话推导</strong>（O-1，2026-09-26 起）、无会话时回落 {@code X-Tenant-Id}。
+     * 因此本方法在登录之后不再依赖请求头——前端已不再为常规请求维护该头。
+     * 登录接口仍需要它：那一刻还没有会话，租户只能来自请求头。
      *
      * @return 租户标识
      * @throws NexoraException 无租户上下文或标识不是合法主键

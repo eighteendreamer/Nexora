@@ -68,13 +68,17 @@ export const useAuthStore = create<AuthState>((set) => ({
   async login(payload, tenantId) {
     set({ status: "loading", error: null });
     try {
-      // 先落盘租户，再发登录请求：api-client 统一从存储里读租户注入请求头，
-      // 这样登录请求也自然带上 X-Tenant-Id，无需在 iam/api.ts 里开特例。
+      // 租户在本请求上显式传给后端（登录是唯一还需要它的场景，O-1）：
+      // 「登录名在租户内唯一」，后端必须先知道租户才能校验凭据。
+      // 登录成功后租户由后端写进会话，此后所有请求都不再需要前端提供。
+      const result = await iamApi.login(payload, tenantId);
+      // 记住本次租户，仅用于下次登录页回填输入框（纯体验，不参与任何请求）。
+      // 请求上下文的权威来源是后端会话，不是这里。
       writeStoredTenant(tenantId);
-      const result = await iamApi.login(payload);
       setAuthToken(result.token);
       writeStoredToken(result.token);
-      // 登录响应已带权限与角色，但菜单要 /me 才有；统一走一次 me 保证状态完整
+      // 登录响应已带权限与角色，但菜单要 /me 才有；统一走一次 me 保证状态完整。
+      // 注意这里已不带租户头——后端从会话推导，正是本次改动要验证的路径。
       const me = await iamApi.me();
       set({
         status: "authenticated",

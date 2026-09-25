@@ -53,8 +53,10 @@ public class AuthController {
     /**
      * 登录。
      *
-     * <p>租户在会话建立之前就要确定（登录名在租户内唯一），取自
-     * {@code TenantContextInterceptor} 依据 {@code X-Tenant-Id} 写入的上下文。
+     * <p>租户在会话建立之前就要确定（登录名在租户内唯一），因此这里是
+     * <strong>唯一</strong>仍从请求头 {@code X-Tenant-Id} 取租户的接口（O-1）。
+     * 登录成功后该租户会被写进会话，之后所有请求都由 {@code TenantContextInterceptor}
+     * 从会话推导——前端不再需要为常规请求维护租户头。
      *
      * @param request 登录请求
      * @return 令牌与身份信息

@@ -20,8 +20,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  *       {@code /organizations/{id}} 时才写入上下文，对其它路径无副作用；</li>
  *   <li>{@link TenantContextInterceptor}——租户上下文解析，路径为
  *       {@code /api/v1/**}：租户是所有业务数据的隔离维度，任何模块的接口都读它，
- *       因此必须全前缀生效；它只从 {@code X-Tenant-Id} 请求头取值，
- *       缺头时保持「无租户上下文」（登录、存活探针不需要租户）；</li>
+ *       因此必须全前缀生效；它<strong>优先从会话推导</strong>租户（O-1），
+ *       会话中无租户时才回落 {@code X-Tenant-Id} 请求头（登录接口与过渡期需要），
+ *       两者都没有时保持「无租户上下文」；</li>
  *   <li>{@link AuthenticationInterceptor}——登录态校验（第一步），未登录一律 401；</li>
  *   <li>{@link RequiresPermissionInterceptor}——权限点校验（第二步），无权限一律 403。</li>
  * </ol>
@@ -30,7 +31,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * 输入之一（{@code PermissionCheckerImpl} 用 {@code TenantContext.requireId()}），
  * 排在它之后会让「有租户才能判权限」变成「判权限时没有租户」。
  * 登录接口本身<strong>不</strong>被租户拦截器排除：登录名在租户内唯一，
- * 会话建立之前同样需要租户（{@code WebSupport} 已改为只读这里写入的上下文）。
+ * 会话建立之前同样需要租户（O-1 下它是唯一还需要请求头的接口）。
  *
  * <p><strong>为什么分成两步</strong>：401（登录态）与 403（权限点）是两类不同的故障。
  * 合并成一步时，一个「调用失败」既可能是令牌没传对、也可能是角色没配对，

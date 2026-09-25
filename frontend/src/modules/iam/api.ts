@@ -41,14 +41,19 @@ export const iamApi = {
   /**
    * 登录。
    *
-   * <p>登录名在租户内唯一，因此这一步同样需要租户上下文。租户头由
-   * {@code api-client} 统一注入（来源是会话层落盘的租户标识），
-   * 本处不再显式传 {@code X-Tenant-Id}，也不再接收租户参数 ——
-   * 避免出现第二处租户头来源（AGENTS.md：同一规则只能有一个可信实现）。
+   * <p>登录名在租户内唯一，因此这一步是<strong>唯一</strong>还需要租户标识的地方
+   * （O-1）：后端在登录成功时把租户写进会话，之后所有请求由后端从会话推导，
+   * 前端不再维护租户头。
    *
-   * @param payload 登录名与密码
+   * <p>租户以参数显式传入，而不是让 {@code api-client} 从本地存储里读 ——
+   * 后者的「存储里的值」与「本次登录用的值」可能不一致（例如上次登录的残留），
+   * 那会导致「用 A 租户的凭据去 B 租户校验」这种难查的错。
+   *
+   * @param payload  登录名与密码
+   * @param tenantId 本次登录所属租户
    */
-  login: (payload: LoginPayload) => api.post<LoginResult>(`${BASE}/auth/login`, { body: payload }),
+  login: (payload: LoginPayload, tenantId: string) =>
+    api.post<LoginResult>(`${BASE}/auth/login`, { body: payload, tenantId }),
 
   /** 登出。 */
   logout: () => api.post<void>(`${BASE}/auth/logout`),

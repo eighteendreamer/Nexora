@@ -1,14 +1,16 @@
 package com.nexora.iam.infrastructure;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.tenant.TenantContext;
+import com.nexora.core.tenant.TenantSession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * 租户上下文拦截器——把请求头里的租户写进 {@link TenantContext}。
+ * 租户上下文拦截器——把租户写进 {@link TenantContext}。
  *
  * <p><strong>为什么必须有它</strong>：{@code TenantContext} 是业务数据隔离的唯一依据
  * （实施文档 §11、§56），权限判定（{@code PermissionCheckerImpl}）与各模块控制器都读它。
@@ -17,13 +19,27 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * 而登录之后的每一个业务接口都因为拿不到租户而返回 {@code 400 TENANT_REQUIRED}
  * （见 {@code docs/OPEN-DECISIONS.md} O-18）。
  *
- * <p><strong>租户从哪来</strong>：请求头 {@value #TENANT_HEADER}（O-1 的既有约定）。
- * 登录名在租户内唯一，因此登录接口在会话建立之前也需要它；
- * 会话建立之后的请求同样携带它，于是「登录期」与「登录后」只有一条解析规则。
+ * <p><strong>租户从哪来（O-1 决议，2026-09-25 起）</strong>：<strong>会话优先</strong>。
+ * 登录成功时把租户写进 Sa-Token 的 Account-Session
+ * （见 {@link TenantSession}），此后每个请求从会话还原。
+ * 这样做的两个理由：
+ * <ul>
+ *   <li><strong>不可伪造</strong>：请求头由调用方自报，而「我能属于哪些租户」只有服务端知道。
+ *       从会话取值后，客户端改成别人的租户也不会生效；</li>
+ *   <li><strong>切换租户才可能生效</strong>：切换是「改变量」而不是「改一次值」，
+ *       需要落在一个能跨请求存活的地方（见 {@code TenantController#switchTenant}）。</li>
+ * </ul>
+ *
+ * <p><strong>请求头回落（过渡期）</strong>：会话中没有租户时，仍读请求头
+ * {@value #TENANT_HEADER}。存在这一层是因为<strong>登录接口本身</strong>必须先知道租户
+ * ——「登录名在租户内唯一」意味着不先确定租户就查不到用户，而此刻会话尚未建立。
+ * 保留回落同时让既有集成测试（都带该请求头）不必改写。
+ * <strong>它与会话取值的优先级是「会话 &gt; 请求头」</strong>：一旦会话里有租户，
+ * 请求头就被忽略，伪造头无法覆盖会话。
  *
  * <p><strong>三条行为约定</strong>：
  * <ol>
- *   <li>请求头缺失——<strong>不抛异常</strong>，保持「无租户上下文」。
+ *   <li>会话与请求头都没有——<strong>不抛异常</strong>，保持「无租户上下文」。
  *       登录、存活探针等接口本就不需要租户，在这里抛错会让它们直接不可用；
  *       真正需要租户的地方（{@code TenantContext.requireId()}、权限判定）自己抛
  *       {@code TENANT_REQUIRED}，错误归属更清楚。</li>
@@ -43,7 +59,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  */
 public class TenantContextInterceptor implements HandlerInterceptor {
 
-    /** 承载租户标识的请求头。 */
+    /** 承载租户标识的请求头（过渡期回落来源，权威来源是会话）。 */
     public static final String TENANT_HEADER = "X-Tenant-Id";
 
     /**
@@ -59,6 +75,13 @@ public class TenantContextInterceptor implements HandlerInterceptor {
         // 先快照、再写入：afterCompletion 据此恢复。
         // 快照必须发生在写入之前，否则恢复的是「本次请求的值」，等于没恢复。
         request.setAttribute(PREVIOUS_TENANT_ATTRIBUTE, TenantContext.get());
+
+        String fromSession = TenantSession.current();
+        if (fromSession != null) {
+            // 会话优先：请求头不再参与，伪造头无法覆盖会话中的租户
+            TenantContext.set(fromSession);
+            return true;
+        }
 
         String raw = request.getHeader(TENANT_HEADER);
         if (raw == null || raw.isBlank()) {
@@ -85,8 +108,10 @@ public class TenantContextInterceptor implements HandlerInterceptor {
      *       在第一个请求之后莫名失去租户。</li>
      * </ul>
      *
-     * <p>它顺带修掉了 {@code TenantController.switchTenant} 的残留问题：
-     * 该处 {@code TenantContext.set} 是一次性写入，恢复语义会让它随请求一起消失。
+     * <p><strong>与会话推导的关系（O-1）</strong>：本方法清理的是<strong>线程上的</strong>
+     * 上下文，与存在 Sa-Token 会话里的租户是两回事。会话里的租户跨请求存活，
+     * 正是「切换租户能生效」的原因（见 {@code TenantController#switchTenant}）——
+     * 切换写会话，本方法恢复线程上下文，两者互不干扰。
      */
     @Override
     public void afterCompletion(

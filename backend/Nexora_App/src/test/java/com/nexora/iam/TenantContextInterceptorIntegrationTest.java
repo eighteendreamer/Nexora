@@ -89,17 +89,19 @@ class TenantContextInterceptorIntegrationTest extends AuthenticatedApiIntegratio
     }
 
     @Test
-    @DisplayName("缺请求头时不建立租户上下文：需要租户的接口仍报 TENANT_REQUIRED")
-    void 缺请求头时报租户缺失() throws Exception {
+    @DisplayName("缺请求头但会话有租户：接口仍可用（O-1 之后租户以会话为准）")
+    void 缺请求头时会话提供租户() throws Exception {
         建立已登录会话(TENANT_ID, "TENANT_OWNER");
 
-        // 反证上一条：接口可用不是「无条件放行」，租户缺失仍必须被拒绝
+        // O-1 之前这里期望 400 TENANT_REQUIRED（租户只认请求头）。
+        // 改为会话推导后，已登录会话本身就带租户，因此请求头缺失不再导致失败
+        // ——这正是前端「不再维护租户头」的依据。
         perform(get("/api/v1/iam/users"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("TENANT_REQUIRED"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"));
 
-        // 登录接口也需要租户（登录名在租户内唯一，O-1 的既有契约）：
-        // 报的是干净的 TENANT_REQUIRED，而不是「无租户导致 500」或「顺手用租户 0 登录成功」
+        // 但登录接口仍需租户：此刻还没有会话，租户只能来自请求头。
+        // 报的是干净的 TENANT_REQUIRED，而不是「无租户导致 500」或「用租户 0 登录成功」。
         mockMvc.perform(post("/api/v1/iam/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -160,9 +162,13 @@ class TenantContextInterceptorIntegrationTest extends AuthenticatedApiIntegratio
                 .andExpect(jsonPath("$.data.total").value(0))
                 .andExpect(jsonPath("$.data.records").isEmpty());
 
-        // 4) 不带请求头时不得「莫名成功」：若前面残留了租户，这一步会通过而不是报缺租户
-        perform(get("/api/v1/iam/users"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("TENANT_REQUIRED"));
+        // 4) 换成不带租户头的请求时不得「用错租户」：会话是 B，因此仍以 B 的身份查询。
+        //    若前面残留了租户 A 且会话未生效，这一步会查到 A 的数据（total = 1）而不是 0。
+        performAs(otherToken, get("/api/v1/iam/users")
+                        .param("keyword", username)
+                        .param("page", "1")
+                        .param("pageSize", "20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
     }
 }

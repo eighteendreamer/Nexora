@@ -131,17 +131,8 @@ describe("api-client 契约吸收", () => {
   });
 });
 
-describe("api-client 租户头注入", () => {
-  it("存储里有租户时，所有请求都统一带上 X-Tenant-Id", async () => {
-    writeStoredTenant("t-42");
-    const fn = stubFetch(() => fakeResponse({ status: 204 }));
-
-    await api.get("/iam/auth/me");
-
-    expect(headersOf(fn.mock.calls[0]?.[1])[TENANT_HEADER]).toBe("t-42");
-  });
-
-  it("未填写租户时不应注入空值", async () => {
+describe("api-client 租户头（O-1：会话推导，前端只在登录时显式提供）", () => {
+  it("常规请求不带 X-Tenant-Id —— 租户由后端从会话推导", async () => {
     const fn = stubFetch(() => fakeResponse({ status: 204 }));
 
     await api.get("/iam/auth/me");
@@ -149,13 +140,29 @@ describe("api-client 租户头注入", () => {
     expect(TENANT_HEADER in headersOf(fn.mock.calls[0]?.[1])).toBe(false);
   });
 
-  it("调用方显式指定的 X-Tenant-Id 优先，不被存储值覆盖", async () => {
+  it("本地记住了租户也不注入 —— 本地记忆只用于登录页回填", async () => {
     writeStoredTenant("t-42");
     const fn = stubFetch(() => fakeResponse({ status: 204 }));
 
-    await api.get("/iam/users", { headers: { [TENANT_HEADER]: "t-explicit" } });
+    await api.get("/iam/auth/me");
 
-    expect(headersOf(fn.mock.calls[0]?.[1])[TENANT_HEADER]).toBe("t-explicit");
+    expect(TENANT_HEADER in headersOf(fn.mock.calls[0]?.[1])).toBe(false);
+  });
+
+  it("登录请求通过 tenantId 参数显式带上 X-Tenant-Id", async () => {
+    const fn = stubFetch(() => fakeResponse({ status: 204 }));
+
+    await api.post("/iam/auth/login", { body: { username: "u" }, tenantId: "t-42" });
+
+    expect(headersOf(fn.mock.calls[0]?.[1])[TENANT_HEADER]).toBe("t-42");
+  });
+
+  it("tenantId 为空串时不注入空值", async () => {
+    const fn = stubFetch(() => fakeResponse({ status: 204 }));
+
+    await api.post("/iam/auth/login", { body: { username: "u" }, tenantId: "" });
+
+    expect(TENANT_HEADER in headersOf(fn.mock.calls[0]?.[1])).toBe(false);
   });
 });
 
@@ -212,12 +219,13 @@ describe("api-client 完整信封（getEnvelope）", () => {
     expect(envelope.data).toEqual({ id: 1 });
   });
 
-  it("与 api.get 共用同一条路径，同样统一注入 X-Tenant-Id", async () => {
-    writeStoredTenant("t-42");
+  it("与 api.get 共用同一条路径，同样不注入 X-Tenant-Id（O-1）", async () => {
     const fn = stubFetch(() => fakeResponse({ status: 204 }));
 
     await api.getEnvelope("/requirements");
 
-    expect(headersOf(fn.mock.calls[0]?.[1])[TENANT_HEADER]).toBe("t-42");
+    expect(TENANT_HEADER in headersOf(fn.mock.calls[0]?.[1])).toBe(false);
+    // 共享客户端的固有特征仍在（租户改了，客户端本身没换）
+    expect(headersOf(fn.mock.calls[0]?.[1]).Accept).toBe("application/json");
   });
 });

@@ -88,8 +88,7 @@ afterEach(() => {
 });
 
 describe("taskApi 统一走共享客户端", () => {
-  it("任务池列表带 X-Tenant-Id，且分页参数名是 pageNumber（O-24 / O-23 回归）", async () => {
-    writeStoredTenant("t-42");
+  it("任务池列表走共享客户端，不带租户头，分页参数名是 pageNumber（O-24 / O-23 / O-1）", async () => {
     const fn = stubFetch(() => pageEnvelope());
 
     await taskApi.list({ page: 2, pageSize: 50 });
@@ -98,11 +97,15 @@ describe("taskApi 统一走共享客户端", () => {
     expect(url.startsWith("/api/v1/tasks?")).toBe(true);
     expect(queryOf(url).get("pageNumber")).toBe("2");
     expect(queryOf(url).get("pageSize")).toBe("50");
-    expect(headersOf(init)[TENANT_HEADER]).toBe("t-42");
+    // O-24 的回归点是「这条路径走共享客户端」，用共享客户端固有的 Accept 头判定；
+    // O-1 之后租户头不再由前端提供
+    expect(headersOf(init).Accept).toBe("application/json");
+    expect(TENANT_HEADER in headersOf(init)).toBe(false);
     expect(init.method).toBe("GET");
   });
 
-  it("未填租户时也不注入空值（与 api-client 行为一致）", async () => {
+  it("本地记住租户也不影响请求头（O-1）", async () => {
+    writeStoredTenant("t-42");
     const fn = stubFetch(() => pageEnvelope());
 
     await taskApi.list({ page: 1, pageSize: 20 });

@@ -5,6 +5,7 @@ import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantSession;
 import com.nexora.iam.application.command.ChangeOwnPasswordCommand;
 import com.nexora.iam.application.command.LoginCommand;
 import com.nexora.iam.application.query.LoginResult;
@@ -122,6 +123,9 @@ public class AuthCommandService {
         user.recordLoginSuccess(Instant.now());
         userRepository.save(user);
         StpUtil.login(user.getId());
+        // O-1：把租户写进会话。此后各请求由租户拦截器从会话还原，前端不再需要维护租户头。
+        // 必须在 StpUtil.login 之后——会话是随登录态一起建立的，之前写等于写进一个空壳。
+        TenantSession.bind(user.getId(), String.valueOf(tenantId));
         String token = StpUtil.getTokenValue();
         eventPublisher.publishEvent(
                 UserLoggedInEvent.of(tenantId, user.getId(), user.getUsername().value()));
@@ -158,6 +162,9 @@ public class AuthCommandService {
         if (userId == null) {
             throw new NexoraException(ErrorCode.UNAUTHORIZED, "未登录，无法登出");
         }
+        // O-1：先清会话中的租户，再注销登录态。顺序不能反——注销后会话已不可寻址，
+        // 留在里面的租户会变成「下次登录若未覆盖就沿用」的残留，而残留不报错、只串租户。
+        TenantSession.clear(userId);
         StpUtil.logout();
         eventPublisher.publishEvent(UserLoggedOutEvent.of(tenantId, userId));
         CommandSupport.audit(
