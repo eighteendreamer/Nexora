@@ -41,13 +41,17 @@ import org.mockito.junit.jupiter.MockitoExtension;
  *   <li><strong>复用的是守卫给出的可见性</strong>：门面把 {@code guard.visibilityOf(...)}
  *       的返回值<strong>原样</strong>交给仓储（同一实例、同一组方法），
  *       因此与项目列表的结果不可能不一致——这是本门面最核心的约束；</li>
- *   <li><strong>参数防御</strong>：非法参数立刻失败，而不是退化成「空结果」。</li>
+ *   <li><strong>参数防御</strong>：非法参数立刻失败，而不是退化成「空结果」。
+ *       注意 {@code tenantId = 0} <strong>不是</strong>非法参数——它是平台保留租户
+ *       （O-19 决议：允许查询，返回空集），单独由 {@code 租户零返回空集} 覆盖；</li>
  * </ol>
  */
 @ExtendWith(MockitoExtension.class)
 class ProjectVisibilityFacadeImplTest {
 
     private static final long TENANT_ID = 9_500_401L;
+    /** 平台保留租户，与 {@code Role.PLATFORM_TENANT_ID} 一致（O-19）。 */
+    private static final long PLATFORM_TENANT_ID = 0L;
     private static final long USER_ID = 4_200_001L;
     private static final long ORGANIZATION_ID = 7_700_001L;
 
@@ -179,7 +183,7 @@ class ProjectVisibilityFacadeImplTest {
     @Test
     @DisplayName("非法参数立即失败，不退化成空结果")
     void 参数非法立即失败() {
-        assertThatThrownBy(() -> facade.visibleProjects(0L, USER_ID, 10))
+        assertThatThrownBy(() -> facade.visibleProjects(-1L, USER_ID, 10))
                 .isInstanceOf(NexoraException.class)
                 .extracting(exception -> ((NexoraException) exception).getErrorCode())
                 .isEqualTo(ProjectApiErrorCode.API_DEPENDENCY_MISSING);
@@ -189,6 +193,28 @@ class ProjectVisibilityFacadeImplTest {
                 .isInstanceOf(NexoraException.class);
         assertThatThrownBy(() -> facade.isProjectVisible(TENANT_ID, USER_ID, 0L))
                 .isInstanceOf(NexoraException.class);
+        verifyNoInteractions(guard, projectRepository);
+    }
+
+    @Test
+    @DisplayName("O-19：租户 0 是合法入参，返回空集且不查库")
+    void 租户零返回空集() {
+        // 决议（2026-09-26）：允许租户 0 查询，返回空集。
+        // 断言「不查库」是刻意的——空集是**平台租户下确实没有项目**这个事实，
+        // 而不是「查询恰好返回空」的巧合。若实现改成透传查询，
+        // 在租户 0 下会意外读到「所有无租户归属的行」（如果有），那是越权形状
+        VisibleProjects visible = facade.visibleProjects(PLATFORM_TENANT_ID, USER_ID, 10);
+
+        assertThat(visible.unrestricted())
+                .as("必须返回受限空集，而不是 all()——all() 会让调用方查出全库项目")
+                .isFalse();
+        assertThat(visible.projectIds()).isEmpty();
+        assertThat(visible.truncated())
+                .as("空集不是「被截断」的结果，截断标记不能置位")
+                .isFalse();
+        // 与 isProjectVisible 必须一致，否则出现「列表空、详情却能打开」的静默越权
+        assertThat(facade.isProjectVisible(PLATFORM_TENANT_ID, USER_ID, 11L)).isFalse();
+
         verifyNoInteractions(guard, projectRepository);
     }
 

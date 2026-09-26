@@ -22,10 +22,10 @@
 | **O-14** | **M05 的表迁到 `audit` schema** | ✅ **已完成**（`V503` 迁移 + 守卫测试）。⚠️ 原与助手建议相反（助手建议接受现状）—— **按项目方决定执行** |
 | **O-16** | **加**（`Result.failure` 支持可选 `data`） | ✅ **已完成**（2026-09-26）。实施范围**超出原文**：只改 `Result` 无效，异常链路才是错误响应的唯一出口 —— 见 §O-16 的「实施记录」 |
 | **O-21** | **确认方案 A**（平台级建账号接口） | 已实现并端到端验证 |
-| **O-19** | **允许**租户 0 查询项目/需求 | 需消除「同一模块两种行为」 |
+| **O-19** | **允许**租户 0 查询项目/需求 | ✅ **已完成**（2026-09-26）。影响面比原文大：21 处参数校验（M06/M07/M08），且是平台管理员照手册的必经路径 —— 见 §O-19 的「实施记录」 |
 | **O-1** | **改为从会话推导租户**，**现在就开始做** | ✅ **已完成**（2026-09-26）。⚠️ 与助手原建议（承认请求头为正式契约）**相反** —— **按项目方决定执行** |
 | **O-2** | **保留** Flyway `out-of-order`，文档注明原因 | |
-| **O-15** | **允许** `CUSTOM` 数据范围 | 需实现语义 + 补 O-39 的守卫测试 |
+| **O-15** | **允许** `CUSTOM` 数据范围 | ✅ **已完成**（2026-09-26）。原描述「改为折叠为仅本人」只说了 IAM 一侧 —— 见 §O-15 的「实施记录」。CUSTOM 的**最终语义**仍待定 |
 | **O-22** | 错误里带上具体状态值 | **已实现** |
 | **O-28** | 新建项目表单**改成选择器** | |
 | **O-25 遗留** | **给可见项目列表项也加 `governor`** | |
@@ -237,20 +237,69 @@ M07 的 V701 已实测踩到这个坑）。V503 里同时重发了 `core` 与 `a
 
 ---
 
-### O-15　CUSTOM 数据范围的语义（已修复为 fail-closed，但语义本身未定）
+### O-15　CUSTOM 数据范围的语义 —— ✅ 已解决（2026-09-26）
 
-**现状**：`DataScopeType.CUSTOM` 的 Javadoc 说「自定义表达式，第一阶段不实现解析（决策 D12）」。
+> **决议（项目方，2026-09-26）**：**两份结论都保留，但钉死它们的分工**——
+> IAM 侧继续折叠为 `SELF`（收窄），M06 侧继续对字面量 `CUSTOM` 抛
+> `PROJECT_DATA_SCOPE_UNSUPPORTED`。**不删除 M06 的分支**，并把分工写成守卫测试。
+
+**原现状**：`DataScopeType.CUSTOM` 的 Javadoc 说「自定义表达式，第一阶段不实现解析（决策 D12）」。
 原实现把它与 `ALL` 一起折叠成「全部数据」——这是**权限放大**：配置为自定义范围的角色
 实际拿到全租户数据，配置者从界面看不出。已改为折叠为「仅本人」（fail-closed）。
 
-**但语义本身仍待定**：CUSTOM 要么实现解析（自定义企业/部门集合），
+**原问题**：CUSTOM 要么实现解析（自定义企业/部门集合），
 要么**在分配时就拒绝**（不允许把角色配成 CUSTOM）。
 现在的 fail-closed 是「能分配但效果收窄」，用户会困惑「为什么配了却看不到数据」。
 
-**建议**：第一阶段**在分配时拒绝 CUSTOM**（`IAM_DATA_SCOPE_INVALID`），
+**原建议**：第一阶段**在分配时拒绝 CUSTOM**（`IAM_DATA_SCOPE_INVALID`），
 比「配了但收窄」更诚实。等真要支持自定义范围时再实现解析。
 
-**需要你定**：拒绝分配，还是实现解析。
+---
+
+#### 实施记录（2026-09-26）
+
+**⚠️ 本条原文描述「已改为折叠为『仅本人』」时，只说了 IAM 一侧。真相是折叠只发生在 IAM。**
+
+`DataScopeResolver`（`Nexora_IAM/.../domain/service/DataScopeResolver.java:71`）把
+`CUSTOM` 折叠成 `DataScope.self(userId)`，而 `DataScope.self` 构造的快照
+**`type()` 恒为 `"SELF"`** —— `CUSTOM` 这个字面量**根本没有走出 IAM 模块**。
+
+与此同时 M06 的 `ProjectVisibilityResolver`（`:99-103`）仍保留
+「`CUSTOM` 不受支持」的分支并抛 `PROJECT_DATA_SCOPE_UNSUPPORTED`。
+于是同一条规则在仓库里有**两份结论**：
+
+| 位置 | 对 `CUSTOM` 的行为 | 失败方向 |
+|---|---|---|
+| IAM `DataScopeResolver` | 折叠为 `SELF`（静默收窄） | 更严（可见数据比预期少） |
+| M06 `ProjectVisibilityResolver` | 抛 `PROJECT_DATA_SCOPE_UNSUPPORTED`（403） | 更严（直接报错） |
+
+**两份各自都是对的，且失败方向都指向「更严」——因此不会互相抵消。**
+这正是 O-24 / O-25 / O-33 同源的「两份来源」形态，而
+`ProjectVisibilityFacadeIntegrationTest` 用 `MockitoBean` 把 IAM 侧整个换掉了，
+所以它测不出这个组合问题。
+
+**决议理由（为什么两份都保留）**：
+- **删 M06 的分支 = 抽掉纵深防御的最后一层。** 唯一的屏障就只剩 IAM 的 `switch`；
+  那条 `switch` 一旦被人改成原样透传 `CUSTOM`，M06 会**静默**把它当成未知输入。
+- **反过来，M06 的分支也不能改成 `ALL`。** 那会在 IAM 折叠失效时静默放行全租户——
+  与 O-15 原文要防的「权限放大」是同一个形状。
+- **两层职责不同**：IAM 是唯一知道角色配置的地方（它负责**收窄**）；
+  M06 是「未知类型兜底」（它负责**拒绝**）。不可互换。
+
+**原文建议的「分配时拒绝 CUSTOM」本轮未实施**：那会改变 IAM 的分配语义
+（用户在界面上配置角色时会直接被拒），属**契约变更**，需要契约先行。
+本轮只消除「两份结论可能被误改」的风险，不改变对外可见行为。
+
+| # | 改动 | 位置 |
+|---|---|---|
+| 1 | 新增守卫测试：IAM 折叠为 `SELF` 且带主体标识 / M06 对折叠快照正常解析 / M06 对字面量 `CUSTOM` 仍拒绝 | `Nexora_App/src/test/java/com/nexora/project/DataScopeCustomContractTest.java`（3 用例） |
+
+**核对依据**：`ProjectVisibilityResolver.java:99-103`、`DataScopeResolver.java:71`、
+`DataScope.self(...)`（`type` 恒为 `SELF`）、`IamQueryFacadeImpl.toDataScopeSnapshot():129-135`。
+核对日期 2026-09-26。
+
+**仍需你定的**：CUSTOM 的**最终语义**（第一阶段在分配时拒绝，还是实现解析）——
+本轮的决议只解决「两份结论的分工」，不回答「CUSTOM 该不该存在」。
 
 ---
 
@@ -485,9 +534,12 @@ M07 的 V701 已实测踩到这个坑）。V503 里同时重发了 `core` 与 `a
 
 ---
 
-### O-19　M07 需求列表在租户 0 下 500，且 M06 模块内行为不一致
+### O-19　M07 需求列表在租户 0 下 500，且 M06 模块内行为不一致 —— ✅ 已解决（2026-09-26）
 
-**现状**（2026-09-22 联调，修复 O-18 之后实测）：
+> **决议（项目方，2026-09-26）**：**允许查询，租户 0 返回空集**。
+> 项目方另确认重复的参数校验实现「**一并上提 Core**」。
+
+**原现状**（2026-09-22 联调，修复 O-18 之后实测）：
 
 ```
 GET /api/v1/requirements?page=1&pageSize=5   （X-Tenant-Id: 0）
@@ -510,13 +562,59 @@ GET /api/v1/requirements?page=1&pageSize=5   （X-Tenant-Id: 0）
 **影响面**：平台管理员（租户 0）打开需求列表会 500。
 普通租户不受影响。严重度低于 O-18，但属真实缺陷。
 
-**建议**：
-1. 明确「租户 0 是否允许查询项目/需求」：
-   - 若允许 → M06 的门面接受 0（返回空集或平台级视图），与自己的控制器对齐
-   - 若不允许 → 改**显式 400 + 语义正确的错误码**，而不是 500
-2. 无论选哪种，**M06 的控制器与门面必须对同一输入给出一致行为**
+---
 
-**需要你定**：租户 0 是否允许查询项目/需求。
+#### 实施记录（2026-09-26）
+
+**⚠️ 影响面比原文写的大得多 —— 不是「M06 一处」，而是三个模块共 21 处。**
+
+原文只提到 M06 的门面。实际排查发现 `requirePositive(tenantId, ...)` 共 **21 处**：
+
+| 模块 | 处数 |
+|---|---|
+| `Nexora_Project` | 10（`ProjectVisibilityFacadeImpl` 2 + `ProjectQueryFacadeImpl` 8） |
+| `Nexora_Requirement` | 4 |
+| `Nexora_Task` | 7 |
+
+**而且这不是边界情况，是运维照手册操作的必经路径**：
+1. `PlatformAdminBootstrapInitializer` 创建的平台管理员账号**归属租户 0**；
+2. 它的启动日志**明确指引**「登录时用请求头 X-Tenant-Id 指定 0」；
+3. `PLATFORM_ADMIN` 持有 `project:` / `requirement:` / `task:` 前缀
+   （`IamPermissionCatalog`），因此权限拦截**放行**，请求会真正走到业务层。
+
+**为什么选「允许」而不是「统一拒绝」**：
+- `0` 是**合法租户标识**（`Role.PLATFORM_TENANT_ID = 0L`），
+  `TenantContext.requireId()` 本就接受它（只拒绝 null / 空白 / 非数字）；
+- 「租户 0 下的项目集合」语义就是**空集**（项目行恒带真实租户 id），不是错误；
+- 原实现的错误码与 HTTP 状态**都指向错误的排查方向**——
+  `*_API_DEPENDENCY_MISSING` 的语义是「跨模块依赖不可用」、`500` 的语义是「服务端故障」，
+  真实原因却是「入参被本模块拒绝」。
+
+**顺带消除的重复实现**：4 个门面实现类里各有一份 **byte-identical** 的
+`requirePositive` + `missing()`（仅错误码不同），属 AGENTS.md 禁止的
+「同一规则两套实现」，且**违规时不报错**。本轮上提到 Core。
+
+| # | 改动 | 位置 |
+|---|---|---|
+| 1 | 新建 `FacadeSupport`：`requirePositive`（主键 >0）/ `requireNonNegative`（租户 >=0）/ `requireNotEmpty` + `NexoraErrorFactory` 回调 | `Nexora_Core/.../application/FacadeSupport.java` |
+| 2 | `tenantId` 校验改用 `requireNonNegative`，租户 0 直接返回 `VisibleProjects.none()` | `Nexora_Project/.../infrastructure/ProjectVisibilityFacadeImpl.java` |
+| 3 | `isProjectVisible` 对租户 0 返回 `false`（与列表一致，避免「列表空、详情却能打开」的静默越权） | 同上 |
+| 4 | 删除 4 份本地 `requirePositive`，各模块提供 `本模块错误()` 工厂 | M06 ×2 / M07 / M08 门面实现类 |
+| 5 | 21 处调用改为 `FacadeSupport.*` | `Nexora_Project`（10）/ `Nexora_Requirement`（4）/ `Nexora_Task`（7） |
+| 6 | 守卫测试改为**断言目标行为**（租户 0 必须 200 + 空集） | `Nexora_App/src/test/java/com/nexora/project/TenantZeroReadContractTest.java`（2 用例） |
+
+**明确区分「已消除」与「仍存在」**：
+
+| 项 | 状态 |
+|---|---|
+| 租户 0 下项目/需求/任务读接口返回 500 | ✅ 已消除（现返回 200 + 空集） |
+| M06 控制器与门面对租户 0 行为不一致 | ✅ 已消除（两者都接受） |
+| 4 份重复的 `requirePositive` | ✅ 已消除（上提 Core） |
+| `*_API_DEPENDENCY_MISSING` 错误码语义错位 | ⬜ **仍存在**——租户 0 现在不再触发它，但其它入参非法（如 `projectId <= 0`）仍用它配 500。改成 400 + 语义正确的错误码属**契约变更**，需契约先行 |
+
+**核对依据**：`Role.java:30`、`TenantContext.requireId()`、`IamPermissionCatalog`、
+`PlatformAdminBootstrapInitializer`、`VisibleProjects`（记录类 Javadoc 明确「空集合是正常结果」）。
+核对日期 2026-09-26。
 
 ---
 

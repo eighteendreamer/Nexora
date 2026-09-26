@@ -1,5 +1,6 @@
 package com.nexora.project.infrastructure;
 
+import com.nexora.core.application.FacadeSupport;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.project.api.ProjectApiErrorCode;
 import com.nexora.project.api.ProjectCycleSnapshot;
@@ -82,8 +83,8 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public Optional<ProjectSnapshot> findById(long tenantId, long projectId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
+        FacadeSupport.requirePositive(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
         return projectRepository
                 .findByIdVisible(tenantId, projectId, ProjectVisibility.all())
                 .map(ProjectQueryFacadeImpl::toSnapshot);
@@ -92,7 +93,7 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public List<ProjectSnapshot> findAllByIds(long tenantId, Collection<Long> projectIds) {
-        requirePositive(tenantId, "tenantId");
+        FacadeSupport.requirePositive(tenantId, "tenantId", 本模块错误());
         if (projectIds == null || projectIds.isEmpty()) {
             throw missing("projectIds 不能为空");
         }
@@ -112,9 +113,9 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public Optional<String> projectRoleOf(long tenantId, long projectId, long employeeId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
-        requirePositive(employeeId, "employeeId");
+        FacadeSupport.requirePositive(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
+        FacadeSupport.requirePositive(employeeId, "employeeId", 本模块错误());
         return memberRepository
                 .find(tenantId, projectId, employeeId)
                 .filter(ProjectMember::isActive)
@@ -124,8 +125,8 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public boolean isProjectWritable(long tenantId, long projectId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
+        FacadeSupport.requirePositive(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
         // 项目不存在时返回 false（而不是抛异常）：调用方问的是「能不能写」，
         // 「项目不存在」与「项目已归档」对它的处理都是「不能写」
         return projectRepository
@@ -137,8 +138,8 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public List<ProjectMemberSnapshot> membersOf(long tenantId, long projectId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
+        FacadeSupport.requirePositive(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
         return memberRepository.findByProject(tenantId, projectId, MemberStatus.ACTIVE).stream()
                 .sorted(Comparator.comparingInt(
                                 (ProjectMember member) -> roleRank(member.role()))
@@ -151,8 +152,8 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public List<ProjectLabelSnapshot> labelsOf(long tenantId, long projectId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
+        FacadeSupport.requirePositive(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
         return labelRepository.findByProject(tenantId, projectId).stream()
                 .map(label -> new ProjectLabelSnapshot(
                         label.id(),
@@ -166,8 +167,8 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public List<ProjectCycleSnapshot> cyclesOf(long tenantId, long projectId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
+        FacadeSupport.requirePositive(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
         return cycleRepository.findByProject(tenantId, projectId).stream()
                 .sorted(Comparator.comparing(
                                 (ProjectCycle cycle) -> cycle.dateRange().start(),
@@ -186,8 +187,8 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public long countByOrganization(long tenantId, long organizationId, String status) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(organizationId, "organizationId");
+        FacadeSupport.requirePositive(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(organizationId, "organizationId", 本模块错误());
         return projectRepository.countByOrganization(
                 tenantId, organizationId, projectStatusOf(status));
     }
@@ -267,16 +268,15 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
     }
 
     /**
-     * 断言标识为正数。
+     * 本模块的错误码工厂，供 {@link FacadeSupport} 构造入参错误。
      *
-     * @param value 标识
-     * @param name  参数名（错误信息里用）
-     * @throws NexoraException 标识非正数
+     * <p>校验逻辑上提到 Core 后，各模块只提供「用哪个错误码」——
+     * 错误码按模块区分是刻意的：它要能回答「是哪个模块的门面拒绝了这次调用」。
+     *
+     * @return 本模块的错误码工厂
      */
-    private static void requirePositive(long value, String name) {
-        if (value <= 0) {
-            throw missing(name + " 必须为正数：" + value);
-        }
+    private static FacadeSupport.NexoraErrorFactory 本模块错误() {
+        return ProjectQueryFacadeImpl::missing;
     }
 
     /**

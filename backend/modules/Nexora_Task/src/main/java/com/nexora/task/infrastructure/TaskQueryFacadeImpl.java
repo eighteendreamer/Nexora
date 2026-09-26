@@ -1,5 +1,6 @@
 package com.nexora.task.infrastructure;
 
+import com.nexora.core.application.FacadeSupport;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.task.api.TaskApiErrorCode;
@@ -94,8 +95,8 @@ public class TaskQueryFacadeImpl implements TaskQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public Optional<TaskSnapshot> findById(long tenantId, long taskId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(taskId, "taskId");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(taskId, "taskId", 本模块错误());
         return taskRepository.findByIdVisible(tenantId, taskId, visibilityAll())
                 .map(TaskQueryFacadeImpl::toSnapshot);
     }
@@ -103,7 +104,7 @@ public class TaskQueryFacadeImpl implements TaskQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public List<TaskSnapshot> findAllByIds(long tenantId, Collection<Long> taskIds) {
-        requirePositive(tenantId, "tenantId");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
         if (taskIds == null || taskIds.isEmpty()) {
             throw missing("taskIds 不能为空");
         }
@@ -121,9 +122,9 @@ public class TaskQueryFacadeImpl implements TaskQueryFacade {
     @Transactional(readOnly = true)
     public List<TaskSnapshot> findByProject(
             long tenantId, long projectId, String status, int limit) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
-        requirePositive(limit, "limit");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
+        FacadeSupport.requirePositive(limit, "limit", 本模块错误());
         List<TaskStatus> statuses = statusesOf(status);
         if (statuses != null && statuses.isEmpty()) {
             // 未知状态：返回空列表而不是抛错（契约 §13.1）
@@ -137,8 +138,8 @@ public class TaskQueryFacadeImpl implements TaskQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public boolean isTaskWritable(long tenantId, long taskId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(taskId, "taskId");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(taskId, "taskId", 本模块错误());
         Optional<Task> found =
                 taskRepository.findByIdVisible(tenantId, taskId, visibilityAll());
         if (found.isEmpty()) {
@@ -162,9 +163,9 @@ public class TaskQueryFacadeImpl implements TaskQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public List<TaskSnapshot> findByRequirement(long tenantId, long requirementId, int limit) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(requirementId, "requirementId");
-        requirePositive(limit, "limit");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(requirementId, "requirementId", 本模块错误());
+        FacadeSupport.requirePositive(limit, "limit", 本模块错误());
         List<Long> taskIds = linkRepository.taskIdsOfRequirement(tenantId, requirementId);
         if (taskIds.isEmpty()) {
             return List.of();
@@ -181,9 +182,9 @@ public class TaskQueryFacadeImpl implements TaskQueryFacade {
     @Transactional(readOnly = true)
     public List<TaskWorkLogSnapshot> workLogsOf(
             long tenantId, long projectId, String fromDate, String toDate, int limit) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
-        requirePositive(limit, "limit");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
+        FacadeSupport.requirePositive(limit, "limit", 本模块错误());
         LocalDate from = parseDate(fromDate, "fromDate");
         LocalDate to = parseDate(toDate, "toDate");
         if (from.isAfter(to)) {
@@ -203,8 +204,8 @@ public class TaskQueryFacadeImpl implements TaskQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public long countByProject(long tenantId, long projectId, String status) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
         TaskStatus single = statusOf(status);
         if (status != null && !status.isBlank() && single == null) {
             // 未知状态：返回 0 而不是抛错（与 findByProject 同一取舍）
@@ -410,16 +411,15 @@ public class TaskQueryFacadeImpl implements TaskQueryFacade {
     }
 
     /**
-     * 断言标识为正数。
+     * 本模块的错误工厂，供 {@link FacadeSupport} 的参数校验回调使用。
      *
-     * @param value 标识
-     * @param name  参数名（错误信息里用）
-     * @throws NexoraException 标识非正数
+     * <p>把「怎么造异常」交给调用模块自己决定，{@code FacadeSupport} 只负责
+     * 「什么算非法值」这一条规则——避免每个门面各抄一份校验逻辑。
+     *
+     * @return 错误工厂
      */
-    private static void requirePositive(long value, String name) {
-        if (value <= 0) {
-            throw missing(name + " 必须为正数：" + value);
-        }
+    private static FacadeSupport.NexoraErrorFactory 本模块错误() {
+        return TaskQueryFacadeImpl::missing;
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.nexora.project.infrastructure;
 
+import com.nexora.core.application.FacadeSupport;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.project.api.ProjectApiErrorCode;
 import com.nexora.project.api.ProjectVisibilityFacade;
@@ -37,9 +38,21 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p><strong>结果是状态无关的</strong>：可见性回答「能看见哪些项目」，与项目是否归档无关
  * （归档项目仍可读）。调用方需要「只看进行中」时自行叠加状态条件。
+ *
+ * <h2>租户 0 的处理（O-19 决议）</h2>
+ *
+ * <p>{@code tenantId = 0} 是<strong>合法入参</strong>，返回空集。
+ * 该决议同时消除了本模块内部的一处不自洽：{@code ProjectController} 走
+ * {@code TenantContext.requireId()}，它本就接受 0（只拒绝 null / 空白 / 非数字），
+ * 而本门面此前用 {@code requirePositive} 拒绝 0——<strong>同一个模块对同一个输入
+ * 给出两种行为</strong>，调用方无从预期。
  */
 @Component
 public class ProjectVisibilityFacadeImpl implements ProjectVisibilityFacade {
+
+    /** 平台保留租户标识，与 {@code Role.PLATFORM_TENANT_ID} 一致。 */
+    private static final long PLATFORM_TENANT_ID = 0L;
+
 
     private final ProjectAccessGuard guard;
     private final ProjectRepository projectRepository;
@@ -59,10 +72,25 @@ public class ProjectVisibilityFacadeImpl implements ProjectVisibilityFacade {
     @Override
     @Transactional(readOnly = true)
     public VisibleProjects visibleProjects(long tenantId, long userId, int limit) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(userId, "userId");
+        // O-19：tenantId 允许为 0（平台保留租户）。平台管理员是归属租户 0 的真实账号，
+        // 它持有 project: 前缀因此会真正走到这里；而「租户 0 下的项目集合」语义是
+        // **空集**（项目必属于某个真实租户），不是一个错误——报 500 会把
+        // 「本来就没有数据」伪装成「服务端故障」
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(userId, "userId", 本模块错误());
         if (limit <= 0) {
             throw missing("limit 必须为正数：" + limit);
+        }
+        if (tenantId == PLATFORM_TENANT_ID) {
+            // 平台保留租户下没有任何项目（项目行恒带真实租户 id），直接返回空集，
+            // 不去查库——也就不会依赖「查询恰好返回空」这个巧合。
+            //
+            // 用 none()（unrestricted=false + 空 id 列表）而不是 all()：
+            // all() 的语义是「不加项目过滤」，那会让调用方查出**全库**项目，
+            // 是明确的越权形状。而 none() 按 VisibleProjects 的契约本身就是
+            // 「正常结果、不是降级」（见该记录类 Javadoc），与这里要表达的
+            // 「确实没有项目」一致。截断标记也不该置位——空集不是被截断的结果
+            return VisibleProjects.none();
         }
         ProjectVisibility visibility = guard.visibilityOf(tenantId, userId);
         if (visibility.unrestricted()) {
@@ -84,9 +112,15 @@ public class ProjectVisibilityFacadeImpl implements ProjectVisibilityFacade {
     @Override
     @Transactional(readOnly = true)
     public boolean isProjectVisible(long tenantId, long userId, long projectId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(userId, "userId");
-        requirePositive(projectId, "projectId");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(userId, "userId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
+        if (tenantId == PLATFORM_TENANT_ID) {
+            // 与 visibleProjects 同一判断：租户 0 下不可能存在项目，
+            // 因此任何 projectId 都不可见。两处必须一致，
+            // 否则「列表空、详情却能打开」——一个静默的越权形状
+            return false;
+        }
         return projectRepository.isVisible(tenantId, projectId, guard.visibilityOf(tenantId, userId));
     }
 
@@ -130,16 +164,15 @@ public class ProjectVisibilityFacadeImpl implements ProjectVisibilityFacade {
     }
 
     /**
-     * 断言标识为正数。
+     * 本模块的错误码工厂，供 {@link FacadeSupport} 构造入参错误。
      *
-     * @param value 标识
-     * @param name  参数名（错误信息里用）
-     * @throws NexoraException 标识非正数
+     * <p>校验逻辑上提到 Core 后，各模块只提供「用哪个错误码」——
+     * 错误码按模块区分是刻意的：它要能回答「是哪个模块的门面拒绝了这次调用」。
+     *
+     * @return 本模块的错误码工厂
      */
-    private static void requirePositive(long value, String name) {
-        if (value <= 0) {
-            throw missing(name + " 必须为正数：" + value);
-        }
+    private static FacadeSupport.NexoraErrorFactory 本模块错误() {
+        return ProjectVisibilityFacadeImpl::missing;
     }
 
     /**

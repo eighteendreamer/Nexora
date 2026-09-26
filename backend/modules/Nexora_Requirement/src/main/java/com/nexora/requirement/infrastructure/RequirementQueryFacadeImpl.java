@@ -1,5 +1,6 @@
 package com.nexora.requirement.infrastructure;
 
+import com.nexora.core.application.FacadeSupport;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.requirement.api.RequirementApiErrorCode;
@@ -71,8 +72,8 @@ public class RequirementQueryFacadeImpl implements RequirementQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public Optional<RequirementSnapshot> findById(long tenantId, long requirementId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(requirementId, "requirementId");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(requirementId, "requirementId", 本模块错误());
         return requirementRepository
                 .findByIdVisible(tenantId, requirementId, visibilityAll())
                 .map(RequirementQueryFacadeImpl::toSnapshot);
@@ -81,7 +82,7 @@ public class RequirementQueryFacadeImpl implements RequirementQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public List<RequirementSnapshot> findAllByIds(long tenantId, Collection<Long> requirementIds) {
-        requirePositive(tenantId, "tenantId");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
         if (requirementIds == null || requirementIds.isEmpty()) {
             throw missing("requirementIds 不能为空");
         }
@@ -101,8 +102,8 @@ public class RequirementQueryFacadeImpl implements RequirementQueryFacade {
     @Transactional(readOnly = true)
     public List<RequirementSnapshot> findByProject(
             long tenantId, long projectId, String status, int limit) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(projectId, "projectId");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(projectId, "projectId", 本模块错误());
         if (limit <= 0) {
             throw missing("limit 必须为正数：" + limit);
         }
@@ -139,8 +140,8 @@ public class RequirementQueryFacadeImpl implements RequirementQueryFacade {
     @Override
     @Transactional(readOnly = true)
     public boolean isRequirementWritable(long tenantId, long requirementId) {
-        requirePositive(tenantId, "tenantId");
-        requirePositive(requirementId, "requirementId");
+        FacadeSupport.requireNonNegative(tenantId, "tenantId", 本模块错误());
+        FacadeSupport.requirePositive(requirementId, "requirementId", 本模块错误());
         Optional<Requirement> found =
                 requirementRepository.findByIdVisible(tenantId, requirementId, visibilityAll());
         if (found.isEmpty()) {
@@ -246,16 +247,15 @@ public class RequirementQueryFacadeImpl implements RequirementQueryFacade {
     }
 
     /**
-     * 断言标识为正数。
+     * 本模块的错误工厂，供 {@link FacadeSupport} 的参数校验回调使用。
      *
-     * @param value 标识
-     * @param name  参数名（错误信息里用）
-     * @throws NexoraException 标识非正数
+     * <p>把「怎么造异常」交给调用模块自己决定，{@code FacadeSupport} 只负责
+     * 「什么算非法值」这一条规则——避免每个门面各抄一份校验逻辑。
+     *
+     * @return 错误工厂
      */
-    private static void requirePositive(long value, String name) {
-        if (value <= 0) {
-            throw missing(name + " 必须为正数：" + value);
-        }
+    private static FacadeSupport.NexoraErrorFactory 本模块错误() {
+        return RequirementQueryFacadeImpl::missing;
     }
 
     /**

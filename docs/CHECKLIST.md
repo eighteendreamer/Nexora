@@ -82,15 +82,32 @@
 
 ---
 
-### [ ] 4. O-19　租户 0 是否允许查询项目/需求？
+### [x] 4. O-19　租户 0 是否允许查询项目/需求？　✅ **已执行（2026-09-26）**
 
-**现状**：`GET /requirements`（租户 0）返回 500；\*\*且 M06 自己的 `GET /projects` 返回 200，
+**原现状**：`GET /requirements`（租户 0）返回 500；\*\*且 M06 自己的 `GET /projects` 返回 200，
 
 而它的门面拒绝 0\** —— 同一模块两种行为。
 
 **我的建议**：允许则门面接受 0；不允许则改**显式 400 + 语义正确的错误码**。
 
 **请回**：`允许` √/ `不允许`
+
+**✅ 已执行**：**允许查询，租户 0 返回空集**。
+
+**⚠️ 实施范围比本条原文大得多**：不是「M06 的门面一处」，而是三个模块共 **21 处**
+`requirePositive(tenantId, ...)`（M06 10 / M07 4 / M08 7）。而且这**不是边界情况**——
+平台管理员账号**归属租户 0**，启动日志**明确指引**运维用 `X-Tenant-Id: 0` 登录，
+且 `PLATFORM_ADMIN` 持有 `project:` / `requirement:` / `task:` 前缀，权限拦截会放行。
+**这是运维照手册操作的必经路径。**
+
+顺带消除 4 个门面实现类里**各一份 byte-identical** 的 `requirePositive` + `missing()`
+（AGENTS.md 禁止的「同一规则两套实现」，且违规时不报错）——上提到 Core 的
+`FacadeSupport`，`tenantId` 校验改用只拒负数的 `requireNonNegative`。
+
+守卫测试 `TenantZeroReadContractTest`（2 用例）**断言目标行为**：租户 0 下项目列表与
+需求列表都必须 **200 + 空集**，且项目详情不可见（避免「列表空、详情却能打开」的静默越权）。
+
+详见 [`OPEN-DECISIONS.md` §O-19「实施记录」](OPEN-DECISIONS.md)。
 
 ---
 
@@ -131,11 +148,29 @@
 
 ---
 
-### [ ] 7. O-15　`CUSTOM` 数据范围的语义
+### [x] 7. O-15　`CUSTOM` 数据范围的语义　✅ **已执行（2026-09-26，分工已钉死；最终语义仍待定）**
 
-**现状**：已 fail-closed，&#x4F46;**「要不要允许 CUSTOM」本身未定**。
+**原现状**：已 fail-closed，&#x4F46;**「要不要允许 CUSTOM」本身未定**。
 
 **请回**：`允许` √/ `不允许（保持 fail-closed）`
+
+**✅ 已执行**：**两份结论都保留，分工钉死**——IAM 继续折叠为 `SELF`（收窄），
+M06 继续对字面量 `CUSTOM` 抛 `PROJECT_DATA_SCOPE_UNSUPPORTED`（拒绝）。
+**不删除 M06 的分支**：它是纵深防御的最后一层，删掉后唯一屏障就只剩 IAM 的 `switch`。
+
+**⚠️ 本条原文说「已改为折叠为『仅本人』」，但折叠只发生在 IAM 一侧。**
+`DataScopeResolver` 把 `CUSTOM` 折叠成 `DataScope.self(userId)`，而 `DataScope.self`
+构造的快照 `type()` **恒为 `"SELF"`**——`CUSTOM` 字面量**根本没有走出 IAM 模块**。
+于是 M06 的 CUSTOM 分支在**生产路径上不可达**，而两份结论**各自单测都过**、
+`ProjectVisibilityFacadeIntegrationTest` 又用 `MockitoBean` 换掉了 IAM 侧，测不出这个组合。
+
+守卫测试 `DataScopeCustomContractTest`（3 用例）钉死三件事：IAM 确实折叠且带主体标识、
+M06 对折叠后的快照能正常解析、M06 对字面量 `CUSTOM` 仍拒绝。
+
+**⬜ 仍待你定的**：`CUSTOM` 的**最终语义**——第一阶段在分配时拒绝，还是实现解析。
+本轮只解决「两份结论的分工」，不回答「CUSTOM 该不该存在」。
+
+详见 [`OPEN-DECISIONS.md` §O-15「实施记录」](OPEN-DECISIONS.md)。
 
 ---
 
