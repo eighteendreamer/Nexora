@@ -50,16 +50,35 @@ public record Result<T>(
 
 ### 1.2 分页
 
-**统一用 `PageSlice<T>`**（`com.nexora.core.common.pagination.PageSlice`）：
+> **⚠️ 本节原写「统一用 `PageSlice<T>`，字段名是 `items` 不是 `records`」，是错的。**
+> 2026-09-26 核实后改写为下面两张表——**这两种形状在 M08 里都存在，但用在不同场景**，
+> 不是一个「对」一个「错」。
 
-```java
-public record PageSlice<T>(List<T> items, long total, int pageNumber, int pageSize) { }
-```
+**两种形状，按场景区分**（不是二选一）：
+
+| 场景 | 线上字段 | 类型 | 例 |
+|---|---|---|---|
+| **普通分页列表** | `records` / `page` / `pageSize` / `total` | `PageResult<T>`（`core.common.response`） | 任务列表 §3.2、缺陷列表 §3.4、工时列表 §6.x |
+| **嵌套在其它资源下的集合** | `items`（+ 外层自己的字段） | 各接口自定义的嵌套结构 | 评论分页 §6.1、任务树 §5.3 |
+
+**为什么是 `PageResult` 而不是 `PageSlice`**（核实依据，2026-09-26）：
+
+- `PageSlice<T>(items, total, pageNumber, pageSize)` 是**应用层/服务层的内部类型**
+  ——全仓库 **没有任何 `Result<PageSlice<...>>`**（`grep 'Result<PageSlice' backend/modules/` = **0 命中**）；
+- `PageResult<T>(records, page, pageSize, total)` 才是**上线类型**，M06/M07/M08 一致
+  （`grep 'Result<PageResult' ≥ 6 命中`）。它对应实施文档 §45 的示例，**字段名就是 `records`**；
+- 前端 `lib/api-client.ts` 的 `PageResult<T>` 也是 `records`。
+
+**因此 M07 的 D60 判反了**：它写「`items`（Core 的 `PageSlice` 如此） vs `records`
+（§45 的示例如此，但与既有代码不一致）」——实际上 `PageSlice` **不是**线上形状，
+而 `PageResult`/`records` **恰恰是与既有代码一致的那个**。
+本节旧文字据此把 `items` 写成「最容易写错的一处」，方向的搞反的。
+**已同步更正 M07 契约 §1.3 的 D60 行**（见那边的注记）。
 
 | 约定 | 值 |
 |---|---|
-| **字段名是 `items`，不是 `records`** | 决策 **D60**（M07 已定）。**这是最容易写错的一处** |
-| 请求参数 | `pageNumber`（1-based）、`pageSize` |
+| **列表反序列化用 `records`；树/评论这类嵌套集合用 `items`** | 二者并存，**不要互相替换** |
+| 请求参数 | `page`（1-based）、`pageSize`（**注意：不是 `pageNumber`**） |
 | `pageSize` 上限 | **100**（配置项 `nexora.task.list.max-page-size`） |
 | `pageSize <= 0` | **400**（`TASK_PAGE_SIZE_INVALID`）——**不提供「-1 = 全量」** |
 | `total` | 满足条件的**总数**（不是本页条数） |
@@ -886,6 +905,14 @@ GET /api/v1/projects/{projectId}/tasks/board
 | 权限点 | `task:view` |
 
 **查询参数**：`cycleId`（可选，迭代看板）/ `assigneeEmployeeId`（可选，泳道）
+
+> **★ 本接口没有 `reporterEmployeeId`**（也没有 `status` / `taskType`）——
+> 这是**刻意的**：看板按状态分列，不需要 `status` 过滤；而「我提的」
+> 依赖 `reporterEmployeeId`，**本项目内看板不提供**。
+> 因此 `07-ui-pages.md` §4.3 的看板**不渲染**「我提的」快捷筛选
+> （渲染一个点了不生效的按钮比不渲染更糟）。
+> **不要为了让前端能筛而做前端过滤**：那样只筛当前页（`pageSize=100`），
+> `total` 也会与实际条数不符。
 
 **响应**：**扁平列表**（同 §3.2 的列表项形状）+ 额外的 `cycle` 信息。
 

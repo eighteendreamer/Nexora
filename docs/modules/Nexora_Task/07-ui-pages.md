@@ -53,7 +53,7 @@ frontend/src/modules/task/
 ├── api.ts                    接口封装（每个端点一个函数）
 ├── routes.tsx                模块自身路由（/tasks、/tasks/:taskId）
 ├── task-tabs.ts              贡献给项目详情页的 2 个 Tab
-├── task-routes.tsx           贡献给项目详情页的 2 条子路由
+├── task-routes.tsx           贡献给项目详情页的 3 条子路由（board / issues / tasks/tree）
 ├── hooks/                    TanStack Query 封装（12 组）
 ├── components/               跨页面组件（约 18 个）
 └── pages/                    5 个页面
@@ -115,6 +115,7 @@ import { RequirePermission } from "@/app/permissions/RequirePermission";
 import { TASK_PERMISSIONS } from "./permissions";
 import { ProjectTaskBoardPage } from "./pages/ProjectTaskBoardPage";
 import { ProjectIssueListPage } from "./pages/ProjectIssueListPage";
+import { ProjectTaskTreePage } from "./pages/ProjectTaskTreePage";
 
 /**
  * 权限守卫放在 element 里（贡献方自己决定）。
@@ -138,8 +139,29 @@ export const TASK_PROJECT_ROUTES: ProjectSubRoute[] = [
       </RequirePermission>
     ),
   },
+  {
+    path: "tasks/tree",
+    element: (
+      <RequirePermission permission={TASK_PERMISSIONS.VIEW}>
+        <ProjectTaskTreePage />
+      </RequirePermission>
+    ),
+  },
 ];
 ```
+
+> **⚠️ 本节原写「2 条子路由」，且代码块只列了 `board` / `issues`，是错的。**
+> 实际是 **3 条**（`board` / `issues` / `tasks/tree`），第 3 条由 §3 的
+> 「项目内任务树」页（§4.5、`/projects/:id/tasks/tree`）要求。
+> 已核对 `frontend/src/app/module-registry.test.ts:30-42` 的权威期望数组：
+> `overview / cycles / milestones / members / views / settings`（M06 的 6 条）
+> `+ requirements / requirements/tree`（M07 的 2 条）
+> `+ board / issues / tasks/tree`（M08 的 3 条）= **11 条**。
+>
+> **注意路径是 `tasks/tree` 而不是 `tree`**：`/projects/:id/tasks/tree`
+> 与任务池的子任务树入口同形（`lib/task-paths.ts` 的 `projectTaskTreePath()`）。
+> 这一点在 `01-module-design.md` §2 事实基线与 §11.1 交付物里**也曾写成「2 条」**，
+> 已一并更正。
 
 ### 2.5 登记进 `REGISTERED_MODULES`（**唯一的跨模块改动**）
 
@@ -347,8 +369,33 @@ const ACTIONS: Array<{ key: string; label: string; variant: string }> = [
 | 列的 order | 前端常量给出（`TODO → IN_PROGRESS → REVIEW → DONE`） |
 | 分组 | 前端按 `status` 分组 |
 | 迭代信息 | 响应里的 `cycle` 对象（来自 M06 的 `cyclesOf`） |
+| **筛选维度** | **只有「迭代」与「负责人」两项**——接口只接受 `cycleId` / `assigneeEmployeeId`（见下） |
 | **不做拖拽** | **第一阶段不做**（见下） |
 | 分页 | `pageSize = 100`（看板一次看全；超过 100 时显示「仅显示前 100 条」提示） |
+
+> **★ 为什么本页没有「我负责的 / 我提的」快捷筛选**（O-36 回写）：
+>
+> 看板接口（`04-api-contract.md` §5.4）的查询参数**只有** `cycleId` 与
+> `assigneeEmployeeId`。**它不接受 `reporterEmployeeId`**，
+> 因此「我提的」**在这条链路上无法实现**——
+> 渲染一个点了不生效（或点了报 400）的按钮，比不渲染更糟。
+>
+> | 快捷筛选 | 需要的参数 | 看板接口是否接受 | 结果 |
+> |---|---|---|---|
+> | 我负责的 | `assigneeEmployeeId` | ✅ 接受 | **可用**（「负责人」筛选器的语义子集） |
+> | 我提的 | `reporterEmployeeId` | ❌ **不接受** | **不渲染** |
+>
+> **这不是缺陷，是接口形状决定的**。对照：**任务池**（`/tasks`）的列表接口
+> **接受** `reporterEmployeeId`，所以那里两个快捷筛选**都渲染**
+> （`TaskFilterBar` 的 `showMine` / `mineAvailable`）。
+>
+> **两处判据不同的原因**：`TaskFilterBar` 是共用组件，它按
+> 「本次查询的接口接不接受该参数」决定渲染哪些控件——
+> 看板传入的 `showMine=false`，任务池传入 `true`。
+> **不要为了「统一」而在看板里补一个 `reporterEmployeeId` 前端过滤**：
+> 那只会过滤当前页（`pageSize=100` 之外的任务不会出现），
+> `total` 也会与实际条数不符——**「筛了但没筛干净」比「明确不支持」更难排查**
+> （与 `changeType` 的取舍同源）。
 
 > **★ 为什么列是前端常量而不是后端返回**（`01-module-design.md` §15.3 D19）：
 > 「后端算列」意味着引入「看板配置」这个新概念（列有哪些、顺序、WIP 上限），
@@ -440,7 +487,7 @@ const ACTIONS: Array<{ key: string; label: string; variant: string }> = [
 | 7 | **`TaskActionButtons`** | **由 `allowedActions` 驱动的动作按钮组**（§4.2.1） |
 | 8 | **`TaskActionDialog`** | 统一的动作确认对话框（含 `reason` 必填时的表单、`confirmed` 复选框） |
 | 9 | `TaskFormDialog` | 新建 / 编辑任务（`taskType` 可选；**编辑时不显示 `taskType`**——它走独立端点） |
-| 10 | `TaskTypeChangeDialog` | 变更类型（**高危**，带二次确认） |
+| 10 | `TaskTypeChangeDialog` | 变更类型（**高危**，带二次确认）。**入口仅在 `task.status === "TODO"` 时可用**——见下方说明 |
 | 11 | `TaskAssigneeSelect` | 负责人选择器（数据源 = `GET /projects/{id}/members`） |
 | 12 | `TaskParentSelect` | 父任务选择器（**只列同项目的任务**；排除自身与后代） |
 | 13 | `TaskCycleSelect` | 迭代选择器（数据源 = `GET /projects/{id}/cycles`） |
@@ -467,6 +514,36 @@ const ACTIONS: Array<{ key: string; label: string; variant: string }> = [
 >
 > **这是「复用而非重实现」在前端的落地**：M08 不提供「项目的成员列表」这类接口
 > （那是 M06 的）。**`04-api-contract.md` §11 未列这些——因为压根不该由 M08 提供。**
+
+### 5.2.1 「变更类型」的入口为何**只在 `TODO` 时可用**（O-35 回写）
+
+> **本节是 2026-09-26 补写的。** 原文只在 §5.2 列了组件名，
+> **没有写这条前置条件**，导致「界面为什么把它禁用」在文档里没有依据。
+> 后端的约束**本来就有**（`04-api-contract.md` §3.5、
+> `02-domain-model.md` §2.3 第 16 条、错误码 `TASK_TYPE_CHANGE_NOT_ALLOWED`），
+> 缺的是**界面侧的说明**。
+
+| 项 | 值 |
+|---|---|
+| 后端约束 | `仅当 task.status = 'TODO' 时可改 → 否则 409 TASK_TYPE_CHANGE_NOT_ALLOWED` |
+| 前端禁用条件 | `task.status !== "TODO"`（`TaskDetailPage.tsx` 的 `typeChangeable`） |
+
+**为什么必须提前禁用，而不是让用户填完再被拒**：
+
+`TODO` 是任务的**入口状态**，而且**一旦离开就回不去**——
+`start` 是单向的（`TODO → IN_PROGRESS`），`reopen` 只回到 `REOPENED`
+而**不回 `TODO`**。因此对一个非 `TODO` 的任务而言，「改类型」是一条**死路**：
+用户没有任何操作能让它重新变得可行。
+
+此时如果渲染一个可点的按钮、让他走完「打开对话框 → 勾二次确认 → 提交」
+再收到 409，是**纯粹的浪费**——这不是「服务端才是权威」的取舍问题，
+而是**已知不可行就不该提供入口**。
+
+> **与 `allowedActions` 的关系**：`allowedActions`（后端算）**只表达 9 个状态流转动作**，
+> 而「变更类型」是**另外一个端点**（`POST /tasks/{taskId}/type`），
+> 它的前置条件**不在** `allowedActions` 里。因此本页对这一类「非流转写操作」
+> 用**显式条件**判定，见 `TaskDetailPage.tsx` 顶部的四层可用性表。
+> **两套判据并存不是不一致**——`allowedActions` 覆盖不到这些端点。
 
 ---
 

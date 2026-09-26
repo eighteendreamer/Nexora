@@ -86,7 +86,7 @@ M08 被 M09 / M13 / M19 依赖 ← 测试用例挂任务、工时汇总出报表
 | M03 已提供 `TenantContextInterceptor` | 租户从请求头进 `TenantContext`（ThreadLocal），`afterCompletion` 清理 | M08 **不自己解析请求头** |
 | 迁移号段已排到 V700–V799 | M07 `03-database-design.md` §1 的号段表 | **M08 用 V800–V899**，目录 `db/migration/task/` |
 | **M08 的 Tab 位置已被 M06 预留** | `frontend/src/modules/project/project-tabs.ts:11-12` 注释原文：「`order` 留了间隔（10/30/40/60/70/90），给 **M07 的 `requirements`(20)** 与 **M08 的 `board`(5) / `issues`(25)** 留位——它们交付时**不需要改本文件**」 | M08 的前端 Tab 用 `board` = **5**、`issues` = **25**，**不改 M06 的文件**（与 M07 的 D80 同构） |
-| 前端已有 `projectTabs` / `projectRoutes` 双贡献机制 | `module-registry.ts` 的 `ProjectTab`（有 `order`、有 `requiresModule`）与 `ProjectSubRoute`（**没有 `order`、没有 `requiresModule`**）；`resolveProjectTabs` / `resolveProjectSubRoutes` | M08 贡献 2 个 Tab + 2 条子路由，机制现成 |
+| 前端已有 `projectTabs` / `projectRoutes` 双贡献机制 | `module-registry.ts` 的 `ProjectTab`（有 `order`、有 `requiresModule`）与 `ProjectSubRoute`（**没有 `order`、没有 `requiresModule`**）；`resolveProjectTabs` / `resolveProjectSubRoutes` | M08 贡献 **2 个 Tab + 3 条子路由**（`board` / `issues` / `tasks/tree`），机制现成 |
 | 前端 `REGISTERED_MODULES` 未含 M08 | `module-registry.ts:106-114`：`tenant / organization / iam / system / audit / project / requirement`（7 个） | M08 需新增 `modules/task/module.ts` 并登记（`07-ui-pages.md` §2） |
 | **前端角色等级比较登记为跨模块待办** | `frontend/src/modules/requirement/permissions.ts:65-79` 注释原文：「**登记为跨模块待办**：M08/M09 也需要同一套等级比较，届时一并上提」 | M08 的取舍见 `07-ui-pages.md` §7.3：**与 M07 完全一致**（从 `@/modules/project/permissions` 导入），**并把这个待办再挂一轮** |
 | M07 的附件表**只存元数据** | `V701__requirement_collaboration.sql` 的 `requirement_attachment`：`file_name` / `file_size` / `content_type` / `storage_key` / `upload_status`，**无 jsonb、无数组** | M08 的附件表**照抄该形状**（M19 Storage 未交付，不做文件存储） |
@@ -892,7 +892,7 @@ backend/modules/Nexora_Task/src/main/java/com/nexora/task/
   · 权限点 15 个（05-permission-matrix.md §3）
 前端
   · modules/task/{module.ts, permissions.ts, routes.tsx, task-tabs.ts, task-routes.tsx}
-  · 登记 REGISTERED_MODULES + 贡献 2 个 Tab（board=5 / issues=25）+ 2 条子路由
+  · 登记 REGISTERED_MODULES + 贡献 2 个 Tab（board=5 / issues=25）+ **3 条子路由**（board / issues / tasks/tree）
   · 页面：项目内看板 / 项目内缺陷列表 / 任务详情 / 任务池 / 子任务树
   · hooks + components
 文档

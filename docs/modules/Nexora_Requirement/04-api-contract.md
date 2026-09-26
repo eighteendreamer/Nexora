@@ -41,10 +41,20 @@
 }
 ```
 
-> **注意字段名是 `items` 而不是 `records`**。§45 的示例用的是 `records`，
-> 但 **Core 的 `PageSlice` 用的是 `items`**（M06 已确认并对齐）。
-> **既有代码优先于实施文档的示例**——这是 M06 确立的判据。
-> 记为决策 D60。
+> **⚠️ 下面这段原判断方向搞反了，2026-09-26 更正。**
+>
+> 原写：「注意字段名是 `items` 而不是 `records`。§45 的示例用的是 `records`，
+> 但 Core 的 `PageSlice` 用的是 `items`（M06 已确认并对齐）。既有代码优先于实施文档的示例。」
+>
+> **核实结果**：`PageSlice` **是应用层内部类型，不是上线类型**——
+> 全仓库 `grep 'Result<PageSlice' backend/modules/` = **0 命中**，
+> 而 `Result<PageResult` ≥ 6 命中（M06/M07/M08 一致）。
+> 上线的是 `PageResult<T>(records, page, pageSize, total)`，**字段名就是 `records`**，
+> 且**与 §45 的示例一致、也与前端 `api-client.ts` 一致**。
+>
+> 也就是说：**「既有代码优先于实施文档」这条判据本身没错，但当时比错了对象**——
+> 把内部类型当成了既有契约。正确结论是 `records`（列表）与 `items`（嵌套集合）**并存**，
+> 详见 M08 契约 §1.2 的对照表。
 
 ### 1.2 通用规则
 
@@ -1513,7 +1523,7 @@ public record RequirementSnapshot(
 
 | 编号 | 决策 | 本稿选择 | 备选 |
 |---|---|---|---|
-| D60 | 分页字段名 | **`items`**（Core 的 `PageSlice` 如此） | `records`（§45 的示例如此，但与既有代码不一致） |
+| D60 | 分页字段名 | **列表用 `records`**（`PageResult`，与 §45 示例及前端一致）；**嵌套集合用 `items`** | ~~`items`（原判据「Core 的 `PageSlice` 如此」）~~ **该判据把内部类型当成了上线契约，2026-09-26 更正——见 §1.1 的注记** |
 | D61 | `ModuleGuardInterceptor` 的注册路径 | **两条**：`/api/v1/requirements/**` + `/api/v1/projects/*/requirements/**` | 只注册第一条（项目内需求接口在 `requirement` 禁用时**不会被拒绝**，属静默的守卫失效） |
 | D62 | 是否支持客户端排序 | **不支持**（后端固定排序） | 支持（需白名单 + 与可见性过滤的索引组合退化） |
 | D63 | 更新需求时 M02 不可用 | **放行**（跳过负责人在职校验），但 `ownerEmployeeId` **本身**的变更仍要求 M02 可用 | 一律拒绝（M02 挂了就不能改需求标题） |
