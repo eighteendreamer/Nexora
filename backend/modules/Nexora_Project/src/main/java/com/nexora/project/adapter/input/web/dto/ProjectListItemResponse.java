@@ -36,6 +36,8 @@ import java.time.LocalDate;
  * @param createdAt        创建时间
  * @param updatedAt        更新时间
  * @param myRole           当前用户的项目角色，不是成员时为 {@code null}
+ * @param governor         当前用户是否因数据范围为 {@code ALL} 而在本项目内等同
+ *                         {@code OWNER}（决策 D78）。**用户级事实**，同一响应里每项相同
  */
 @SuppressWarnings("checkstyle:ParameterNumber")
 public record ProjectListItemResponse(
@@ -56,7 +58,8 @@ public record ProjectListItemResponse(
         Instant archivedAt,
         Instant createdAt,
         Instant updatedAt,
-        String myRole) {
+        String myRole,
+        boolean governor) {
 
     /**
      * 由读模型构造响应。
@@ -83,6 +86,7 @@ public record ProjectListItemResponse(
                 view.archivedAt(),
                 view.createdAt(),
                 view.updatedAt(),
-                view.myRole());
+                view.myRole(),
+                view.governor());
     }
 }

@@ -240,7 +240,8 @@ GET /api/v1/projects
       "archivedAt": null,
       "createdAt": "2026-09-01T08:00:00Z",
       "updatedAt": "2026-09-17T10:22:31Z",
-      "myRole": "OWNER"
+      "myRole": "OWNER",
+      "governor": false
     }
   ],
   "page": 1, "pageSize": 20, "total": 3
@@ -252,6 +253,22 @@ GET /api/v1/projects
 | `organizationName` / `leadEmployeeName` | **按需解析**（走 M02，企业快照有缓存）；组织模块不可用时为 `null` + `degradations` |
 | `memberCount` / `cycleCount` / `milestoneCount` | **子查询聚合**（不落冗余列，`03-database-design.md` §3.2）。**列表页的计数只统计 `ACTIVE` 成员与未删除要素** |
 | `myRole` | 当前用户在该项目的**项目角色**（`OWNER` / `MEMBER` / `VIEWER` / `null`）。前端据此控制按钮显隐；**真正的拦截在后端**（权限点 + 项目角色） |
+| `governor` | 当前用户是否因数据范围为 `ALL` 而在本项目内等同 `OWNER`（决策 D78）。**与 §2.3 详情响应的同名字段同源**（均取自 `ProjectAccessGuard.governor()`） |
+
+> **`governor` 为什么也出现在列表项里**（2026-09-26 补充，O-25 遗留）
+>
+> 它是**用户级事实**——只看数据范围，与具体项目无关，因此同一响应里
+> **每一项的值必然相同**。放在列表项里不是为了表达「每个项目各自是不是」，
+> 而是让前端**不必为了判断「我能不能写」而逐个项目去调详情接口**。
+>
+> 起因：`RequirementFormDialog`（新建需求）用可见项目列表的 `myRole` 判断
+> 「选中的项目里我是不是成员」，对治理者显示红字「后端会拒绝创建」——
+> 而治理者其实**会被后端放行**。它只提示、不禁用提交按钮，所以不是门禁，
+> 但会**劝退一个本可成功的操作**。补上该字段后，前端可用与详情同源的判定
+> （`roleAtLeastOrGovernor(..., governor)`）而不必另写一套。
+>
+> 代价如实登记：治理者是用户级事实，却在**每一条列表项**上重复。这是刻意的——
+> 另一种做法（让前端为每个候选项目各调一次详情）会把一个 O(1) 的判定变成 O(n) 请求。
 
 **`labelCode` 为什么不接受**：标签是**项目内私有**的（`02-domain-model.md` §6），
 「按标签筛选项目」在跨项目语境下没有唯一语义（项目 A 的 `high` 与项目 B 的 `high` 是不同标签）。

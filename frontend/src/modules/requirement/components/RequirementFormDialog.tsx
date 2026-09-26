@@ -28,7 +28,7 @@ import { useRequirementPriorities } from "../hooks/use-requirement-priorities";
 import { useCreateRequirement } from "../hooks/use-requirements";
 import { useRequirementTemplates } from "../hooks/use-requirement-templates";
 import { useVisibleProjects } from "../hooks/use-visible-projects";
-import { roleAtLeast } from "../permissions";
+import { roleAtLeastOrGovernor } from "../permissions";
 import {
   addDaysFromToday,
   buildUpdatePayload,
@@ -270,13 +270,20 @@ function RequirementFormBody({
    * 选中的项目里「我的角色」是否不足以创建需求。
    *
    * 创建需求要求**项目成员及以上**（后端 `REQUIREMENT_PROJECT_ROLE_INSUFFICIENT`）。
-   * `ProjectListItem.myRole` 是「我的真实成员角色」，不是成员时为 `null`
-   * （治理者在这里也是 `null`，因此 `null` 只能**提示**、不能拦——真正的判定在后端）。
-   * 提前提示的理由很实际：这个错误是**必然发生**的，让用户填完一整张表单再被拒
-   * 是最差的顺序。
+   * `ProjectListItem.myRole` 是「我的真实成员角色」，不是成员时为 `null`；
+   * 但数据范围为 `ALL` 的**治理者**（决策 D78）在后端等同 `OWNER`，
+   * 因此必须用 `roleAtLeastOrGovernor(..., governor)` 判定——否则对治理者会**误报**
+   * 「后端会拒绝创建」，而实际上后端会放行（O-25 遗留，2026-09-26 修复）。
+   *
+   * 列表项自本次起带 `governor`（与详情响应同源，均取自 `ProjectAccessGuard.governor()`），
+   * 因此这里不必再去调一次详情接口。
+   *
+   * 它仍**只提示、不拦**（不禁用提交按钮）：真正的判定在后端，
+   * 前端提前提示的理由是这个错误**必然发生**，让用户填完一整张表单再被拒是最差的顺序。
    */
   const selectedProjectRoleInsufficient =
-    selectedProject !== undefined && !roleAtLeast(selectedProject.myRole, "MEMBER");
+    selectedProject !== undefined &&
+    !roleAtLeastOrGovernor(selectedProject.myRole, "MEMBER", selectedProject.governor);
 
   const mutationError = create.error ?? update.error;
   const submitting = create.isPending || update.isPending;

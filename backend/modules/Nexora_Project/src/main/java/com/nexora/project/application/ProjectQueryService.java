@@ -296,6 +296,9 @@ public class ProjectQueryService {
             }
         }
         List<ProjectListView> views = new ArrayList<>(projects.size());
+        // 治理者是**用户级事实**（只看数据范围，与具体项目无关），因此循环外取一次即可。
+        // 放在循环里逐项调用虽然结果相同，但会让读者以为它「可能因项目而异」。
+        boolean governor = guard.governor();
         for (Project project : projects) {
             views.add(ProjectListView.of(
                     project,
@@ -304,7 +307,8 @@ public class ProjectQueryService {
                     memberRepository.countByProject(tenantId, project.id(), MemberStatus.ACTIVE),
                     cycleRepository.findByProject(tenantId, project.id()).size(),
                     milestoneRepository.findByProject(tenantId, project.id()).size(),
-                    roles.get(project.id())));
+                    roles.get(project.id()),
+                    governor));
         }
         return views;
     }

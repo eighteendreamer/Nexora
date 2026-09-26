@@ -35,6 +35,10 @@ import java.time.LocalDate;
  * @param createdAt        创建时间
  * @param updatedAt        更新时间
  * @param myRole           当前用户在该项目的角色名；不是成员时为 {@code null}
+ * @param governor         当前用户是否因数据范围为 {@code ALL} 而在<strong>所有</strong>
+ *                         项目内等同 {@code OWNER}（决策 D78）。**它是用户级事实**，
+ *                         因此同一响应里每一项的值必然相同——保留在列表项里是为了
+ *                         让前端不必再去调一次详情接口（O-25 遗留）
  */
 @SuppressWarnings("checkstyle:ParameterNumber")
 public record ProjectListView(
@@ -55,7 +59,8 @@ public record ProjectListView(
         Instant archivedAt,
         Instant createdAt,
         Instant updatedAt,
-        String myRole) {
+        String myRole,
+        boolean governor) {
 
     /**
      * 由项目聚合构造读模型。
@@ -67,6 +72,7 @@ public record ProjectListView(
      * @param cycleCount       迭代数
      * @param milestoneCount   里程碑数
      * @param myRole           当前用户的项目角色，可为 {@code null}
+     * @param governor         当前用户是否为治理者
      * @return 读模型
      */
     public static ProjectListView of(
@@ -76,7 +82,8 @@ public record ProjectListView(
             long memberCount,
             long cycleCount,
             long milestoneCount,
-            ProjectRole myRole) {
+            ProjectRole myRole,
+            boolean governor) {
         return new ProjectListView(
                 project.id(),
                 project.code().value(),
@@ -95,6 +102,7 @@ public record ProjectListView(
                 project.archivedAt(),
                 project.createdAt(),
                 project.updatedAt(),
-                myRole == null ? null : myRole.name());
+                myRole == null ? null : myRole.name(),
+                governor);
     }
 }

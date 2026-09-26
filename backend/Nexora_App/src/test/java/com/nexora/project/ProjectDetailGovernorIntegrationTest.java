@@ -10,6 +10,7 @@ import com.nexora.core.tenant.TenantContext;
 import com.nexora.iam.api.DataScopeSnapshot;
 import com.nexora.iam.api.IamQueryFacade;
 import com.nexora.project.adapter.input.web.dto.ProjectDetailResponse;
+import com.nexora.project.adapter.input.web.dto.ProjectListItemResponse;
 import com.nexora.project.application.ProjectQueryService;
 import com.nexora.project.domain.model.Project;
 import com.nexora.project.domain.model.ProjectCode;
@@ -177,5 +178,71 @@ class ProjectDetailGovernorIntegrationTest extends AbstractIntegrationTest {
         } finally {
             TenantContext.clear();
         }
+    }
+
+    /**
+     * 项目**列表**响应里的治理者标记。
+     *
+     * <p>与详情同源（都取自 {@code ProjectAccessGuard.governor()}），但列表项原先
+     * <strong>没有该字段</strong>——于是「创建需求」对话框只能按 {@code myRole} 判断，
+     * 对治理者误报「后端会拒绝创建」（O-25 的遗留部分，2026-09-26 修复）。
+     * 这组断言守的就是「列表项也必须如实透出同一个事实」。
+     *
+     * <p>因为治理者是<strong>用户级事实</strong>，「每一项都相同」本身也是可断言的性质：
+     * 只给第一项加字段、或按项目逐个推导出不同值，都会被下面第二条断言抓到。
+     */
+
+    @Test
+    @DisplayName("列表：数据范围为全部时每一项 governor=true（且 myRole 仍为 null）")
+    void 治理者列表每项都带标记() {
+        固定数据范围(new DataScopeSnapshot("ALL", List.of(), List.of(), null));
+        以(GOVERNOR_USER_ID);
+        建项目(TENANT_ID, "GL1", "system");
+        建项目(TENANT_ID, "GL2", "system");
+
+        TenantContext.set(String.valueOf(TENANT_ID));
+        try {
+            List<ProjectListItemResponse> 列表 = 列表();
+
+            assertThat(列表).isNotEmpty();
+            // 每一项都为 true —— 治理者与具体项目无关，不存在「这个项目里我不是治理者」
+            assertThat(列表).allSatisfy(item -> assertThat(item.governor()).isTrue());
+            // 治理者不是成员：myRole 如实为 null，两字段不合并
+            assertThat(列表).allSatisfy(item -> assertThat(item.myRole()).isNull());
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("列表：普通成员（仅本人）每一项 governor=false")
+    void 普通成员列表每项标记为假() {
+        固定数据范围(new DataScopeSnapshot("SELF", List.of(), List.of(), MEMBER_USER_ID));
+        以(MEMBER_USER_ID);
+        建项目(TENANT_ID, "GL3", String.valueOf(MEMBER_USER_ID));
+
+        TenantContext.set(String.valueOf(TENANT_ID));
+        try {
+            List<ProjectListItemResponse> 列表 = 列表();
+
+            assertThat(列表).isNotEmpty();
+            assertThat(列表).allSatisfy(item -> assertThat(item.governor()).isFalse());
+        } finally {
+            TenantContext.clear();
+        }
+    }
+
+    /**
+     * 当前租户下的项目列表（走真实的查询用例与响应映射）。
+     *
+     * @return 列表项响应
+     */
+    private List<ProjectListItemResponse> 列表() {
+        return projectQueryService
+                .list(null, "ACTIVE", null, null, null, 1, 50)
+                .items()
+                .stream()
+                .map(ProjectListItemResponse::from)
+                .toList();
     }
 }
