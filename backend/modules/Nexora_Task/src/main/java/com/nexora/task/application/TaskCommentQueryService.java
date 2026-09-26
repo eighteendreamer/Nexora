@@ -153,9 +153,14 @@ public class TaskCommentQueryService {
     /**
      * 构造单条评论视图。
      *
-     * <p>已软删除的评论 {@code content} 返回 {@code null}（前端显示「该评论已删除」）。
-     * 当前仓储的列表查询<strong>已排除</strong>软删除行，因此这条分支在列表里
-     * 不会触发；保留它是为了让视图语义与契约一致（若将来仓储改为返回占位行）。
+     * <p>已软删除的评论 {@code content} 返回 {@code null}（前端显示「该评论已删除」）——
+     * 这就是契约 §6.1 的「占位行」。仓储<strong>会</strong>把软删除的行查出来
+     * （{@code TaskCommentRepository.listByTask} 不排除它们），因此这条分支是
+     * <strong>活的</strong>：删掉一条评论后，它仍以占位形式出现，它的回复也仍有父可比对，
+     * 讨论上下文不会断裂。
+     *
+     * <p>{@code content} 的清空只在这里做一次（仓储只负责取行）——避免
+     * 「同一规则两处实现」。
      *
      * @param comment         评论
      * @param employeeByUserId 账号 → 员工标识

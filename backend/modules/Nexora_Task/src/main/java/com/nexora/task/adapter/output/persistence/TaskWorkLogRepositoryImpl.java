@@ -60,8 +60,11 @@ public class TaskWorkLogRepositoryImpl implements TaskWorkLogRepository {
             throw new IllegalArgumentException("乐观锁更新必须携带工时标识（id 不能为空）");
         }
         TaskWorkLogEntity entity = toEntity(workLog);
-        // 版本递增写在 SET 里（与 WHERE ... AND version = ? 的保护等价）
-        entity.setVersion(expectedVersion + 1);
+        // 版本由领域对象负责递增（TaskWorkLog.update），仓储只负责把新版本写下去。
+        // O-36：这里原本是 entity.setVersion(expectedVersion + 1)，与
+        // TaskWorkLog.update 的「沿用旧版本」叠在一起，导致
+        // 「库里的 version 是 1、接口响应里的是 0」。递增只能有一处定义。
+        entity.setVersion(workLog.version());
         QueryWrapper wrapper = QueryWrapper.create()
                 .where(TASK_WORK_LOG_ENTITY.ID.eq(workLog.id()))
                 .and(TASK_WORK_LOG_ENTITY.TENANT_ID.eq(workLog.tenantId()))

@@ -1,6 +1,7 @@
 package com.nexora.task;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -450,5 +451,95 @@ class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         assertThat(body)
                 .as("失败响应没有现场可带时，data 字段必须缺席；实际响应=%s", body)
                 .doesNotContain("\"data\"");
+    }
+
+    @Test
+    @DisplayName("O-34：删评论后返回占位行，回复的父不丢、total 含占位（契约 §6.1）")
+    void 评论软删除后返回占位行() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+        long taskId = 建任务("评论占位宿主", "TASK", null);
+
+        // 顶层评论 + 它的回复 + 另一条顶层评论 = 3 行
+        long rootId = 建评论(taskId, "顶层评论", null);
+        long replyId = 建评论(taskId, "对顶层的回复", rootId);
+        建评论(taskId, "另一条顶层评论", null);
+
+        // 前置断言：删除前是 3 行、回复挂在父下
+        // （先钉住基线，否则「占位行出现了」可能只是别处漏行导致的错觉）
+        MvcResult before = perform(get("/api/v1/tasks/" + taskId + "/comments")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(3))
+                .andReturn();
+        assertThat(before.getResponse().getContentAsString())
+                .as("删除前：回复必须挂在父评论的 replies 下")
+                .contains("\"id\":" + replyId);
+
+        // 删除顶层评论
+        perform(delete("/api/v1/tasks/" + taskId + "/comments/" + rootId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isNoContent());
+
+        // ★ 核心断言：已删评论仍以占位行出现，且它的回复仍有父
+        MvcResult after = perform(get("/api/v1/tasks/" + taskId + "/comments")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                // 占位行计入 total（契约 §6.1：「total 含被删除的评论」）
+                .andExpect(jsonPath("$.data.total").value(3))
+                .andReturn();
+
+        String json = after.getResponse().getContentAsString();
+        assertThat(json)
+                .as("被删评论必须作为占位行出现（content 为 null），实际=%s", json)
+                .contains("\"id\":" + rootId)
+                .contains("\"content\":null");
+        assertThat(json)
+                .as("回复必须仍挂在占位行之下——这是 O-34 要防的「上下文断裂」")
+                .contains("\"parentCommentId\":" + rootId);
+
+        // ★ 精确的结构化断言。这里刻意**不**用「整段 JSON 不含 deletedAt:null」——
+        //   未删除的评论本来就有 deletedAt:null，那种断言是错的（第一版就是这么写错的）。
+        //   要断言的是「占位行有 deletedAt、未删的行没有」这一对关系。
+        //   列表顺序 = 仓储的 COALESCE(parent_id, id) ASC，故 [0] 是占位行、[1] 是另一条顶层
+        assertThat(JsonPath.<String>read(json, "$.data.items[0].deletedAt"))
+                .as("占位行的 deletedAt 必须非空（前端据它渲染「该评论已删除」）")
+                .isNotNull();
+        assertThat(JsonPath.<String>read(json, "$.data.items[1].deletedAt"))
+                .as("未删除的顶层评论 deletedAt 必须为空")
+                .isNull();
+
+        // 详情里的 commentCount 同样含占位行
+        perform(get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.commentCount").value(3));
+    }
+
+    /**
+     * 建一条评论并返回其标识。
+     *
+     * @param taskId         任务标识
+     * @param content        正文
+     * @param parentCommentId 父评论标识，顶层传 {@code null}
+     * @return 评论标识
+     * @throws Exception 请求失败
+     */
+    private long 建评论(long taskId, String content, Long parentCommentId) throws Exception {
+        MvcResult result = perform(post("/api/v1/tasks/" + taskId + "/comments")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"%s","parentCommentId":%s}
+                                """
+                                .formatted(content,
+                                        parentCommentId == null
+                                                ? "null" : parentCommentId.toString())))
+                .andReturn();
+        if (result.getResponse().getStatus() != 201) {
+            throw new AssertionError("建评论失败：状态=" + result.getResponse().getStatus()
+                    + "，响应=" + result.getResponse().getContentAsString());
+        }
+        Number id = JsonPath.read(result.getResponse().getContentAsString(), "$.data.id");
+        return id.longValue();
     }
 }

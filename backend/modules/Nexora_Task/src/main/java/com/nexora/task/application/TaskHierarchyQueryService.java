@@ -96,6 +96,17 @@ public class TaskHierarchyQueryService {
                     .orElseThrow(() -> new NexoraException(
                             TaskErrorCode.TASK_NOT_FOUND,
                             "任务不存在或无权访问：" + rootTaskId));
+            // O-35：URL 声明的是 projectId，根任务必须属于它。
+            // 只校验「根任务可见」是不够的——可见性不按项目约束，于是
+            // `/projects/1/tasks/tree?rootTaskId=<项目2 的任务>` 会返回项目 2 的子树，
+            // 即「项目 A 的树里出现项目 B 的任务」。
+            // 口径与项目内其它子资源一致：不符一律 404（不是 400）——
+            // 避免「这个 id 存在但不在该项目下」这种可被探测的区分。
+            if (root.projectId() != projectId) {
+                throw new NexoraException(
+                        TaskErrorCode.TASK_NOT_FOUND,
+                        "任务不存在或无权访问：" + rootTaskId);
+            }
             candidates = taskRepository.findSubtree(
                     tenantId, root.path().subtreePrefix(), true);
         } else {

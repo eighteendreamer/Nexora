@@ -505,7 +505,7 @@ class TaskPersistenceIntegrationTest extends AbstractIntegrationTest {
     // ── 五、协作痕迹：评论 / 附件 / 变更记录 / 关联 / 工时 ────────────────
 
     @Test
-    @DisplayName("评论：软删除后不出现在列表，但 findById 仍能区分「已删除」")
+    @DisplayName("评论：软删除后仍占位（total 含它），findById 也能区分「已删除」")
     void 评论软删除() {
         Task task = taskRepository.insert(newTask("TASK000090", "评论宿主", null, 0, TaskType.TASK));
         TaskComment top = commentRepository.insert(TaskComment.create(
@@ -521,9 +521,26 @@ class TaskPersistenceIntegrationTest extends AbstractIntegrationTest {
         assertThat(commentRepository.softDelete(TENANT, top.id(), "system", Instant.now()))
                 .as("重复删除必须返回 0 行（调用方映射为 409）")
                 .isZero();
-        // 已删除的行不出现在列表
-        assertThat(commentRepository.listByTask(TENANT, task.id(), 1, 20).total()).isEqualTo(1);
-        // 但 findById 仍能读到它，且带删除标记（用于区分 404 与 409）
+
+        // ★ O-34：已删除的行**仍出现在列表**（作为占位），total 不减少。
+        //   本条断言的方向在 O-34 修复时被有意反转——原实现断言 isEqualTo(1)。
+        //   理由见 04-api-contract.md §6.1：「total 含被删除的评论
+        //   （软删除的评论仍占位——否则回复的上下文会断裂）」。
+        var page = commentRepository.listByTask(TENANT, task.id(), 1, 20);
+        assertThat(page.total())
+                .as("占位行计入 total（O-34）")
+                .isEqualTo(2);
+        assertThat(page.items())
+                .as("被删的顶层评论仍要在列表里，且带删除标记")
+                .hasSize(2)
+                .filteredOn(comment -> comment.id() == top.id())
+                .singleElement()
+                .satisfies(comment -> {
+                    assertThat(comment.isDeleted()).isTrue();
+                    assertThat(comment.deletedAt()).isNotNull();
+                });
+
+        // findById 也能读到它，且带删除标记（用于区分 404 与 409）
         TaskComment deleted = commentRepository.findById(TENANT, top.id()).orElseThrow();
         assertThat(deleted.isDeleted()).isTrue();
         assertThat(deleted.deletedBy()).isEqualTo("system");

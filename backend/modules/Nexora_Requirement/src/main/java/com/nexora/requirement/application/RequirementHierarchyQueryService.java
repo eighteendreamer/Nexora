@@ -7,6 +7,7 @@ import com.nexora.core.common.response.Degradation;
 import com.nexora.requirement.application.query.RequirementTreeNodeView;
 import com.nexora.requirement.application.query.RequirementTreeView;
 import com.nexora.requirement.application.query.RequirementUnfinishedChildView;
+import com.nexora.requirement.domain.RequirementErrorCode;
 import com.nexora.requirement.domain.model.Requirement;
 import com.nexora.requirement.domain.model.RequirementQuery;
 import com.nexora.requirement.domain.model.RequirementVisibility;
@@ -18,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -118,6 +120,18 @@ public class RequirementHierarchyQueryService {
         List<Requirement> nodes;
         if (rootId != null) {
             Requirement root = guard.requireVisibleRequirement(rootId);
+            // O-35：URL 声明的是 projectId，子树根必须属于它。
+            // 只靠 requireVisibleRequirement 是不够的——可见性判定不按项目约束，
+            // 于是 `/projects/1/requirements/tree?rootId=<项目2 的需求>` 会返回项目 2 的子树。
+            // 口径与「不可见一律 404」一致：不符也返回 404，不区分
+            // 「不存在」与「存在但不在该项目下」。
+            // 用 Objects.equals 而非 !=：草稿的 projectId 可为 null，
+            // 而 null != projectId 恒为真——那是「不相等」的正确判定，不该走拆箱。
+            if (!Objects.equals(root.projectId(), projectId)) {
+                throw new NexoraException(
+                        RequirementErrorCode.REQUIREMENT_NOT_FOUND,
+                        "需求不存在或无权访问：" + rootId);
+            }
             nodes = requirementRepository.findSubtree(tenantId, root.subtreePrefix(), true);
         } else {
             nodes = loadProjectNodes(tenantId, projectId, nodeLimit);

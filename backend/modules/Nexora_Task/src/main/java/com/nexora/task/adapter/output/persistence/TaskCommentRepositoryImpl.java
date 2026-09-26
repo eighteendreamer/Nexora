@@ -32,6 +32,13 @@ import org.springframework.stereotype.Repository;
  *
  * <p>{@link #findById} <strong>刻意不排除已软删除的行</strong>：命令服务需要用它
  * 区分「不存在」（404）与「已删除」（409）。
+ *
+ * <p>{@link #listByTask} <strong>同样不排除已软删除的行</strong>：被删评论要作为
+ * 「占位行」出现在列表里（{@code content} 由应用层置空），否则它下面的回复会失去父、
+ * 变成无源的顶层项。占位行<strong>计入 {@code pageSize} 与 {@code total}</strong>——
+ * 与「{@code total} 含被删除的评论」这一契约表述自然一致，也避免了
+ * 「先分页可见行、再补占位行」这种会让分页口径出现第二份实现的做法。
+ * （改动前本方法带有 {@code deleted_at IS NULL} 条件，导致应用层的占位分支是死代码。）
  */
 @Repository
 public class TaskCommentRepositoryImpl implements TaskCommentRepository {
@@ -83,9 +90,10 @@ public class TaskCommentRepositoryImpl implements TaskCommentRepository {
         QueryWrapper wrapper = QueryWrapper.create()
                 .where(TASK_COMMENT_ENTITY.TENANT_ID.eq(tenantId))
                 .and(TASK_COMMENT_ENTITY.TASK_ID.eq(taskId))
-                // 软删除的行不出现在列表里（它的存在只为让「该评论已删除」这个
-                // 占位可以被渲染，那由 findById 承担）
-                .and(TASK_COMMENT_ENTITY.DELETED_AT.isNull())
+                // 软删除的行**要**出现在列表里：它与 `total` 一起构成「占位行」，
+                // 让被删评论的回复仍有父可比对，上下文不断裂
+                // （04-api-contract.md §6.1：「total 含被删除的评论」）。
+                // content 的清空由应用层的 toView 承担，仓储只负责把行取出来。
                 .orderBy(
                         QueryMethods.coalesce(
                                 TASK_COMMENT_ENTITY.PARENT_COMMENT_ID,

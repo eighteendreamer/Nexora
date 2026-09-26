@@ -114,18 +114,28 @@ public record TaskWorkLog(
     /**
      * 修改工时（日期 / 小时数 / 备注）。
      *
+     * <p><strong>返回的实例已递增 {@code version}</strong>（O-36）。
+     * 「谁负责递增」只有这一处定义：方法内自增，调用方直接把它交给仓储即可。
+     * 之所以要这么做——调用方（命令服务）会把返回对象直接映射成响应，
+     * 若这里沿用旧版本号，响应就会带一个<strong>已经过期的 version</strong>，
+     * 拿着它再改一次必然 {@code TASK_VERSION_CONFLICT}（乐观锁冲突），
+     * 而那种 409 会让用户以为「有人同时在改」，排查方向完全错位。
+     *
+     * <p>仓储<strong>不得</strong>再自增：两次自增会让库里的版本跳号，
+     * 而响应与库仍不一致（只是这一次变成了「响应比库小 1」）。
+     *
      * @param newWorkDate 新工作日期
      * @param newHours    新工时
      * @param newNote     新备注，可为 {@code null}
      * @param operator    操作人账号标识
      * @param now         操作时间
-     * @return 变更后的工时明细
+     * @return 变更后的工时明细（{@code version} 已 +1）
      * @throws NexoraException 字段非法
      */
     public TaskWorkLog update(
             LocalDate newWorkDate, WorkHours newHours, String newNote, String operator, Instant now) {
         return new TaskWorkLog(
-                id, tenantId, taskId, employeeId, newWorkDate, newHours, newNote, version,
+                id, tenantId, taskId, employeeId, newWorkDate, newHours, newNote, version + 1,
                 createdAt, createdBy, now, operator);
     }
 }

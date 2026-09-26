@@ -30,7 +30,13 @@ public interface TaskWorkLogRepository {
     /**
      * 乐观锁更新。
      *
-     * @param workLog         工时明细（携带新值）
+     * <p><strong>版本递增由领域对象负责</strong>（{@code TaskWorkLog.update} 返回的实例
+     * 已带 {@code version + 1}）：仓储把 {@code workLog.version()} 原样写下去，
+     * <strong>不再自增</strong>。`expectedVersion` 只用于 {@code WHERE ... AND version = ?} 的
+     * 冲突检测。递增只能有一处定义——O-36 的根因就是「领域沿用旧版本 + 仓储自增」
+     * 两处并存，导致响应与库里的版本号不一致。
+     *
+     * @param workLog         工时明细（{@code version} 应为递增后的值）
      * @param expectedVersion 期望版本（加载时读到的值）
      * @return 更新成功返回 {@code true}；版本不匹配返回 {@code false}
      */
