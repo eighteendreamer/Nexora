@@ -71,8 +71,9 @@ import { TaskActionDialog } from "./TaskActionDialog";
  *
  * M07 在 409 `REQUIREMENT_CHILDREN_NOT_DONE` 时会展开「哪几个子需求没完成」。
  * M08 **没有对应的错误码**——`TASK_STATUS_TRANSITION_INVALID` 的响应里
- * **不含未完成子任务的明细**（缺口 O-16）。因此这里只能如实说明
- * 「后端没有返回明细，请在『子任务』区块查看」，**不假装能列出它们**。
+ * **不含未完成子任务的明细**（该明细在 M08 走独立读接口，契约 §14 D46）。
+ * 因此这里只能如实说明「后端没有返回明细，请在『子任务』区块查看」，
+ * **不假装能列出它们**。
  */
 export interface TaskActionButtonsProps {
   task: TaskDetail;

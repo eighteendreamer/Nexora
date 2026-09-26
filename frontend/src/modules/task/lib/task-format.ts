@@ -366,13 +366,43 @@ export function isProjectRoleInsufficient(error: unknown): boolean {
 /**
  * 是否乐观锁冲突（409）。
  *
- * ⚠️ **前端拿不到最新版本号**：Core 的 `Result.failure` 把 `data` 硬编码为 `null`
- * （缺口 O-16），因此只能**整页重载**（`07-ui-pages.md` §6.2 第 2 项）。
- * M08 **不为此新增一个「查版本号」的接口**（M07 曾新增一个读接口绕开它，
- * 本稿不重复那个做法——多一个接口就是多一条读路径，契约 §14 D46）。
+ * O-16 之后，后端在这种失败里**带回最新版本号与状态**
+ * （`{ version: number, status: string }`），见 {@link conflictSnapshot}。
  */
 export function isVersionConflict(error: unknown): boolean {
   return error instanceof ApiError && error.code === TASK_ERROR_CODES.VERSION_CONFLICT;
+}
+
+/**
+ * 取版本冲突响应里的**服务端最新状态快照**。
+ *
+ * 后端在 `TASK_VERSION_CONFLICT` 的失败响应 `data` 里给出
+ * `{ version, status }`（O-16），因此前端可以就地更新手上的版本号重试，
+ * **不必整页重载**（`07-ui-pages.md` §6.2 第 2 项原本的对价说明已不适用）。
+ *
+ * 两种情况下返回 `null`，调用方应退回「整页重载」：
+ *
+ * | 情况 | 为什么 |
+ * |---|---|
+ * | 请求带 `version` 但快照缺失 | 冲突发生在「带 version 条件的 UPDATE 影响 0 行」时，那条路径拿不到最新状态（后端 `concurrent()` 只给错误码） |
+ * | 快照形状不对 | 后端契约变更时不要静默当成 `0`，否则会用错误的版本号重试并再次失败 |
+ *
+ * 形状校验**逐字段做**（不是 `as` 断言）：这是跨进程契约的边界，
+ * 类型断言在这里等于放弃校验——而校验失败不会报错，只会让重试一直失败。
+ */
+export function conflictSnapshot(error: unknown): { version: number; status: string } | null {
+  if (!(error instanceof ApiError) || !isVersionConflict(error)) {
+    return null;
+  }
+  const data = error.data;
+  if (typeof data !== "object" || data === null) {
+    return null;
+  }
+  const { version, status } = data as { version?: unknown; status?: unknown };
+  if (typeof version !== "number" || typeof status !== "string") {
+    return null;
+  }
+  return { version, status };
 }
 
 /** 是否状态流转非法（409）——通常是「别人先操作了」，应提示刷新。 */
@@ -393,7 +423,13 @@ export function isProjectArchived(error: unknown): boolean {
  * | 错误码 | 为什么要刷新 |
  * |---|---|
  * | `TASK_STATUS_TRANSITION_INVALID` | 通常是别人先操作了；刷新后按钮组与状态徽标才与后端一致 |
- * | `TASK_VERSION_CONFLICT` | 我拿到的 `version` 已过期。**错误响应不带 `data`**（缺口 O-16 / D-2），前端**拿不到最新版本号**，只能整页重载 |
+ * | `TASK_VERSION_CONFLICT` | 我拿到的 `version` 已过期。刷新后详情里的版本号才是可用的 |
+ *
+ * > **O-16 之后的细微差别**：版本冲突的响应里已经带了最新版本号与状态
+ * > （{@link conflictSnapshot}），调用方**可以**选择「就地更新版本号后重试」
+ * > 而不重新拉详情。但「重试」是否安全取决于这次操作本身
+ * > （例如状态流转是相对当前状态计算的，就不能盲目重放），
+ * > 因此本函数仍按「需要刷新」回答——这是保守且始终正确的选择。
  *
  * 抽成一个函数而不是在调用点写两个 `if`：这是**一条规则**（「哪些失败意味着
  * 我手上的详情已经不可信」），只应有一处实现。调用点据此决定是否刷新，

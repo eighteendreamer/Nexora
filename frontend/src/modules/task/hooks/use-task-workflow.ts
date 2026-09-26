@@ -141,7 +141,7 @@ export interface TaskWorkflow {
  * | 错误码 | 后续动作 |
  * |---|---|
  * | `TASK_STATUS_TRANSITION_INVALID` | 刷新详情（通常是「别人先操作了」，刷新后按钮组会更新） |
- * | `TASK_VERSION_CONFLICT` | 刷新详情（**拿不到最新版本号**，只能整页重载） |
+ * | `TASK_VERSION_CONFLICT` | 刷新详情（O-16 之后响应里带了最新版本号，但状态流转是相对当前状态计算的，盲目重放不安全，因此仍以刷新为准） |
  *
  * 用回调而不是 `useEffect` 观察 `error`：effect 需要把 `error` 放进依赖，
  * 而 React Query 的 `error` 在重试与 reset 之间会变化多次，

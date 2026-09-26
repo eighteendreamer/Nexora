@@ -33,17 +33,19 @@ public record Result<T>(
 | `traceId` | 链路标识 |
 | `degradations` | 降级列表。**无降级时该字段不序列化**（`@JsonInclude(NON_EMPTY)`） |
 
-> **⚠️ `Result.failure` 不支持带 `data`**（`Result.java` 第 133–137 行硬编码 `data = null`）。
-> 因此「操作被拒但返回当前状态」**做不到**。受影响的两处：
+> **✅ 2026-09-26 更新：O-16 已落地，本节两处受影响的行为之一已改善。**
 >
-> 1. **乐观锁冲突**（`TASK_VERSION_CONFLICT`）——前端拿不到「最新版本号」，
->    只能整页重载
-> 2. **状态机拒绝**（`TASK_STATUS_TRANSITION_INVALID`）——前端拿不到「当前状态」，
->    只能靠 `message` 里的文字
+> `Result.failure` 现在有带 `data` 的重载，且 `NexoraException` 与
+> `GlobalExceptionHandler` 已打通（失败响应因此能带回现场）。
+> 本节原判断「操作被拒但返回当前状态**做不到**」**已不成立**。逐条现状：
 >
-> **这两处在 `docs/CHECKLIST.md` D-2 / O-16 的裁决落地后可以改善**
-> （建议是「加一个可选 `data` 的重载」）。**M08 不自行绕过它**
-> （M07 曾为此新增一个读接口，本稿不重复那个做法——多一个接口就是多一条读路径）。
+> | # | 原缺口 | 现状 |
+> |---|---|---|
+> | 1 | **乐观锁冲突**（`TASK_VERSION_CONFLICT`）前端拿不到最新版本号 | ✅ **已修复**。失败响应 `data` 为 `{ version, status }`（**最小快照**，不含描述正文等调用方可能无权读的字段）。前端读取器 `conflictSnapshot()`。**但仍需注意**：并发路径有两条 —— 请求版本与已加载版本不符时**带** data；带 `version` 条件的 `UPDATE` 影响 0 行时**不带**（那条路径拿不到可信的最新状态），此时前端仍应刷新详情 |
+> | 2 | **状态机拒绝**（`TASK_STATUS_TRANSITION_INVALID`）前端拿不到「当前状态」 | ⬜ **未改**。明细仍走独立读接口 —— 在错误响应里回填是一次**契约变更**，需契约先行 |
+>
+> **原「M08 不自行绕过它」的取舍继续有效**：M08 **不新增**「查版本号」之类的
+> 读接口（M07 曾新增一个，本稿不重复——多一个接口就是多一条读路径）。
 > 见 §14 D46。
 
 ### 1.2 分页
@@ -1470,7 +1472,7 @@ public enum TaskApiErrorCode implements NexoraError {
 
 | # | 事项 | 本稿的倾向 |
 |---|---|---|
-| **D46** | `Result.failure` 不带 `data` 导致乐观锁冲突 / 状态机拒绝时无法回传当前状态 | 接受现状；等 `docs/CHECKLIST.md` D-2 裁决。**M08 不为此新增读接口**（M07 曾新增，本稿不重复） |
+| **D46** | `Result.failure` 不带 `data` 导致乐观锁冲突 / 状态机拒绝时无法回传当前状态 | **✅ 2026-09-26 部分已解决**：O-16 落地后 `TASK_VERSION_CONFLICT` 的响应带 `{ version, status }`；`TASK_STATUS_TRANSITION_INVALID` 仍走独立读接口（回填是契约变更）。**M08 仍不为此新增读接口**（M07 曾新增，本稿不重复） |
 | **D47** | 创建任务也返回完整详情（含 `allowedActions`） | 采用（§3.1） |
 | **D48** | `TASK_NOT_FOUND` 合并「不存在」与「不可见」 | 采用（§2.3） |
 | **D49** | `PUT /tasks/{taskId}/assignee` 用 `PUT` 而非 `PATCH`（区分「不改」与「设为 null」） | 采用（§3.6） |

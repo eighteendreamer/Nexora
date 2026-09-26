@@ -1,6 +1,7 @@
 package com.nexora.core.tenant;
 
 import cn.dev33.satoken.exception.SaTokenException;
+import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpUtil;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
@@ -117,6 +118,15 @@ public final class TenantSession {
      * <p>会话不存在时返回 {@code null} 而不是新建一个空会话：
      * 「读」不应该有副作用，否则每个未登录请求都会在 Redis 里留下一个空会话。
      *
+     * <p><strong>为什么必须判 {@code null}</strong>：{@code getSessionByLoginId(id, false)}
+     * 在会话不存在时<strong>返回 {@code null}</strong>（Sa-Token 1.46.0
+     * {@code StpLogic#getSessionBySessionId} 的 {@code isCreate=false} 分支直接
+     * {@code return session}），它<strong>不抛异常</strong>。
+     * 因此下面除了兜 {@link SaTokenException}，还要兜返回值——
+     * 「登出后读租户」正走这条路径：登出会清掉 Account-Session，
+     * 此时 {@code isCreate=false} 返回 {@code null}。
+     * 只 catch 异常会让登出后的一次读探活变成 NPE。
+     *
      * <p>与 {@link #current()} 同样兜住「非 Web 上下文」：读不到就是没有租户，
      * 把环境异常当作业务失败会让排障方向完全错位。
      *
@@ -129,7 +139,11 @@ public final class TenantSession {
         }
         Object value;
         try {
-            value = StpUtil.getSessionByLoginId(loginId, false).get(TENANT_KEY);
+            SaSession session = StpUtil.getSessionByLoginId(loginId, false);
+            if (session == null) {
+                return null;
+            }
+            value = session.get(TENANT_KEY);
         } catch (SaTokenException ex) {
             return null;
         }
@@ -147,12 +161,26 @@ public final class TenantSession {
      * 「会话被复用（如再次登录同一账号且未覆盖）」时的残留风险归零——
      * 残留租户不会报错，只会让下一个使用者看到上一个租户的数据。
      *
+     * <p>会话不存在时<strong>不是错误</strong>：{@code isCreate=false} 返回
+     * {@code null}（Sa-Token 既定行为，见 {@link #from(Object)}），
+     * 而「本来就没有会话」已经满足「没有残留租户」，直接返回即可。
+     *
      * @param loginId 账号标识
      */
     public static void clear(Object loginId) {
         if (loginId == null) {
             return;
         }
-        StpUtil.getSessionByLoginId(loginId, false).delete(TENANT_KEY);
+        SaSession session;
+        try {
+            session = StpUtil.getSessionByLoginId(loginId, false);
+        } catch (SaTokenException ex) {
+            // 非 Web 上下文：没有会话可清，等同已清
+            return;
+        }
+        if (session == null) {
+            return;
+        }
+        session.delete(TENANT_KEY);
     }
 }

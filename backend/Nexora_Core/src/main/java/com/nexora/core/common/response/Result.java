@@ -21,6 +21,7 @@ import java.util.List;
  * </pre>
  *
  * <p>{@code degradations} 仅在确有降级时出现，见下。
+ * <strong>{@code data} 仅在确有数据时出现</strong>，见 {@link DataInclude}。
  *
  * <h2>{@code degradations} 为什么在响应级而不是分页级</h2>
  *
@@ -63,9 +64,47 @@ import java.util.List;
 public record Result<T>(
         String code,
         String message,
-        T data,
+        @JsonInclude(JsonInclude.Include.NON_NULL) T data,
         String traceId,
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Degradation> degradations) {
+
+    /**
+     * 说明 {@code data} 的序列化规则——<strong>为什么 {@code null} 时不出现该字段</strong>。
+     *
+     * <p>这不是文档型嵌套类，是刻意用一个具名位置承载这段推理：
+     * 它是本类<strong>最容易被改错</strong>的一处约束，改错不会让任何测试失败
+     * （只会让前端在失败响应上拿到 {@code data: undefined} 而不是预期的快照），
+     * 因此把「为什么」写在离字段最近的地方。
+     *
+     * <h3>规则</h3>
+     * <p>{@code data == null} 时字段<strong>缺席</strong>；非 null 时原样出现。
+     *
+     * <h3>为什么必须这样</h3>
+     * <p>JSON 里 {@code "data": null} 与「字段缺席」在 JavaScript 下都求值为
+     * {@code undefined}——{@code JSON.parse} 的结果里前者是 {@code {data: null}}、
+     * 后者是 {@code {}}，但取属性都得到 {@code undefined}。
+     * <strong>调用方区分不出来，就不该制造这种区分。</strong>
+     *
+     * <p>反过来，只序列化非 null 还有一条更硬的理由：
+     * 正常成功响应若恒定带 {@code "data": null}，则「没有数据」这件事
+     * 在多了一层「字段存在但为 null」的表述后，前端就要多一套判空分支；
+     * 而现状（正常流量恒带 {@code data}）与「无数据时缺席」是一致的。
+     *
+     * <h3>与 O-16 的关系</h3>
+     * <p>O-16 之后失败响应也能带 {@code data}（乐观锁冲突带回最新版本号）。
+     * 「带数据」这件事因此必须由<strong>调用方显式选择</strong>
+     * （见 {@link #failure(NexoraError, String, Object)}），
+     * 而不是让两参数重载自动转发——那样所有失败响应都会多出 {@code "data": null}。
+     *
+     * <h3>改了会怎样</h3>
+     * <p>去掉 {@code NON_NULL} 后，{@code ResultTest} 与
+     * {@code GlobalExceptionHandlerTest} 中「不应出现 data 字段」的断言会失败——
+     * 那两个断言就是为守住这条约束而写的。
+     */
+    public static final class DataInclude {
+        private DataInclude() {
+        }
+    }
 
     /**
      * 归一化降级记录。
@@ -125,6 +164,10 @@ public record Result<T>(
      * 而失败已经用错误码表达了「这次没做成」。两者同时出现会让调用方无法判断
      * 「到底是没做成，还是做成了但缺数据」。
      *
+     * <p>本重载<strong>不转发</strong>到 {@link #failure(NexoraError, String, Object)}，
+     * 而是直接 {@code data = null}：理由见三参数重载的说明
+     * （{@code null} 与「字段缺席」在报文上不可区分，因此不制造这种区分）。
+     *
      * @param errorCode 错误码，平台级或模块级均可
      * @param message   覆盖默认文案，为空白时回退到错误码默认文案
      * @param <T>       业务数据类型
@@ -144,7 +187,56 @@ public record Result<T>(
      * @return 失败响应
      */
     public static <T> Result<T> failure(NexoraError errorCode) {
-        return failure(errorCode, null);
+        return failure(errorCode, null, null);
+    }
+
+    /**
+     * 构造<strong>携带业务数据</strong>的失败响应。
+     *
+     * <h2>为什么需要这个重载</h2>
+     *
+     * <p>有些失败要「<strong>拒绝这次操作，但告诉调用方当前状态</strong>」，典型有三类：
+     *
+     * <table border="1">
+     *   <caption>需要带回数据的失败场景</caption>
+     *   <tr><th>场景</th><th>为什么要带数据</th></tr>
+     *   <tr><td>乐观锁冲突（{@code TASK_VERSION_CONFLICT}）</td>
+     *       <td>调用方手上的是过期版本号。只有拿到<strong>服务端最新版本</strong>才能就地重试；
+     *           拿不到就只能整页重载</td></tr>
+     *   <tr><td>状态机拒绝（{@code TASK_STATUS_TRANSITION_INVALID}）</td>
+     *       <td>要展示「当前状态是什么、允许迁到哪些」才能让用户改操作</td></tr>
+     *   <tr><td>前置条件不满足（如子需求未完成）</td>
+     *       <td>要给出具体是哪几条阻碍，并附跳转所需的标识</td></tr>
+     * </table>
+     *
+     * <p>此前这些信息只能塞进 {@code message} 字符串。字符串可以被人类读懂，
+     * <strong>但无法被程序结构化处理</strong>——前端解析中文文案来拿版本号是脆弱的，
+     * 文案一改就失效，且失败时不会报错。
+     *
+     * <h2>调用方必须判空（重要）</h2>
+     *
+     * <p><strong>失败响应的 {@code data} 默认就是 {@code null}</strong>，只有显式使用本重载才非空。
+     * 调用方<strong>不能</strong>把「{@code data} 非空」当作「响应成功」的判据——
+     * 判成功一律用 {@link #isSuccess()} 或 {@code code}，是否读 {@code data} 取决于错误码。
+     *
+     * <h2>为什么必须显式重载，而不是让三参数版自动转发</h2>
+     *
+     * <p>曾考虑让现有的两参数版 {@code failure(code, message)} 直接转发到本方法。
+     * 那样是<strong>错的</strong>：JSON 里 {@code "data": null} 与字段缺席在多数前端写法下
+     * 都是 {@code undefined}，调用方无法区分「后端没给数据」与「后端给了但恰好是 null」。
+     * 既然区分不出来，就<strong>不要制造这种区分</strong>——
+     * 「带 data」必须由调用方显式选择，两种意图在代码里一眼可见。
+     *
+     * @param errorCode 错误码，平台级或模块级均可
+     * @param message   覆盖默认文案，为空白时回退到错误码默认文案
+     * @param data      供调用方恢复/展示当前状态的数据，可为 {@code null}
+     * @param <T>       业务数据类型
+     * @return 失败响应
+     */
+    public static <T> Result<T> failure(NexoraError errorCode, String message, T data) {
+        String resolved = (message == null || message.isBlank()) ? errorCode.message() : message;
+        return new Result<>(
+                errorCode.code(), resolved, data, TraceContext.currentTraceId(), List.of());
     }
 
     /**

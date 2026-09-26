@@ -20,7 +20,7 @@
 | 编号 | **决定** | 备注 |
 |---|---|---|
 | **O-14** | **M05 的表迁到 `audit` schema** | ✅ **已完成**（`V503` 迁移 + 守卫测试）。⚠️ 原与助手建议相反（助手建议接受现状）—— **按项目方决定执行** |
-| **O-16** | **加**（`Result.failure` 支持可选 `data`） | |
+| **O-16** | **加**（`Result.failure` 支持可选 `data`） | ✅ **已完成**（2026-09-26）。实施范围**超出原文**：只改 `Result` 无效，异常链路才是错误响应的唯一出口 —— 见 §O-16 的「实施记录」 |
 | **O-21** | **确认方案 A**（平台级建账号接口） | 已实现并端到端验证 |
 | **O-19** | **允许**租户 0 查询项目/需求 | 需消除「同一模块两种行为」 |
 | **O-1** | **改为从会话推导租户**，**现在就开始做** | ✅ **已完成**（2026-09-26）。⚠️ 与助手原建议（承认请求头为正式契约）**相反** —— **按项目方决定执行** |
@@ -254,24 +254,95 @@ M07 的 V701 已实测踩到这个坑）。V503 里同时重发了 `core` 与 `a
 
 ---
 
-### O-16　`Result.failure` 无法承载 data（**Core 层缺口，影响后续模块**）
+### O-16　`Result.failure` 无法承载 data（**Core 层缺口，影响后续模块**）—— ✅ 已解决（2026-09-26）
 
-**现状**：Core 的 `Result.failure(errorCode, message)` **硬编码 `data = null`**
+> **决议（项目方，2026-09-25）**：**加**（`Result.failure` 支持可选 `data`）。
+> 项目方另确认实施范围为「**改链路 + 修 D46 两处**」、`data` 形状为
+> 「**带版本号与状态的最小快照**」。
+
+**原现状**：Core 的 `Result.failure(errorCode, message)` **硬编码 `data = null`**
 （`Nexora_Core/.../common/response/Result.java:136`）。
 
-**问题**：有些失败需要**带回数据**——例如 M07 的 D68 需要「操作被拒，但返回当前状态
-供前端展示原因」。当前结构下这**无法实现**。
+**原问题**：有些失败需要**带回数据**——例如 M07 的 D68 需要「操作被拒，但返回当前状态
+供前端展示原因」。原结构下这**无法实现**。
 
 **影响面**：**所有模块**。这不是 M07 独有需求——「拒绝但告知现状」是常见的交互模式
-（乐观锁冲突、状态机拒绝、配额不足）。现在各模块只能把信息塞进 `message` 字符串，
+（乐观锁冲突、状态机拒绝、配额不足）。原结构下各模块只能把信息塞进 `message` 字符串，
 而字符串**无法被前端结构化处理**。
 
-**建议**：给 `failure` 加一个可选的 data 重载
+**原建议**：给 `failure` 加一个可选的 data 重载
 （`failure(NexoraError, String, T data)`），保持现有签名不变（向后兼容）。
 **注意**：`data` 在失败时可能为 `null`，消费方必须判空——
 这一点要写进 Javadoc，否则前端会以为「有 data 就一定是成功」。
 
 **需要你定**：是否给 `Result.failure` 加带 data 的重载。
+
+---
+
+#### 实施记录（2026-09-26）
+
+**⚠️ 实施范围超出本条原文 —— 只给 `Result` 加重载是无效的。**
+
+原文只提到 `Result`。但**错误响应的唯一出口是异常链路**：
+
+```
+业务代码 throw new NexoraException(...)
+  → GlobalExceptionHandler.handleNexoraException
+    → Result.failure(errorCode, ex.getMessage())   ← data 在这里被吃掉
+```
+
+因此 `Result` 上多了重载、而 `NexoraException` 没有承载位时，
+**没有任何接口的行为会改变**。实施必须把链路一起打通。
+
+| # | 改动 | 位置 |
+|---|---|---|
+| 1 | 新增 `failure(NexoraError, String, T data)` 重载 | `Nexora_Core/.../common/response/Result.java` |
+| 2 | `data` 加 `@JsonInclude(NON_NULL)` —— **null 时不序列化该字段** | 同上（见下方「为什么」） |
+| 3 | `NexoraException` 新增 `data` 承载位 + `getData()` | `Nexora_Core/.../common/exception/NexoraException.java` |
+| 4 | `GlobalExceptionHandler` 透传，**为 null 时退回两参数重载** | `Nexora_Core/.../common/exception/GlobalExceptionHandler.java` |
+| 5 | M08 乐观锁冲突带回最新版本号与状态（原 D46 缺口） | `Nexora_Task/.../application/TaskWriteSupport.java` |
+| 6 | 前端 `ApiError` 新增 `data` 字段 + `conflictSnapshot()` 读取器 | `frontend/src/lib/api-client.ts`、`modules/task/lib/task-format.ts` |
+
+**两个关键设计取舍**（都不是原文提到的）：
+
+1. **`data` 为 `null` 时字段必须缺席，而不是 `"data": null`。**
+   `{ "data": null }` 与「字段缺席」在 JavaScript 下取属性都是 `undefined`——
+   **调用方区分不出来，就不该制造这种区分**。这同时保证正常成功响应
+   「有数据就有 `data`、无数据就没有该字段」的现状不被破坏。
+   *验证*：`ResultTest.无降级时序列化不出现降级字段` 与
+   `GlobalExceptionHandlerTest.显式传null的业务异常不应在报文里出现data字段`
+   在去掉 `NON_NULL` 后会失败——这两个断言就是守这条约束的。
+
+2. **「带 data」必须由调用方显式选择**，两参数重载**不转发**到三参数版。
+   若转发，所有失败响应都会多出 `"data": null`，上述区分就不存在了。
+
+**带 data 的两处判定**（`TaskWriteSupport`）：
+
+| 路径 | 是否带 data | 为什么 |
+|---|---|---|
+| `requireVersion`（请求版本 ≠ 已加载版本） | **带** | 两个版本号都在手上，给出的「最新版本」可信，调用方可就地重试 |
+| `concurrent()`（带 version 条件的 `UPDATE` 影响 0 行） | **不带** | 冲突行被改成什么样**本连接不知道**——编一个版本号比不给更糟：前端会拿它重试然后再次失败 |
+
+**顺带修复的静默故障**：`TenantSession.from/clear` 里
+`StpUtil.getSessionByLoginId(loginId, false)` **在会话不存在时返回 `null`**
+（Sa-Token 1.46.0 `StpLogic#getSessionBySessionId` 的 `isCreate=false` 分支直接
+`return session`，**不抛异常**）。原实现只 `catch (SaTokenException)`，
+因此**登出后的一次读探活会抛 NPE**。已补返回值判空。
+（该缺陷由 `TenantFromSessionIntegrationTest.登出后会话中不再有租户` 在本轮构建中暴露。）
+
+**验证**：
+- 后端 `Nexora_Core` 单测 23 绿（含 5 条新增的失败响应 data 用例）
+- 端到端：`TaskApiIntegrationTest.版本冲突响应带回最新状态`（走完整 HTTP + 异常链路）、
+  `.无数据的失败响应不含data字段`
+- 全仓测试数与门禁结果见 `ROADMAP.md` §4.2
+
+**仍未消除的相关缺口**（**不要**与「O-16 已解决」混为一谈）：
+
+| 缺口 | 现状 |
+|---|---|
+| `TASK_STATUS_TRANSITION_INVALID` 不带「哪几个子任务没完成」 | **仍走独立读接口**。在错误响应里回填该明细是一次**契约变更**，应契约先行（M08 契约 §14 D46 明确写了「不新增读接口」的取舍，改动需同步改契约）。本轮的 data 承载位已就绪，**只差契约决定** |
+| M07 的 `REQUIREMENT_CHILDREN_NOT_DONE` 同上 | 同上，M07 已按契约建议改为独立读接口 `GET /requirements/{id}/unfinished-children`，可保留 |
+| 失败响应携带 data 的**前端消费**仅落了版本冲突一处 | 其余错误码的 data 形状（若有）需各自定义 |
 
 ---
 

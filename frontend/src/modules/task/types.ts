@@ -16,7 +16,7 @@
  * | 6 | 变更记录支持 `changeType` 筛选 | 参数存在但**非空即 400**（`queryService.changeLogs` 显式拒绝） | 不发该参数，界面也不提供，见 {@link TaskChangeLogParams} |
  * | 7 | 自定义字段 PUT 返回「取值」 | 返回 **`TaskCustomFieldListResponse`**（`{items, total}`，含定义与取值） | 返回 `TaskCustomFieldListResult` |
  * | 8 | 详情不含标签 / 关联需求（需各自请求） | `TaskDetailResponse` **已含 `labels` 与 `requirements`** | 详情页默认不调这两个独立接口，只在编辑时用，见 {@link TaskDetail} |
- * | 9 | `complete` 失败时错误响应带「未完成的子任务」明细 | Core 的 `Result.failure` 把 `data` 硬编码为 `null`（缺口 O-16） | 前端**拿不到明细**，只显示后端的 `message`，见 {@link TASK_ERROR_CODES.STATUS_TRANSITION_INVALID} |
+ * | 9 | `complete` 失败时错误响应带「未完成的子任务」明细 | 该明细**仍走独立读接口**（`me` 侧尚未改为在错误响应里返回它） | 前端**拿不到明细**，只显示后端的 `message`，见 {@link TASK_ERROR_CODES.STATUS_TRANSITION_INVALID} |
  *
  * 显示元数据（状态 / 类型文案、看板列、上限、降级项文案、错误码文案）也放在本文件：
  * 它们被组件与页面共用，放在组件文件里会引入非组件的导出而触发
@@ -405,7 +405,7 @@ export const DEGRADATION_IMPACTS = {
 export const TASK_ERROR_CODES = {
   /** 任务不存在**或不可见**（刻意不区分，与 M06 的 D58 同构）。 */
   NOT_FOUND: "TASK_NOT_FOUND",
-  /** 状态不允许该操作（409）。**错误响应里没有「未完成的子任务」明细**（缺口 O-16）。 */
+  /** 状态不允许该操作（409）。**错误响应里没有「未完成的子任务」明细**（该明细走独立读接口，见 `api.ts`）。 */
   STATUS_TRANSITION_INVALID: "TASK_STATUS_TRANSITION_INVALID",
   /** 非缺陷任务上尝试「确认修复」（409）。 */
   VERIFY_ONLY_FOR_BUG: "TASK_VERIFY_ONLY_FOR_BUG",
@@ -413,7 +413,7 @@ export const TASK_ERROR_CODES = {
   REOPEN_ONLY_FOR_BUG: "TASK_REOPEN_ONLY_FOR_BUG",
   /** 四眼原则：确认修复者不能是负责人本人（409）。 */
   VERIFY_SAME_AS_ASSIGNEE: "TASK_VERIFY_SAME_AS_ASSIGNEE",
-  /** 乐观锁冲突（409）。**错误响应不带 `data`**，前端拿不到最新版本号。 */
+  /** 乐观锁冲突（409）。错误响应**带回最新版本号与状态**（`{ version, status }`），见 `conflictSnapshot`。 */
   VERSION_CONFLICT: "TASK_VERSION_CONFLICT",
   /** 写请求缺版本号（400）。 */
   VERSION_MISSING: "TASK_VERSION_MISSING",

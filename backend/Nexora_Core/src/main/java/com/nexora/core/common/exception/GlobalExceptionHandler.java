@@ -26,11 +26,28 @@ public class GlobalExceptionHandler {
 
     /** 业务异常：可预期，按 WARN 记录，不打印堆栈。 */
     @ExceptionHandler(NexoraException.class)
-    public ResponseEntity<Result<Void>> handleNexoraException(NexoraException ex) {
+    public ResponseEntity<Result<Object>> handleNexoraException(NexoraException ex) {
         NexoraError errorCode = ex.getErrorCode();
         log.warn("业务异常 code={} message={}", errorCode.code(), ex.getMessage());
-        return ResponseEntity.status(errorCode.httpStatus())
-                .body(Result.failure(errorCode, ex.getMessage()));
+        return ResponseEntity.status(errorCode.httpStatus()).body(failureBody(ex, errorCode));
+    }
+
+    /**
+     * 构造业务异常的失败响应体。
+     *
+     * <p><strong>为 {@code null} 时必须退回不带 data 的重载</strong>：三参数版会让报文里出现
+     * {@code "data": null}，而它与「字段缺席」在多数前端写法下都是 {@code undefined}
+     * ——调用方区分不出来，就不该制造这种区分（见 {@code Result#failure(NexoraError, String, Object)}）。
+     *
+     * @param ex        业务异常（可能携带数据）
+     * @param errorCode 异常对应的错误码
+     * @return 失败响应体
+     */
+    private Result<Object> failureBody(NexoraException ex, NexoraError errorCode) {
+        Object data = ex.getData();
+        return data == null
+                ? Result.failure(errorCode, ex.getMessage())
+                : Result.failure(errorCode, ex.getMessage(), data);
     }
 
     /** {@code @RequestBody} 上的 Jakarta Validation 校验失败。 */

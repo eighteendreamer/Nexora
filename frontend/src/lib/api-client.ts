@@ -96,12 +96,26 @@ export class ApiError extends Error {
   readonly traceId: string;
   readonly status: number;
 
-  constructor(code: string, message: string, traceId: string, status: number) {
+  /**
+   * 失败响应携带的业务数据。
+   *
+   * 绝大多数失败**没有它**（值为 `undefined`）。少数失败会把「当前状态」放进来，
+   * 典型是乐观锁冲突（`TASK_VERSION_CONFLICT` 带回服务端最新版本号与状态），
+   * 让调用方可以就地重试，而不是整页重载（后端 `Result.failure(code, msg, data)`，
+   * 见 `docs/OPEN-DECISIONS.md` O-16）。
+   *
+   * **不能**据此判断成功与否——成功与否只看 `code`；这里只是「失败时附带的现场」。
+   * 消费方必须先按 `code` 判定错误类型，再决定要不要读它。
+   */
+  readonly data: unknown;
+
+  constructor(code: string, message: string, traceId: string, status: number, data?: unknown) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.traceId = traceId;
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -246,6 +260,9 @@ async function requestEnvelope<T>(
       payload.message || `请求失败（HTTP ${response.status}）`,
       payload.traceId || responseTraceId,
       response.status,
+      // 失败响应的 data 一般是 undefined（后端 `NON_NULL` 直接不序列化该字段）；
+      // 少数错误会带回现场快照（如版本冲突时的最新版本号），原样交给调用方
+      payload.data,
     );
   }
 

@@ -45,17 +45,30 @@
 
 ---
 
-### [ ] 2. O-16　`Result.failure` 能不能带 `data`？
+### [x] 2. O-16　`Result.failure` 能不能带 `data`？　→ **加**（✅ 2026-09-26 完成）
 
-**现状**：Core 的 `Result.failure` **硬编码 `data = null`**。
+**原现状**：Core 的 `Result.failure` **硬编码 `data = null`**。
 
 「操作被拒但返回当前状态供前端展示原因」做不到（乐观锁冲突、状态机拒绝都是这个模式）。
 
-**影响面**：**所有模块**。现在只能塞进 `message` 字符串，前端无法结构化处理。
+**影响面**：**所有模块**。原来只能塞进 `message` 字符串，前端无法结构化处理。
 
 **我的建议**：加一个可选 data 的重载，保持现有签名不变（向后兼容）。
 
 **请回**：`加` √/ `不加`
+
+**执行摘要（超出本条原文范围）**：
+
+- ⚠️ **只给 `Result` 加重载无效** —— 错误响应的唯一出口是
+  `NexoraException → GlobalExceptionHandler → Result.failure(code, msg)`，
+  `data` 在最后一步被吃掉。必须同时给 `NexoraException` 加承载位并透传。
+- 改动：`Result.failure(code, msg, data)` 重载 + `data` 的 `@JsonInclude(NON_NULL)`
+  （null 时字段缺席，不写 `"data": null`）+ `NexoraException.data` +
+  `GlobalExceptionHandler` 透传 + M08 乐观锁冲突带回最新版本号与状态。
+- 前端：`ApiError.data` + `modules/task/lib/task-format.ts` 的 `conflictSnapshot()`。
+- **仍未消除**：`TASK_STATUS_TRANSITION_INVALID` / M07 的
+  `REQUIREMENT_CHILDREN_NOT_DONE` 仍走独立读接口（回填是契约变更，需契约先行）。
+- 详见 `OPEN-DECISIONS.md` §O-16「实施记录」。
 
 ---
 

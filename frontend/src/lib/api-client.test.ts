@@ -95,6 +95,37 @@ describe("api-client 契约吸收", () => {
     expect(error).toMatchObject({ code: "BOOM", traceId: "hdr-500" });
   });
 
+  it("失败响应带 data 时 ApiError 应把它交给调用方（O-16）", async () => {
+    // 版本冲突要把服务端最新版本号交给调用方，否则只能整页重载
+    stubFetch(() =>
+      fakeResponse({
+        status: 409,
+        text: JSON.stringify({
+          code: "TASK_VERSION_CONFLICT",
+          message: "任务已被他人修改",
+          data: { version: 7, status: "IN_PROGRESS" },
+          traceId: "t-409",
+        }),
+      }),
+    );
+    const error = await api.get("/tasks/1").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).data).toEqual({ version: 7, status: "IN_PROGRESS" });
+  });
+
+  it("失败响应不带 data 时 ApiError.data 应为 undefined", async () => {
+    // 后端用 NON_NULL 让 data 在无数据时直接缺席；
+    // 这里断言「缺席」被归一成 undefined，而不是被塞进某个占位对象
+    stubFetch(() =>
+      fakeResponse({
+        status: 404,
+        text: JSON.stringify({ code: "TASK_NOT_FOUND", message: "没找到", traceId: "t-404" }),
+      }),
+    );
+    const error = await api.get("/tasks/1").catch((e: unknown) => e);
+    expect((error as ApiError).data).toBeUndefined();
+  });
+
   it("成功时应只返回 data 字段", async () => {
     stubFetch(() =>
       fakeResponse({

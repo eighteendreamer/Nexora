@@ -48,9 +48,11 @@ import { TaskTypeBadge } from "./TaskTypeBadge";
  *
  * ## 并发冲突不自动重试
  *
- * 版本不匹配时后端返回 409 `TASK_VERSION_CONFLICT`，且**响应不带最新版本号**
- * （缺口 O-16 / D-2）。因此这里保留用户的选择、提示冲突、提供「刷新最新数据」，
- * **不静默重试**——后端不允许跳过版本检查，自动重试等于绕过乐观锁。
+ * 版本不匹配时后端返回 409 `TASK_VERSION_CONFLICT`。O-16 之后响应里带回了
+ * 最新版本号与状态（`conflictSnapshot`），但这里**仍不静默重试**：
+ * 保留用户的选择、提示冲突、提供「刷新最新数据」。
+ * 自动重试等于绕过乐观锁——后端允许带新版本号重发，不等于允许平台替用户
+ * 决定「他那次操作还要不要执行」。
  */
 export interface TaskTypeChangeDialogProps {
   open: boolean;

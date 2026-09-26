@@ -184,9 +184,13 @@ public class TaskWriteSupport {
     /**
      * 校验乐观锁版本。
      *
-     * @param task    任务
+     * <p>版本不匹配时<strong>带回服务端最新的版本号与状态</strong>：这两个值本就在
+     * 手上（{@code task} 是刚加载出来的），给出去可以让前端就地更新重试，
+     * 而不是只能整页重载（{@code 07-ui-pages.md} §6.2 第 2 条）。
+     *
+     * @param task    任务（服务端当前状态）
      * @param version 请求携带的版本
-     * @throws NexoraException 缺失（400）／不匹配（409）
+     * @throws NexoraException 缺失（400）／不匹配（409，带最新版本号与状态）
      */
     public void requireVersion(Task task, Long version) {
         if (version == null) {
@@ -194,17 +198,62 @@ public class TaskWriteSupport {
                     TaskErrorCode.TASK_VERSION_MISSING, "写请求必须携带版本号（乐观锁）");
         }
         if (task.version() != version) {
-            throw concurrent();
+            throw concurrent(task.version(), task.status().name());
         }
     }
 
     /**
-     * 构造并发冲突异常。
+     * 构造并发冲突异常（<strong>不携带数据</strong>）。
+     *
+     * <p>用于<strong>拿不到服务端最新状态</strong>的场合：带 {@code version} 条件的
+     * {@code UPDATE} 影响 0 行时，冲突行已被别人改成什么样，本连接并不知道
+     * （要么再查一次，要么只能让调用方刷新）。此时给不出可信的「最新版本号」——
+     * <strong>编一个比不给更糟</strong>：前端会拿它重试，然后再次失败。
+     *
+     * <p>能拿到最新状态时改用 {@link #concurrent(long, String)}，见其说明。
      *
      * @return 异常
      */
     public NexoraException concurrent() {
         return new NexoraException(
                 TaskErrorCode.TASK_VERSION_CONFLICT, "任务已被他人修改，请刷新后重试");
+    }
+
+    /**
+     * 构造并发冲突异常，<strong>并带回服务端最新状态</strong>。
+     *
+     * <p>用于<strong>请求携带的版本与已知的服务端最新版本不一致</strong>的场合
+     * （{@link #requireVersion}）：此时两个版本号都在手上，给出的「最新版本」是可信的，
+     * 调用方可以就地更新并重试，不必整页重载。
+     *
+     * <p>这也是 {@code docs/OPEN-DECISIONS.md} O-16 落地后，M08 的 D46 所指缺口的修复点
+     * （{@code 04-api-contract.md} §1.1 注 1 / {@code 07-ui-pages.md} §6.2 第 2 条）。
+     *
+     * <p><strong>返回的快照只含版本号与状态</strong>：失败响应不该顺带把整个任务
+     * （含描述正文、自定义字段等调用方可能无权读的字段）交给调用方。
+     *
+     * @param currentVersion 服务端当前版本号
+     * @param currentStatus  服务端当前状态
+     * @return 异常
+     */
+    public NexoraException concurrent(long currentVersion, String currentStatus) {
+        return new NexoraException(
+                TaskErrorCode.TASK_VERSION_CONFLICT,
+                "任务已被他人修改，当前版本为 " + currentVersion + "，请刷新后重试",
+                new TaskConflictSnapshot(currentVersion, currentStatus));
+    }
+
+    /**
+     * 版本冲突时返回给调用方的现状快照。
+     *
+     * <p>刻意<strong>不复用任务的对外 DTO</strong>：这是一个错误响应的 {@code data}，
+     * 语义是「你手上的副本过期了，这是最新状态」，而不是一次任务查询。
+     * 复用 DTO 会让「错误响应能拿到多少字段」随查询接口的演进而漂移，
+     * 而其中很可能包含调用方读详情都不该看到的字段。
+     *
+     * @param version 服务端当前版本号
+     * @param status  服务端当前状态
+     */
+    public record TaskConflictSnapshot(long version, String status) {
     }
 }

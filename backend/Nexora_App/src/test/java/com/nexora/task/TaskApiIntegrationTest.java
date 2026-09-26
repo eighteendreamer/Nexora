@@ -391,4 +391,64 @@ class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                                 """.formatted(projectId)))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    @DisplayName("O-16：乐观锁冲突的失败响应带回最新版本号与状态（走完整异常链路）")
+    void 版本冲突响应带回最新状态() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+        long taskId = 建任务("O-16 宿主", "TASK", null);
+
+        // 先把真实版本推进到 1：改一次标题
+        perform(patch("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":0,"title":"改过一次"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(1));
+
+        // ★ 本用例的验收点：带过期版本 0 再改 → 409，且响应 data 里**有**
+        //   服务端最新的 version 与 status。
+        //   这条走的是 Result → NexoraException → GlobalExceptionHandler 全链路——
+        //   只测 Result 单测测不出「异常没把 data 传下去」这类接线缺陷
+        perform(patch("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"version":0,"title":"用过期版本改"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TASK_VERSION_CONFLICT"))
+                // 前端据此就地更新版本号重试，不必整页重载
+                .andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.status").value("TODO"));
+
+        // 数据未被改动：失败的写不得留下副作用
+        perform(get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("改过一次"))
+                .andExpect(jsonPath("$.data.version").value(1));
+    }
+
+    @Test
+    @DisplayName("O-16：不带 data 的失败响应里 data 字段应当缺席（不是 null）")
+    void 无数据的失败响应不含data字段() throws Exception {
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+
+        // 不存在的任务 → 404，这类失败没有现场可带。
+        // 后端用 NON_NULL 让字段直接缺席：{ "data": null } 与字段缺席在前端
+        // 都读成 undefined，区分不出来就不该制造这种区分
+        MvcResult result = perform(get("/api/v1/tasks/99999999")
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TASK_NOT_FOUND"))
+                .andReturn();
+
+        String body = result.getResponse().getContentAsString();
+        assertThat(body)
+                .as("失败响应没有现场可带时，data 字段必须缺席；实际响应=%s", body)
+                .doesNotContain("\"data\"");
+    }
 }

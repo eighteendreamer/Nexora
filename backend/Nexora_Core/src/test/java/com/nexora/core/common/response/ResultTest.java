@@ -142,4 +142,60 @@ class ResultTest {
         assertThat(json).contains("\"impact\":\"ORGANIZATION_NAME_UNAVAILABLE\"");
         assertThat(json).contains("\"hint\":\"组织模块当前不可用\"");
     }
+
+    // ==================== O-16：失败响应携带 data ====================
+
+    @Test
+    void 失败响应可携带业务数据且仍为失败() {
+        // O-16 的核心诉求：拒绝操作但告知现状。
+        // 判成功必须只看 code/isSuccess——data 非空**不**代表成功
+        Result<VersionSnapshot> result = Result.failure(
+                ErrorCode.CONFLICT, "任务已被他人修改", new VersionSnapshot(7L, "IN_PROGRESS"));
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.code()).isEqualTo("CONFLICT");
+        assertThat(result.data()).isEqualTo(new VersionSnapshot(7L, "IN_PROGRESS"));
+    }
+
+    @Test
+    void 两参数失败重载不携带数据() {
+        // 必须与三参数版有区别：三参数版会把 "data": null 写进报文，
+        // 而它与字段缺席在前端都是 undefined。既然区分不出来，就不制造这种区分
+        Result<Void> result = Result.failure(ErrorCode.NOT_FOUND, "没找到");
+
+        assertThat(result.data()).isNull();
+    }
+
+    @Test
+    void 三参数失败重载在数据为null时等同两参数版() {
+        // 显式传 null 与不传，在 Result 这一层形状相同；
+        // 区分发生在 GlobalExceptionHandler（为 null 时退回两参数重载）
+        Result<Void> explicitNull = Result.failure(ErrorCode.NOT_FOUND, "没找到", null);
+
+        assertThat(explicitNull.data()).isNull();
+        assertThat(explicitNull.code()).isEqualTo(ErrorCode.NOT_FOUND.code());
+    }
+
+    @Test
+    void 三参数失败重载仍回退到错误码默认文案() {
+        Result<Void> result = Result.failure(ErrorCode.CONFLICT, "  ", null);
+
+        assertThat(result.message()).isEqualTo(ErrorCode.CONFLICT.message());
+    }
+
+    @Test
+    void 失败响应携带数据时序列化出现data字段() {
+        JsonMapper jsonMapper = JsonMapper.builder().build();
+
+        String json = jsonMapper.writeValueAsString(
+                Result.failure(ErrorCode.CONFLICT, "冲突", new VersionSnapshot(7L, "DONE")));
+
+        assertThat(json).contains("\"data\":{");
+        assertThat(json).contains("\"version\":7");
+        assertThat(json).contains("\"status\":\"DONE\"");
+    }
+
+    /** 用于断言的现状快照（与 M08 的冲突快照同构）。 */
+    private record VersionSnapshot(long version, String status) {
+    }
 }

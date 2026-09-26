@@ -320,11 +320,11 @@ export const taskApi = {
   /**
    * 完成（`REVIEW` → `DONE`）。
    *
-   * ⚠️ 失败时的错误响应**没有 `data`**（Core 的 `Result.failure` 把 `data`
-   * 硬编码为 `null`，缺口 O-16），因此**拿不到「哪几个子任务没完成」的明细**。
-   * M08 **不为此新增一个读接口**（M07 曾新增一个，本稿不重复那个做法——
-   * 多一个接口就是多一条读路径，契约 §14 D46）。界面只显示后端的 `message`
-   * 并引导用户去「子任务」区块自查。
+   * 失败时（`TASK_STATUS_TRANSITION_INVALID`）错误响应**仍不带
+   * 「哪几个子任务没完成」的明细**：该明细走独立读接口
+   * （契约 §14 D46 规定的做法——多一个接口就是多一条读路径，
+   * 因此 M08 在错误响应里回填该明细是一次**契约变更**，应由契约先行）。
+   * 界面只显示后端的 `message` 并引导用户去「子任务」区块自查。
    */
   complete: (taskId: number, payload: TransitionPayload) =>
     api.post<TaskTransitionResult>(`${BASE}/${taskId}/complete`, { body: payload }),
