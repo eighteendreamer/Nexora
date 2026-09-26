@@ -478,7 +478,7 @@
 | 226 | 创建需求（完整请求体） | 201；全部字段落库 |
 | 227 | 创建需求（缺必填） | 400 + 字段级错误信息 |
 | 228 | 创建需求（标题超长） | 400 |
-| 229 | 需求池列表 | 200；`PageSlice` 的字段名是 **`items`**（不是 §45 的 `records`）——`04-api-contract.md` D60 |
+| 229 | 需求池列表 | 200；**`PageResult` 的字段名是 `records`**（连同 `page` / `pageSize` / `total`）——见 `04-api-contract.md` §1.1 与 §14 的 D60（**2026-09-26 更正**：原写「字段名是 `items`」是错的，把应用层内部类型 `PageSlice` 当成了线上形状） |
 | 230 | 分页参数边界 | `page = 0` / `pageSize = 0` / `pageSize = 1000` → 按契约处理（不是 500） |
 | 231 | 详情响应字段 | 含 `allowedActions` / `myRole` / `asGovernor` / `version` / `canReview`（**D99 要求补的字段**） |
 | 232 | **`allowedActions` 与后端判定一致** | 对同一需求、不同身份，断言 `allowedActions` 与「实际调用各端点是否 200」**完全一致**。**这条防止「前端显示可点，点了 403」** |

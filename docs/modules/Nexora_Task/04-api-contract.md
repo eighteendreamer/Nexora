@@ -72,7 +72,7 @@ public record Result<T>(
 **因此 M07 的 D60 判反了**：它写「`items`（Core 的 `PageSlice` 如此） vs `records`
 （§45 的示例如此，但与既有代码不一致）」——实际上 `PageSlice` **不是**线上形状，
 而 `PageResult`/`records` **恰恰是与既有代码一致的那个**。
-本节旧文字据此把 `items` 写成「最容易写错的一处」，方向的搞反的。
+本节旧文字据此把 `items` 写成「最容易写错的一处」，**方向搞反了**。
 **已同步更正 M07 契约 §1.3 的 D60 行**（见那边的注记）。
 
 | 约定 | 值 |
@@ -1540,9 +1540,9 @@ public enum TaskApiErrorCode implements NexoraError {
 
 ## 15. 需查证事项
 
-| # | 需查证 | 核对结论（**核对日期 2026-09-24**） |
+| # | 需查证 | 核对结论 |
 |---|---|---|
-| **Q1** | `PageSlice` 的字段名是 `items` 还是 `records`？ | ✅ **已核对**。`PageSlice<T>(List<T> items, long total, int pageNumber, int pageSize)`——**是 `items`**（决策 D60） |
+| **Q1** | 分页响应字段名是 `items` 还是 `records`？ | ✅ **已核对（2026-09-26 更正）**。**这两个名字属于两个不同的类型**：<br>· `PageSlice<T>(List<T> items, long total, int pageNumber, int pageSize)` —— 是**应用层内部类型**（`core.common.pagination`），**不出现在接口响应上**；<br>· `PageResult<T>(List<T> records, long page, long pageSize, long total)` —— 是**上线类型**（`core.common.response`），M06/M07/M08 的列表接口都用它 → **上线字段是 `records`**。<br>⚠️ **本条原写「是 `items`（决策 D60）」是错的**——它拿内部类型的字段名回答了「线上字段名」这个问题。详见 §1.2 的重写与 M07 契约 §1.1/§14 的更正 |
 | **Q2** | `Result.failure` 能否带 `data`？ | ✅ **已核对**。`Result.java` 第 133–137 行硬编码 `data = null`。**不能带** |
 | **Q3** | 无降级时 `degradations` 是否序列化？ | ✅ **已核对**。`@JsonInclude(NON_EMPTY)`——**不序列化** |
 | **Q4** | `CommandSupport.requireConfirmed` 的失败码？ | ✅ **已核对**。`ErrorCode.CONFIRMATION_REQUIRED`，消息为 `action + "属高危操作，需二次确认"` |

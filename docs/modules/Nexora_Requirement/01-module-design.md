@@ -73,7 +73,7 @@ M07 被 M08 / M09 依赖（反向）  ← 任务 / 缺陷 / 测试用例要挂�
 | **M04 的 `CustomFieldWriteFacade` 已交付** | `com.nexora.system.api.CustomFieldWriteFacade.replaceValues(tenantId, entityType, entityId, values)`——**整体替换而非增量** | M07 的写路径可用它（与 M06 交付时「需 M04 新增」不同，**M07 无需再要求 M04 改动**） |
 | M04 的 `DictionaryFacade` 已有 `PRIORITY` 字典 | `SystemBootstrapInitializer` 建立 `PRIORITY`（低/中/高/紧急） | M07 的优先级**复用**，不新增字典 |
 | Core 已提供 `Degradation` / `Result.degradations` | `com.nexora.core.common.response.Degradation`、`Result.success(data, degradations)` | M07 的降级响应可直接用，**无需改 Core** |
-| Core 已提供 `PageSlice` | `com.nexora.core.common.pagination.PageSlice<T>(items, total, pageNumber, pageSize)` | M07 分页统一用它 |
+| Core 已提供 `PageSlice` / `PageResult` | `PageSlice<T>(items, total, pageNumber, pageSize)` 是**应用层内部类型**（`com.nexora.core.common.pagination`）；**上线类型是 `PageResult<T>(records, page, pageSize, total)`**（`core.common.response`，沿用实施文档 §45） | M07 服务层可用 `PageSlice`，**但接口响应必须是 `PageResult`**（`records`）。**这是 2026-09-26 更正的**——原文写「M07 分页统一用它」，把内部类型当成了线上形状，见 `04-api-contract.md` §1.1 与 §14 |
 | Core 已提供 `CommandSupport.audit(...)` | `com.nexora.core.application.CommandSupport` | M07 的审计走端口，**不依赖 M05** |
 | Core 已提供 `ModuleGuardInterceptor` | `com.nexora.core.module.ModuleGuardInterceptor(moduleName, moduleRegistry)` | M07 用短名 `requirement`，路径 `/api/v1/requirements/**` |
 | M06 的 `ModuleConfiguration` 必须显式指定 bean 名 | 默认 `moduleConfiguration` 会 `ConflictingBeanDefinitionException` | M07 用 `requirementModuleConfiguration` |

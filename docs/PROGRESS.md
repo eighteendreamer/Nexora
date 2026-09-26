@@ -953,7 +953,7 @@ M05 也遵循了「按注释归属」的先例。**因此本稿选 `project`**�
 | **`frontend/src/modules/project/routes.tsx` 的 `projects/:id` 子路由硬编码 6 条** | 前端 M06 | **Tab 能贡献、路由不能贡献**的不对称 → **D103 阻塞项**（「点了会 404」） |
 | **`ModuleConfiguration` 必须显式指定 bean 名（否则 `ConflictingBeanDefinitionException`）** | M06 | M07 用 `requirementModuleConfiguration`，`proxyBeanMethods = false` |
 | **`ModuleGuardInterceptor("project", ...)` 注册在 `/api/v1/projects/**`** | M06 `adapter.input.web` | M07 的项目内需求接口**先经过 project 守卫**：停用 M06 时该路径的写方法返回「项目模块已禁用」而不是「需求模块已禁用」 |
-| **`Result` / `Degradation` / `PageSlice`（字段名是 `items` 而非 §45 的 `records`）** | Core `common` | M07 的契约按 Core 的**实际形状**对齐（D60），并显式说明与 §45 的差异 |
+| **`Result` / `Degradation` / `PageResult`（上线分页类型，字段名是 `records`）** | Core `common` | M07 的**接口响应**用 `PageResult`（`records` / `page` / `pageSize` / `total`），与实施文档 §45 一致。⚠️ **2026-09-26 更正**：原文写「`PageSlice` 的字段名是 `items` 而非 §45 的 `records`」，**判反了**——`PageSlice` 是应用层内部类型、不是线上形状；真实是**两种形状并存**（列表 `records` / 嵌套集合 `items`）。见 `Nexora_Requirement/04-api-contract.md` §1.1 与 §14 的 D60 |
 | **`ModuleArchitectureTest` 的平台核心反向依赖清单已含 `com.nexora.requirement..`** | M00 测试 | M07 只需新增 `RequirementArchitectureTest`，不必改 M00 的测试 |
 | **`.github/workflows/ci.yml` 的 `e2e-smoke` 是占位 job**（`if: workflow_dispatch`，**不在 `needs` 链上**） | CI | §50 的门禁链**当前缺最后一环** → M07 的 E2E 收缩为「登记在案」（`09-test-plan.md` §5.2） |
 | **项目未配置任何覆盖率门禁**（`backend/pom.xml` 无 JaCoCo；`frontend/package.json` 无 coverage） | 全局 | `09-test-plan.md` 的 `domain ≥ 90%` 是**建议值**，不是 CI 断言；M07 **不引入** JaCoCo |

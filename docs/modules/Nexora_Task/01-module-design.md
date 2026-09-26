@@ -80,7 +80,7 @@ M08 被 M09 / M13 / M19 依赖 ← 测试用例挂任务、工时汇总出报表
 | 权限点编码**最多三段** | `PermissionCode` 正则 `^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*){1,2}$`（**2–3 段**）、`MAX_LENGTH = 96`；与库层 `core.iam_permission` 的 `ck_iam_permission_code_format` 一致 | M08 的权限点必须是 `task:xxx` 或 `task:xxx:yyy`，**四段无法注册**（`05-permission-matrix.md` §3） |
 | `**OPEN-DECISIONS.md` O-13** | 内置角色默认权限点**不随升级刷新**（`BuiltInRoleProvisioner` 刻意「已存在则跳过」） | M08 的默认授权**发出去就改不回来** → 默认值必须指向更严（§4.10） |
 | Core 已提供 `CommandSupport` | `com.nexora.core.application.CommandSupport`：`requireConfirmed` / `publish` / `audit` | M08 的二次确认、事件发布、审计**一律走它**，不自己实现 |
-| Core 已提供 `Result` / `PageSlice` / `Degradation` | `Result<T>(code, message, data, traceId, degradations)`；`PageSlice<T>(items, total, pageNumber, pageSize)`；`Degradation(dependency, impact, hint)` | M08 读接口的降级与分页统一用它们 |
+| Core 已提供 `Result` / `PageSlice` / `PageResult` / `Degradation` | `Result<T>(code, message, data, traceId, degradations)`；**「上线」分页类型是 `PageResult<T>(records, page, pageSize, total)`**（沿用实施文档 §45）；`PageSlice<T>(items, total, pageNumber, pageSize)` 是**应用层内部类型**（服务层用它传，Controller 转成 `PageResult`，**不是**线上形状）；`Degradation(dependency, impact, hint)` | M08 的**接口响应**用 `PageResult`（`records`）；服务层内部可用 `PageSlice`。**二者并存，不是二选一**——见 `04-api-contract.md` §1.2 |
 | **`Result.failure` 不支持带 `data`** | `Result.java` 第 133–137 行硬编码 `data = null` | 「操作被拒但要返回当前状态」做不到 → 只能塞进 `message`（`docs/CHECKLIST.md` D-2 / O-16 正在讨论） |
 | Core 已提供 `ModuleGuardInterceptor` | `com.nexora.core.module.ModuleGuardInterceptor(moduleName, moduleRegistry)`；`isWriteRequest` **只放行 `GET`/`HEAD`/`OPTIONS`/`TRACE`** | M08 用短名 `task`；**`PUT` 也算写**（整体替换接口要留意） |
 | M03 已提供 `TenantContextInterceptor` | 租户从请求头进 `TenantContext`（ThreadLocal），`afterCompletion` 清理 | M08 **不自己解析请求头** |
@@ -978,7 +978,7 @@ backend/modules/Nexora_Task/src/main/java/com/nexora/task/
 | `ModuleConfiguration` 显式 bean 名？ | ✅ `taskModuleConfiguration` |
 | 前端 Tab order 与 M06 预留一致？ | ✅ `board` = 5、`issues` = 25 |
 | 复用而非重实现（9 项机制）？ | ✅ 逐项见 §4.2.4 与 `05-permission-matrix.md` §1 |
-| 分页字段名是 `items` 不是 `records`？ | ✅ 用 `PageSlice<T>(items, ...)`（决策 D60） |
+| 分页字段名对了吗？ | ✅ **普通分页列表用 `records`**（`PageResult`，与实施文档 §45 及前端一致）；**嵌套集合（评论 / 任务树）用 `items`**。**二者并存，不是二选一**（决策 D60 当时判反了，见 `04-api-contract.md` §1.2 的更正与 `Nexora_Requirement/04-api-contract.md` §14） |
 | `Result.failure` 不带 `data` 的约束被承认？ | ✅ §2 事实基线；受影响的场景（乐观锁冲突要回传当前状态）在 `04-api-contract.md` §2.4 记录为「当前做不到」 |
 
 ---
