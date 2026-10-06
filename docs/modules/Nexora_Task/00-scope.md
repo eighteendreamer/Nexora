@@ -220,13 +220,34 @@ backend/modules/ 下实际存在（含 pom.xml 与 package-info.java）：
 | # | 问题 | **更正后**的建议 |
 |---|---|---|
 | 1 | 模块命名 | `Nexora_Task`（M08 只做 Task；Issue 是 `Nexora_Issue`） |
-| 2 | Issue 是否建模为 Task 的类型 | **否** —— 独立模块 `Nexora_Issue`，**但两者可共享状态机与子任务/评论等机制**（抽到 Core 或各自复用，不要复制两套） |
+| 2 | Issue 是否建模为 Task 的类型 | ~~**否** —— 独立模块 `Nexora_Issue`，两者可共享状态机与子任务/评论等机制~~ ⚠️ **此建议已被推翻（见下方 ✅ 后续）**：最终采用 **D1 —— Issue 是 Task 的一种类型（`task_type`）** |
 | 3 | schema | `project`（不变） |
 | 4 | 关联需求 | 多对多（不变） |
 | 5 | 工时 | 明细表（不变） |
 
 **待你拍板**：确认「Task / Issue / TestCase 三个独立模块」，
 还是反过来改骨架（代价大，不建议）。
+
+> ### ✅ 后续（2026-09-30）：**结论反了 —— `01-module-design.md` §4.1 决策 D1 才是最终裁决**
+>
+> 本节按「既有骨架是更强的事实来源」推成「**Issue 是独立模块**」，
+> 而 M08 的 `01-module-design.md` **§4.1 决策 D1** 最终定为
+> 「**Issue 是 Task 的一种类型（`task_type`），不是独立聚合**」，且**实现按 D1 落地**：
+>
+> | 证据 | 位置 |
+> |---|---|
+> | `TaskType` 含全部 4 种 Issue | `TASK, BUG, INCIDENT, IMPROVEMENT, TECHNICAL_DEBT` |
+> | 后端有 Issue 端点 | `TaskProjectController` 的 `GET /projects/{id}/issues` |
+> | 前端全覆盖 | `TASK_ISSUE_TYPES` + 4 个中文标签 + 4 种徽章配色 + `ProjectIssueListPage` |
+>
+> **因此 `Nexora_Issue` 骨架已被移除**（`backend/pom.xml` 的 `<module>` 与
+> `dependencyManagement` 条目、`Nexora_App/pom.xml` 的依赖、`application.yml` 的注册、
+> `ModuleArchitectureTest` 的包清单、目录本身）—— 见 `01-module-design.md` §4.8.5。
+>
+> ⚠️ **本节的推理错在哪**：它把「**骨架存在**」当成了「**骨架应该存在**」。
+> 骨架是**开工前的占位**，不是**已作出的决定**；而「Issue 是否独立模块」这个决定，
+> 恰恰是 M08 的设计要做的（§4.1 D1）。
+> **「信源优先级第 1 条 = 既有代码」适用于「事实」，不适用于「尚未决策的设计」。**
 
 > **我犯的错与 O-14 那次同类**：**没核实既有事实就下结论**。
 > 这次是没查 `backend/modules/` 与 `application.yml`；

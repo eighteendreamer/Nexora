@@ -511,7 +511,7 @@ backend/modules/Nexora_Issue/  骨架存在（pom.xml + package-info.java，包 
 
 | 方案 | 做法 | 代价 |
 |---|---|---|
-| **A（本稿采用）** | **保留配置不动**，`Nexora_Issue` 骨架保留为占位；Issue 的功能由 `task_type` 承载；**登记为待清理项** | 「模块管理」页会出现一个 `缺陷` 模块，它永远 404（无 Controller） |
+| ~~**A（本稿采用）**~~ ⚠️ **后改为 B —— 见 §4.8.5** | **保留配置不动**，`Nexora_Issue` 骨架保留为占位；Issue 的功能由 `task_type` 承载；**登记为待清理项** | 「模块管理」页会出现一个 `缺陷` 模块，它永远 404（无 Controller） |
 | B | 删除 `application.yml` 的 `issue` 注册 + 从 `backend/pom.xml` 移除 `<module>` + 删除目录 | 改 3 个**共享文件**（`application.yml` / `backend/pom.xml` / 目录），影响面超出 M08 |
 | C | 保留 `issue` 作为独立模块，放弃「Issue 是 Task 的类型」 | 与 00-scope 的建议相反，且要写两套高度重叠的聚合 |
 
@@ -539,6 +539,27 @@ backend/modules/Nexora_Issue/  骨架存在（pom.xml + package-info.java，包 
 - **M08 不修改** `application.yml`、`backend/pom.xml`、`Nexora_Issue/`。
 - `05-permission-matrix.md` §3.3 明确：**M08 不定义任何 `issue:*` 权限点**
   （Issue 没有独立接口，因此没有独立权限点）。
+
+#### 4.8.5 后续：**方案 B 已执行**（2026-09-30）✅ 本节登记的「待清理项」已结清
+
+> 当时选 A 的理由是「**改共享文件的爆炸半径超出 M08**」——
+> 而 2026-09-30 那次是**跨模块**工作（M09 交付收尾），**那个理由不再成立**，于是执行了 B：
+>
+> | # | 移除的内容 |
+> |---|---|
+> | 1 | `backend/pom.xml`：`<module>modules/Nexora_Issue</module>` **与 `dependencyManagement` 里的条目** |
+> | 2 | `Nexora_App/pom.xml`：对该模块的依赖 |
+> | 3 | `application.yml`：`nexora.modules.issue` 注册（`artifact: Nexora_Issue` / `display-name: 缺陷` / `order: 90`） |
+> | 4 | `ModuleArchitectureTest`：包清单里的 `com.nexora.issue` |
+> | 5 | 目录 `backend/modules/Nexora_Issue/` |
+>
+> ⚠️ **§4.8.3 第 4 条说的「等 M08/M09 都交付后一并确认」，就是这次。**
+> 结论以 **§4.1 决策 D1**（「**Issue 是 Task 的一种类型（`task_type`），不是独立聚合**」）为准 ——
+> 因此 `Nexora_Issue` **不再是待办项**（`ROADMAP.md` 的 D2 与 §4.1 已于 2026-10-06 同步更正）。
+>
+> ⚠️ **执行时踩过一个坑**（记在 `memory/2026-09-30.md`）：
+> **删 XML 要删「整个元素」，不是「那一行」** —— 只删 `<artifactId>` 那一行会留下
+> 非法的 `<dependency>` 块，表现是「**26 个项目全部读不了**」，而报错只说「artifactId 缺失」。
 
 ---
 
@@ -947,6 +968,7 @@ backend/modules/Nexora_Task/src/main/java/com/nexora/task/
 
 1. **`issue` 模块的处置**（§4.8）：`application.yml` order 90 的注册与
    `backend/modules/Nexora_Issue/` 骨架保留为占位，待 M09 交付后一并决定。
+   ✅ **已结清（2026-09-30）：执行了方案 B —— 注册与骨架全部移除，见 §4.8.5。**
 2. **`JsonbStringTypeHandler` 的三份副本**（§2 事实基线）：
    `com.nexora.{system,project,requirement}.adapter.output.persistence` 各有一份，
    **M08 不需要它**（无 jsonb 列）→ 但它是「同一实现三份副本」的现存事实，

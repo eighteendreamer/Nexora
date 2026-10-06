@@ -26,10 +26,29 @@
 | 3 | M02 Nexora_Organization | ✅ 前后端完成（未联调实测） |
 | 4 | M03 Nexora_IAM | ✅ 前后端完成（未联调实测） |
 | 5 | M04 Nexora_System | ✅ 前后端完成，契约缺口已收口（未联调实测） |
-| 6 | M05 Nexora_Audit | 📝 设计文档完成（9 份），待评审后编码 |
-| 7 | M06 Nexora_Project | 📝 设计文档完成（9 份），待评审后编码 |
+| 6 | M05 Nexora_Audit | ✅ 前后端完成（后端 62 个类 / 前端 29 个文件） |
+| 7 | M06 Nexora_Project | ✅ 前后端完成（后端 165 个类 / 前端 53 个文件） |
+| 8 | M07 Nexora_Requirement | ✅ 前后端完成（后端 168 个类 / 前端 62 个文件） |
+| 9 | M08 Nexora_Task | ✅ 前后端完成（后端 207 个类 / 前端 70 个文件） |
+| 10 | M09 Nexora_TestCase | ✅ 前后端完成（后端 175 个类 / 前端 33 个文件） |
 
 后续顺序见 AGENTS.md「开发顺序」。**M01 完成后才进入 M02**，不按功能清单随意开工。
+
+> ⚠️ **2026-10-01 修正本表**：原表停在 M06，且把 M05 / M06 标成
+> 「设计文档完成，待评审后编码」——而**它们（以及 M07 / M08）都早已交付**。
+> 上表的行数**逐个 `find` 实测**得到（`backend/modules/<X>/src/main/java/**/*.java`
+> 与 `frontend/src/modules/<X>/**`），不是从各章节转述的。
+>
+> **本文件的历史遗留**（未擅自重写，登记在此）：
+> - **M05 / M06 / M07 的章节只记录了「设计阶段」**（章节开头写着
+>   「本轮为设计阶段：未写任何 Java / TS 代码」），而代码早已交付——
+>   **章节内容与该模块的实际状态脱节**；
+> - **M08 完全没有章节**（进度只存在于 `INTEGRATION-CHECK-M08.md`，从未回写）；
+> - 章节编号有两处历史错位（`## 五` 出现两次、缺 M08 的空号）——
+>   重排会让所有「见 PROGRESS §X」的交叉引用失效，**建议单开一条待办**。
+>
+> **本次只补齐 M09 的交付记录与本表**：其余章节的补写属于**跨模块的文档工作**，
+> 不在单个模块的交付范围内（AGENTS.md：不做无关重构）。
 
 ---
 
@@ -338,6 +357,20 @@ cd backend && JAVA_HOME="E:/Jdk/jdk21" mvn -B test -Dgroups=integration -Dnexora
 
 # 后端：启动（本机环境存在外来的 SERVER__PORT 变量会覆盖端口，需屏蔽）
 env -u SERVER__PORT -u SERVER__HOST java -jar backend/Nexora_App/target/Nexora_App-0.0.1-SNAPSHOT.jar
+
+# ⚠️⚠️ 上面这条**跑不起来** —— 必须先给主密钥（2026-10-06 实测补正）。
+#    M10 的 SecretCipher 在主密钥缺失时 **fail-fast**（刻意的：「不会降级为明文存储」），
+#    报「缺少主密钥：请设置环境变量 NEXORA_SECRET_MASTER_KEY（Base64 编码的 32 字节）」，
+#    而它**发生在 bean 装配阶段** —— 堆栈很长，看不出「只是少一个环境变量」。
+#    下面这条才是能跑起来的版本：
+KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")
+env -u SERVER__PORT -u SERVER__HOST NEXORA_SECRET_MASTER_KEY="$KEY" \
+  java -jar backend/Nexora_App/target/Nexora_App-0.0.1-SNAPSHOT.jar
+#    ⚠️ 它不是秘密、也不保护任何真实数据（与 application-integration.yml 的测试密钥同理）；
+#       生产的主密钥由运维注入，**绝不入仓库**。
+#    ⚠️ 数据库也可用环境变量换：NEXORA_DB_NAME（默认 nexora）。
+#       做端到端验证时**建议另开一个库**（如 nexora_e2e），既不动开发库也不动测试库；
+#       空库时 NEXORA_IAM_BOOTSTRAP_ADMIN_PASSWORD 能让引导出的 admin 有一个**已知**密码。
 
 # 前端：安装依赖、开发、构建
 cd frontend && npm install
@@ -1114,4 +1147,927 @@ M06 已于 2026-09-18 用一手源码核对了 **Project 侧**（P1–P6，路�
 
 **M07 的 P7–P11 与各文档「需查证」标注已全部查实**（Plane 用**一手源码**核对：分支 `preview`，commit `02c19e1`，未用二手资料）；**发现 4 处设计文档基于错误前提**（E1 Plane 无独立 Epic 实体，`01-module-design.md:301` 的「与 Plane 的 Epic/Issue 两级一致」不成立、P8 证实 Plane 的 `parent` 无深度限制即无限层 → 决策不变但理由须改为「主动收缩」；E2 `EmployeeSnapshot` **无 `INACTIVE` 取值、无 `resigned` 字段**（枚举为 `PENDING/ACTIVE/RESIGNED/DISABLED`，判定应写 `status == "RESIGNED"` 或 `!active`）——**`status` 是 `String`，写错编译通过、例外通道静默永不触发**；E3 **M06 无「项目改归属」能力**、`ProjectUpdatedEvent.changedFields` 不含 `organizationId` → 方案 B 的快照刷新无触发源；E4 `Result.failure` **硬编码 `data = null`** → D68 的「错误响应带 `data`」无法实现，建议改独立读接口）；**两个当时的硬阻塞项已由 M06 修复**（`07d3404` 交付 `ProjectVisibilityFacade`，签名与 M07 假设**逐字一致**；`599ab1c` 实现路由贡献机制解 D103，**M07 只需在自己的 `module.ts` 加 `projectRoutes`，不改 M06 文件**）；**D43 的 `project` schema 判断成立**（`V1__init_schemas.sql:11-12` 的注释逐字覆盖 M06–M09，且无 `requirement` schema）；**另注**：本文件上文「`routes.tsx` 子路由硬编码 6 条」与「M06 文档未补 `ProjectVisibilityFacade` 契约」两条状态已变化（前者已修复，后者代码已交付而 M06 文档仍待补）。结论与逐条来源见 `docs/modules/Nexora_Requirement/10-open-questions.md`。
 
+---
 
+## 十一、M09 Nexora_TestCase
+
+> ⚠️ **本文件的章节编号有两处历史遗留错位**（2026-09-27 发现，**未擅自重排** ——
+> 重排会让所有「见 PROGRESS §X」的交叉引用失效）：
+>
+> | 现象 | 说明 |
+> |---|---|
+> | **`## 五` 出现两次** | 第 293 行「五、未完成事项」与第 369 行「五、M03 Nexora_IAM」。**后者应为「六」，而其后的「六、环境事实」应为「七」** —— 但**环境事实被插在 M02 与 M03 之间**，重排会连带移动大段内容 |
+> | **没有 M08 章节** | 模块章节从「九、M06」直接跳到「十、M07」。**M08 的进度只存在于 `INTEGRATION-CHECK-M08.md`，从未回写进本文件** |
+>
+> **本次新增的 M09 用「十一」**（接在 M07 的「十」之后），**不为 M08 预留空号** ——
+> **凭空跳号会比暂时错位更难查**。M08 章节是否补写、整份编号是否重排，**建议单开一条待办**。
+
+> 依据：实施文档 §19（M09 TestCase）、§4（模块化原则）、§13（权限命名）、§44（URL 约定）、
+> §49/§50（测试与门禁）、§52（DoD）、§56（数据隔离）、§57（Secrets）、§36（数据库总体分区）。
+> **参考项目：QA Studio**（§54 条目；**与 M06/M07/M08 的 Plane 不同**）。
+> 本轮为**设计阶段**：产出 9 份设计文档（**10112 行**），**未写任何 Java / TS 代码**，
+> **未改动任何上游模块的文件**（硬约束），只在本模块目录内新增文件。
+
+### 设计文档
+
+`docs/modules/Nexora_TestCase/` 下 9 份，共 **10112 行**：
+
+| 文档 | 行数 | 重点内容 |
+|---|---|---|
+| `00-scope.md` | 501 | 模块边界（§19 的 15 项逐项归位）、**核心表是 8 张不是 9 张**、订阅数先定为 0、**从 M01–M08 继承的 15 条「必须避免」清单** |
+| `01-module-design.md` | 1001 | 7 个聚合、模块边界与降级矩阵、审计清单、**§12.5 `JsonbStringTypeHandler` 上提 Core 的完整取舍分析**、需同步修改的其它模块 |
+| `02-domain-model.md` | 937 | 7 个聚合、`TestCaseStatusPolicy`（4 态 / 16 组合 / 合法 6 非法 10）、`SuiteTreePolicy`（**M09 新增**）、`TestCaseVersionPolicy`（**M09 特有**）、10 个发布事件 |
+| `03-database-design.md` | 1255 | 8 张表 DDL、迁移号段 **V900–V903**、**`test_case_version.snapshot` 的 jsonb 列**（本模块与 M07/M08 的关键差异）、`current_version_no` 与 `MAX(version_no)` 的一致性约束 |
+| `04-api-contract.md` | 1912 | **34 个端点**、18 个权限点全量对照表、`allowedActions` 的 **13 个动作**、`TestCaseErrorCode` 全量错误码、降级响应形状 |
+| `05-permission-matrix.md` | 1072 | **18 个 `testcase:*` 权限点**（三段命名）、§12.1 的 28 条权限自动化测试、§8 的 M03 必做改动清单 |
+| `06-event-contract.md` | 811 | **发布 10 个、订阅 0 个**、**关闭两处上游承诺**（M07 §8.2 / M06 §3.2）、两处更正回写 |
+| `07-ui-pages.md` | 889 | **4 个页面**（比 M07 的 6 / M08 的 5 都少）、20 个组件、**`ACTION_META` 的第 4 条硬规则**（13 个动作必须全部有条目）、**无项目内 Tab** |
+| `08-reference-projects.md` | 503 | QA Studio（**AGPL-3.0，2026-09-27 一手核对**）、**P-REF-1～P-REF-10**、**§4.4 / §5.1 的平台级技术债分析** |
+| `09-test-plan.md` | 1231 | 单元 ~78 / 集成 ~112 / 架构 ~26 / 前端 ~24；**§7 把 `00-scope` §5 的 15 条坑逐条落点**；**D165–D180** |
+
+> ⚠️ **「共 10112 行」不是「9 份文档」的重复计数**：`ls` 与 `wc -l` 各核一次，两者一致。
+
+### §19 业务范围（原文）
+
+```text
+测试项目 / 测试套件 / 测试目录树 / 测试用例 / 前置条件 / 测试步骤 / 预期结果
+优先级 / 标签 / 用例状态 / 用例版本 / 附件 / 需求关联 / Issue 关联 / 项目关联
+```
+
+§19「核心表」是 **8 张**：`test_project` / `test_suite` / `test_case` / `test_case_step` /
+`test_case_tag` / `test_case_version` / `test_case_link` / `test_case_attachment`。
+（**不是 9 张** —— 编码时会多建一张表，故在此写明。）
+
+**§19 明列「不实现」六项**：Test Runner / 自动化测试执行 / 测试环境 / 性能测试 / E2E 执行 / 结果采集。
+
+### 与已有代码的对齐（**设计基线来自实际代码，不是记忆**）
+
+| 事实 | 核对结果 |
+|---|---|
+| 模块是否已存在 | **骨架已建**：`backend/modules/Nexora_TestCase/`（`pom.xml` + `package-info.java`） |
+| 是否已注册 | ✅ 三处全注册：`backend/pom.xml:53` 与 `:186`、`application.yml:149-151`（**order 100**） |
+| Schema 归属 | **既有的 `project` schema**（**不新建 schema**）—— `V1__init_schemas.sql:11-12` 的注释逐字覆盖 M06–M09 |
+| 迁移号段 | **V900–V903**（四个脚本），目录 `db/migration/testcase/` |
+| `JsonbStringTypeHandler` | **Core 里没有**（`com.nexora.core.persistence` 无此类）；M04 / M06 / M07 / M08 **各一份** → M09 需要**第 5 份** |
+
+### 最关键的设计决策
+
+| 决策 | 选择 | 理由 |
+|---|---|---|
+| **订阅事件数** | **0 个** | M09 的跨模块数据**全部是「读时实时查询 + 写时校验」**，没有任何「需要被通知才知道」的状态。**这是判断，不是遗漏**（D7） |
+| **`.jsonb` 列的处理** | `test_case_version.snapshot` **必须用 `JsonbStringTypeHandler`** | M04 已踩过「jsonb 列用 varchar 写 → PostgreSQL 静默拒绝 → 功能从交付起就是坏的」。**M09 是本项目第一个「有 jsonb 列且必须专门测它」的模块** |
+| **套件删除是否级联删用例** | **不级联** —— 用例回到「未分组」 | 套件是**分类**不是**容器**。**登记 P-REF-1** |
+| **池页的加载方式** | **两步加载（N+1 个 HTTP 请求）**，并发上限 5 | **明知的取舍**：① 调 M06 拿可见项目集合；② 对每个项目调 M09 拿测试项目。**不提供跨项目端点**（否则等于第二套可见性实现） |
+| **套件树做拖拽（M08 看板不做）** | 做 | 判据：**「拖拽是否让用户能物理上做出后端会拒绝的操作」** —— M08 是「能」（状态机），M09 是「不能」（套件无状态机）。**不矛盾** |
+| **`allowedActions` 与 `ACTION_META`** | **13 个动作必须全部有条目** | **M09 新增的第 4 条硬规则**（M08 只有 9 个且全是流转）。**漏配 = 该动作永远不显示，且不报错** |
+| **页面数** | **4 个**（三种视图合并进「测试项目工作区」一个页面） | 理由是「套件的选择有状态」——树在左、表在右 |
+| **P1 定位** | **M09 是 P1 里第一个「交付后立刻没有调用方」的模块** | 因此**契约测试是主要的替代质量保证手段**（`TestCaseQueryFacade` 形状守卫 + 前端契约测试） |
+
+### 其它关键决策（摘要）
+
+| 决策 | 选择 |
+|---|---|
+| Schema | **`project`**（既有 schema，不新建） |
+| 迁移号段 | **V900–V903**，目录 `db/migration/testcase/` |
+| 表数量 | **8 张** |
+| 状态机 | **4 态**（`DRAFT` / `ACTIVE` / `DEPRECATED` / `ARCHIVED`），16 种有序组合，**合法 6 / 非法 10**；**两条拒绝规则有优先级**（终态先于无变化） |
+| 权限点 | **18 个**（三段命名 `module:xxx:yyy`），含 `project:` / `suite:` / `tag:` / `link:` / `attachment:` 等子资源 |
+| 端点 | **34 个** |
+| 对外契约 | `com.nexora.testcase.api`（`TestCaseQueryFacade`，**无写方法**）+ `com.nexora.testcase.domain.event` |
+| 事件 | **发布 10 个、订阅 0 个** |
+| 审计 | 走端口，不走事件（与 M07/M08 同一判断） |
+| 跨模块校验 | **双向 fail-closed**：关联需求时调 M07、关联任务时调 M08；**M09 是第一个同时向两个上游写入的模块** |
+| 版本 | `test_case_version` **只追加、不可变**；`current_version_no` 与 `MAX(version_no)` 必须一致 |
+| 「内容不变不发事件」 | **有三个落点**（04 §4.6 / 06 §5.1 / 版本策略），**含「不产生版本」** |
+| 需求关联 / Issue 关联 | **单值外键**（`requirement_id` / `task_id`），由项目方拍板 |
+| 附件的文件存储 | **只登记元数据**（与 M07/M08 同，M19 Storage 未交付） |
+| 物理删除 | **不提供**，只提供归档 |
+| 前端侧栏项 | **1 项**；**无项目内 Tab**（与 M07/M08 不同） |
+
+### 需要同步修改的其它模块（编码时必做）
+
+| 模块 | 改动 | 原因 |
+|---|---|---|
+| M03 `IamPermissionCatalog` | 追加 `"testcase:"` 前缀（`TENANT_COMMON_CROSS` / `PLATFORM_ADMIN.crossModulePrefixes` / `TENANT_MEMBER`）；**`ORG_*` 一律不补** | 否则「权限点注册了但没人有」—— 管理员进不去用例页且**不报错**（M04/M05/M06/M07 已连续踩过四次） |
+| M03 `IamPermissionCatalogTest` | 新增断言：`TENANT_MEMBER` 持有 `testcase:view`、`TENANT_ADMIN` 持有全部 18 个、**企业级角色不持有任何 `testcase:*`** | 现有测试只断言 `system:` / `project:`，`testcase:` 的约束**没有测试保护** |
+| M00 `Nexora_Core` | ① **建议上提 `JsonbStringTypeHandler`** 到 `com.nexora.core.persistence`（解 TD-2）；② 上提物化路径工具（解 TD-1）；③ 上提前端角色等级比较（解 TD-3） | 见 `ROADMAP.md` §5.5 的 TD-1～TD-5。**M09 交付设计时把「散落在注释里的技术债」提成了显式条目** |
+| M07 `06-event-contract.md` §8.2 | 「建议 M09 订阅 `RequirementCompletedEvent`」→ **改为「M09 已明确不订阅」** | **M09 没有「回归测试」这个对象**（§19 明列不实现执行）；该能力**归 M13 或独立规则引擎** |
+| M06 `06-event-contract.md` §3.2 | 「→ M09 测试用例：同上」→ **M09 不订阅（读时判定，非事件驱动）** | M09 的「容器归档 ⇒ 内容只读」是**写前查 `isProjectWritable` + 本地测试项目状态**，**通知方向反了**（M06 设计错误，不是 M09 的实现选择） |
+| 实施文档 §54 | `QA Studio` 条目**补 `License`**（**AGPL-3.0**，2026-09-27 一手核对） | 条目缺 License 字段，后续模块无法判断可否参考 |
+| M07 / M08 | **无需改动** | M09 通过 `RequirementQueryFacade` / `TaskQueryFacade` 只读引用，**不反向** |
+
+> ⚠️ **M09 不改上游文件**（硬约束）。上表 M07/M06/§54 三项**已登记在 `CHECKLIST.md` 第二章之二**，
+> 待评审后处理；**这不是 M09 的待办**。
+
+### 未完成事项
+
+| 项 | 说明 |
+|---|---|
+| 编码 | 本轮为设计阶段，**未写任何代码**，`backend/modules/Nexora_TestCase/` 仍只有 `pom.xml` 与 `package-info.java` |
+| 迁移脚本 | `V900–V903` **未创建**（设计已定，见 `03-database-design.md`） |
+| 前端模块 | `frontend/src/modules/testcase/` **未创建** |
+| 权限点登记 | `IamPermissionCatalog` 的四处改动**未做** |
+| 设计评审 | 决策待评审；**D165–D180 为本轮新增**；`05-permission-matrix.md` §12.2 的 9 条手工验证未做 |
+| 前后端联调 | 未开始（无实现） |
+| E2E | **本阶段不做**（项目无 E2E 框架，CI 的 `e2e-smoke` 是占位 job 且不在 `needs` 链上）—— 决策 **D165** |
+| 覆盖率门禁 | 项目未配置 JaCoCo（与 M07/M08 同） |
+
+### 需查证事项（未编造，已标注）
+
+> 各文档的「需查证」小节是**唯一可信来源**，此处不重复转述；
+> **M09 的 `10-open-questions.md` 未产出** —— 本轮为设计阶段，待查证项散在各文档的 Q 小节里。
+> 与 M07/M08 的关键区别：**M09 的参考项目（QA Studio）已在 2026-09-27 用一手核对确认 License**，
+> 但**功能细节未做逐条源码核对**（与 M06 的 Plane 核对深度不同，已在 `08-reference-projects.md` §1.3 声明）。
+
+### 本轮发现并更正的两处「前文文档事实错误」
+
+| # | 文档 | 原文 | 事实 | 根因 |
+|---|---|---|---|---|
+| 1 | `Nexora_TestCase/04-api-contract.md` §6 | 「**15 个权限点**」（§12 又引用了这个数字） | **18 个** | 那张表按**端点**列，而 `testcase:view` **一个权限点覆盖了 10 个端点** —— **「表的行数感」被当成了「权限点数感」**；且 **§12 引用了 §6 的数字，两处互相「确认」了一个错误值** —— **两处写同样的内容不构成交叉验证**（同一次抽取） |
+| 2 | `Nexora_TestCase/02-domain-model.md` §12.2 | 「**已核实**：M07 / M08 都没有承诺 M09 订阅事件」 | **M07 承诺了三次**（第 71 / 227 / 597 行，最明确在 615 行）、**M06 也承诺了** | **只查了 M08（它确实没承诺），就认为另一份（M07）也是空的**。更正成本是**一条 `grep`** |
+
+> **第 2 条的教训写进了 `09-test-plan.md` §7 坑 #15**：
+> **更正一个判断时，要按「依赖的事实」去搜，而不是按「编号或原句」去搜** ——
+> 因为漏掉的句式**既没提编号也没提原句**。
+>
+> 两处**均已在 `Nexora_TestCase/` 内更正完毕**（本轮的差异是「**性质**」：
+> 这两处是**本模块文档内部**的错，已直接改；而上表的 M07/M06/§54 三项是**上游文件**，只能登记）。
+
+---
+
+### M09 设计文档交付（2026-09-27）
+
+> ⚠️ **本节的位置说明**：`PROGRESS.md` 里**没有 M08 的章节**（历史上 M08 的设计与实现
+> 分在多轮完成，其记录散在 `HANDOFF.md` 与 `OPEN-DECISIONS.md` 里）。
+> **M09 的章节按时间顺序追加在本文件末尾**，而不是插在 M07 与 M08 之间
+> —— **因为 M08 的章节不存在，插进去会造成「M07 → M09 → M08」的错乱顺序**。
+> **M08 章节的缺失登记为文档待办**（见下方「未完成事项」第 4 条）。
+
+> 依据：实施文档 §19（M09 TestCase）、§9（模块总表，参考项目 QA Studio）、
+> §4（模块化原则）、§45（分页与响应形状）、§49/§50/§52（测试与门禁）。
+> **本轮为设计阶段**：产出 **9 份设计文档**，**未写任何 Java / TS 代码**，
+> 未改动其它模块的任何文件（除本进度文档 + `ROADMAP.md` + `CHECKLIST.md` 的同步）。
+
+#### 设计文档
+
+`docs/modules/Nexora_TestCase/` 下 9 份，共 **10112 行**：
+
+| 文档 | 行数 | 重点内容 |
+|---|---|---|
+| `00-scope.md` | 501 | 模块边界（§19 的 6 项「不实现」逐条登记）、三项已拍板决策（D1–D3）、15 条继承的「必须避免」清单 |
+| `01-module-design.md` | 1001 | 三层容器（M06 项目 → 测试项目 → 套件 → 用例）、与 M03/M06/M07/M08 的边界、**交付后无调用方**的处置（Facade 形状守卫） |
+| `02-domain-model.md` | 937 | 4 个聚合（`TestProject` / `TestSuite` / `TestCase` / `TestCaseVersion`）、**4 态状态机（合法 6 / 非法 10）**、两层可写性判定（④a/④b） |
+| `03-database-design.md` | 1255 | **10 张表**、V900–V903 四个迁移、**`snapshot` 是 jsonb**（与 M07/M08 的关键差异）、套件删除的「应用层两步走」 |
+| `04-api-contract.md` | 1912 | **34 个端点 / 18 个权限点**、13 个 `allowedActions`、单值外键的两个关联端点、`TestProvider` 空接口 |
+| `05-permission-matrix.md` | 1072 | **18 个权限点**（三段命名）、7 角色 × 18 权限点矩阵、`@RequiresPermission` 34 行全量对照、**M03 的四处必做改动** |
+| `06-event-contract.md` | 811 | **10 个发布事件 / 0 个订阅**、**关闭 M07 与 M06 对 M09 的订阅承诺**、审计走端口不走事件（17 个审计动作） |
+| `07-ui-pages.md` | 889 | **4 个页面**（比 M07/M08 都少）、**不贡献项目 Tab**、两步加载（池页的 N+1）、套件树做拖拽（与 M08 看板不做拖拽不矛盾） |
+| `08-reference-projects.md` | 503 | **参考项目是 QA Studio**（不是 Plane）、License **AGPL-3.0**（一手核对）、`JsonbStringTypeHandler` 上提的取舍 |
+| `09-test-plan.md` | 1231 | 单元 78 / 集成 112 / 架构 26 / 前端 24 个用例、**jsonb 往返必测**、15 条坑逐条落点 |
+
+#### §19 业务范围（原文）
+
+```text
+测试项目 / 测试套件 / 测试目录树 / 测试用例 / 前置条件 / 测试步骤 / 预期结果
+优先级 / 标签 / 用例状态 / 用例版本 / 附件 / 需求关联 / Issue 关联 / 项目关联
+```
+
+**核心表（§19 原文，8 张）**：`test_project` / `test_suite` / `test_case` / `test_case_step` /
+`test_case_version` / `test_case_tag` / `test_case_link` / `test_case_attachment`。
+
+**不实现（§19 原文，6 项）**：Test Runner / 自动化测试执行 / 测试环境管理 /
+性能测试 / E2E 执行 / 测试结果采集。
+
+> **本模块实际建了 10 张表**（比 §19 多 2 张）：`testcase_seq`（编码序列，M07/M08 同款）
+> 与 `test_case_change_log`（变更记录，§19 未列但与 M07/M08 一致 —— 平台级约定）。
+> **两张多出来的表都在 `03-database-design.md` §1 里写明理由。**
+
+#### 与已有代码的对齐（设计基线来自实际代码，不是记忆）
+
+| 事实 | 位置 | 对设计的影响 |
+|---|---|---|
+| **M09 的骨架只有 `pom.xml` + `package-info.java`** | `backend/modules/Nexora_TestCase/` | 与 M08 交付前同一形态（**骨架早就决定了它是独立模块**） |
+| **模块已完全预注册** | `backend/pom.xml:53`（`<modules>`）、`:186`（dependencyManagement）、`application.yml:149-151`（`order = 100`） | **M09 不改 pom / application.yml**（§11.2 的「不需要改的」） |
+| **`project` schema 的注释已覆盖 M09** | `V1__init_schemas.sql`（已应用的迁移） | M09 的表落在 `project` schema，**不新建 schema**，**不改 V1** |
+| **`IamPermissionCatalog` 三处都没有 `"testcase:"`** | `IamPermissionCatalog.java` 的第 98–110 / 143–155 / 193–194 行 | **M09 必改三处**（`05-permission-matrix.md` §8.1） |
+| **`IamPermissionCatalogTest` 有 4 条测试**，第 4 条（第 112–137 行）用 `noneMatch` 断言企业级角色不持有四个前缀 | `Nexora_App/src/test/java/com/nexora/iam/` | **M09 必扩展第 4 条**（加 `testcase:`）—— 否则「`ORG_*` 持有 0 个」无保护（§8.2） |
+| **`JsonbStringTypeHandler` 已有 4 份副本** | M04 / M06 / M07 / M08 的 `infrastructure` 包 | M09 需要它（`snapshot`）→ **第 5 份**；`08-reference-projects.md` §5.1 给出上提 vs 复制的取舍 |
+| **`CommandSupport` 在 `Nexora_Core`**（不在 `common/support/`） | `backend/Nexora_Core/.../application/CommandSupport.java` | M09 直接复用（二次确认 + 审计） |
+| **`ModuleGuardInterceptor` 在 `Nexora_Core`** | `backend/Nexora_Core/.../module/ModuleGuardInterceptor.java` 第 79 行 | `isWriteRequest` 只放行 `GET`/`HEAD`/`OPTIONS`/`TRACE` → M09 的 `PUT`/`PATCH` 都会被守卫 |
+| **M06 的 `project-tabs.ts` 没有给 M09 预留 `order`** | `frontend/src/modules/project/project-tabs.ts:11-12` | **M09 不加项目详情页 Tab**（若加则必须改 M06 的文件，违反硬约束） |
+| **M07 承诺了「M09 订阅 `RequirementCompletedEvent`」；M06 承诺了「M09 订阅 `ProjectArchivedEvent`」** | M07 的 `06-event-contract.md` 第 71/227/597/**615** 行；M06 的 §3.2 | **M09 两处都拒绝**，并**指出 M06 那条的方向反了**（读时判定 vs 事件驱动） |
+
+#### 最关键的设计决策
+
+**D5｜状态机只有 4 个状态（本模块的一处主动收缩）。**
+
+`DRAFT` / `ACTIVE` / `DEPRECATED` / `ARCHIVED`。**§19 的「用例状态」没有列具体取值**，
+因此取值集合由本稿决定。**收缩的理由**：
+
+- `DRAFT → DEPRECATED` **是非法流转**（不是遗漏）—— 理由：`DEPRECATED` 的语义是
+  「**曾经生效过，现在过时了**」，一条从未生效的草稿**不能被称为「过时」**，
+  它只能是「弃稿」（`DRAFT → ARCHIVED`）
+- **没有 `REVIEWING`** —— 用例评审流是 §19 未列的能力（`00-scope.md` §1.2）
+- **`ARCHIVED` 是唯一终态**，且**不可逆** —— 与 M07 的「不做物理删除」同一取舍
+
+**D3｜用例 ↔ 需求 / 任务 的关联是单值外键（不是多对多关联表）。**
+
+`test_case.requirement_id` / `test_case.task_id`。**理由**：多对多的唯一价值是
+**覆盖率分析**，而 §19 不做执行与报表 → **多对多只会让「这条用例的主需求是谁」变含糊**。
+**代价如实登记**：若将来 M13 要做覆盖率，`06-event-contract.md` §7.3 已给 M13 提了警告
+—— **覆盖率不能实现成「给用例打标签」**（那会倒退成隐式的多对多）。
+
+**`TestProvider` 是空接口（无实现）。**
+
+按实施文档原样定义（**用户已拍板**）。处置方式（`00-scope.md` §3.6 D6）：
+① Javadoc 显式写明「本阶段无实现，由 M19/M14 交付时实现」；
+② **用测试断言它**（架构测试断言「没有实现类」+「没有调用方」）
+—— **这样它的「空」是「被声明的、被检查的空」，而不是「被遗忘的空」**（O-37 的形态）。
+
+#### 三处「与上游文档冲突」的判断（本轮的核心产出）
+
+| 判断 | 结论 | 依据强度 |
+|---|---|---|
+| **M07 建议 M09 订阅 `RequirementCompletedEvent`** | **拒绝**。§19 明列不实现测试执行 → M09 **没有「回归测试」这个对象可以触发**；订阅后什么都不做「比不订阅更糟」。**转交 M13 或规则引擎** | 高 |
+| **M06 把 M09 列为 `ProjectArchivedEvent` 的订阅方** | **拒绝，且指出这是 M06 的设计错误** —— M09 的「容器归档 ⇒ 内容只读」是**读时判定**（不是事件驱动的批量更新）；**通知方向反了**（不是 M06 推、M09 收，而是 M09 拉、M06 答）。M07 与 M08 也都不订阅（**M09 是第三方拒绝**） | 高 |
+| **M09 订阅 0 个事件** | 与 M08 §4.3 逐字相同，且 M09 有**更强的理由**（本模块主动放弃执行能力） | 高 |
+
+> **两处上游文档的更正已登记在 `CHECKLIST.md` 的「二之二」章节**
+> —— M09 **不改上游文件**（硬约束），登记待评审。
+
+#### 一处「与前后模块都不同」的事实：参考项目是 QA Studio
+
+| 模块 | 参考项目 |
+|---|---|
+| M06 / M07 / M08 | **Plane**（§54 登记） |
+| **M09** | **QA Studio**（§54 有独立条目、§19 的参考段也写它） |
+
+**已一手核对**（2026-09-27，有网络）：QA Studio 的 License 是 **AGPL-3.0**
+（与 Plane 相同 → **禁区没有新增**），核心特性含
+`Hierarchical test suites and cases with full traceability`（与 M09 的套件树 + 追溯同构）。
+
+> ⚠️ **顺带发现一处文档缺口**：**§54 的 `QA Studio` 条目没有列 `License`**
+> （同页的 Plane / Spug / ToolJet 都列了）。**登记为文档待办**（见下方「未完成事项」第 5 条）。
+
+#### 主动收缩（已明确标注，不是遗漏）
+
+| # | 收缩项 | 收缩理由 | 何时可恢复 |
+|---|---|---|---|
+| 1 | **测试执行 / 结果 / 报告**（§19 的 6 项） | **§19 明列「不实现」**，且核心表清单里**没有任何 `*_run` / `*_result` 表**（两处一致） | 不在本项目范围（M19/M13/M14 各自的领域） |
+| 2 | **附件的文件存储** | M19 Storage 未交付；只登记元数据（M07/M08 同） | M19 交付后 |
+| 3 | **项目详情页 Tab** | M06 未预留 `order`（加则必须改 M06 的文件）；且语义上用例挂在「测试项目」而不是「项目」下 | 若评审要求，需 M06 预留 `order` |
+| 4 | **用例的拖拽排序 / 看板** | §19 未列 | 无规划 |
+| 5 | **用例评审流** | §19 未列（`TestCaseStatus` 不放 `REVIEWING`） | 无规划 |
+| 6 | **E2E 自动化** | 平台无框架（CI 的 `e2e-smoke` 是占位 job，不在 `needs` 链上） | 平台引入 Playwright 后 |
+| 7 | **覆盖率门禁（JaCoCo）** | 平台未配置；应作为平台级基建统一引入 | 平台统一引入后 |
+
+#### 需要同步修改的其它模块（编码时必做）
+
+| 文件 | 改什么 | 是否本轮已做 |
+|---|---|---|
+| `IamPermissionCatalog.java`（**三处**） | `TENANT_COMMON_CROSS` + `PLATFORM_ADMIN.crossModulePrefixes` 加 `"testcase:"`；`TENANT_MEMBER.crossModulePrefixes` 加 `"testcase:view"` | ❌ **编码时** |
+| `IamPermissionCatalogTest.java`（**一处**） | 第 4 条断言的 `noneMatch` 加 `\|\| code.startsWith("testcase:")` | ❌ **编码时** |
+| `frontend/src/app/module-registry.ts` | `REGISTERED_MODULES` 加 `testcaseModule` | ❌ **编码时** |
+| `backend/pom.xml` / `application.yml` | **不需要改**（早就预注册了） | ✅ **确认无需改** |
+| `V1__init_schemas.sql` | **绝不修改**（已应用的迁移；且 `project` 的注释本就覆盖 M09） | ✅ **确认不改** |
+| `frontend/src/modules/project/project-tabs.ts` | **不改**（M09 不贡献 Tab） | ✅ **确认不改** |
+
+#### 未完成事项
+
+| # | 事项 | 归属 |
+|---|---|---|
+| 1 | **M09 的编码阶段**（后端全分层 + V900–V903 迁移 + 前端模块 + 权限点登记） | M09 编码任务 |
+| 2 | **M09 的 34 项待评审**（P-PERM-1～12 / P-EVT-1～12 / P-UI-1～13 / P-REF-1～10 等） | 评审时确认 |
+| 3 | **编码前检查项 11 条**（`09-test-plan.md` §10） | 编码前必做 |
+| 4 | ⚠️ **`PROGRESS.md` 缺 M08 章节** —— 本节因此追加在末尾而非插在 M07 之后 | 文档待办 |
+| 5 | ⚠️ **实施文档 §54 的 `QA Studio` 条目缺 `License`**（本稿已核对为 AGPL-3.0） | 文档待办 |
+| 6 | ⚠️ **`CHECKLIST.md` 「二之二」的两处上游事件契约更正**（M07 / M06） | 评审后处理 |
+
+#### 需查证事项（未编造，已标注）
+
+**M09 的三份文档共有 42 项「需查证」，其中大部分已在设计阶段核对完成**（有网络访问）。
+**编码前仍需核实的 11 项**见 `09-test-plan.md` §10，其中最关键的三项：
+
+| # | 需查证 | 影响 |
+|---|---|---|
+| 1 | **QA Studio 的 P1（套件删除是否级联删用例）与 P3（用例版本的生成时机）** | `08-reference-projects.md` §7.1：**这两项若结论不同可能改设计** |
+| 2 | **`IamPermissionCatalogTest` 第 4 条的当前行号与断言** | 行号会随改动漂移，编码前必须重新确认（`05-permission-matrix.md` §8.2 的落点） |
+| 3 | **`JsonbStringTypeHandler` 的 4 份副本的实际位置** | `08-reference-projects.md` §5.1 的「上提 vs 复制」决策需要它 |
+
+> **★ 本轮的证据基础比 M06/M07/M08 更强**：M06/M07/M08 的设计文档在撰写时**无网络访问**，
+> 因此它们的 `08-reference-projects.md` 全部标注「未做一手核对」；
+> **M09 本轮有网络** → **QA Studio 的 License 与功能清单是一手核对的**。
+> **但数据模型与交互仍未核对**（仍按【中】/【需查证】标注）——
+> **不能因为「查了 License」就把其余各项也标成已核对**
+> （这正是本会话学到的「`grep` 命中后要回到原文确认它出现在什么位置」的同一纪律）。
+
+---
+
+### 交付记录（2026-10-01）
+
+> 承接上文的设计阶段。**本轮为编码交付**：后端全层 + 前端模块 + 三层测试。
+> 所有数字**实测**得到，不是转述。
+
+#### 后端实现（175 个类）
+
+| 分层 | 数量 | 内容 |
+|---|---|---|
+| `api` | 5 | `TestCaseQueryFacade` 等对外契约 |
+| `domain/model` | 19 | 7 个聚合 + 值对象（`SuitePath` / `TestCaseCode` / `StepNo` / `ChangeSet` …） |
+| `domain/service` | 6 | `TestCaseStatusPolicy`（4 态 / 6 合法边）、`TestSuiteHierarchyPolicy`（六项校验）、`TestCaseVersionPolicy`、`TestCaseCodePolicy`、`TestCaseLinkPolicy` |
+| `domain/repository` | 10 | 9 个仓储接口 + `TestCaseSequencePort` |
+| `domain/event` | 11 | 10 个事件 record + `package-info` |
+| `application` | 17 | 守卫 / 写支撑 / 分页 + 7 个命令服务 + 6 个查询服务 |
+| `application/command` | 18 | 18 个命令对象 |
+| `application/query` | 15 | 15 个读模型 |
+| `infrastructure` | 8 | 4 个跨模块适配器 + `TestCaseQueryFacadeImpl` + 配置 |
+| `adapter/output/persistence` | 30 | 10 实体 + 10 Mapper + 10（9 仓储实现 + 序号端口） |
+| `adapter/input/web` | 33 | 6 控制器（34 端点）+ `TestCaseWebSupport` + 26 DTO |
+
+**迁移脚本**：`V900`–`V903`（`db/migration/testcase/`），8 张表 + 序列表，
+含 `test_case_version.snapshot` 的 **jsonb 列**与全部 CHECK 约束。
+
+#### M03 权限点登记（**四处**）
+
+| # | 位置 | 改什么 | 漏掉的后果 |
+|---|---|---|---|
+| 1 | `TENANT_COMMON_CROSS` | `"testcase:"` | 租户所有者/管理员进不去用例页，**不报错** |
+| 2 | `PLATFORM_ADMIN.crossModulePrefixes` | `"testcase:"` | **守卫测试直接红**（唯一会主动报错的一处） |
+| 3 | `TENANT_MEMBER.crossModulePrefixes` | `"testcase:view"`（**只给 view**） | 普通成员看不到用例，**不报错** |
+| 4 | `IamPermissionCatalogTest` 的 ORG_* 断言 | 加 `testcase:` | 企业级角色可能被无效授予，无测试保护 |
+
+> 第 2 处**确实被守卫测试抓到**：Web 层交付后全量构建红了 2 条，
+> 报出「以下权限点没有任何内置角色持有」。
+
+#### 测试与验证结果
+
+| 层 | 用例数 | 结果 |
+|---|---|---|
+| 单元（模块内） | 79 | ✅ |
+| 集成（`Nexora_App`） | 16 | ✅ |
+| 架构（`TestCaseArchitectureTest`） | 6 | ✅ |
+| **全量 `mvn install`** | **925** | ✅ **0 失败 0 错误** |
+| Checkstyle（项目规则集） | — | ✅ **0 违规** |
+
+前端：**225 个测试全绿**（25 个文件）· `tsc --noEmit` 0 错误 ·
+`eslint .` 0 错误 · `npm run build` ✓。
+
+#### 前后端联调
+
+**未做真实联调实测**（与 M02–M08 同一状态）。后端契约由三层测试守住，
+前端由 `module.test.ts` / `api` 契约测试 / `testcase-payload.test.ts` 守住。
+
+#### 本轮修正的 3 个真实缺陷（**都由「写测试 / 写前端」逼出来**）
+
+| # | 缺陷 | 用户可见症状 | 怎么发现的 |
+|---|---|---|---|
+| 1 | **3 个仓储的 `insert` 没回填主键**（附件 / 外部链接 / 变更记录） | `POST /attachments` 返回 `null`，前端拿不到标识也就无法上传 | 集成测试断言 `saved.id()` |
+| 2 | **套件树响应缺 `version`** | 前端**无法完成任何一次合法的套件更新**（只能瞎传，后端 409 且提示「已被他人修改」） | 写套件树前端时发现「写操作的前置条件在任何读接口里都读不到」 |
+| 3 | **`TestCase.updateBasicInfo` 无法清空字段** | 用户删掉描述后保存，描述**又回来了** | 写 `clearXxx` 前端逻辑时发现契约要求清空而后端表达不了 |
+
+#### 跨模块改动（**仅两处，均为加法**）
+
+1. `Nexora_Project/api/ProjectRole.java`（**新增**）—— 项目角色的共享版本
+   （M06/M07/M08 各有一份副本；本处不改动它们的任何现有代码）
+2. `IamPermissionCatalog` 的三处 + 一处测试断言（见上表）
+
+#### 未覆盖事项（如实登记）
+
+- 套件树**拖拽**排序 / 移动（当前用「移动到…」对话框）
+- 用例池页的「跨项目新建」（当前在项目内新建——用例必须归属一个测试项目）
+- 标签的**新建**入口（标签在 M06 的项目设置里维护，M09 只做选择）
+- 附件**真实上传**（依赖 M19 Storage，未交付）
+- **前后端真实联调**（未做）
+- `TestCaseQueryFacadeImpl` 的**调用方当前为零**（M13 / M19 未交付）——
+  由契约测试与架构测试替代质量保证（设计阶段的判断，未变）
+
+---
+
+### M10 交付记录（2026-10-03）
+
+> **M10 = Nexora_Server**（服务器与 SSH 凭据），§47 开发顺序的第 10 个模块。
+> 依据：实施文档 §20（服务器管理）/ §40（Agent API）/ §41 / §57（Secrets）/ §58（高危命令）。
+
+#### 交付物
+
+**设计文档 9 份**（`docs/modules/Nexora_Server/`，2026-10-01～10-02 交付）：
+
+| 文件 | 要点 |
+|---|---|
+| `00-scope.md` | §20 的 22 项业务逐条归位；D1 `SecretCipher` 落 Core；D2 schema 用**已有的 `infra`**；D9 SSH 直连为基线、Agent 为可选 |
+| `01-module-design.md` | D1 Apache MINA SSHD（**不是 JSch** —— 后者不支持 `rsa-sha2-*`，OpenSSH 8.8 起默认禁用 `ssh-rsa`）；D4 `CommandPolicy` 策略是数据、判定是纯函数；**D8 可见性删掉第 ③ 层**（三份文档里两份不支持） |
+| `02-domain-model.md` | 4 个聚合；D3 主机密钥 TOFU（`accept-new`，**变更即拒绝**）；**不做 DNS 解析** |
+| `03-database-design.md` | V1000–V1002，8 张表，复合外键 `(tenant_id, x)` |
+| `04-api-contract.md` | **32 个** REST + 1 个 WS；不用 `@xterm/addon-attach`（附源码依据） |
+| `05-permission-matrix.md` | 23 个 `server:*` 权限点（**全部在 2–3 段内**） |
+| `06-event-contract.md` | **7 个**发布事件 / **2 个**订阅（与 M09 的 0 个相反） |
+| `07-ui-pages.md` | **4 个**页面（Docker/Nginx/Processes/Applications/Resources 归 M11） |
+| `08-reference-projects.md` | 4 个参考项目，License 全部一手核对 |
+| `09-test-plan.md` | 272 个用例 |
+
+**后端**（`backend/modules/Nexora_Server/`）：
+
+- 领域层：15 个值对象/聚合 + `CommandPolicy`（§58 九条逐条枚举）+ `ServerFilePathPolicy`
+- 持久化层：8 套 entity / mapper / repository impl + V1000–V1003
+- 应用层：`ServerAccessGuard` / `ServerWriteSupport` / `ServerConnectionService`（D5 五项约束同一条路径）/ `ServerFileService` / `ServerTerminalService` / `ServerHeartbeatTask`
+- 适配层：6 个控制器（32 端点）+ WS 终端处理器 + `SshTransport`
+- 基础设施：`RedisTerminalTicketStore`（`GETDEL` 原子「取用即删」）+ `ServerSecretAdapter`
+- **Core 新增**：`security/secret/`（`SecretCipher` 等 5 个类，19 测试）
+
+**前端**（`frontend/src/modules/server/`，34 个文件）：
+
+- `permissions.ts`（23 权限点）/ `types.ts` / `api.ts`（32 端点）
+- `lib/`：`server-paths` / `server-format`（**`null` → 「—」**）/ `server-payload`（`clearXxx` 规则）
+- `hooks/`：keys / servers / mutations / groups-tags / credentials / **terminal**（WS 协议）
+- `components/`（**11 个**）：含 `ServerMetricChart`（ECharts）/ `ServerTerminal`（xterm）/ `ServerCredentialDialog` / `ServerCommandPanel`
+- `pages/`（4 个）+ `routes.tsx` + `module.ts`
+
+新增前端依赖：`echarts@6` / `@xterm/xterm@6` / `@xterm/addon-fit@0.11`（§2.2 的技术栈里本来就有）。
+
+#### 测试
+
+| 层 | 数量 | 说明 |
+|---|---|---|
+| M10 后端单元 / 守卫 | **139** | `CommandPolicyTest`(27) / `RouteRegistrationTest`(9) / `ServerPermissionAnnotationTest`(3) / 值对象与聚合等 |
+| M10 后端集成 | **37** | `ServerPersistenceIntegrationTest`(17) + `ServerApiIntegrationTest`(20，真实登录 + 真实权限拦截) |
+| M10 前端 | **69** | `api.test.ts`(16) / `module.test.ts`(15) / `server-format`(15) / `server-payload`(15) / **`use-terminal`(8，WS 协议)** |
+| **全仓后端** | **1116** | 全绿 · Checkstyle 0 违规 |
+| **全仓前端** | **294** | 全绿 · `tsc --noEmit` 0 错误 · `eslint` 0 错误 · `npm run build` ✓ |
+
+#### 本轮修掉的 8 个既有缺陷（**都由「写测试 / 写前端」逼出来**）
+
+| # | 缺陷 | 用户可见症状 | 怎么发现的 |
+|---|---|---|---|
+| 1 | **`ck_server_credential_secret_prefix` 写成 `LIKE 'v%:'`** —— PostgreSQL 的 `LIKE` 是**整串匹配**，`'v%:'` 的语义是「以 v 开头**且以冒号结尾**」，而真实密文是 `v1:<base64>` | **任何凭据都插不进去** → M10 的凭据功能**从交付起就是坏的** | 集成测试真插一条凭据 |
+| 2 | **`softDelete` 用了 `updateByQuery(patch, false, …)`** —— `ignoreNulls=false` 会把 patch 上所有 null 字段写进 SET | `DELETE /servers/{id}` **恒 500**，而报错指向 `tenant_id`（看起来像「租户没传」） | 集成测试断言「软删除后行仍在」 |
+| 3 | **`SshTransport.probe()` 回显 `spec.expectedHostKey()`** 而不是观察真实密钥 | 首次连接 `observedHostKey` 为 null → `observeHostKey` 抛错 → **TOFU 的「首次接受」永远走不通**，报错却像「策略太严」 | 写 `testConnection` 时发现拿不到指纹 |
+| 4 | **`SERVER_CONFIRMATION_REQUIRED` 是我自己新造的重复错误码** —— 平台早有 `ErrorCode.CONFIRMATION_REQUIRED` | 同一个 428 出现两个 `code`，前端要为同一件事写两套分支 | 集成测试断言 428 的 `code` |
+| 5 | **未匹配到控制器的路径返回 500 而不是 404** —— `NoResourceFoundException` 被兜底 handler 接住 | 前端把「URL 拼错」提示成「服务器错误」；爬虫持续刷出假 5xx 告警 | 断言「没有读凭据的端点」时期望 404、实得 500 |
+| 6 | **指纹归一化有两份实现**（校验器 + 构造器） | 任何一处改错都会让「每次连接都报主机密钥变更」 | 写 `probe` 时发现要第三份 |
+| 7 | **`SftpSession` / `ShellSession` 没有 `extends AutoCloseable`** | 调用方只能写 `try/finally`，漏写就**泄漏 SSH 通道**（只在长时间运行后表现为 Too many channels） | 用 `try-with-resources` 时被编译器拦住 |
+| 8 | **`assignCredential` / `assignGroup` / 三个删除命令 / 两个凭据命令的 `version` 是 `long`** | 不传版本时在**拆箱处 NPE**（500），而不是 `requireVersion` 给的 409 | 写控制器时发现无法传 null |
+
+#### 回写的文档错误（**照它写会出错**的那类）
+
+| # | 位置 | 原文 | 事实 | 依据 |
+|---|---|---|---|---|
+| 1 | `04-api-contract.md` §2.6 | 403 示例用 `RM_RECURSIVE_ROOT` + `DENY` | **内置策略里没有任何 `DENY` 规则**（九条全 `CONFIRM`）；`DENY` 只在策略被收紧后可达 | `09-test-plan.md` §2.1 的**逐条枚举** > §2.4 的一句概述 |
+| 2 | `04-api-contract.md` §2.6 / §三 | 428 的 `code` = `SERVER_CONFIRMATION_REQUIRED` | **`CONFIRMATION_REQUIRED`**（取自 `Nexora_Core.ErrorCode`） | ① Core 常量 ② 其它模块契约逐字写「取自 `Nexora_Core.ErrorCode`」 ③ M09 契约 §188 ④ 前端 `ERROR_CODE` 里就有它 |
+| 3 | `04-api-contract.md` §2.3 | `hostKey.changed` 字段 | **不存在** —— 本模块不持久化「有待确认的变更」，该字段会恒为 false | `Server` 聚合没有该状态 |
+| 4 | `04-api-contract.md` §1.2 | 端点编号从 **14** 重复起（§1.1 的最后一个也是 14） | 最高号 31 而实际 **32** 行 —— 这正是 `09-test-plan` 写「31 个端点」的根因 | 按行数重数；已重排为 1–32 连续唯一 |
+| 5 | `07-ui-pages.md` §2.3.2 ⑥ | `fitAddon.onResize` → `ws.send(...)` | **`FitAddon` 没有 `onResize`**；它在 **`Terminal`** 上 | 实测 `@xterm/addon-fit@0.11.0` 的 typings |
+| 6 | `07-ui-pages.md` §四 | 组件清单 9 个，且「凭据怎么建」**没有落点** | 补 `ServerCredentialDialog`（**对话框**，页面数仍是 4）+ `ServerCommandPanel` → **11 个** | §2.2 区块 7 只写「更换凭据（只选不填）」 |
+| 7 | `09-test-plan.md` §5.1 | 「31 个 REST 端点」 | **32** | 同上第 4 条 |
+
+> ⚠️ 第 2 条**我自己上一轮改反过**：当时只看了本模块的错误码表，
+> 把对的 `CONFIRMATION_REQUIRED` 改成了错的 `SERVER_` 版本。
+> **教训：回写矛盾之前，先确认「哪一边是平台级约定」** —— 只在一个模块内找证据，方向可能是反的。
+
+#### 跨模块改动（**仅三处，均为加法**）
+
+1. `IamPermissionCatalog` 三处：`TENANT_COMMON_CROSS` / `PLATFORM_ADMIN` 加 `"server:"`；`TENANT_MEMBER` 加 **`"server:view"`**（⚠️ **不能给前缀** —— 那会让普通成员默认获得「对生产机执行任意命令」）
+2. `Nexora_Core` 新增 `security/secret/`（`SecretCipher`）与 `common/persistence/`（`JsonbStringTypeHandler` 上提）
+3. `GlobalExceptionHandler` 加 `NoResourceFoundException` → 404（**平台级**：所有模块的不存在路径都受益）
+4. 前端 `api-client` 新增 `api.upload()`（multipart 通道）+ `AuthenticatedApiIntegrationTest` 加 multipart 重载
+
+#### 未覆盖事项（如实登记）
+
+- **SSH 传输层的真实行为**（假 SSH 服务器，`09-test-plan.md` §3.7 用例 188–190）—— 未做
+- **心跳任务的端到端**（需要真实服务器才能采到指标）—— 未做
+- **E2E**（全仓无 playwright / cypress，M10 不引入，与 M09 同一判断）
+- **前后端真实联调**（与 M02–M09 同一状态）
+- **指标曲线的渲染**未在 jsdom 里测（ECharts 依赖真实布局）—— 只测了「`null` → 「—」」这条格式化规则
+- `ServerQueryFacade` 的**调用方当前为零**（M11/M12/M13 未交付）
+- ~~构建产物 **2.2 MB**（echarts + xterm 进入主 chunk）—— 未做代码分割~~
+  → **✅ 2026-10-05 已做路由级代码分割**（见下），主 chunk **2,240 kB → 1,369 kB（−39%）**
+
+---
+
+### M11 交付记录（2026-10-05）
+
+> 模块：**Nexora_Resource**（资源发现）。设计文档 9/9、后端实现、前端 6 页、权限登记。
+> ⚠️ 本节记录的是**收尾阶段**的工作（契约审计 + 前端）；后端主体在此之前已交付。
+
+#### 一、⚠️⚠️ 契约审计：把 `04-api-contract.md` 逐条对着实现核了一遍
+
+**这是本次最有价值的动作** —— 发现 **12 处**不一致，而它们**全部通过了构建、
+Checkstyle 与 71 个单测**（即：**静默缺陷**）。
+
+**① 实现缺了 → 已补实现（6 处）**
+
+| # | 缺口 | 症状（都不报错） |
+|---|---|---|
+| 1 | `ProcessParser` **不存在**（`01-module-design.md:55` 列了它、`09-test-plan` 用例 47–50 针对它） | 进程页「CPU% / 内存%」两列**永远填不上**；`ps` 命令**按 CPU 排序却不输出 CPU** |
+| 2 | `GET /resources/applications` **不存在** | 「应用」页（本模块最有价值的一页）无法跨服务器展示 |
+| 3 | 409 的 `data` **不带 `{version}`** | 前端只能整页重载。根因：`ResourceWriteSupport.requireVersion` 是**死代码**，调用方自己写了一份**不带 data** 的 |
+| 4 | `ps` 命令**有两份定义**（列选择与 `head` 写法都不同） | 改了其中一份另一份不跟着变 |
+| 5 | `ApplicationView.projectName` **恒为 `null`** | 「所属项目」列**显示不出项目名** —— 而那是这一页最要紧的一列 |
+| 6 | `confirmLink` / `unlink` 返回 `containerCount: 0` | 确认关联后那一行**被擦成 0 个容器** |
+
+**② 文档错了 → 已改文档（6 处，见 `04-api-contract.md` §八 8.1）**
+
+容器 `id`/`applicationId`（实现没有）、容器 `state` 大小写（实现是**大写枚举名**，
+且 `ValueObjectJsonShapeTest` 已有断言守着 → **文档错，不是实现错**）、
+`rebuild`/`clean` 的 `confirmed` 位置（走 **query**）、`clean` 无 `targets`/无 `reclaimedBytes`、
+应用缺 `serverId`/`serverName`。
+
+> ⚠️ **判据：每条差异先问「哪一边是对的」**。信源优先级第 1 条是「仓库现有代码」，
+> 但**不等于「一律以实现为准」** —— 实现漏掉一个端点时，照文档补实现才对。
+> 判反方向会**制造新错误**（M10 在错误码那一处就判反过）。
+
+#### 二、后端改动（**全部为加法或等价重构**）
+
+| 类别 | 内容 |
+|---|---|
+| 新增 | `ProcessParser` / `ProcessEntry` / `ProcessListView`；`ResourceViewAssembler`；`listByTenant` + `countByTenant`；`listContainersByServers`；`ProjectFacadeAdapter.projectsByIds`；`ResourceAccessGuard.serverNames` |
+| 修改 | `DiscoveryCommandCatalog.processesCommand(int)`（**命令唯一定义处**）；`ps` 命令补 `%cpu,%mem`；`ResourceController` 的应用端点改为 `/resources/applications`（支持 `serverId`/`projectId`） |
+| 删除 | `ResourceWriteSupport` 的**死代码**版本校验；`ResourceQueryService` 的第二份版本校验与 `applicationsOf` |
+
+> ⚠️ **`truncated` 的判定方式是「多取 1 条」**（`head (limit+1)`）——
+> 「正好取到 `limit` 条」**无法区分**「只有这么多」与「被截断了」。
+
+#### 三、前端（**6 个页面**）
+
+- 5 个顶层页：`/resources`（资源）· `/resources/docker` · `/resources/nginx` ·
+  `/resources/processes` · `/resources/applications`；
+- 第 6 个是**项目详情页内的 Tab**：`/projects/:id/applications` ——
+  走 M06 的 `projectTabs` + `projectRoutes` 贡献机制，**不改 M06 任何文件**。
+
+⚠️ 两处容易踩的坑（已记录）：
+1. **`.ts` 里写 JSX 会编译失败**（报 `'>' expected`，看起来像语法错，其实是扩展名不对）
+   → Tab 放 `resource-tabs.ts`、路由放 `resource-project-routes.tsx`（与 M07 同形）；
+2. **`order: 35` 是查过已占用取值后选的**（已占用 5/10/20/25/30/40/60/70/90）——
+   撞序**不报错**，只表现为「两个 Tab 顺序不确定」。
+
+#### 四、跨模块改动（**仅一处，加法**）
+
+- 前端 `app/module-registry.ts` 登记 `resourceModule`；`App.tsx` 挂 `resourceRoutes`；
+  `app/module-registry.test.ts` 的**精确清单断言**随 M11 从 12 条改为 13 条
+  （⚠️ 这是**刻意的**：让「多了一条子路由」成为一次显式改动）。
+
+#### 五、验证（实测）
+
+| 项 | 结果 |
+|---|---|
+| 后端 `mvn -pl modules/Nexora_Resource test` | **71 测试全绿** |
+| 后端 Checkstyle（带项目配置 `config/checkstyle/checkstyle.xml`） | **0 违规** |
+| 前端 `tsc -p tsconfig.app.json --noEmit` | **0 错误** |
+| 前端 `vitest run` | **332 测试全绿**（32 文件） |
+
+#### 六、集成测试与架构测试（**2026-10-05 补齐**）
+
+| 文件 | 内容 | 结果 |
+|---|---|---|
+| `modules/Nexora_Resource/src/test/.../discovery/DiscoveryParserTest.java` | **9 个解析器**逐条（容器 / 端口 / 镜像 / Compose / Nginx / 卷 / 网络 / 进程 / 分节）+ 目录守卫 | ✅ 全绿 |
+| `modules/Nexora_Resource/src/test/.../application/DiscoveryOutcomeMapperTest.java` | **三个「不报错的分界」**：`SKIPPED` ≠ `FAILED`、`UNPARSEABLE` ≠「真的没有资源」、`exitCode` 形状 | ✅ 全绿（16 用例） |
+| `modules/Nexora_Resource/src/test/.../web/RouteRegistrationTest.java` | 10 用例：5 组路由逐条 + **「恰好十七个端点」精确计数** + 4 条「**刻意没有的路由**」断言 | ✅ 全绿 |
+| `Nexora_App/src/test/.../resource/ResourcePersistenceIntegrationTest.java` | 16 用例：写入可查（含 **jsonb 列**）/ 跨租户（**读不到 + 写被拒**）/ 约束 / 归属 / 乐观锁 | ✅ 全绿 |
+| `Nexora_App/src/test/.../resource/ResourceApiIntegrationTest.java` | 12 用例：**契约承诺的状态码**（401 / 403 / 404 / 409 / 428）+ 二次确认门的**顺序** + 跨租户 404 | ✅ 全绿 |
+| `Nexora_App/src/test/.../architecture/ResourceArchitectureTest.java` | 8 条模块专属规则（含「跨模块只能依赖 `api`」「解析器必须是纯函数」「目标包非空自检」） | ✅ 全绿 |
+
+跑法：
+```bash
+mvn -pl Nexora_App test -Dtest='ResourcePersistenceIntegrationTest,ResourceApiIntegrationTest,ResourceArchitectureTest' -Dnexora.test.datasource=local
+mvn -pl modules/Nexora_Resource test
+```
+
+#### 六之一、⚠️ 测试计划逐组核对覆盖率 —— 26 个用例曾**没有任何落点**
+
+契约审计之后对**测试计划**做了同一件事：**逐条问「这一组用例落在哪个测试文件里」**。
+
+| 缺口 | 规模 | 处置 |
+|---|---|---|
+| `Image` / `Compose` / `Nginx` / `Volume` / `Network` **五个解析器完全没有测试** | 用例 **21–46（26 个）** —— 而设计把它们称作「**本模块最重要的一组**」 | ✅ 补（+23 用例） |
+| `DiscoveryOutcomeMapper` 的三个分界无落点 | 用例 **151–168** —— 本模块**最要紧的逻辑** | ✅ 补（+16 用例） |
+| 复合外键只测了「读不到」，没测「**写被拒**」 | 用例 **127–130** | ✅ 补（+1 用例） |
+
+> ⚠️⚠️ **最贵的一条误判**：我一度以为「发现流程需要一台真实被管机器，所以测不了」——
+> 而 `DiscoveryOutcomeMapper` 是**纯函数**（只吃「分节结果」，不碰网络与数据库），
+> **完全不需要 SSH**，而它恰恰是本模块最要紧的逻辑。
+> **判据：「测不了」之前先问「被测的那一层到底是什么」——
+> 「流程要 SSH」不等于「流程里的每一段都要 SSH」。**
+>
+> ⚠️ `NginxConfigParserTest` **按计划 §八 第 3 条要求**在类注释里标注
+> 「样本是**按文档构造**的，不是本机实测」（本机没装 nginx）——
+> 把两者混在一起会让下一个人以为 nginx 也被实测过。
+>
+> ⚠️ **三处「计划与实现的出入」已如实登记**（见 `09-test-plan.md` §11.1）：
+> `PortNumber` / `Protocol` 两个值对象**不存在**；
+> 用例 187–188 的结构约定与实现有出入（**符合硬约束 ①**）；
+> 前端**组件级**用例 215–237 未做。**没有用「大概测到了」冒充。**
+
+#### 六之二、⚠️ 第四次审计：**事件清单** —— 契约写了 3 个，实现了 1 个
+
+对 `06-event-contract.md` §一 做同一件事（逐条问「落点在哪个文件」）：
+
+| 契约列出的事件 | 原实现 | 现状 |
+|---|---|---|
+| `ResourceDiscoveryCompletedEvent` | ✅ | ✅ |
+| **`ResourceApplicationLinkedEvent`** | ❌ **不存在** | ✅ **已补** |
+| **`ResourceOperationExecutedEvent`** | ❌ **不存在** | ✅ **已补** |
+
+⚠️ 这两个分别是「**用户的决定**」与「**谁动了生产容器**」的唯一出口 ——
+（建议不落库 → 库里没有「平台推的 vs 用户选的」的区别标志）。
+**契约承诺了、代码里没有**，与 `/resources/applications` 同一类。
+
+**已补**：两个事件 record + 发布点（`confirmLink`/`unlink`、`OperationExecutor.execute`）
++ 两个守卫测试：
+- `ResourceEventContractTest`：**扫源码目录**断言**恰好 3 个**事件类
+  （⚠️ 用「扫目录」而不是「列常量」—— 前者能发现「**多**了一个」，
+  而「多发状态变化事件」正是本模块刻意防的方向，`06-event-contract` §2.2 论证过）
+  + 逐个核对 record 分量名；
+- `ResourceApplicationLinkedEventPublishTest`：⚠️ **「类存在」≠「真的发出来了」**
+  （M05 的 `PersistentAuditEventPublisher` 漏实现 → 审计表一条都写不进且无报错）——
+  用 `ArgumentCaptor` 抓 `publish` 实参逐字段核对，并断言**版本冲突时不发**。
+
+⚠️ 两条**发布纪律**：**失败也要发**（「重启成功了」与「重启失败了」同样是事实），
+且必须在 `throw` **之前**发；**只读动作不发**（`LOGS`/`INSPECT`/`PROCESSES` 与写操作走同一入口，
+但不在契约的 `action` 取值里）。**判据：「谁改了东西」才是事件，「谁看了东西」是审计。**
+
+⚠️ 顺带修掉契约里的**一处自相矛盾**：§3.2 **同一节有两份表**，操作人字段一份叫
+`linkedBy`、另一份叫 `operatedBy` —— **已删除旧表**（一处只能有一个权威版本）。
+并**回写** `containerRowId` 为**可空 `Long`**（契约写 `long`，但同一张表的 `action` 含
+服务器级的 `CLEAN`，强行给 `0` 会让订阅方以为「容器 0 被清理了」）。
+
+#### 六之三、✅ 前端**代码分割**（`docs/PROGRESS.md` 长期登记的性能债）
+
+**做法**：把「只有某些页面才需要的重型库」改成**路由级懒加载**
+（`server/routes.tsx` 里的 `ServerDetailPage` / `ServerTerminalPage`），
+`<Suspense>` 包在**元素那一层**（不是 `App.tsx` 的 `<Routes>` 外 ——
+放外层会让**整个后台外壳含侧栏**在加载时消失一下）。
+
+**实测**（`npm run build`）：
+
+| chunk | 前 | 后 |
+|---|---|---|
+| 主 chunk | **2,240.51 kB** | **1,368.76 kB**（−872 kB，**−39%**） |
+| `ServerDetailPage`（echarts） | — | 531.23 kB |
+| `ServerTerminalPage`（xterm） | — | 338.58 kB |
+
+⚠️ **「chunk 过大」提示仍会亮** —— 因为 `react` + `react-dom` + `radix-ui`
+**本身加起来就超过 500 kB**。那条提示是**阈值**，不是错误。
+
+> ⚠️ **顺带查明（Vite 8 的 API 变了）**：`build.rollupOptions` 在 Vite 8 已**废弃**
+> （是 `build.rolldownOptions` 的别名），而 Rolldown **没有 `manualChunks`** ——
+> 替代品是 `output.codeSplitting.groups`（`{ name, test, priority, minSize, maxSize }`）。
+>
+> ⚠️ **但<u>没有</u>采用 vendor 分包**，两个理由：
+> ① **它不减少首屏字节**（仍是静态依赖，会被一起加载）—— 收益只是**缓存粒度**；
+> ② ⚠️ Rolldown 自己的文档警告：**手动分包在「模块有副作用」时可能改变应用行为**
+> （缓解手段是 `output.strictExecutionOrder`）。
+> **在没有浏览器端到端验证的前提下，为一个「只改善缓存」的收益去承担「可能改行为」的风险，不划算。**
+
+#### 六之四、顺带修掉的一处**架构退化**（Checkstyle 抓到的）
+
+补事件后 `ResourceOperationService` 涨到 **529 行**，触发 `checkstyle-service-length`（≤500）。
+⚠️ **没有靠删注释过关** —— 该规则的价值在于「逼你把两件事分开」，而那个类确实在做三件事
+（编排 / 执行 / 记录）。抽出两个协作者：
+
+| 抽出 | 内容 | 结果 |
+|---|---|---|
+| `OperationCommandCatalog`（`adapter/output/operation/`） | 全部操作命令（与 `DiscoveryCommandCatalog` 同源：**命令的唯一定义处**） | 命令不再内联在服务里 |
+| `OperationExecutor`（`application/`） | 执行 + 审计 + 发事件（`OperationOutcome` / `OperationFailure` 也随之迁入） | 服务只留「编排」 |
+
+**529 → 392 行**。并补 `OperationCommandCatalogTest`（6 用例，覆盖测试计划用例 119：
+`docker stop <name>` 逐字断言，以及「日志必须带 `--tail` 与 `2>&1`」「清理必须带 `-f`」
+「重建用 `cd` 而不是 `-f <file>`」这几个**少了也不报错**的选项）。
+
+> ⚠️ **`RouteRegistrationTest` 与 `ResourceApiIntegrationTest` 都是补的**：
+> M05–M10 **每个模块都有**它们，而 M11 交付时**没有** ——
+> 而 M11 有 **17 个端点分布在 5 个控制器**上。漏了它们**不报错**，只是少一层网，
+> 而「契约写了 `/resources/applications` 而实现没有这个端点」**正是它们会直接拦住的**一类。
+>
+> ⚠️ **`ResourceApiIntegrationTest` 覆盖的是「单测测不到的那一层」**：
+> 单测直接调 Service 会**绕过拦截器与异常处理器**。
+> 其中一个用例刻意用**不存在的容器 id** 断言 428 ——
+> 这证明「确认检查」**排在「查容器」之前**，而不只是「某个请求返回了 428」。
+
+> ⚠️ **全量验证**：`mvn install -Dnexora.test.datasource=local`（**不跳过 checkstyle**）
+> → 全仓 **BUILD SUCCESS**，`Nexora_App` **421 测试全绿**（含 `NexoraModulithTest` 的模块边界校验），
+> 三条 checkstyle 门禁（base / controller-length / service-length）全部通过。
+
+#### 六之五、前端测试对齐：补 `lib/resource-format.test.ts`（22 用例）
+
+M10 有 `lib/server-format.test.ts`，而 M11 的 `lib/resource-format.ts` **没有任何测试** ——
+**本会话第 3 次遇到「别的模块都有而 M11 没有」**（前两次是 `RouteRegistrationTest`
+与 `ResourceApiIntegrationTest`）。
+
+⚠️ **它当场红了 2 个，而问题在我自己的实现里**：
+
+```ts
+if (port.rawText.includes("-")) { return port.rawText; }   // ❌ 死分支
+```
+
+**每一条普通端口映射里都有 `->`（箭头本身含一个连字符）** ——
+因此该条件对**所有**端口都为真 → 友好格式那一支
+（`0.0.0.0:2222 → 22/tcp`）**永远走不到**，而代码注释与 `types.ts`
+都写着「普通映射用友好格式，范围用 rawText」→ **文档与实现不一致，且不报错**。
+
+**修法**：`/\d-\d/.test(port.rawText)`（`2181-2182` 匹配；`2222->22` 里 `-` 后是 `>`，不匹配）。
+
+> ⚠️ **通用判据：「找一个子串」时先问「这个子串会不会出现在我不想要的地方」** ——
+> `-` 出现在 `->` 里、`%` 出现在 `%CPU` 里、`:` 出现在时间戳里。
+> 这一类**用错了也不报错**，只让某个分支永远执行或永远不执行。
+>
+> ⚠️ 该测试还包含**状态映射表的清单一致性断言**（容器 8 态 / 轮次 4 态 /
+> 命令 4 态 / 失败 5 类 / 资源 6 类 / 差异 3 类 / 发现分节 9 个）——
+> 后端新增一个状态而前端映射表漏了，徽章只会**静默退化成英文枚举**。
+
+#### 六之六、⚠️ **前后端真实联调**（M11 首次做，**在真实浏览器里**）
+
+> ⚠️ **这是 M02–M10 都没有做过的一层验证**（长期登记为「与 M02–M10 同一状态」）。
+> 用的是 `web-app-integration-check` skill 的方式：**无头 Chrome + CDP，零依赖**
+> （Node 22 内置 `WebSocket`，不装 playwright/puppeteer）。
+
+**环境**（全部复用本机已有设施，**没有另拉任何镜像**）：
+
+```bash
+# ① 独立 E2E 库（不动开发库 nexora、也不动测试库 nexora_test）
+psql -c 'CREATE DATABASE nexora_e2e;'
+# ② 后端：换库 + 主密钥 + 引导出一个**已知密码**的 admin（空库时才会引导）
+env -u SERVER__PORT -u SERVER__HOST NEXORA_DB_NAME=nexora_e2e \
+  NEXORA_SECRET_MASTER_KEY="$KEY" NEXORA_IAM_BOOTSTRAP_ADMIN_PASSWORD='…' \
+  java -jar backend/Nexora_App/target/Nexora_App-0.0.1-SNAPSHOT.jar
+# ③ 前端 dev server（/api 自动代理到 8086）
+cd frontend && npm run dev
+# ④ 无头 Chrome + 联调脚本（脚本已放在 .workbuddy-ai/e2e-m11.mjs）
+node .workbuddy-ai/e2e-m11.mjs http://localhost:5173 0 admin '…'
+```
+
+**结果（6 条路由逐条）**：全部 `✓ 无问题`（无控制台异常、无 4xx/5xx、未被踢回登录）：
+
+| 路由 | 主内容（节选） |
+|---|---|
+| `/resources` | 「资源…还没有发现到任何容器」✓ |
+| `/resources/docker` | 「请先选择一台服务器」✓ |
+| `/resources/nginx` | 「来自 nginx -T 的解析结果」✓ |
+| `/resources/processes` | 「进程列表是实时拉取的」✓ |
+| `/resources/applications` | 「关联由人确认…还没有发现到任何应用」✓ |
+| `/servers`（M10） | 「还没有服务器」✓ |
+
+✅ 顺带验证了 **`resourceModule` 的两个 navItems 真的出现在侧栏**（「资源发现」+「应用」），
+以及 **`<strong>` 修正在真实渲染里生效**（页面上不再出现字面 `**`）。
+
+**✅ 2026-10-06：把 E2E 从「M11 专用」升级为「全模块通用」，并立刻又抓到一个缺陷**
+
+脚本换成 `.workbuddy-ai/e2e-all.mjs`（`e2e-m11.mjs` 保留作最小复现）。三处改进：
+
+| 改进 | 为什么必须 |
+|---|---|
+| **不硬编码路径**，运行时从侧栏枚举 | 新模块只要注册进侧栏就被覆盖，**不会「忘了加」** |
+| **BFS**：每访问一页，把**页内**的内部链接也跟进队列 | ⚠️ 只枚举侧栏会漏掉「页内 tab」—— M11 的 `/resources/{docker,nginx,processes}` 就在 tab 上，**第一次跑只覆盖了 25 条，漏了它们** |
+| 运行时**文案层扫描**（字面 `**` 与反引号） | 这一类缺陷「编译通过、单测通过、界面不崩」 |
+
+**覆盖**：**34 条路由**（25 条侧栏 + 9 条页内链接，含 `/requirements/templates`、`/system/iam/roles/{1..7}`、
+`/system/iam/users/1`）→ 全部 `✓ 无问题`。
+
+**⚠️⚠️ 它抓到的缺陷：后端下发的权限点描述里带 markdown 标记**
+
+`/system/iam/roles/{id}` 页面上渲染出了**字面的 `**不可逆**` 与 `**会中断服务**`**。
+根因在 `IamPermissionCatalog`：
+
+```java
+new PermissionPoint("resource:container:remove", "删除容器（**不可逆**）", true)   // ❌
+```
+
+这些描述由**后端下发**、前端**纯文本**渲染 ——
+而前端那条守卫（`frontend/src/jsx-text-hygiene.test.ts`）扫的是**前端源码**，
+**结构上扫不到后端字符串**。
+
+> ⚠️ **判据：守卫的覆盖范围是「它扫的那些文件」，不是「这类缺陷」**。
+> 我把 TD-10 的守卫做成「全仓」时，以为覆盖了这类缺陷 ——
+> 实际只覆盖了**前端**这一半。**同一缺陷的载体换到后端，守卫就失效了。**
+> （与 5.11「两种形态都测了 ≠ 歧义情形测了」同一家族：**覆盖了<一个维度>不等于覆盖了<缺陷>**。）
+
+**处置**：修掉 4 处描述 + 补**后端对应守卫**
+`IamPermissionCatalogTest.权限点描述不得含markdown标记`（**已验证它会红**）。
+危险程度本来就有**结构化通道**（`PermissionPoint.highRisk`），文案不需要用标记表达。
+
+#### 六之七、⚠️⚠️ 端到端联调**立刻抓到一个**单测与类型检查都拦不住的缺陷
+
+`/resources/nginx` 的页面上出现了**字面反引号**：`` 来自 `nginx -T` 的解析结果 ``。
+
+**根因**：JSX 文本与**字符串 prop** 里的反引号会**原样渲染** —— 与「`**` 不解析 markdown」
+是**同一类缺陷的另一半**（我上一轮只修了 `**`，守卫也只查 `**`）。
+
+**修法**：
+1. 修 M11 的 2 处（`NginxPage` 的 JSX 文本 + `emptyText` 字符串 prop、
+   `ResourcesPage` 的 JSX 文本）—— ⚠️ **字符串 prop 里写不了 JSX，只能去掉反引号**；
+2. **把守卫扩到反引号**（`hasLiteralBacktick`：成对反引号 + 不含 `${` +
+   第一个反引号不是被 `=`/`(`/`,`/`return`/`{` 引出）—— ⚠️ 启发式**刻意偏保守**（宁可漏报，不可误报）；
+3. 守卫随即在**另外 4 个模块**里查出 **5 处**同类残留（`project` 1 / `requirement` 2 / `task` 2），**一并修掉**。
+
+> ⚠️ **这一条的价值在于「它证明了 E2E 这一层的必要性」**：
+> 那两处反引号**编译通过、类型检查通过、377 个单测全绿** ——
+> 只有**在真实浏览器里看一眼**才会发现。
+>
+> ⚠️ **同时它也证明了「守卫要能覆盖同一缺陷的<u>全部</u>形态」**：
+> 我上一轮只查 `**`，于是反引号这一半**又漏了一轮**。
+
+#### 六之八、⚠️ 顺带修掉的一处**文档缺陷**
+
+`docs/PROGRESS.md` 的「后端：启动」命令**跑不起来** ——
+M10 的 `SecretCipher` 在主密钥缺失时 **fail-fast**（刻意的），
+而那条失败发生在 **bean 装配阶段**，堆栈很长，看不出「只是少一个环境变量」。
+**已在原处补正**（含生成密钥的命令 + `NEXORA_DB_NAME` 换库的说明）。
+
+#### 六之九、⚠️ 端到端联调暴露的两处**可复现性**问题
+
+1. **`.workbuddy-ai/` 里已有一批 E2E 脚本**（`ui-check.mjs` / `ui-write2.mjs` 等，来自**更早的会话**）
+   —— 但**任何文档里都没提到它们**；
+2. 开发库里那个 `e2e-demo`「**端到端验证租户**」与 `gammaowner*` 账号**同样没有任何文档**
+   —— 它们的密码已不可知（只有哈希），**因此那套 E2E 环境<u>不可复现</u>**。
+   ⚠️ 本次改用「**另开一个库 + 引导已知密码的 admin**」绕开了这一点，
+   并把脚本落在 `.workbuddy-ai/e2e-m11.mjs`（与既有脚本同一处）。
+
+**✅ 2026-10-06 补：把「怎么重建」写下来（这才是可复现性缺口的正解）**
+
+```bash
+# ① 独立 E2E 库 —— 既不动开发库 nexora，也不动测试库 nexora_test
+docker exec bigdata-major psql -U postgres -c 'CREATE DATABASE nexora_e2e;'
+
+# ② 后端：换库 + 主密钥 + 引导出一个**已知密码**的 admin（**空库时才会引导**）
+cd backend && env -u SERVER__PORT -u SERVER__HOST \
+  NEXORA_DB_NAME=nexora_e2e \
+  NEXORA_SECRET_MASTER_KEY="$KEY" \
+  NEXORA_IAM_BOOTSTRAP_ADMIN_PASSWORD='<自定，勿入仓库>' \
+  JAVA_HOME="E:/Jdk/jdk21" java -jar Nexora_App/target/Nexora_App-0.0.1-SNAPSHOT.jar
+
+# ③ 前端 dev server（/api 自动代理到 8086）
+cd frontend && npm run dev
+
+# ④ 无头 Chrome（CDP 端口 9333）+ 脚本
+node .workbuddy-ai/e2e-all.mjs http://localhost:5173 0 admin '<上面那个密码>'
+```
+
+> ⚠️ **登录身份是固定的**：租户 `0`（平台租户）、用户 `admin`。
+> 它们由 `PlatformAdminBootstrapInitializer` 引导，见 `application.yml` 的
+> `nexora.iam.bootstrap.*`（`admin-username` 默认 `admin`）。
+>
+> ⚠️⚠️ **密码「不可知」时，正解是<u>重建那个库</u>，不是猜密码** ——
+> 引导**只在库为空时执行**，所以库一旦非空，`NEXORA_IAM_BOOTSTRAP_ADMIN_PASSWORD`
+> 就完全不起作用（这一点极易误判成「密码设错了」）。
+> 重建比修补快且可靠（与 `nexora_test` 同一处置）。
+>
+> ⚠️ **密钥与密码都不入仓库** —— 上面写 `<自定>` 的地方由运行者注入。
+
+**脚本清单**（`.workbuddy-ai/`，与既有脚本同一处）：
+
+| 脚本 | 用途 |
+|---|---|
+| `e2e-all.mjs` | **通用版**：登录 → **运行时枚举侧栏全部链接** → 逐条导航，报告网络/异常/文案问题 |
+| `e2e-m11.mjs` | M11 专用（硬编码 6 条路径）—— 通用版出现后它是**子集**，保留作最小复现 |
+
+⚠️ 通用版**不硬编码路径** —— 新模块只要注册进侧栏就会被覆盖，不会「忘了加」。
+
+#### 六之十、⚠️ 全量验证中修复的一处**历史测试缺陷**（M08，非本次改动引入）
+
+第二次全量跑出现 **1 处失败 / 421**：`Nexora_Task` 的
+`TaskPersistenceIntegrationTest.评论软删除`（`Expected size: 1 but was: 0`）。
+
+**排查（每一步都是判定实验）**：`git status` 确认本次改动**完全不碰 `Nexora_Task`**
+→ 查库确认**无残留数据** → 单独跑该类**仍失败** → 读到断言
+`filteredOn(comment -> comment.id() == top.id())` → 查序列
+`project.task_comment_id_seq.last_value = **136**`。
+
+**根因**：`TaskComment.id` 是**装箱的 `Long`**，而 `==` 比的是**引用**；
+JVM 的 `Long` 缓存只覆盖 **−128..127**。
+因此该断言在 id ≤ 127 时**碰巧通过**（同一缓存对象），
+序列越过 127 后**永久失败** —— ⚠️ **它此前一直是「假绿」**。
+
+**处置**：改为 `Objects.equals(comment.id(), top.id())`，并在断言处写下完整成因。
+⚠️ 已 grep 全仓测试，**这是唯一一处**该写法（但 `grep` 只能证明「存在」，不能证明「穷尽」）。
+
+> ⚠️ **这是本次会话记录的第 5 种「假绿」形态：边界值恰好还没到。**
+> 它与「先确认数法」「只有真插一条才暴露」「跨 realm 的 `instanceof`」同一家族 ——
+> **一条守卫测试「通过」可能只因为它还没跑到那个边界。**
+
+#### 六之十一、⚠️⚠️ 集成测试抓到**第 7 处静默缺陷**：`published_ports` 的 jsonb 往返**永远失败**
+
+`PublishedPort.isExposedOnly()` 是**派生 getter**，被 Jackson 当成属性序列化；
+而 record 的反序列化**不认多出来的字段** → 仓储 `catch` 成空列表 →
+**所有容器的端口列在界面上永远是空的**，且日志里一个字都没有。
+
+> ⚠️ **它只能由「写进去 → 读出来 → 断言内容」的集成测试发现** ——
+> `PortParser` 的纯函数单测全绿，因为它**根本不经过 jsonb 列**。
+> 与 M04「jsonb 列用 varchar 写」、M10「`LIKE 'v%:'`」**同一家族**。
+>
+> 修法：派生 getter 加 `@JsonIgnore` + `fromJsonList` 失败记 WARN + 守卫断言
+> 「JSON 的键恰好等于 record 的分量」。
+
+#### 六之十二、M11 未完成事项（**如实登记**）
+
+- ✅ **E2E 已从「M11 专用」升级为全模块通用**（2026-10-06，`.workbuddy-ai/e2e-all.mjs`）：
+  **34 条路由**（侧栏 25 + 页内链接 9）全部 `✓ 无问题`，覆盖 **M01–M11 的读路径**；
+  ⚠️ **仍未覆盖**「选服务器 → 触发发现 → 看结果」的**写路径**
+  （本机没有可被 SSH 管理的机器）；
+- ✅ **前后端真实联调已覆盖 M01–M11 的读路径**（不再是「M02–M10 仍未做」）；
+  ⚠️ 但**各模块的写路径**（表单提交、状态流转、二次确认）仍**未覆盖** ——
+  本次只验证了「页面能渲染、接口能连通、控制台无异常」；
+- ✅ **技术债 TD-9 已修**（2026-10-06）：缺 `version` 一律 **400**，M10 的 8 个写端点已对齐平台规则；
+- ⚠️ **技术债 TD-8**：`countContainers` 的匹配规则在 Java（**读**）与
+  `relinkContainersToApplications` 的 SQL（**物化 `application_id`**）各有一处，
+  且 `application_id` 目前**没有任何读路径**（写了但没人读）；
+- ⚠️ **O-42**（4 个值对象）—— 需**语义决定**，见 `OPEN-DECISIONS.md`；
+- ⚠️ **用例 229–233 的「组件级」已补**，但**「点发现按钮 → 看到 409 被正确接住」**
+  这条**端到端**仍未做（需要一台可 SSH 的机器）。

@@ -1944,6 +1944,119 @@ O-31 是 `Boolean` 拆箱 NPE 把 428 变成 500；本条是查询不存在的�
 
 ---
 
+### O-42　M11 的设计列了 12 个值对象，实现只做了 8 个（**补齐前必须先定语义**）
+
+**发现场景**：M11 收尾审计的「测试计划逐组核对覆盖率」一轮 ——
+`Nexora_Resource/09-test-plan.md` §3.2 的用例 75–80（`PortNumber` / `Protocol`）**没有落点**。
+⚠️ 我当时判断为「**计划与实现的出入**，不是测试没写」——**这个判断是错的**：
+回去查 `02-domain-model.md` §二（值对象表）发现**设计里确实列了它们** → 是**实现少做了**。
+
+**两份来源**：
+
+| 项 | 内容 |
+|---|---|
+| **设计** | `Nexora_Resource/02-domain-model.md` §二 逐条列出 **12 个**值对象 |
+| **实现** | `domain/model/` 只有 **8 个**：`ContainerId` / `ContainerName` / `ImageRef` / `ImageId` / `VolumeName` / `NetworkName` / `ComposeProjectName` / `NginxServerName` |
+
+**缺的 4 个**：
+
+| 值对象 | 设计给的规则 | 设计给的「为什么」 | 落点 |
+|---|---|---|---|
+| `PortNumber` | 1–65535 | **—**（设计未给理由） | `PublishedPort.containerPort`（现为 `int`）/ `hostPort`（现为 `Integer`） |
+| `Protocol` | `tcp` / `udp` / `sctp` | **—**（设计未给理由） | `PublishedPort.protocol`（现为 `String`） |
+| `ServiceName` | 非空、≤255，同 `ContainerName` 白名单 | 「同白名单」 | `DiscoveredContainer.composeService`（现为 `String`） |
+| `DomainName` | 非空、≤253，**不做 DNS 解析** | 「解析会产生外部网络调用」 | ⚠️ **无落点** |
+
+**⚠️⚠️ 为什么不能机械补齐（这才是本条要你定的东西）**：
+
+1. **`Protocol` 遇到不认识的取值怎么办？**
+   设计把它定成**枚举**（只有 tcp / udp / sctp），而**同一份设计的 `ContainerState` 明确写着
+   「不认识的取值<u>不丢弃</u>」**（原话：「Docker 加了一个新状态是正常演进」）。
+   → 两条规则在「遇到未知取值」这件事上**方向相反**：
+   若 `Protocol` 严格拒绝，一个未知协议会**让整条端口记录被丢掉**
+   （而 `PortParser` 是**静默跳过**该条并记 WARN 的）；
+   若它像 `ContainerState` 那样留一个 `UNKNOWN`，那**设计的表就要加一行**。
+2. **`PortNumber` 越界怎么办？** 同一个选择：丢掉该条端口，还是保留（`rawText` 原文还在）？
+3. **`ServiceName` 加白名单会不会误拒？** `com.docker.compose.service` 由 Compose 生成，
+   理论上符合 `[a-zA-Z0-9._-]`；但**没有实测样本**（本机 compose 项目都处于 `exited`）。
+   ⚠️ 这与 `NginxServerName` 的教训**同形**：**当时用白名单误拒了合法的 `*.example.com`**。
+
+**判断**：4 个里 **3 个有落点、1 个（`DomainName`）没有**。
+⚠️ 但「有落点」不等于「可以直接做」—— 上面 3 个问题**都是语义决定**，
+而第 1 条会让**同一份设计的两条规则互相矛盾**。
+**因此我没有动手实现，而是登记在这里**（这正是 `OPEN-DECISIONS` 的用途）。
+
+**需要你定**：
+
+| 选项 | 说明 |
+|---|---|
+| **A. 补齐 3 个 + 记录 `DomainName`（推荐）** | `PortNumber` / `Protocol` / `ServiceName` 按设计实现；`DomainName` 记为「无落点」（`server_name` 已由**刻意宽松**的 `NginxServerName` 覆盖）。⚠️ 同时要定「**未知协议 / 越界端口**是丢该条还是保留」 |
+| **B. 改设计** | `02-domain-model` §二 删掉这 4 行（承认实现用原始类型是**有意的简化**），并写明理由 |
+| **C. 保持现状 + 在测试计划里注明** | 把 `09-test-plan` §3.2 的用例 75–80 标为「不做」并写明原因 |
+
+**影响面（若选 A）**：`PublishedPort`（2 个字段）+ `DiscoveredContainer.composeService` +
+`PortParser` / `ContainerSectionParser` + 持久化层 2 处 + `ResourceInventoryDiffer` 1 处
++ 约 20 条测试断言。
+⚠️ **前端不受影响**：`containerPort` 仍是 number、`protocol` 仍是 string ——
+值对象带 `@JsonValue`，因此 **jsonb 与接口的形状都不变**。
+
+**当前状态**：**未改任何代码**；`09-test-plan.md` §11.1 第 1 条已指向本条。
+
+---
+
+### O-43　~~`Nexora_Issue` 骨架被删、文档说「保留占位」~~ ✅ **已结案（2026-10-06）：删除是有意的，缺的是文档回写**
+
+> ## ✅ 结论：**删除是有意的**；我最初的「找不到任何决定记录」是**我查漏了**
+>
+> **证据**：`.workbuddy-ai/memory/2026-09-30.md:1033` ——
+> 「**本次的处置：移除 `Nexora_Issue` 空骨架**」，依据是：
+> - M08 `01-module-design.md` **§4.1 决策 D1**：「**Issue 是 Task 的一种类型（`task_type`），不是独立聚合**」；
+> - 该骨架**永远不会工作**（无 Controller）—— 「做 Issue」实际是「**清掉一个不该存在的空骨架**」；
+> - M08 当时不做 B 的理由是「影响面超出 M08」，而那次是**跨模块**工作，**理由不再成立**；
+> - 实际移除了 **5 处引用 + 目录**：`backend/pom.xml`（`<module>` + `dependencyManagement`）、
+>   `Nexora_App/pom.xml`、`application.yml`、`ModuleArchitectureTest` 的包清单。
+>
+> ⚠️ **我为什么漏了**：只搜了 `docs/`，**没搜 `.workbuddy-ai/memory/`** —— 而项目自己的
+> **会话日志**就在那里。这正是 `MEMORY.md` **1.2**「**「某处没有 X」必须逐个查完才能下**」的又一次现形：
+> **一个方向空结果 ≠ 另一个方向也空。**
+>
+> **真正的缺口不是「删除无据」，而是「仓库文档没跟着回写」** —— 已在 2026-10-06 回写
+> （见下方「回写清单」）。
+
+**（以下为最初的登记，保留以记录这次误判）**
+
+**发现场景**：2026-10-06 准备提交工作区里积压的 90+ 处变更前，**逐项核对改动内容**时发现。
+（⚠️ 这正是「提交前逐项核对」的价值 —— 不做这一步，这处变更会被**静默**带进历史。）
+
+**两侧的事实（⚠️ 它们互相矛盾）**：
+
+| 侧 | 内容 |
+|---|---|
+| **代码（工作区，未提交）** | ① `backend/pom.xml` 移除了 `<module>modules/Nexora_Issue</module>`；<br>② `backend/modules/Nexora_Issue/pom.xml` 与 `.../com/nexora/issue/package-info.java` **被删除**；<br>③ `application.yml` 的 `nexora.modules.issue` 注册（`artifact: Nexora_Issue`、`display-name: 缺陷`、`order: 90`）**被删除** |
+| **文档** | ① `docs/modules/Nexora_Task/01-module-design.md` §4.8 **采纳的是方案 A**：「**保留配置不动**，`Nexora_Issue` 骨架保留为占位；Issue 的功能由 `task_type` 承载；**登记为待清理项**」；<br>② 同文件 **方案 B 恰好就是「删除 `application.yml` 的 `issue` 注册 + 从 `backend/pom.xml` 移除 `<module>` + 删除目录」** —— 即工作区执行的是**未被采纳的那一个**；<br>③ 同文件 `:949`「骨架保留为占位，**待 M09 交付后一并决定**」；<br>④ `docs/modules/Nexora_TestCase/00-scope.md:501` 至今把它列为**未决项**；<br>⑤ `ROADMAP.md:126`（D2）说骨架与「开发顺序第 9 步 Task / Issue / TestCase **三者并列**」一致；<br>⑥ `ROADMAP.md:145` 仍写「M08 的 Issue 部分…**只做 Task 属于未完成该步**」，`:151` 仍写「**建议的下一步：`Nexora_Issue`**」 |
+
+**⚠️ 我当时为什么停手**：三条路都要么**改一处未记录的架构变更**，要么**撤销一处可能是有意的改动** —— 都不是「补一个缺口」。
+（事后看，**停手是对的，但结论下早了** —— 见开头的结论。）
+
+**✅ 处置：回写文档，使仓库与代码一致（2026-10-06）**
+
+| # | 位置 | 回写内容 |
+|---|---|---|
+| 1 | `docs/modules/Nexora_Task/01-module-design.md` §4.8 | 标注「**已按方案 B 执行**（2026-09-30）」，并说明 §4.1 D1 与 §4.8 的关系（D1 才是最终裁决） |
+| 2 | `docs/modules/Nexora_Task/00-scope.md` | 更正「Issue 是**独立模块** `Nexora_Issue`」的表述（与 D1 矛盾） |
+| 3 | `docs/ROADMAP.md` D2 / `:145` / `:151` | `Nexora_Issue` **不再是待办**；「开发顺序第 9 步」的三者并列需按 D1 重新解读 |
+| 4 | `docs/modules/Nexora_TestCase/00-scope.md:501` | 该未决项**结项** |
+| 5 | 本条（O-43） | 结案 |
+
+> ⚠️ **判据（这次真正学到的）**：**「找不到记录」之前，先把「记录可能存在的地方」列全** ——
+> 这个项目的记录分布在**两处**：`docs/`（仓库文档）**与** `.workbuddy-ai/memory/`（会话日志）。
+> 我只查了前者就下了「没有任何决定记录」的结论。
+> **一个方向空结果 ≠ 另一个方向也空**（`MEMORY.md` 1.2）。
+
+**当前状态**：✅ **已结案**；文档回写已完成；该改动可以随 M09/M10/M11 一并提交。
+
+---
+
 ## 二、功能性缺口：已交付模块的遗留
 
 | 编号 | 事项 | 现状 | 建议 |

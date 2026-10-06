@@ -31,16 +31,39 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 |---|---|---|
 | **P0** | M00 基础工程 / M01 租户 / M02 组织人员 / M03 IAM / M04 系统 / M05 审计 | ✅ **全部完成** |
 | **P1** | M06 项目 / M07 需求 / M08 Task·Issue | ✅ **全部完成** |
-| P1 | **M09 TestCase** | ⬜ 未开始 |
-| P1 | M10 Server / M11 Resource | ⬜ 未开始 |
+| **P1** | **M09 TestCase** | ✅ **前后端已完成（2026-10-01）** —— 设计 + 编码 + 三层测试全部交付 |
+| **P1** | **M10 Server** | ✅ **已完成（2026-10-03）** —— 设计 9/9 + 后端（32 端点）+ 前端 4 页 |
+| **P1** | **M11 Resource** | ✅ **已完成（2026-10-05）** —— 设计 9/9 + 后端（17 端点）+ 前端 6 页 + **集成测试 15 例 + 架构测试 8 条** |
 | P2 | M12 Monitor ～ M20 Notification | ⬜ 未开始 |
 | P3 | M21 Billing / M22 AI / M23 Plugin | ⬜ 未开始 |
 
-**进度：9 / 24 模块**（按数量 37.5%，但**按优先级 P0+P1 已完成 9/12**）。
+**进度：12 / 24 模块**（**P0 + P1 全部完成 12/12**）。
 
-**质量基线**：后端 **818** 测试、前端 **190** 测试全绿，Checkstyle 0 违规。
+> ⚠️ **状态类信息一律实测**（`OPEN-DECISIONS` / `CHECKLIST` / `ROADMAP` 三者会互相脱节）：
+> 上面两行是**按 `backend/modules/` 的实际目录 + `application.yml` 的模块注册**核过的，
+> 不是从旧文档转述的。
 
-> 前端 190 = 187 + 3（O-28 新增 `ProjectLeadPicker.test.tsx`，2026-09-26）。
+> ⚠️ **M09 的状态分两半，两半都已完成**（设计 2026-09-27，编码 2026-10-01）：
+>
+> | 交付物 | 状态 |
+> |---|---|
+> | **设计文档 9 份**（`docs/modules/Nexora_TestCase/`） | ✅ **已完成**（`00-scope` ～ `09-test-plan`） |
+> | 后端代码（175 个类：domain / application / adapter / api / infrastructure） | ✅ **已完成（2026-10-01）** |
+> | 迁移脚本 `V900–V903` | ✅ **已完成** |
+> | 前端模块 `frontend/src/modules/testcase/`（33 个文件） | ✅ **已完成** |
+> | 权限点登记进 `IamPermissionCatalog`（三处 + 一处测试） | ✅ **已完成** —— 其中 `PLATFORM_ADMIN` 那处**确实被守卫测试抓到过** |
+> | `PROGRESS.md` 的 M09 章节 | ✅ **已完成** —— 见 `PROGRESS.md` §十一（含交付记录） |
+> | `CHECKLIST.md` 「二之三」章节 | ✅ **已完成** |
+>
+> **⚠️ 未做前后端真实联调**（与 M02–M08 同一状态）。
+
+**质量基线**：后端 **925** 测试、前端 **225** 测试全绿，Checkstyle 0 违规。
+
+> 前端 225 = 190 + 35（M09 交付新增 35 个：`module.test.ts` 10 /
+> `testcase-format.test.ts` 13 / `testcase-payload.test.ts` 10 /
+> `module-registry.test.ts` 的既有断言随 M09 贡献调整 2，2026-10-01）。
+> 后端 925 = 818 + 107（M09 交付新增：单元 79 + 集成 16 + 架构 6 = 101，
+> 其余为 M09 交付过程中对既有守卫测试的连带调整）。
 > 前端数字按 vitest 自己的汇总取，不涉及后端那套 `@Nested` 陷阱。
 
 > **⚠️ 这个数字怎么数出来的（2026-09-26 修正，此前记 819 是错的）**
@@ -100,7 +123,7 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 | # | 偏离 | 说明 |
 |---|---|---|
 | **D1** | ~~Agent 模块不存在~~ **已澄清（2026-09-25）** | 项目方明确：**Agent 用 Python 实现，走网关路由**。<br>即 Agent **不是 Java 模块**，而是**独立的 Python 进程**，且**主控侧不直连 Python 进程** —— 请求经**网关路由**转发。与实施文档 §890「Agent 只负责采集与执行，不包含业务规则」一致（原文 §880 曾建议 Go，项目方定为 Python）。<br>**对后续的影响**：<br>• **M10/M11 的 Java 侧**只做「下发指令 + 接收上报」的适配层，**不实现采集逻辑**<br>• **架构上多一跳**：Java 模块 → 网关路由 → Python Agent。因此 Agent 的**接入方式与鉴权**要在网关层定义（谁签发、Agent 如何识别租户上下文），**不能靠 Java 模块直接调用**<br>• Agent 与主控之间需要一个**明确的协议契约**（建议：Agent 侧定义 OpenAPI/消息格式，Java 侧只做客户端）<br>• 骨架里**不需要** `Nexora_Agent` 模块；Python 代码放 `agent/` 目录（**目录已存在但为空**），是否独立仓库**待定**<br>• **待明确**：网关是**已有的**（如 Spring Cloud Gateway / Nginx）还是**待建的**？这决定 M10 的接入设计，需在 M10 开工前澄清 |
-| **D2** | **`Nexora_Issue` / `Nexora_TestCase` 骨架已建但未实现** | 骨架已把它们建成独立模块（与开发顺序第 9 步「Task / Issue / TestCase」一致），**但 M08 只做了 Task**。Issue 与 TestCase 属于「已开坑未填」。 |
+| ~~**D2**~~ | ~~**`Nexora_Issue` 骨架已建但未实现**~~ ✅ **已结清（2026-09-30）—— 它不是「未实现」，而是「不该存在」** | ⚠️ 原表述把「**骨架存在**」当成了「**设计决定**」。<br>M08 `01-module-design.md` **§4.1 决策 D1**：「**Issue 是 Task 的一种类型（`task_type`），不是独立聚合**」；实现按 D1 落地（`TaskType` 含 4 种 Issue + `GET /projects/{id}/issues` + 前端 `ProjectIssueListPage`）。<br>骨架是**开工前的占位**，不是已作出的决定 —— 因此已移除（见 `Nexora_Task/01-module-design.md` §4.8.5）。<br>（`Nexora_TestCase` 是**真的独立模块**，它的注册**是对的**，不在此列。） |
 | **D3** | ~~schema 归属的文档自相矛盾~~ **已决（2026-09-25）** | 项目方决定 **M05 的表迁到 `audit` schema**。需新增迁移（不能改已应用的 `V1`）+ 同步实体映射。**这是唯一「拖久了代价更大」的项，已在执行清单里排前。** |
 | **D4** | **M05 的 116 项设计决策未经核对** | 抽查 10 条均已实现，但**未逐条过** —— 属于「不知道有没有偏离」。 |
 
@@ -118,9 +141,14 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 
 | 序 | 模块 | 理由 |
 |---|---|---|
-| **1** | **M09 TestCase** | 骨架已建、与 M08 同属「测试用例」域、开发顺序第 9 步的最后一环。**做完 P1 的 M06–M09 就完整了。** |
-| **2** | **M08 的 Issue 部分**（`Nexora_Issue`） | 骨架已建。**开发顺序第 9 步原文是「Task / Issue / TestCase」三者并列** —— 只做 Task 属于**未完成该步**。 |
-| **3** | **M10 Server + M11 Resource** | P1 剩余两个。**开工前必须先解决 D1（Agent 的形态）** —— §10/§40 的 Server-Agent 架构直接影响 M10 设计。 |
+| **1** | ~~**M09 TestCase**~~ | ✅ **已交付（2026-10-01）** —— 设计 + 后端 175 类 + 迁移 V900–V903 + 前端 33 文件 + 权限点登记 + 三层测试（单元 79 / 集成 16 / 架构 6）全部完成 |
+| ~~**2**~~ | ~~**M08 的 Issue 部分**（`Nexora_Issue`）~~ | ✅ **已结清（2026-09-30）—— 它本来就不是缺口。**<br>⚠️ 原表述「开发顺序第 9 步原文是三者并列，只做 Task 属于**未完成该步**」**把「骨架存在」当成了「设计决定」**。<br>M08 `01-module-design.md` **§4.1 决策 D1** 明确「**Issue 是 Task 的一种类型（`task_type`），不是独立聚合**」，且**实现按 D1 落地**：`TaskType` 含 `BUG`/`INCIDENT`/`IMPROVEMENT`/`TECHNICAL_DEBT`、后端 `GET /projects/{id}/issues`、前端 `ProjectIssueListPage`。<br>因此那个**永远不会工作的空骨架**已被移除（`pom.xml` 的 `<module>` + `application.yml` 注册 + 目录），见 `Nexora_Task/01-module-design.md` §4.8.5。<br>**「做 Issue」不是「建一个模块」，而是「清掉一个不该存在的骨架」。** |
+| **3** | ~~**M10 Server + M11 Resource**~~ | ✅ **均已交付**（M10 = 2026-10-03；M11 = 2026-10-05） |
+
+> ✅ **P1（M01–M11）的缺口已清零**（2026-10-06）。
+> ⚠️ 本节此前写着「缺口从 3 项减为 2 项：`Nexora_Issue` + M10/M11」——
+> 两项的实际情况都变了：**M10/M11 已交付**，而 **`Nexora_Issue` 本来就不是缺口**（见上）。
+> **下一步进入 §4.2 的 P2。**
 
 ### 4.2 之后：P2（M12–M20，9 个模块）
 
@@ -192,6 +220,50 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 > 而纪律**要进纪律表才会被当成规则执行**。O-2 在 `CHECKLIST.md` 里挂了很久，
 > 卡的就是这一步——建议段早就写好了，纪律没落地。
 
+### 5.5 平台级技术债（**跨模块重复实现的清单**）
+
+> **为什么单开一节**（2026-09-27，M09 设计时新增）：
+> 这些是「同一规则多份实现」的问题（**违反硬约束 2**），
+> 但它们的**登记方式一直是「散落在各模块的注释里」** —— M07 记一次、M08 记一次、
+> M09 记一次，**没有任何一处能看到「总共有几条、各几份」**。
+>
+> **M09 交付设计文档时发现**：前端角色等级比较这件事
+> **已在四个模块的注释里各挂了一轮**（M07 登记、M08 第二次、M09 第三次）——
+> **这是「用注释记待办」这个做法的失效**：注释不会被搜到，也不会被评审看到。
+> **因此把它们提上来，作为显式的技术债条目。**
+
+| # | 技术债 | 现状份数 | 位置 | 触发条件 / 建议 |
+|---|---|---|---|---|
+| **TD-1** | **物化路径 + `depth` 工具** | **4 份**（M10 **未增加** —— 服务器无树结构） | M02 `department.path`、M07 `RequirementPath`、M08 `TaskPath`、M09 `SuitePath` | **建议 P1 收尾时上提到 `Nexora_Core`**。理由：它是**通用的树结构工具**，不含业务语义；**每多一份就多一次漂移机会**（尾斜杠、`depth` 差 1 都是已踩过的坑） |
+| **TD-2** | ~~`JsonbStringTypeHandler`~~ | ✅ **已解决**（2026-10-03 核实：模块里 **0 份**，`Nexora_Core/common/persistence/` **1 份**，**14 个文件**引用它） | `backend/Nexora_Core/src/main/java/com/nexora/core/common/persistence/JsonbStringTypeHandler.java` | **M09 交付时上提到 Core 并删除了各模块的副本**。⚠️ **本行原先写「4 份（M09 需要第 5 份）」—— 那是过时的**。**保留本行是为了记录「它曾经是 5 份」这个事实**，避免下一个人再上提一次 |
+| **TD-3** | **前端角色等级比较**（`roleAtLeast` / `PROJECT_ROLE_LEVELS`） | **M06 一份，被 M07/M08/M09 依赖**（M10 **未增加** —— 服务器不属于任何项目，故不需要项目角色判定） | `frontend/src/modules/project/permissions.ts`，被 `modules/requirement/`、`modules/task/`、`modules/testcase/` 从**别的模块的目录**导入 | **建议 P1 收尾时上提到 `@/app/permissions/role-levels.ts`**。⚠️ **未上提的代价是「M06 的 `permissions.ts` 一旦重命名导出，三个模块同时编译失败」**。**已登记四次**（M07/M08/M09 + 本次上提）—— **四次登记是症状，不是解决方案** |
+| **TD-4** | **编码序列 SQL**（`ON CONFLICT ... RETURNING`） | **3 份**（M10 **未增加**） | M07 `requirement_seq`、M08 `task_seq`、M09 `testcase_seq` | **本期接受**（SQL 在各自的迁移里，跨模块共享需要动迁移文件）。**登记在此以便将来评估** |
+| **TD-5** | **`StepNo` 重排 / 整体替换的编辑体验** | — | **M09 新增**（`TestCaseStepsEditor`） | **不是重复实现，是观察**：若将来的模块也有「有序内嵌集合的整体替换」，应当抽成共享组件。**当前只有 M09 一处，不提取** |
+| **TD-6** | **多段异常映射**（把底层异常分类映射成模块错误码） | **2 份** | M10 `SshTransport.classify` / `toNexoraException`；M10 `ServerFileService`（**已删除**，改为依赖 `SshSftpSession` 的包装） | **观察**：M10 的「按消息内容分类」是脆弱的（依赖底层库的措辞）。**若第二个模块也需要它，应抽成 Core 的 `FailureClassifier` 并让各传输实现提供自己的映射表**。当前只有 M10 一处，**不提取** |
+| **TD-7** | **jsonb 数组的解析**（前端） | **2 份**（M11 **增加 1 份**） | M10 `server/lib/server-format.ts` 的 `parseArray`；M11 `resource/lib/resource-format.ts`（**未复用 M10 的**，因为它还处理 `PublishedPort` 的对象数组） | **观察**：两处都是「后端下发 jsonb 字符串，前端解析」。**若 M12（监控）也这么做，应抽成共享工具**。当前两份的形状不同（M10 是 `{mount,totalKb,usedKb}`，M11 是 `PublishedPort`），**暂不提取** |
+| **TD-8** | **「容器属于哪个应用」的匹配规则** | **2 份**（**M11 新增**）<br>⚠️ **规则分叉已修（2026-10-06）；「两份实现」仍未合并** | ① Java 读路径：`ResourceViewAssembler.countContainers`（按 `compose:<项目>` / `container:<名>` 现算）；② SQL 写路径：`ResourceInventoryRepositoryImpl.relinkContainersToApplications`（把同一规则**物化**进 `resource_container.application_id`） | ⚠️⚠️ **原记录写的是「两者规则逐字相同」—— 这句话本身是错的，已于 2026-10-06 更正。**<br>实际是：Java 侧是 **`if/else`**（`isComposeManaged() ? compose:<项目> : container:<名>`），而 SQL 侧写成了 **`OR`**（`app_key = 'compose:'\|\|compose_project OR app_key = 'container:'\|\|name`）。<br>**后果（已修）**：Compose 容器的 `name` 与 `compose_project` **都非空** → 同时匹配两个键 → `UPDATE … FROM` 多行匹配时结果**不可预测**。实测：容器 `name=beta` 属于项目 `beta`，库里只有 `container:beta` 时，旧 SQL 把它**挂到了那个普通容器应用上**，而读路径算出来是「不归属任何应用」。<br>✅ **已修**：SQL 补上判别条件（`compose_project IS NOT NULL` / `IS NULL`），与 Java 逐字一致；回归测试 `ResourcePersistenceIntegrationTest.Compose容器不会被误挂到同名普通容器应用上`（**已验证它在旧 SQL 下会红**）。<br>⚠️ **仍未合并的仍是「两份实现」本身**：`application_id` **只写不读**（装配类注释即写明），而 Java 那侧算容器数是**免费的**（容器列表本来就已加载）。<br>**建议（需你定）**：删掉物化列 + 那段 SQL（则 Java 成为唯一实现，且去掉死重量），或让读路径改读 `application_id`。**本期只修了分叉，没有合并** |
+| ~~**TD-9**~~ | ~~**「乐观锁缺 `version` 参数」的状态码跨模块不一致**~~ | ✅ **已修复（2026-10-06）** —— M10 的 **8 个**写端点全部改为 400 | ① 走 **query 参数**的 3 个端点（`DELETE /servers/{id}`、`DELETE /server-groups/{id}`、`POST /server-credentials/{id}/retire`）→ `version` 改**必填** → 平台 `GlobalExceptionHandler` 统一给 **400 `BAD_REQUEST`**<br>② 走**请求体**的 5 个端点（`PATCH /servers/{id}`、`PATCH /server-groups/{id}`、`PUT /servers/{id}/credential`、`PUT /servers/{id}/group`、`POST /server-credentials/{id}/rotate`）→ `version` 加 `@NotNull` → **400 `VALIDATION_ERROR`** | **判据不是「取更严的那个」，而是「标准与平台都已经定过」**：<br>① `409 Conflict` 的语义是「请求与目标资源的**当前状态**冲突」，而缺 `version` 时服务器**还没有机会看资源状态** —— 它是「请求不完整」（客户端错误），语义上是 **400**；<br>② 平台的 `GlobalExceptionHandler` **本来就**把「缺必填参数」映射成 `400 BAD_REQUEST`、把「请求体校验失败」映射成 `400 VALIDATION_ERROR` —— **M10 是绕过它的那个**；<br>③ Spring 对必填 `@RequestParam` 的默认行为也是 400。<br>⚠️ **真正的坑在请求体那 5 个端点**：命令里 `version` 是**原始类型 `long`**，缺字段会被 Jackson **静默填成 0**，再走「版本不匹配」报 409 并提示「服务器已被他人修改，请刷新后重试」——**而根本没有人修改过**。<br>✅ 回归测试：`ServerApiIntegrationTest.缺少版本号返回400`（同时锁住「修复前是 409」这条回归）。<br>⚠️ **`SERVER_VERSION_CONFLICT` 仍然保留 409** —— 它现在只表示「版本**确实过期**」 |
+| ~~**TD-10**~~ | ~~**JSX 文本里的 markdown 强调标记（`**`）**~~ | ✅ **已修复（2026-10-05）** —— 全仓 **34 处**（M11 10 + task 11 + server 9 + testcase 1 + requirement 1 + audit 1… 见下） | 全部 `.tsx`（**排除 5 处合法例外**，见下） | ✅ **已清零**，并有**全仓**守卫 `frontend/src/jsx-text-hygiene.test.ts`（**已验证它会红**）。<br>⚠️⚠️ **原来的 grep 是个陷阱**：它报 29 处，但其中 **5 处是合法的**，盲改会**破坏语义**：<br>① `已替换为 ***`（**脱敏占位符**，不是 markdown）；<br>② `<code>**加粗**</code>` ×2（M07/M08 的评论编辑器 —— 它在**告诉用户「这里不支持 Markdown」**，改成 `<strong>` 会从「展示语法」变成「应用语法」）；<br>③ 多行 JSX 注释 ×2（不渲染）。<br>⚠️ 因此守卫的匹配式是「`**` + **非星号内容** + `**`」并豁免 `<code>` 行与注释块 —— **不要简化成「文件里不许出现 `**`」**（那会误报上面三处，而误报的守卫会被删掉） |
+
+> **★ 为什么建议「P1 收尾」而不是「现在就做」**：
+> P1 的模块（M01–M09）交付完成后，**「不改其它模块的文件」这条硬约束的最自然的解除时点就到了**
+> —— 因为不再有「改了会影响下一个未交付模块」的问题。
+> **若 P1 不做的后果**：P2 的 14 个模块会继续各写一份 ——
+> `JsonbStringTypeHandler` 会到第 9 份、`path` 工具会到第 8 份。
+>
+> **★ M09（P1 的最后一个模块）交付**设计文档**时提出这一节，
+> 是因为它是**最后一个能看见「全貌」的时点**。
+> **登记位置**：`docs/modules/Nexora_TestCase/08-reference-projects.md` §4.4 / §5.1、
+> `07-ui-pages.md` §7.3、`01-module-design.md` §12.5。
+>
+> **★ 2026-10-03（M10 交付时）的更新**：
+> 1. **TD-2 已解决**（M09 交付时上提到 Core）—— **本表原先那一行是过时的**，
+>    这正是「用表格记状态」的固有风险（与 `CHECKLIST.md` / `PROGRESS.md` 互相脱节同一形态）。
+> 2. **M10 一个都没增加** —— TD-1 / TD-3 / TD-4 的份数在 M10 之后**不变**。
+>    这是**刻意的**：M10 是第一个**运维域**模块，它不碰研发域的树结构、项目角色与编码序列。
+>    **「新模块没有增加技术债」本身是一条值得记录的信息** ——
+>    否则下一个人无法区分「没增加」与「没登记」。
+> 3. 新增 **TD-6 / TD-7** 两条**观察**（各只有一处，**按纪律不提取**）。
 
 ### 5.3 每个模块完成时（验收动作）
 
