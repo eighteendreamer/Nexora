@@ -176,7 +176,7 @@ export function RequirementPoolPage() {
       {projectHint && isVisibleScopeTruncated(degradations) ? (
         <p className="text-xs text-muted-foreground">
           请在下方筛选栏的「项目」里选择具体项目后点「查询」——可见范围会从「与我相关」
-          变成「这个项目」。注意：如果同时打开了「仅看我相关的」，两个条件是**叠加**的，
+          变成「这个项目」。注意：如果同时打开了「仅看我相关的」，两个条件是<strong>叠加</strong>的，
           仍然可能看不到该项目里的全部需求。
         </p>
       ) : null}

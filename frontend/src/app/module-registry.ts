@@ -5,8 +5,11 @@ import { iamModule } from "@/modules/iam/module";
 import { organizationModule } from "@/modules/organization/module";
 import { projectModule } from "@/modules/project/module";
 import { requirementModule } from "@/modules/requirement/module";
+import { resourceModule } from "@/modules/resource/module";
+import { serverModule } from "@/modules/server/module";
 import { systemModule } from "@/modules/system/module";
 import { taskModule } from "@/modules/task/module";
+import { testcaseModule } from "@/modules/testcase/module";
 import { tenantModule } from "@/modules/tenant/module";
 
 /**
@@ -113,6 +116,9 @@ export const REGISTERED_MODULES: FrontendModule[] = [
   projectModule,
   requirementModule,
   taskModule,
+  testcaseModule,
+  serverModule,
+  resourceModule,
 ];
 
 /** 后端模块描述符，对应 NexoraModule 的 JSON 形状。 */

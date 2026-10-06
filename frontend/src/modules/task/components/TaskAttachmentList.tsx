@@ -122,7 +122,7 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
           <p>{TASK_ATTACHMENT_NO_DOWNLOAD_NOTE}</p>
           <p className="text-xs">
             当前「添加附件」只是把文件名与大小登记到任务上（状态为「上传中」）：
-            接口没有接收文件本体的字段，也没有「更新上传状态」的端点，因此附件**不会变成可用**。 在
+            接口没有接收文件本体的字段，也没有「更新上传状态」的端点，因此附件<strong>不会变成可用</strong>。 在
             M19 交付之前，请把文件放在团队既有的存储里，只在这里记录它的存在。
           </p>
         </AlertDescription>

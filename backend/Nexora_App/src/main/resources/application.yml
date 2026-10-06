@@ -85,6 +85,30 @@ nexora:
   banner:
     enabled: true
 
+  # 凭据加解密（M10 引入；§57 Secrets）
+  #
+  # ⚠️ **主密钥必须由环境变量提供，没有默认值。**
+  #    缺失时**应用启动失败**（fail-fast），不降级为明文 ——
+  #    降级会让「忘记配密钥」变成一个**静默的明文存储**，
+  #    而那是 §57 的第一条禁令。
+  #
+  # 为什么不用 KMS / Vault：§66 的 MVP 不含它（不引入新基础设施）。
+  #    SecretCipher 只有三个方法，将来换成 Vault **不需要改任何调用方**。
+  #
+  # 生成方式（32 字节 = AES-256，Base64 编码）：
+  #   openssl rand -base64 32
+  #
+  # 环境变量：NEXORA_SECRET_MASTER_KEY
+  #
+  # ⚠️ 本文件的 `master-key` 只从环境变量读（下面的 `${...:}` 是**空默认值**，
+  #    因此未设置时拿到空串 → 启动失败）。**绝不要把真实密钥写进本文件**：
+  #    它在仓库里，而 §57 明列「Secrets 不放 Git」。
+  secret:
+    master-key: ${NEXORA_SECRET_MASTER_KEY:}
+    # 当前密钥版本。轮换时改成 v2 并配置新的 master-key；
+    # 旧密钥需保留以便解密旧数据（密文头已带版本，因此轮换在将来是**数据迁移**）。
+    key-version: ${NEXORA_SECRET_KEY_VERSION:v1}
+
   # 身份与访问管理（M03）
   iam:
     # 登录态校验：未登录（无有效会话）的请求一律 401。
@@ -142,10 +166,6 @@ nexora:
       artifact: Nexora_Task
       display-name: 任务
       order: 80
-    issue:
-      artifact: Nexora_Issue
-      display-name: 缺陷
-      order: 90
     testcase:
       artifact: Nexora_TestCase
       display-name: 测试用例

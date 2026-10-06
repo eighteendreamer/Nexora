@@ -9,6 +9,7 @@ import com.nexora.iam.domain.repository.PermissionRepository;
 import com.nexora.iam.infrastructure.BuiltInRoleProvisioner;
 import com.nexora.iam.infrastructure.IamPermissionCatalog;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
@@ -50,6 +51,28 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                     .forEach(held::add);
         }
         return held;
+    }
+
+    @Test
+    @DisplayName("⚠️ 权限点描述里不得有 markdown 标记（前端是<纯文本>渲染，会显示成字面星号）")
+    void 权限点描述不得含markdown标记() {
+        // ⚠️ 这些描述由**后端下发**、前端**纯文本**渲染 ——
+        //    前端那条 JSX 守卫（`frontend/src/jsx-text-hygiene.test.ts`）扫的是**前端源码**，
+        //    **结构上扫不到这里**。本用例是它的后端对应物。
+        //
+        // 实测来源（2026-10-06 的全模块 E2E）：`/system/iam/roles/{id}` 页面上出现了字面的
+        // `**不可逆**` 与 `**会中断服务**` —— 而当时**全部单测、Checkstyle 与前端守卫都是绿的**。
+        // 危险程度另有**结构化通道**（`PermissionPoint.highRisk`），文案不需要用标记表达。
+        List<String> offenders =
+                IamPermissionCatalog.PERMISSION_POINTS.stream()
+                        .filter(point -> point.description().contains("**")
+                                || point.description().contains("`"))
+                        .map(point -> point.code() + " = " + point.description())
+                        .toList();
+
+        assertThat(offenders)
+                .as("这些描述会把标记原样显示给用户（星号/反引号）")
+                .isEmpty();
     }
 
     @Test
@@ -110,6 +133,53 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️ 普通成员对 resource 恰好只持有 resource:view（**不得给前缀**）")
+    void 普通成员只持有资源的只读权限() {
+        Set<String> registered = registeredCodes();
+        IamPermissionCatalog.BuiltInRoleDefinition member =
+                IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                        .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                        .findFirst()
+                        .orElseThrow();
+
+        Set<String> resourcePermissions =
+                BuiltInRoleProvisioner.resolvePermissions(member, registered).stream()
+                        .map(PermissionCode::value)
+                        .filter(code -> code.startsWith("resource:"))
+                        .collect(Collectors.toSet());
+
+        // ⚠️⚠️ 这是 M11 里**后果最重的一处**（05-permission-matrix.md §6.1）：
+        //    若这里写成 `"resource:"` **前缀**，普通成员会默认获得
+        //    `resource:container:stop` / `remove` / `rebuild` / `clean` ——
+        //    也就是「**能停 / 删生产容器 + 能清空镜像卷**」。
+        //
+        // ⚠️ 而它**不会报错**：菜单显示正常、接口正常返回 ——
+        //    只是「谁都能停生产服务」。
+        //
+        // 判据：断言**集合相等**而不是 `contains` ——
+        // 后者放得过「多了一个不该有的」（这正是要守的方向）。
+        assertThat(resourcePermissions)
+                .as("TENANT_MEMBER 对 resource 只能有 resource:view")
+                .containsExactly("resource:view");
+    }
+
+    @Test
+    @DisplayName("⚠️ 不存在 resource:container:terminal（终端复用 M10 的 server:terminal）")
+    void 不存在重复的终端权限点() {
+        // ⚠️ M11 的「打开终端」是**跳转到 M10 的终端页**，不是一个新能力 ——
+        //    因此它需要的权限点是 M10 的 `server:terminal`。
+        //    新造一个 `resource:container:terminal` 会让「打开同一个终端」有两个权限点，
+        //    而用户配了一个、另一个没配时表现为「M10 的终端页能开、从容器页跳过去却是 403」，
+        //    **且不报错**。
+        //
+        // ⚠️ 本模块的设计稿**真的多写了这一个**（05-permission-matrix.md §二 记录），
+        //    因此这条守卫防的是「下一次又有人加回去」。
+        assertThat(registeredCodes())
+                .as("resource:container:terminal 不应存在")
+                .noneMatch(code -> code.contains("terminal") && code.startsWith("resource:"));
+    }
+
+    @Test
     @DisplayName("企业级角色不持有任何系统管理权限")
     void 企业级角色不持有系统权限() {
         Set<String> registered = registeredCodes();
@@ -123,16 +193,27 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                     BuiltInRoleProvisioner.resolvePermissions(definition, registered).stream()
                             .map(PermissionCode::value)
                             .collect(Collectors.toSet());
-            // M06 / M07 / M08 交付时按各自 05-permission-matrix.md §8.4 扩展：
-            // ORG_* 一律不补 project: / requirement: / task:（UserRole.effectiveIn(tenantId, 0)
-            // 对 ORGANIZATION 作用域恒 false，补进去是无效授予）。
+            // M06 / M07 / M08 / M09 交付时按各自 05-permission-matrix.md §8.4 扩展：
+            // ORG_* 一律不补 project: / requirement: / task: / testcase:
+            // （UserRole.effectiveIn(tenantId, 0) 对 ORGANIZATION 作用域恒 false，
+            // 补进去是无效授予）。
             // 不扩展断言的话，这条约束没有测试保护，只能靠文档 + 评审
+            //
+            // ⚠️ 2026-10-04（M11 交付时）补上了 **`server:`** ——
+            //    M10 交付时**漏了这一项**：它的 `05-permission-matrix` §6.1 明确写了
+            //    「`TENANT_MEMBER` 绝不能给 `server:` 前缀」，却**没有把 `server:`
+            //    加进这条 `ORG_*` 的排除清单**。
+            //    ⚠️ 这正是本测试存在的意义：**清单类断言必须逐个列全，
+            //    而「漏列一个」与「通过」在测试结果上看起来一样**。
             assertThat(permissions)
                     .as("企业级角色 %s 不应持有系统管理权限", definition.code())
                     .noneMatch(code -> code.startsWith("system:")
                             || code.startsWith("project:")
                             || code.startsWith("requirement:")
-                            || code.startsWith("task:"));
+                            || code.startsWith("task:")
+                            || code.startsWith("testcase:")
+                            || code.startsWith("server:")
+                            || code.startsWith("resource:"));
         }
     }
 }

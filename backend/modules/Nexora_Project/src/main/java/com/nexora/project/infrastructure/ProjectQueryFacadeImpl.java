@@ -12,6 +12,7 @@ import com.nexora.project.domain.model.MemberStatus;
 import com.nexora.project.domain.model.Project;
 import com.nexora.project.domain.model.ProjectCycle;
 import com.nexora.project.domain.model.ProjectMember;
+import com.nexora.project.domain.model.ProjectQuery;
 import com.nexora.project.domain.model.ProjectRole;
 import com.nexora.project.domain.model.ProjectStatus;
 import com.nexora.project.domain.model.ProjectVisibility;
@@ -108,6 +109,26 @@ public class ProjectQueryFacadeImpl implements ProjectQueryFacade {
                     .ifPresent(snapshots::add);
         }
         return snapshots;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProjectSnapshot> findAllByTenant(long tenantId, int limit) {
+        FacadeSupport.requirePositive(tenantId, "tenantId", 本模块错误());
+        if (limit <= 0) {
+            throw missing("limit 必须为正数：" + limit);
+        }
+        // ⚠️ 夹到 MAX_PAGE_SIZE —— 底层是分页查询，超过它会**静默只返回前 100 条**
+        //    （而「静默截断」比「报错」更坏：调用方会以为拿到了全部）
+        int pageSize = Math.min(limit, ProjectQuery.MAX_PAGE_SIZE);
+        return projectRepository
+                // ⚠️ ProjectVisibility.all()：本方法**不做可见性过滤**（见接口 Javadoc）——
+                //    调用方必须自己过滤
+                .query(tenantId, new ProjectQuery(null, null, null, 1, pageSize),
+                        ProjectVisibility.all())
+                .stream()
+                .map(ProjectQueryFacadeImpl::toSnapshot)
+                .toList();
     }
 
     @Override

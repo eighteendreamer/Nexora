@@ -30,6 +30,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -172,6 +173,23 @@ public abstract class AuthenticatedApiIntegrationTest extends AbstractIntegratio
      * @throws Exception 请求失败
      */
     protected ResultActions perform(MockHttpServletRequestBuilder builder) throws Exception {
+        return mockMvc.perform(builder.header(tokenHeader, token));
+    }
+
+    /**
+     * 以当前会话发起 <strong>multipart</strong> 请求（文件上传）。
+     *
+     * <p>⚠️ 必须有这个重载：{@code MockMultipartHttpServletRequestBuilder}
+     * <strong>不是</strong> {@code MockHttpServletRequestBuilder} 的子类
+     * （Spring 6 起 multipart 的构造器自成一支），因此上方的重载接不住它 ——
+     * 而测试里又不能直接写 {@code mockMvc.perform(...)}，因为令牌是私有的。
+     *
+     * @param builder multipart 请求构造器
+     * @return 结果动作
+     * @throws Exception 请求失败
+     */
+    protected ResultActions perform(MockMultipartHttpServletRequestBuilder builder)
+            throws Exception {
         return mockMvc.perform(builder.header(tokenHeader, token));
     }
 

@@ -28,6 +28,25 @@
     <mybatis-flex.version>1.11.8</mybatis-flex.version>
     <springdoc.version>3.0.3</springdoc.version>
     <archunit.version>1.5.0</archunit.version>
+    <!--
+      Apache MINA SSHD（M10 的 SSH 客户端）。
+
+      ⚠️ 为什么不用 JSch（原版 com.jcraft:jsch）：
+        它**不支持 rsa-sha2-***，而 OpenSSH 8.8 起默认禁用 ssh-rsa ——
+        用原版 JSch 会导致「用 RSA 密钥的服务器全部连不上」，
+        且报错是「认证失败」，**看起来像密码错了**。
+
+      ⚠️ 为什么不用 mwiede/jsch 的 fork：
+        它的 ed25519 / chacha20 需要额外引入 **BouncyCastle**
+        （一个与 JDK 安全提供者交互的重依赖），
+        而 MINA SSHD 原生支持，**少一个依赖就少一处版本冲突面**。
+
+      选 MINA SSHD 的决定性理由：**sshd-putty / sshd-openpgp 能解析
+      PuTTY 与 OpenPGP 格式的私钥** —— 而用户上传的私钥格式**不可控**。
+
+      版本：2.18.0（最新稳定版；3.0.0-M* 是里程碑版，不采用）。
+    -->
+    <sshd.version>2.18.0</sshd.version>
     <checkstyle.plugin.version>3.6.0</checkstyle.plugin.version>
     <checkstyle.version>10.21.0</checkstyle.version>
     <!-- 实施文档 §51：Controller 不超过 300 行、Service 不超过 500 行 -->
@@ -49,7 +68,6 @@
     <module>modules/Nexora_Project</module>
     <module>modules/Nexora_Requirement</module>
     <module>modules/Nexora_Task</module>
-    <module>modules/Nexora_Issue</module>
     <module>modules/Nexora_TestCase</module>
     <module>modules/Nexora_Server</module>
     <module>modules/Nexora_Resource</module>
@@ -130,6 +148,36 @@
         <scope>test</scope>
       </dependency>
 
+      <!--
+        Apache MINA SSHD（M10 用）。三个 artifact 各司其职：
+          sshd-core   连接 / 传输 / 通道 / 端口转发
+          sshd-sftp   SFTP 客户端（文件管理用）
+          sshd-putty  **PuTTY 私钥解析**（.ppk）
+          sshd-openpgp **OpenPGP 私钥解析**
+        ⚠️ 后两个是选 MINA 而不是 JSch 的**决定性理由**：
+           用户上传的私钥格式不可控。
+      -->
+      <dependency>
+        <groupId>org.apache.sshd</groupId>
+        <artifactId>sshd-core</artifactId>
+        <version>${sshd.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.sshd</groupId>
+        <artifactId>sshd-sftp</artifactId>
+        <version>${sshd.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.sshd</groupId>
+        <artifactId>sshd-putty</artifactId>
+        <version>${sshd.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.sshd</groupId>
+        <artifactId>sshd-openpgp</artifactId>
+        <version>${sshd.version}</version>
+      </dependency>
+
       <!-- 内部模块 -->
       <dependency>
         <groupId>com.nexora</groupId>
@@ -174,11 +222,6 @@
       <dependency>
         <groupId>com.nexora</groupId>
         <artifactId>Nexora_Task</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.nexora</groupId>
-        <artifactId>Nexora_Issue</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

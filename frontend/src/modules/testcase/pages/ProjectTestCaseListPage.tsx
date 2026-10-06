@@ -1,0 +1,213 @@
+/**
+ * 项目内用例列表页（`/projects/:projectId/testcases`）。
+ *
+ * ⚠️ **它挂在 M06 的 `ProjectLayout` 之下**，因此项目上下文来自父路由的
+ * `:projectId`——本页**不自己取项目**，也不重复做项目角色校验
+ * （那是 M06 的 `ProjectRoleGuard` 的职责，重复包裹会让「M06 改了规则、
+ * M09 没改」这类分叉出现）。
+ *
+ * ⚠️ **项目不可见时后端返回 404 而不是空列表**：
+ * 空列表会让用户把「这个项目不归你」读成「这个项目还没有用例」。
+ * 因此本页把 404 渲染成明确的「不存在或无权访问」。
+ */
+import { useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+
+import { Input } from "@/components/ui/input";
+import { usePermission } from "@/app/permissions/permission-context";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+
+import { TestCaseFormDialog } from "../components/TestCaseFormDialog";
+import { TestCaseStatusBadge } from "../components/TestCaseStatusBadge";
+import { useProjectTestCases } from "../hooks/use-test-cases";
+import { useTestProjects } from "../hooks/use-test-projects";
+import { TESTCASE_PERMISSIONS } from "../permissions";
+import { formatDateTime } from "../lib/testcase-format";
+import { TESTCASE_PATHS } from "../lib/testcase-paths";
+import type { TestCaseStatus } from "../types";
+
+/**
+ * 项目内用例列表页。
+ */
+export function ProjectTestCaseListPage() {
+  const params = useParams<{ projectId: string }>();
+  const projectId = Number(params.projectId);
+  const [keyword, setKeyword] = useState("");
+  const [status, setStatus] = useState<"" | TestCaseStatus>("");
+  const [pageNumber, setPageNumber] = useState(1);
+
+  const query = useMemo(
+    () => ({
+      pageNumber,
+      pageSize: 20,
+      ...(status === "" ? {} : { status }),
+      ...(keyword.trim() === "" ? {} : { keyword: keyword.trim() }),
+    }),
+    [pageNumber, status, keyword],
+  );
+
+  const { data, isPending, isError } = useProjectTestCases(projectId, query);
+  const { can } = usePermission();
+  const testProjects = useTestProjects(projectId, { pageNumber: 1, pageSize: 50 });
+  const [creatingUnder, setCreatingUnder] = useState<number | null>(null);
+
+  if (isError) {
+    return (
+      <p className="p-6 text-sm text-destructive" role="alert">
+        项目不存在或无权访问。
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">测试用例</h1>
+          <p className="text-sm text-muted-foreground">本项目下的全部用例</p>
+        </div>
+        {/* 新建时必须先选一个测试项目——用例必然属于一个测试项目。
+            这里让用户在已有测试项目里选一个，而不是替他猜。 */}
+        {can(TESTCASE_PERMISSIONS.CREATE) &&
+          testProjects.data &&
+          testProjects.data.records.length > 0 && (
+            <div className="flex items-end gap-2">
+              <label className="grid gap-1 text-xs" htmlFor="create-test-project">
+                新建到
+                <select
+                  id="create-test-project"
+                  className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                  value={creatingUnder === null ? "" : String(creatingUnder)}
+                  onChange={(event) =>
+                    setCreatingUnder(
+                      event.target.value === "" ? null : Number(event.target.value),
+                    )
+                  }
+                >
+                  <option value="">选择测试项目…</option>
+                  {testProjects.data.records.map((testProject) => (
+                    <option key={testProject.id} value={testProject.id}>
+                      {testProject.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+      </header>
+
+      {creatingUnder !== null && (
+        <TestCaseFormDialog
+          open
+          onOpenChange={(open) => !open && setCreatingUnder(null)}
+          testProjectId={creatingUnder}
+        />
+      )}
+
+      {/* 测试项目入口：套件树与「按测试项目浏览」都在那一页上。
+          没有它，`/test-projects/:id` 是一条**无法到达**的路由。 */}
+      {testProjects.data && testProjects.data.records.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <h2 className="text-sm font-semibold">按测试项目浏览</h2>
+          <div className="flex flex-wrap gap-2">
+            {testProjects.data.records.map((testProject) => (
+              <Link
+                key={testProject.id}
+                to={TESTCASE_PATHS.testProjectDetail(testProject.id)}
+                className="rounded border px-3 py-1 text-sm hover:bg-muted"
+              >
+                {testProject.name}
+                <span className="ml-2 text-xs text-muted-foreground">
+                  {testProject.caseCount} 条
+                </span>
+                {testProject.status === "ARCHIVED" && (
+                  <span className="ml-2 text-xs text-muted-foreground">已归档</span>
+                )}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <Input
+          className="max-w-xs"
+          placeholder="按标题搜索"
+          value={keyword}
+          onChange={(event) => {
+            setKeyword(event.target.value);
+            setPageNumber(1);
+          }}
+        />
+        <select
+          className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+          value={status}
+          onChange={(event) => {
+            setStatus(event.target.value as "" | TestCaseStatus);
+            setPageNumber(1);
+          }}
+        >
+          <option value="">全部状态</option>
+          <option value="DRAFT">草稿</option>
+          <option value="ACTIVE">生效</option>
+          <option value="DEPRECATED">已过时</option>
+          <option value="ARCHIVED">已归档</option>
+        </select>
+      </div>
+
+      {isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
+
+      {data && data.records.length === 0 && (
+        <p className="text-sm text-muted-foreground">本项目下还没有用例。</p>
+      )}
+
+      {data && data.records.length > 0 && (
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-32">编码</TableHead>
+                <TableHead>标题</TableHead>
+                <TableHead className="w-24">状态</TableHead>
+                <TableHead className="w-40">测试项目</TableHead>
+                <TableHead className="w-40">更新时间</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.records.map((testCase) => (
+                <TableRow key={testCase.id}>
+                  <TableCell className="font-mono text-xs">{testCase.code}</TableCell>
+                  <TableCell>
+                    <Link
+                      className="hover:underline"
+                      to={TESTCASE_PATHS.caseDetail(testCase.id)}
+                    >
+                      {testCase.title}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <TestCaseStatusBadge status={testCase.status} />
+                  </TableCell>
+                  <TableCell>{testCase.testProjectName ?? "—"}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {formatDateTime(testCase.updatedAt)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <p className="text-sm text-muted-foreground">
+            共 {data.total} 条，第 {data.page} 页
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

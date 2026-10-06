@@ -16,10 +16,87 @@
   <description>Nexora 测试用例模块</description>
 
   <dependencies>
-    <!-- 所有模块共享 Nexora_Core 提供的平台基础能力（统一响应、异常、TraceId、审计、权限基础） -->
+    <!-- 所有模块共享 Nexora_Core 提供的平台基础能力（统一响应、异常、TraceId、审计、权限基础）。
+         MyBatis-Flex 与 Flyway 也由 Core 传递引入（与 M07 / M08 同一依赖形状）。 -->
     <dependency>
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
+    </dependency>
+    <!--
+      M06 project.api：ProjectQueryFacade（项目存在性 / 可写性 / 项目角色 / 标签定义）、
+      ProjectVisibilityFacade + VisibleProjects（用例可见性的**唯一**来源）。
+
+      ⚠️ M09 **拿不到** project_member 表，技术上无法自己实现可见性；
+      自行拼条件会产生**两套可见性真相**（01-module-design.md §4.3 硬约束 ②）。
+      05-permission-matrix.md §1.1 已明确：M09 **连 M03 的 resolveDataScope 都不直接调**，
+      而是走 M06 的 visibleProjects —— 与 M08 同一条路。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Project</artifactId>
+    </dependency>
+    <!--
+      M02 organization.api：EmployeeSnapshot（**只用于姓名解析**）。
+      M09 的用例**没有负责人字段**（02-domain-model.md §2 的属性表里没有 assignee），
+      因此本依赖只服务于「创建人 / 更新人姓名」这一处显示需求。
+      **注意实际字段名**：status 的取值是 PENDING / ACTIVE / RESIGNED / DISABLED
+      （**没有 INACTIVE**），且**没有 resigned 字段**。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Organization</artifactId>
+    </dependency>
+    <!--
+      M04 system.api：DictionaryFacade（PRIORITY 字典 → priority 的**标签**解析，
+      用于详情 / 列表显示；写入侧只存 item code，**M09 不新增字典**）、
+      SystemConfigFacade（本模块的配置项，nexora.testcase.*）。
+
+      ⚠️ M09 **没有自定义字段**（00-scope.md §3 的业务清单里没有它），
+      因此**刻意不引入** CustomFieldFacade / CustomFieldWriteFacade。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <!--
+      M07 requirement.api：RequirementQueryFacade.findById（拿 projectId 做**同项目**校验）
+      + **isRequirementWritable（写关联前的 fail-closed 判定）**。
+
+      ⚠️ 这是 M09 相对 M08 新增的第一个上游：**M09 是唯一反向写入 M07 关联的模块**
+      （01-module-design.md §4.5 决策 D5）。该方法的 Javadoc 原文已写明
+      「供 M08 / M09 在写关联前快速判定」—— **M09 就是它的第二个调用方**。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Requirement</artifactId>
+    </dependency>
+    <!--
+      M08 task.api：TaskQueryFacade.findById（同项目校验）
+      + **isTaskWritable（写关联前的 fail-closed 判定）**。
+
+      ⚠️ 这是 M09 相对 M08 新增的第二个上游。M08 的 Javadoc 原文写明
+      isTaskWritable「**供 M09 在写关联前快速判定**」—— **M09 就是为它而生的调用方**。
+
+      依赖方向核对（**无环**）：M08 的 pom 依赖 Core / Project / Organization /
+      System / Requirement，**不含 M09**；M07 同理。因此 M09 → {M06, M07, M08}
+      不构成循环依赖。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Task</artifactId>
+    </dependency>
+    <!--
+      **刻意不依赖 M03 iam**：权限点判定走 Core 的 @RequiresPermission
+      （05-permission-matrix.md §1.1 已写明 M09 不直接调 IAM 的任何门面）。
+      **刻意不依赖 M05 audit**（01-module-design.md §10.1）：
+      审计走 Core 的端口（CommandSupport.audit + AuditEventPublisher）。
+      依赖它会让「M05 出问题时用例模块不可用」，而 M05 出问题时恰恰最需要继续记录。
+    -->
+    <!-- 测试 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>

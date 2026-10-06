@@ -1,0 +1,272 @@
+/**
+ * Nexora_TestCase 的接口类型。
+ *
+ * 与 `docs/modules/Nexora_TestCase/04-api-contract.md` 及后端
+ * `adapter/input/web/dto/` 对应。**以实现为准**，差异在下面逐条记录。
+ *
+ * ## 契约与实现的已知差异
+ *
+ * | 项 | 契约 | 实现 | 本文件的处理 |
+ * |---|---|---|---|
+ * | 分页参数名 | `page` | **`pageNumber`** | 全部列表接口发 `pageNumber` |
+ * | 分页响应 | `PageSlice` | **`PageResult`**（`records`/`page`/`pageSize`/`total`） | 用 `PageResult<T>` |
+ * | 嵌套集合字段名 | `records` | **`items`** | 步骤用 `items`（与 M08 的 D60 结论一致：**两个名字并存**） |
+ * | 用例列表的 `status` | 可多值 | **单值**（多值 400） | 只发单值 |
+ * | `PATCH` 的「清空」 | 传 `null` | **显式的 `clearXxx` 标志** | 用 `clearXxx`（record 无法区分「缺失」与「null」） |
+ * | 状态流转响应 | 完整详情 | **`TransitionResponse`** | 返回该类型，由 hook 合并进缓存 |
+ * | 附件响应 | 含 `storageKey` | **不含**（敏感值） | 只在登记请求里不传（登记也不传） |
+ * | 变更记录筛选 | `changeType` 可选 | **不提供**（O-41 的教训） | 不发该参数，界面也不提供 |
+ *
+ * ## 三处「契约说可选、实现拒绝」的历史教训（O-41）
+ *
+ * 契约里写过可选的参数而实现没有，会让前端「按契约发请求 → 400」。
+ * M09 的处置是**第一版就不提供**（变更记录的 `changeType`），
+ * 从而不可能出现这类错位。
+ */
+
+/** 测试项目状态（只有两态，**没有「删除」**——归档即终态）。 */
+export type TestProjectStatus = "ACTIVE" | "ARCHIVED";
+
+/**
+ * 用例状态（4 态）。
+ *
+ * ⚠️ `ARCHIVED` 是**终态**：它到任何状态（含自身）的流转都被拒，
+ * 且**没有「取消归档」**。因此界面上归档按钮必须走二次确认。
+ */
+export type TestCaseStatus = "DRAFT" | "ACTIVE" | "DEPRECATED" | "ARCHIVED";
+
+/** 变更分类（与后端的 `ChangeType` 逐字一致）。 */
+export type TestCaseChangeType =
+  | "CREATED"
+  | "UPDATED"
+  | "STATUS"
+  | "STEPS"
+  | "LINK"
+  | "TAG"
+  | "VERSION";
+
+/** 附件上传状态。 */
+export type UploadStatus = "PENDING" | "READY" | "FAILED";
+
+/**
+ * 用例详情里的步骤。
+ *
+ * ⚠️ **没有 `id`**：步骤只接受整组替换，每次保存都会重新生成 id
+ * （`02-domain-model.md` §6.1.1）。因此它不能作为列表的 key——
+ * 用 `stepNo` 作 key（服务端保证它连续且唯一）。
+ */
+export interface TestCaseStep {
+  stepNo: number;
+  action: string;
+  testData: string | null;
+  expectedResult: string;
+}
+
+/** 步骤列表（`{items, total}` 形态）。 */
+export interface TestCaseStepList {
+  items: TestCaseStep[];
+  total: number;
+}
+
+/** 测试项目（列表项与详情**共用同一形状**）。 */
+export interface TestProject {
+  id: number;
+  projectId: number;
+  name: string;
+  description: string | null;
+  status: TestProjectStatus;
+  version: number;
+  caseCount: number;
+  suiteCount: number;
+  createdAt: string;
+  createdByName: string | null;
+  updatedAt: string;
+}
+
+/** 套件树节点。 */
+export interface TestSuiteTreeNode {
+  id: number;
+  parentId: number | null;
+  name: string;
+  sortOrder: number;
+  depth: number;
+  /** 本节点**直接**挂的用例数（不含子树）。 */
+  caseCount: number;
+  /**
+   * 乐观锁版本（**写请求必须回传**）。
+   *
+   * ⚠️ 它是本轮才加进树响应的：套件的 PATCH / 移动 / 删除都要求 `version`，
+   * 而**没有「读单个套件」的端点**——树是拿到它的唯一途径。
+   * 契约 §3.4 原本没有这个字段，那意味着前端**无法完成一次合法的套件更新**。
+   */
+  version: number;
+  children: TestSuiteTreeNode[];
+}
+
+/** 套件树。 */
+export interface TestSuiteTree {
+  testProjectId: number;
+  items: TestSuiteTreeNode[];
+  totalSuites: number;
+  /** 未分组用例数（**不是**树里的一个节点）。 */
+  ungroupedCount: number;
+}
+
+/** 用例列表项。 */
+export interface TestCaseSummary {
+  id: number;
+  code: string;
+  projectId: number;
+  testProjectId: number;
+  testProjectName: string | null;
+  testSuiteId: number | null;
+  testSuiteName: string | null;
+  title: string;
+  status: TestCaseStatus;
+  priority: string | null;
+  priorityLabel: string | null;
+  requirementId: number | null;
+  taskId: number | null;
+  versionNo: number;
+  version: number;
+  /**
+   * 当前用户在该项目内是否治理者。
+   *
+   * ⚠️ **每个列表项上都有**（O-25 的教训）：M09 的前端有
+   * 「选一个项目 → 判断我能不能在里面建用例」这类交互。
+   * 若它只在详情接口返回，前端就要**为每个候选项目各调一次详情**。
+   */
+  governor: boolean;
+  updatedAt: string;
+}
+
+/** 用例详情。 */
+export interface TestCaseDetail extends TestCaseSummary {
+  description: string | null;
+  precondition: string | null;
+  expectedResult: string | null;
+  requirementTitle: string | null;
+  taskTitle: string | null;
+  steps: TestCaseStepList;
+  labelIds: number[];
+  /**
+   * 当前状态下允许的动作（由**状态机**唯一决定）。
+   *
+   * ⚠️ **它不是权限判定**（与 M07 / M08 逐字同）：
+   * 它表达「当前状态下业务上允许什么」，**不含**「用户有没有权限点」。
+   * 界面用 `allowedActions` 决定**显示什么按钮**，
+   * 用权限点决定**显示什么菜单**——两者都不能省。
+   */
+  allowedActions: string[];
+  createdByName: string | null;
+  updatedByName: string | null;
+}
+
+/** 状态流转响应。 */
+export interface TestCaseTransition {
+  id: number;
+  status: TestCaseStatus;
+  version: number;
+  versionNo: number;
+  allowedActions: string[];
+}
+
+/** 版本列表项（**不含 snapshot**）。 */
+export interface TestCaseVersionSummary {
+  versionNo: number;
+  changeSummary: string | null;
+  createdAt: string;
+  createdByName: string | null;
+}
+
+/** 单个版本（**含 snapshot**）。 */
+export interface TestCaseVersionDetail extends TestCaseVersionSummary {
+  /** 快照 JSON 文本（服务端**不解析**它，由前端按需渲染）。 */
+  snapshot: string;
+}
+
+/** 变更记录。 */
+export interface TestCaseChangeLog {
+  changeType: TestCaseChangeType;
+  fieldName: string | null;
+  oldValue: string | null;
+  newValue: string | null;
+  createdAt: string;
+  createdByName: string | null;
+}
+
+/** 附件（**不含 storageKey**）。 */
+export interface TestCaseAttachment {
+  id: number;
+  fileName: string;
+  fileSize: number;
+  contentType: string | null;
+  uploadStatus: UploadStatus;
+  createdAt: string;
+  createdByName: string | null;
+}
+
+/** 外部链接。 */
+export interface TestCaseLink {
+  id: number;
+  title: string;
+  url: string;
+  sortOrder: number;
+}
+
+/** 删除套件前的影响预览。 */
+export interface DeletionImpact {
+  testSuiteId: number;
+  suiteName: string;
+  subtreeSuiteCount: number;
+  caseCount: number;
+  attachmentCount: number;
+}
+
+/** 移动套件的结果。 */
+export interface MoveSuiteResult {
+  testSuiteId: number;
+  previousParentId: number | null;
+  newParentId: number | null;
+  affectedCount: number;
+}
+
+/** 创建用例时的步骤输入（**不含 stepNo**——序号由服务端重排）。 */
+export interface StepInput {
+  action: string;
+  testData: string | null;
+  expectedResult: string;
+}
+
+/** 创建用例的请求体。 */
+export interface CreateTestCasePayload {
+  testSuiteId: number | null;
+  title: string;
+  description: string | null;
+  precondition: string | null;
+  expectedResult: string | null;
+  priority: string | null;
+  steps: StepInput[] | null;
+}
+
+/**
+ * 更新用例的请求体。
+ *
+ * ⚠️ **`clearXxx` 标志是「清空」的唯一表达**：JSON 里「字段缺失」与
+ * 「字段为 `null`」在反序列化后**无法区分**，因此后端用显式标志。
+ * 只改标题时**不要**带 `clearXxx`，否则会把描述一起清掉。
+ */
+export interface UpdateTestCasePayload {
+  title?: string;
+  description?: string;
+  clearDescription?: boolean;
+  precondition?: string;
+  clearPrecondition?: boolean;
+  expectedResult?: string;
+  clearExpectedResult?: boolean;
+  priority?: string;
+  clearPriority?: boolean;
+  testSuiteId?: number;
+  clearTestSuite?: boolean;
+  version: number;
+}

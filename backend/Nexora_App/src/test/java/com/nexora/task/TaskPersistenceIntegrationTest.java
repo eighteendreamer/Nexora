@@ -533,7 +533,15 @@ class TaskPersistenceIntegrationTest extends AbstractIntegrationTest {
         assertThat(page.items())
                 .as("被删的顶层评论仍要在列表里，且带删除标记")
                 .hasSize(2)
-                .filteredOn(comment -> comment.id() == top.id())
+                // ⚠️⚠️ 必须用 Objects.equals，**不能**写 `comment.id() == top.id()`
+                //    （2026-10-05 修正）：
+                //    TaskComment.id 是**装箱的 `Long`**，而 `==` 比的是**引用**。
+                //    JVM 的 `Long` 缓存只覆盖 −128..127 ——
+                //    因此这条断言在 id ≤ 127 时**碰巧通过**（同一个缓存对象），
+                //    一旦序列越过 127 就**永久失败**。
+                //    ⚠️ 实测：project.task_comment_id_seq.last_value = 136 时开始失败。
+                //    **它此前一直是「假绿」** —— 通过的原因不是逻辑对，而是 id 还小。
+                .filteredOn(comment -> java.util.Objects.equals(comment.id(), top.id()))
                 .singleElement()
                 .satisfies(comment -> {
                     assertThat(comment.isDeleted()).isTrue();

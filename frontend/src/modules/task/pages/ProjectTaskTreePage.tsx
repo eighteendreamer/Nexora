@@ -135,7 +135,7 @@ export function ProjectTaskTreePage() {
       ) : null}
 
       {/*
-        树的降级是**本页必须显示**的一条：节点数超过阈值时后端只返回顶层，
+        树的降级是<strong>本页必须显示</strong>的一条：节点数超过阈值时后端只返回顶层，
         不显示降级提示会让用户以为「这个项目只有几个任务」。
       */}
       <TaskDegradationNotice

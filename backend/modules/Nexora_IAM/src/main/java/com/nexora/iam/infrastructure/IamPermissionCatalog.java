@@ -79,7 +79,34 @@ public final class IamPermissionCatalog {
                     new PermissionPoint(
                             "iam:platform:manage",
                             "平台级：在指定租户内创建账号（跨租户高危操作）",
-                            true));
+                            true),
+                    // ── M11 Nexora_Resource（资源发现）─────────────────────
+                    //
+                    // ⚠️⚠️ 为什么**必须**在这里列一遍（而不是靠自动扫描）：
+                    //   `IamBootstrapInitializer.registerPermissionPoints()` 会**扫描
+                    //   各模块的 `@RequiresPermission`** 并自动注册 —— 但它给的是
+                    //   `highRisk = false` 与「由 resource 模块声明」的占位描述。
+                    //   而 `high_risk` 是**库层的一列**且会出现在权限管理页上 ——
+                    //   因此「哪些操作是高危」只有在这里声明才准。
+                    //
+                    // ⚠️ 已知的平台级缺口：M06–M10 的高危权限点**都没有在这里声明**，
+                    //   因此它们在库里的 `high_risk` 恒为 `false`。**本模块不复制这个缺口。**
+                    // ⚠️ 文案里**不得出现 markdown 标记**（`**加粗**` 之类）：
+                    //   这些描述会**原样下发到前端**并作为纯文本渲染，
+                    //   用户看到的是「删除容器（**不可逆**）」——带星号。
+                    //   ⚠️ 前端有一条守卫扫 JSX 文本，但它**扫不到这里**（这是后端字符串）。
+                    //   危险程度另有**结构化通道**：`PermissionPoint.highRisk`。
+                    new PermissionPoint("resource:view", "查看资源清单与详情", false),
+                    new PermissionPoint("resource:discover", "触发一次资源发现", false),
+                    new PermissionPoint("resource:link", "确认 / 取消「应用 → 项目」的关联", false),
+                    new PermissionPoint("resource:container:start", "启动容器", false),
+                    new PermissionPoint("resource:container:stop", "停止容器（会中断服务）", true),
+                    new PermissionPoint("resource:container:restart", "重启容器（会中断服务）", true),
+                    new PermissionPoint("resource:container:remove", "删除容器（不可逆）", true),
+                    new PermissionPoint("resource:container:rebuild", "重建容器（销毁并新建）", true),
+                    new PermissionPoint("resource:container:logs", "查看容器日志", false),
+                    new PermissionPoint("resource:container:inspect", "查看容器详情（含环境变量）", false),
+                    new PermissionPoint("resource:clean", "清理未使用的镜像 / 容器 / 网络（不可逆）", true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -107,7 +134,18 @@ public final class IamPermissionCatalog {
                     // M08 Nexora_Task 交付时新增（Nexora_Task/05-permission-matrix.md §4.1）：
                     // TENANT_OWNER / TENANT_ADMIN 共用本清单，故追加一次即两者都生效。
                     // 不加这一项，租户所有者/管理员进不去任务页、所有写接口恒为 403 且**不报错**
-                    "task:");
+                    "task:",
+                    // M09 Nexora_TestCase 交付时新增（Nexora_TestCase/01-module-design.md §12.1）：
+                    // 同一坑。⚠️ 这一处**不会被守卫测试发现**——
+                    // 漏掉它只表现为「租户所有者/管理员进不去测试用例页」，且无从排查（O-13 的形态）
+                    "testcase:",
+                    // M10 Nexora_Server 交付时新增（Nexora_Server/05-permission-matrix.md §八）：
+                    // 同一坑，同样的静默失败。⚠️ 服务器是**运维域**，
+                    // 与研发域的 project:/requirement:/task:/testcase: 并列而不重叠。
+                    "server:",
+                    // M11 Nexora_Resource 交付时新增（Nexora_Resource/05-permission-matrix.md §6）：
+                    // 同一坑。⚠️ 资源是**运维域**，与研发域并列而不重叠。
+                    "resource:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -152,7 +190,15 @@ public final class IamPermissionCatalog {
                                     "requirement:",
                                     // M08：同上。平台管理员必须持有全部已注册权限点，
                                     // 漏一个 IamPermissionCatalogTest 直接红
-                                    "task:")),
+                                    "task:",
+                                    // M09：同上。这是三处改动里**唯一会主动报错**的一处——
+                                    // 本轮实测：漏掉它时 IamPermissionCatalogTest 的两条用例直接红
+                                    "testcase:",
+                                    // M10：同上。平台管理员必须持有全部已注册权限点，
+                                    // 漏一个 IamPermissionCatalogTest 直接红
+                                    "server:",
+                                    // M11 Nexora_Resource 交付时新增：平台管理员持有全部 resource:*
+                                    "resource:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",
@@ -190,8 +236,21 @@ public final class IamPermissionCatalog {
                             // M08：只给 task:view 这一个（不是 "task:" 前缀）。
                             // 「普通成员默认能改任务」是不可接受的默认值，而放宽是租户可以自己做的
                             // （Nexora_Task/05-permission-matrix.md §8.1 ③）
+                            // M09：只给 testcase:view 这一个（决策 D9「默认授权指向更严」）。
+                            // ⚠️ 写成 "testcase:" 前缀会让普通成员默认能建/改/删用例——
+                            // 那是**权限放大**，且不会报错
+                            // M10：只给 server:view 这一个，理由同上。
+                            // ⚠️ **尤其不能给 "server:" 前缀** —— 那会让普通成员默认获得
+                            // server:command:execute / server:terminal / server:restart，
+                            // 即「能对生产机执行任意命令」。这是本项目里权限放大后果最重的一处
                             List.of("project:view", "project:member:view", "requirement:view",
-                                    "task:view")),
+                                    "task:view", "testcase:view", "server:view",
+                                    // M11 Nexora_Resource 交付时新增：
+                                    // ⚠️⚠️ **只给 resource:view** —— **绝不能给 "resource:" 前缀**。
+                                    // 给前缀会让普通成员默认获得「停 / 删生产容器 + 清空镜像卷」，
+                                    // 后果与 M10 的「对生产机执行任意命令」同级或更重。
+                                    // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
+                                    "resource:view")),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
                             "企业所有者",

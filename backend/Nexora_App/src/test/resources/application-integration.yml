@@ -24,3 +24,22 @@ logging:
   level:
     com.nexora: INFO
     org.springframework: WARN
+
+nexora:
+  secret:
+    # ⚠️ **测试专用主密钥**（M10 交付时新增）。
+    #
+    # 为什么必须在这里显式配置：
+    #   M10 的 ModuleConfiguration 声明了 nexoraSecretCipher bean，
+    #   而 AesGcmSecretCipher 的构造器在主密钥缺失时 **fail-fast**（抛错）——
+    #   这是刻意的（降级为明文会让「忘记配密钥」变成静默的明文存储）。
+    #   但集成测试要启动完整上下文，因此**测试环境必须提供它**。
+    #
+    # ⚠️ 它**不是秘密**，也**不保护任何真实数据**：
+    #   这是集成测试库里的一次性密钥，测试库每次运行都会被 Flyway 清理重建。
+    #   生产环境的主密钥来自环境变量 NEXORA_SECRET_MASTER_KEY，**绝不入仓库**
+    #   （§57：Secrets 不放 Git）。
+    #
+    # 值 = Base64("nexora-integration-test-only-key")，32 字节（AES-256）。
+    master-key: bmV4b3JhLWludGVncmF0aW9uLXRlc3Qtb25seS1rZXk=
+    key-version: v1

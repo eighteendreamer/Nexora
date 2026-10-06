@@ -4,7 +4,7 @@ import com.mybatisflex.annotation.Column;
 import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
-import com.nexora.project.adapter.output.persistence.JsonbStringTypeHandler;
+import com.nexora.core.common.persistence.JsonbStringTypeHandler;
 import java.time.Instant;
 
 /**

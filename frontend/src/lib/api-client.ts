@@ -203,30 +203,55 @@ export function buildContextHeaders(tenantId?: string): Record<string, string> {
 }
 
 /**
- * 执行一次请求并返回**完整信封**（`data` + `degradations` + `traceId`）。
+ * 请求体：要么是**待序列化的对象**，要么是**已编码的 `BodyInit`**（`FormData`）。
  *
- * 这是全前端**唯一**的出网实现：租户头 / 令牌头 / 错误语义只有这一份。
- * 任何模块若为了拿响应上的某个字段而自建 `fetch`，就会绕过这里注入的
- * `X-Tenant-Id`——需求模块曾因此整块 400（docs/OPEN-DECISIONS.md 的 O-24）。
- * 需要额外字段时应扩展本层（如 `api.getEnvelope`），**不要另起一条路径**。
+ * 分成两支而不是「一律 `JSON.stringify`」：`FormData` 必须原样交给浏览器，
+ * 由它自己带 `boundary`；手动 `JSON.stringify` 会得到一个空对象。
  */
-async function requestEnvelope<T>(
+type RequestBody = { json: unknown } | { raw: BodyInit };
+
+/**
+ * 全前端**唯一**的出网实现。
+ *
+ * 租户头 / 令牌头 / 错误语义只有这一份。任何模块若为了拿响应上的某个字段
+ * 而自建 `fetch`，就会绕过这里注入的 `X-Tenant-Id`——
+ * 需求模块曾因此整块 400（docs/OPEN-DECISIONS.md 的 O-24）。
+ * 需要额外字段时应扩展本层（如 `api.getEnvelope` / `api.upload`），
+ * **不要另起一条路径**。
+ *
+ * @param method   HTTP 方法
+ * @param path     完整路径（已含 `BASE`）
+ * @param options  请求选项（不含 `body`）
+ * @param body     已归一化的请求体，可为 `undefined`
+ * @param <T>      响应数据类型
+ * @returns 完整信封
+ */
+async function send<T>(
   method: string,
   path: string,
-  options: RequestOptions = {},
+  options: Omit<RequestOptions, "body">,
+  body: RequestBody | undefined,
 ): Promise<ApiEnvelope<T>> {
+  const isJson = body !== undefined && "json" in body;
   const response = await fetch(buildUrl(path, options.query), {
     method,
     headers: {
       Accept: "application/json",
-      ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
+      // ⚠️ multipart **不设** Content-Type —— 必须让浏览器自己带 boundary，
+      //    手动设置会得到一个缺 boundary 的头，服务端解析失败
+      ...(isJson ? { "Content-Type": "application/json" } : {}),
       // 上下文头：令牌恒带；租户仅在调用方显式声明时带（登录请求）。
       // 常规请求不带租户头 —— 后端从会话推导（O-1）。
       ...buildContextHeaders(options.tenantId),
       // 调用方的显式值放在最后，保留覆盖能力
       ...options.headers,
     },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body:
+      body === undefined
+        ? undefined
+        : "json" in body
+          ? JSON.stringify(body.json)
+          : body.raw,
     signal: options.signal,
   });
 
@@ -274,6 +299,50 @@ async function requestEnvelope<T>(
   };
 }
 
+/**
+ * 执行一次 JSON 请求并返回**完整信封**（`data` + `degradations` + `traceId`）。
+ *
+ * @param method  HTTP 方法
+ * @param path    完整路径
+ * @param options 请求选项
+ * @param <T>     响应数据类型
+ * @returns 完整信封
+ */
+async function requestEnvelope<T>(
+  method: string,
+  path: string,
+  options: RequestOptions = {},
+): Promise<ApiEnvelope<T>> {
+  return send<T>(
+    method,
+    path,
+    options,
+    options.body === undefined ? undefined : { json: options.body },
+  );
+}
+
+/**
+ * 执行一次 **multipart** 请求（文件上传）。
+ *
+ * ⚠️ **它必须存在**：`FormData` 不能被 `JSON.stringify`，因此无法用 `api.post`。
+ * 而「自建一条 `fetch` 路径」正是 O-24 的成因。
+ * 这里让它与 JSON 请求**共用 {@link send}** ——
+ * 令牌头、租户头、错误语义仍然只有一处实现，差别只在 body 的编码方式。
+ *
+ * @param path    完整路径
+ * @param form    表单
+ * @param options 请求选项（不含 `body`）
+ * @param <T>     响应数据类型
+ * @returns 响应数据
+ */
+async function requestMultipart<T>(
+  path: string,
+  form: FormData,
+  options: Omit<RequestOptions, "body"> = {},
+): Promise<T> {
+  return (await send<T>("POST", path, options, { raw: form })).data;
+}
+
 /** 执行一次请求并只返回 `data`——绝大多数调用方要的形状。 */
 async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
   return (await requestEnvelope<T>(method, path, options)).data;
@@ -300,4 +369,18 @@ export const api = {
     request<T>("PATCH", `${BASE}${path}`, options),
   delete: <T>(path: string, options?: RequestOptions) =>
     request<T>("DELETE", `${BASE}${path}`, options),
+  /**
+   * 上传 **multipart**（文件上传）。
+   *
+   * ⚠️ 走与 JSON 请求**同一条** {@link send} 路径 ——
+   * 令牌头、租户头与错误语义因此只有一处实现。
+   * 不要为了上传而在模块里自建 `fetch`（M08 的 O-24 就是这么来的）。
+   *
+   * @param path    完整路径（不含 `BASE`）
+   * @param form    表单
+   * @param options 请求选项（**不要传 `body`**，`FormData` 就是 body）
+   * @returns 响应数据
+   */
+  upload: <T>(path: string, form: FormData, options?: Omit<RequestOptions, "body">) =>
+    requestMultipart<T>(`${BASE}${path}`, form, options),
 };

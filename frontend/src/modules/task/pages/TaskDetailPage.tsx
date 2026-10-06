@@ -281,14 +281,14 @@ export function TaskDetailPage() {
       ) : null}
 
       {/*
-        第 ③ 层（状态流转）——**唯一依据是后端的 allowedActions**。
+        第 ③ 层（状态流转）——<strong>唯一依据是后端的 allowedActions</strong>。
         本组件不包 Can、不包 TaskRoleGuard：后端已经把权限点与角色算进去了，
         前端再判一次就是第二套真相（§4.2.1 的规则 3，O-25 的反面）。
       */}
       <TaskActionButtons task={task} onRefresh={refresh} refreshing={query.isFetching} />
 
       {/*
-        非流转写入口：它们**没有** allowedActions 可依据，因此走
+        非流转写入口：它们<strong>没有</strong> allowedActions 可依据，因此走
         「① 权限点（Can）+ ② 项目角色（TaskRoleGuard，含 governor）+
         ③ 显式前置条件（disabled + Tooltip）」三层。
       */}
@@ -422,9 +422,9 @@ export function TaskDetailPage() {
           <section className="space-y-2">
             <h2 className="text-sm font-medium">自定义字段</h2>
             {/*
-              自定义字段走**独立接口**（详情响应不含它，与 M07 不同），
-              且写入必须**单独一次提交**（PUT 的响应不返回新的 version）。
-              任务只读（已取消 / 已验证）**不**禁用它——后端没有这条限制。
+              自定义字段走<strong>独立接口</strong>（详情响应不含它，与 M07 不同），
+              且写入必须<strong>单独一次提交</strong>（PUT 的响应不返回新的 version）。
+              任务只读（已取消 / 已验证）<strong>不</strong>禁用它——后端没有这条限制。
             */}
             <TaskCustomFieldPanel
               task={task}
@@ -469,7 +469,7 @@ export function TaskDetailPage() {
                 </div>
                 <p className="text-xs text-muted-foreground">
                   这里是只读摘要（数据来自详情响应，不额外请求）。增删改在「关联」标签里
-                  ——后端用**一个** `task:link:manage` 权限点覆盖两组关联的整体替换。
+                  ——后端用<strong>一个</strong> <code>task:link:manage</code> 权限点覆盖两组关联的整体替换。
                 </p>
               </div>
             )}

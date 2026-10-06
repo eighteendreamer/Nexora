@@ -21,5 +21,55 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+
+    <!--
+      ⚠️ Nexora_Server：本模块**唯一**的「执行」依赖。
+
+      为什么要它（而不是自己连 SSH）：
+        ① 服务器**元数据**从 ServerQueryFacade 读（host / port / user 都在它那儿）；
+        ② 命令**执行**从 ServerExecutionFacade 走（M11 交付时**新增**的对外契约）——
+           它内部过 M10 的 CommandPolicy、写命令日志、写审计。
+
+      ⚠️ **只允许 import 它的 `api` 包**（`com.nexora.server.api`）——
+      架构测试会断言这一点（09-test-plan 用例 181–183）。
+      直接 import 它的 `adapter` / `application` 会**编译通过但违反模块边界**。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Server</artifactId>
+    </dependency>
+
+    <!--
+      ⚠️ Nexora_Project：只用来**读项目**（「应用 → 项目」的关联与建议）。
+
+      用到的两个门面：
+        ① ProjectQueryFacade：findById / findAllByIds（拿 code 与 name）；
+        ② ProjectVisibilityFacade：visibleProjects（**建议只针对用户可见的项目**）。
+
+      ⚠️ 为什么建议要用 visibleProjects：否则会建议一个用户**打不开**的项目，
+      点进去 403 —— 而用户会以为「平台坏了」。
+      ⚠️ 这也是「建议**不落库**」的一个直接收益（02-domain-model §3.1）：
+      读时算才能拿到当前用户。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Project</artifactId>
+    </dependency>
+
+    <!--
+      ⚠️ 测试依赖**不会从 Nexora_Core 传递过来**。
+
+      实测：`Nexora_Core` 的 pom 里 `spring-boot-starter-test` 是 **test scope**，
+      而 **test scope 的依赖不传递**（Maven 的规定）。
+      因此**每个模块都要自己声明一次** —— M10 的 pom 里也有这一条。
+
+      ⚠️ 漏掉它的表现是：**测试代码编译失败**（`程序包 org.junit.jupiter.api 不存在`）。
+      这条至少是**响的**（编译期），比运行期的坑好。
+    -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

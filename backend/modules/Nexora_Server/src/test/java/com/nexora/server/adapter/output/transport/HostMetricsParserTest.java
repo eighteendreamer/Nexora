@@ -1,0 +1,180 @@
+package com.nexora.server.adapter.output.transport;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@link HostMetricsParser} 的单元测试（{@code 09-test-plan.md} §3.7 用例 188–190）。
+ *
+ * <p>样本取自<strong>真实的 Linux 输出格式</strong>（不是编的）——
+ * 这一点很重要：解析器的价值<strong>全部</strong>在于「它能不能读懂真实输出」，
+ * 而用一个自己编的格式去测，只能证明「它读得懂我编的格式」。
+ */
+class HostMetricsParserTest {
+
+    /** 一份完整的样本（格式照抄真实 Linux 输出）。 */
+    private static final String SAMPLE = String.join("\n",
+            "== os ==",
+            "NAME=\"Ubuntu\"",
+            "VERSION_ID=\"24.04\"",
+            "== uname ==",
+            "Linux 6.8.0-45-generic x86_64",
+            "== uptime ==",
+            "123456.78 987654.32",
+            "== loadavg ==",
+            "0.42 0.38 0.31 1/234 5678",
+            "== meminfo ==",
+            "MemTotal:        8192000 kB",
+            "MemAvailable:    5242880 kB",
+            "SwapTotal:       2097152 kB",
+            "SwapFree:        2097152 kB",
+            "== cpu ==",
+            "cpu  1000 10 500 8000 200 0 50 0 0 0",
+            "== disk ==",
+            "Filesystem     1024-blocks     Used Available Capacity Mounted on",
+            "/dev/sda1         41943040 12582912  27262976      32% /",
+            "/dev/sdb1         20971520  1048576  18874368       6% /data",
+            "== net ==",
+            "Inter-|   Receive                                                |  Transmit",
+            " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed",
+            "  eth0: 123456789  100000    0    0    0     0          0         0 98765432   90000    0    0    0     0       0          0",
+            "== hostname ==",
+            "prod-web-01",
+            "== ip ==",
+            "eth0 10.0.0.11/24",
+            "== ports ==",
+            "tcp   LISTEN 0      128          0.0.0.0:22        0.0.0.0:*",
+            "tcp   LISTEN 0      511          0.0.0.0:443       0.0.0.0:*");
+
+    @Test
+    @DisplayName("完整样本：每个分节都被解析出来")
+    void 完整样本() {
+        HostMetrics metrics = HostMetricsParser.parse(SAMPLE);
+
+        assertThat(metrics.sampledAt()).isNotNull();
+        // cpu: total = 1000+10+500+8000+200+0+50 = 9760, idle = 8000+200 = 8200
+        //      busy = 1560 → 1560/9760*100 = 15.98
+        assertThat(metrics.cpuUsagePct()).isEqualByComparingTo(new BigDecimal("15.98"));
+        assertThat(metrics.load1()).isEqualByComparingTo(new BigDecimal("0.42"));
+        assertThat(metrics.load5()).isEqualByComparingTo(new BigDecimal("0.38"));
+        assertThat(metrics.load15()).isEqualByComparingTo(new BigDecimal("0.31"));
+        assertThat(metrics.memTotalKb()).isEqualTo(8192000L);
+        assertThat(metrics.memAvailableKb()).isEqualTo(5242880L);
+        assertThat(metrics.swapTotalKb()).isEqualTo(2097152L);
+        assertThat(metrics.swapFreeKb()).isEqualTo(2097152L);
+        assertThat(metrics.uptimeSeconds()).isEqualTo(123456L);
+        assertThat(metrics.hostname()).isEqualTo("prod-web-01");
+        assertThat(metrics.osInfo()).contains("Ubuntu").contains("24.04");
+        assertThat(metrics.ips()).containsExactly("10.0.0.11/24");
+
+        assertThat(metrics.disks()).hasSize(2);
+        assertThat(metrics.disks().get(0).mount()).isEqualTo("/");
+        assertThat(metrics.disks().get(0).totalKb()).isEqualTo(41943040L);
+        assertThat(metrics.disks().get(0).usedKb()).isEqualTo(12582912L);
+        assertThat(metrics.disks().get(1).mount()).isEqualTo("/data");
+
+        assertThat(metrics.networks()).hasSize(1);
+        assertThat(metrics.networks().get(0).iface()).isEqualTo("eth0");
+        assertThat(metrics.networks().get(0).rxBytes()).isEqualTo(123456789L);
+        assertThat(metrics.networks().get(0).txBytes()).isEqualTo(98765432L);
+
+        assertThat(metrics.ports()).hasSize(2);
+        assertThat(metrics.ports().get(0).port()).isEqualTo(22);
+        assertThat(metrics.ports().get(0).protocol()).isEqualTo("tcp");
+        assertThat(metrics.ports().get(1).port()).isEqualTo(443);
+    }
+
+    @Test
+    @DisplayName("⚠️ 空输出 / null → 所有字段为 null（**不是 0**）")
+    void 空输出所有字段为null() {
+        for (String input : new String[] {null, "", "   "}) {
+            HostMetrics metrics = HostMetricsParser.parse(input);
+
+            assertThat(metrics.cpuUsagePct())
+                    .as("采不到必须是 null —— 0 会被 M12 画成「CPU 空闲」")
+                    .isNull();
+            assertThat(metrics.load1()).isNull();
+            assertThat(metrics.memTotalKb()).isNull();
+            assertThat(metrics.uptimeSeconds()).isNull();
+            assertThat(metrics.hostname()).isNull();
+            assertThat(metrics.osInfo()).isNull();
+            assertThat(metrics.disks()).isEmpty();
+            assertThat(metrics.networks()).isEmpty();
+            assertThat(metrics.ports()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("⚠️ 缺少某个分节时，只有它的字段为 null（其它仍解析）")
+    void 缺分节只影响该分节() {
+        // 去掉 cpu 与 meminfo 两节
+        String partial = String.join("\n",
+                "== loadavg ==",
+                "1.00 2.00 3.00 1/100 999",
+                "== hostname ==",
+                "only-host");
+
+        HostMetrics metrics = HostMetricsParser.parse(partial);
+
+        assertThat(metrics.cpuUsagePct()).as("cpu 分节缺失").isNull();
+        assertThat(metrics.memTotalKb()).as("meminfo 分节缺失").isNull();
+        assertThat(metrics.load1()).as("其它分节仍解析").isEqualByComparingTo(new BigDecimal("1.00"));
+        assertThat(metrics.hostname()).isEqualTo("only-host");
+    }
+
+    @Test
+    @DisplayName("⚠️ 制表符分隔也能解析（这是 \\s 与「字面空格」的区别）")
+    void 制表符也能解析() {
+        // ⚠️ 第一版我把 Java 正则写成了 "\s+"（Java 15+ 的「空格字符」转义），
+        //    那个正则**只匹配字面空格**，遇到制表符就断。
+        //    本用例用制表符分隔，正是为了钉住这个区别。
+        String tabbed = String.join("\n",
+                "== loadavg ==",
+                "0.50\t0.60\t0.70\t1/100\t999",
+                "== cpu ==",
+                "cpu\t100\t0\t50\t850\t0\t0\t0\t0\t0\t0");
+
+        HostMetrics metrics = HostMetricsParser.parse(tabbed);
+
+        assertThat(metrics.load1()).isEqualByComparingTo(new BigDecimal("0.50"));
+        assertThat(metrics.load5()).isEqualByComparingTo(new BigDecimal("0.60"));
+        assertThat(metrics.load15()).isEqualByComparingTo(new BigDecimal("0.70"));
+        assertThat(metrics.cpuUsagePct()).as("1000 total, 850 idle → 15.00%")
+                .isEqualByComparingTo(new BigDecimal("15.00"));
+    }
+
+    @Test
+    @DisplayName("坏行被跳过，不影响同一分节的其它行")
+    void 坏行被跳过() {
+        String withBadRows = String.join("\n",
+                "== disk ==",
+                "Filesystem 1024-blocks Used Available Capacity Mounted on",
+                "garbage line",
+                "/dev/sda1 100 50 50 50% /",
+                "another bad",
+                "/dev/sdb1 200 100 100 50% /var");
+
+        HostMetrics metrics = HostMetricsParser.parse(withBadRows);
+
+        assertThat(metrics.disks()).hasSize(2);
+        assertThat(metrics.disks().get(0).mount()).isEqualTo("/");
+        assertThat(metrics.disks().get(1).mount()).isEqualTo("/var");
+    }
+
+    @Test
+    @DisplayName("⚠️ 挂载点含空格时不被截断")
+    void 挂载点含空格() {
+        String sample = String.join("\n",
+                "== disk ==",
+                "Filesystem 1024-blocks Used Available Capacity Mounted on",
+                "/dev/sda1 100 50 50 50% /mnt/my data");
+
+        HostMetrics metrics = HostMetricsParser.parse(sample);
+
+        assertThat(metrics.disks()).hasSize(1);
+        assertThat(metrics.disks().get(0).mount()).isEqualTo("/mnt/my data");
+    }
+}

@@ -274,7 +274,7 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
             {isEdit ? null : (
               <p className="text-xs text-muted-foreground">
                 项目级自定义字段暂不能在创建时填写：写入口依赖 M04 尚未交付的
-                `CustomFieldWriteFacade`，填了会返回「依赖服务暂时不可用」。创建后可在设置页尝试填写。
+                <code className="font-mono">CustomFieldWriteFacade</code>，填了会返回「依赖服务暂时不可用」。创建后可在设置页尝试填写。
               </p>
             )}
 

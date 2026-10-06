@@ -12,6 +12,8 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全局异常处理器。
@@ -90,6 +92,36 @@ public class GlobalExceptionHandler {
         log.warn(detail);
         return ResponseEntity.status(ErrorCode.BAD_REQUEST.httpStatus())
                 .body(Result.failure(ErrorCode.BAD_REQUEST, detail));
+    }
+
+    /**
+     * 访问了<strong>不存在的端点</strong>：这是客户端错误（<strong>404</strong>），不是 500。
+     *
+     * <h2>⚠️ 为什么必须单独处理它</h2>
+     * <p>未匹配到任何控制器的请求会落到静态资源处理器并抛
+     * {@link NoResourceFoundException}，而它会被下面的
+     * {@code @ExceptionHandler(Exception.class)} 兜底成 <strong>500</strong> ——
+     * 于是「URL 拼错了」被报成「服务器内部错误」。
+     *
+     * <p>后果有三，都是静默的：
+     * <ol>
+     *   <li><strong>前端提示错方向</strong>：用户改 URL 就能解决，却被引导去联系运维；</li>
+     *   <li><strong>污染 5xx 告警</strong>：爬虫与扫描器每天都在打不存在的路径，
+     *       它们会持续制造假的「服务器错误」；</li>
+     *   <li><strong>掩盖真的 404</strong>：业务代码返回的 404 与「端点不存在」混在一起。</li>
+     * </ol>
+     *
+     * <p>⚠️ 本方法是 M10 的集成测试发现的（断言「没有读凭据内容的端点」时
+     * 期望 404、实际得到 500）。<strong>「路由不存在」本来就该是 404。</strong>
+     *
+     * @param ex 异常
+     * @return 404 统一响应
+     */
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+    public ResponseEntity<Result<Void>> handleEndpointNotFound(Exception ex) {
+        log.warn("访问了不存在的端点：{}", ex.getMessage());
+        return ResponseEntity.status(ErrorCode.NOT_FOUND.httpStatus())
+                .body(Result.failure(ErrorCode.NOT_FOUND));
     }
 
     /** 兜底：未预期异常，必须打印完整堆栈，禁止静默吞掉。 */

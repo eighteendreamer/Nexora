@@ -15,7 +15,7 @@ import org.apache.ibatis.type.JdbcType;
  * {@code setString} 绑定参数，PostgreSQL 会把它声明为 {@code varchar}，而
  * {@code varchar} <strong>不能隐式转成 {@code inet}</strong>，插入直接失败：
  * <pre>column "client_ip" is of type inet but expression is of type character varying</pre>
- * 与 M04 的 {@link JsonbStringTypeHandler} 是同一类问题、同一套解法。
+ * 与 {@link com.nexora.core.common.persistence.JsonbStringTypeHandler} 是同一类问题、同一套解法。
  *
  * <p>这里改用 {@code setObject(..., Types.OTHER)}：PostgreSQL 驱动会以
  * <strong>未指定类型</strong>发送参数，由数据库按列类型推断为 {@code inet}。

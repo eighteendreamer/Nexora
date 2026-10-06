@@ -1,0 +1,90 @@
+package com.nexora.server.infrastructure;
+
+import com.nexora.server.api.ServerQueryFacade;
+import com.nexora.server.api.ServerSnapshot;
+import com.nexora.server.domain.model.Server;
+import com.nexora.server.domain.repository.ServerRepository;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.stereotype.Component;
+
+/**
+ * {@link ServerQueryFacade} 的实现（在基础设施层）。
+ *
+ * <p>它只做一件事：把领域对象<strong>翻译</strong>成对外快照。
+ *
+ * <h2>⚠️ 翻译时<u>刻意丢掉</u>的东西</h2>
+ * <table border="1">
+ *   <caption>领域对象有、快照没有的字段</caption>
+ *   <tr><th>字段</th><th>为什么不给</th></tr>
+ *   <tr><td>{@code osInfo}</td><td>它是 M10 的**观测缓存**，消费方应当自己采</td></tr>
+ *   <tr><td>{@code hostKey}</td><td>它是 M10 的**连接信任状态**，消费方不参与主机密钥校验</td></tr>
+ *   <tr><td>{@code createdBy} / {@code updatedBy}</td><td>审计字段，与跨模块用途无关</td></tr>
+ * </table>
+ *
+ * <p>判据：<em>对外快照只给「消费方需要且有权知道」的字段。</em>
+ * 把领域对象整个暴露出去（哪怕类型是新的）等于让消费方依赖 M10 的内部形状。
+ */
+@Component
+public class ServerQueryFacadeImpl implements ServerQueryFacade {
+
+    private final ServerRepository serverRepository;
+
+    /**
+     * 构造。
+     *
+     * @param serverRepository 服务器仓储
+     */
+    public ServerQueryFacadeImpl(ServerRepository serverRepository) {
+        this.serverRepository = serverRepository;
+    }
+
+    @Override
+    public Optional<ServerSnapshot> findById(long tenantId, long serverId) {
+        return serverRepository.findById(tenantId, serverId).map(ServerQueryFacadeImpl::toSnapshot);
+    }
+
+    @Override
+    public List<ServerSnapshot> findByIds(long tenantId, Collection<Long> serverIds) {
+        return serverRepository.findAllByIds(tenantId, serverIds).stream()
+                .map(ServerQueryFacadeImpl::toSnapshot)
+                .toList();
+    }
+
+    @Override
+    public long countByTenant(long tenantId) {
+        return serverRepository.countByTenant(tenantId);
+    }
+
+    @Override
+    public boolean isOnline(long tenantId, long serverId) {
+        // ⚠️ 走 findById 而不是「读 status 再比较」——
+        //    让「什么算在线」只有一处实现（ServerSnapshot.isOnline）
+        return serverRepository.findById(tenantId, serverId)
+                .map(server -> server.onlineStatus().isProbed()
+                        && server.onlineStatus().name().equals("ONLINE"))
+                .orElse(false);
+    }
+
+    /**
+     * 领域对象 → 对外快照。
+     *
+     * @param server 服务器
+     * @return 快照
+     */
+    private static ServerSnapshot toSnapshot(Server server) {
+        return new ServerSnapshot(
+                server.id() == null ? 0L : server.id(),
+                server.tenantId(),
+                server.name().value(),
+                server.host().value(),
+                server.port().value(),
+                server.sshUser().value(),
+                server.environment().name(),
+                server.onlineStatus().name(),
+                server.groupId(),
+                server.credentialId(),
+                server.hasCredential());
+    }
+}

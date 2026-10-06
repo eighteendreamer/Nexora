@@ -16,10 +16,66 @@
   <description>Nexora 服务器模块</description>
 
   <dependencies>
-    <!-- 所有模块共享 Nexora_Core 提供的平台基础能力（统一响应、异常、TraceId、审计、权限基础） -->
+    <!-- 所有模块共享 Nexora_Core 提供的平台基础能力（统一响应、异常、TraceId、审计、权限基础）。
+         ⚠️ 本模块还依赖 Core 的 security.secret（SecretCipher）—— 见 00-scope.md D1。
+         它是本模块对 Core 的**唯一新增依赖**，且 Core 侧刻意不做成自动装配
+         （否则所有模块的启动都会要求主密钥）。 -->
     <dependency>
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
+    </dependency>
+
+    <!--
+      M02 organization.api：EmployeeSnapshot（**只用于姓名解析**）。
+      ⚠️ 只读，且**降级**：M02 不可用时显示 #88 而不是报错。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Organization</artifactId>
+    </dependency>
+
+    <!--
+      ⚠️ **刻意不依赖 M03 iam**：权限点判定走 Core 的 @RequiresPermission。
+      ⚠️ **刻意不依赖 M05 audit**：审计走 Core 的端口。
+         依赖它会让「M05 出问题时服务器模块不可用」——
+         而 M05 出问题时恰恰最需要继续记录（06-event-contract.md §2.3）。
+      ⚠️ **刻意不依赖 M06/M07/M08/M09**：研发域与运维域无交叉。
+    -->
+
+    <!--
+      Apache MINA SSHD（SSH 客户端）。
+      ⚠️ 四个 artifact 都要：core（连接）+ sftp（文件管理）
+      + putty / openpgp（**私钥格式解析** —— 选它的决定性理由）。
+      版本由父 pom 的 dependencyManagement 统一管理。
+    -->
+    <dependency>
+      <groupId>org.apache.sshd</groupId>
+      <artifactId>sshd-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.sshd</groupId>
+      <artifactId>sshd-sftp</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.sshd</groupId>
+      <artifactId>sshd-putty</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.sshd</groupId>
+      <artifactId>sshd-openpgp</artifactId>
+    </dependency>
+
+    <!-- WebSocket（在线终端）。本项目**第一个** WS 端点。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-websocket</artifactId>
+    </dependency>
+
+    <!-- 测试 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>

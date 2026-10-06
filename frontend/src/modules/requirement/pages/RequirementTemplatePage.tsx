@@ -187,7 +187,7 @@ export function RequirementTemplatePage() {
       )}
 
       <p className="text-xs text-muted-foreground">
-        列表只返回<strong>启用中</strong>的模板：接口不接受 `enabled=false`，因此界面上没有
+        列表只返回<strong>启用中</strong>的模板：接口不接受 <code className="font-mono">enabled=false</code>，因此界面上没有
         「包含已停用」开关，也没有「重新启用」的入口。停用是单向操作，需要时请由管理员直接调接口处理。
       </p>
 

@@ -27,7 +27,7 @@ import org.springframework.stereotype.Repository;
  * 同一个 {@code PROJECT_VIEW_NOT_FOUND}（不泄露存在性）。
  *
  * <p>{@code filter_json} 是 {@code jsonb}，写入必须经过实体上的
- * {@link JsonbStringTypeHandler}——本层只负责把领域文本原样交给它。
+ * {@link com.nexora.core.common.persistence.JsonbStringTypeHandler}——本层只负责把领域文本原样交给它。
  */
 @Repository
 public class ProjectViewRepositoryImpl implements ProjectViewRepository {

@@ -190,7 +190,7 @@ export function TaskPoolPage() {
       </div>
 
       {/*
-        降级提示渲染在表格**之上**，与空态**同时存在**（§4.1 的 ★ 条）：
+        降级提示渲染在表格<strong>之上</strong>，与空态<strong>同时存在</strong>（§4.1 的 ★ 条）：
         任务池在 M06 不可用时返回「空列表 + degradations」，
         把降级显示成「没有任务」会让用户以为数据丢了。
       */}

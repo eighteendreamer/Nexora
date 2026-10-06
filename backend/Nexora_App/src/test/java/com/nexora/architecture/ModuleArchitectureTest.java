@@ -75,7 +75,6 @@ class ModuleArchitectureTest {
                             "com.nexora.project..",
                             "com.nexora.requirement..",
                             "com.nexora.task..",
-                            "com.nexora.issue..",
                             "com.nexora.testcase..",
                             "com.nexora.server..",
                             "com.nexora.resource..",

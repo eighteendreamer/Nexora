@@ -14,8 +14,11 @@ import { iamRoutes, loginRoute } from "@/modules/iam/routes";
 import { invitationRoute, organizationRoutes } from "@/modules/organization/routes";
 import { projectRoutes } from "@/modules/project/routes";
 import { requirementRoutes } from "@/modules/requirement/routes";
+import { resourceRoutes } from "@/modules/resource/routes";
+import { serverRoutes } from "@/modules/server/routes";
 import { systemRoutes } from "@/modules/system/routes";
 import { taskRoutes } from "@/modules/task/routes";
+import { testcaseRoutes } from "@/modules/testcase/routes";
 import { tenantRoutes } from "@/modules/tenant/routes";
 
 /**
@@ -76,6 +79,9 @@ function AuthenticatedApp() {
             {projectRoutes}
             {requirementRoutes}
             {taskRoutes}
+            {testcaseRoutes}
+            {serverRoutes}
+            {resourceRoutes}
             <Route
               path="*"
               element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}
