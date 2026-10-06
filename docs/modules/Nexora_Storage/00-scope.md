@@ -257,9 +257,16 @@ public interface StorageProvider {
 | `storage:upload` | 否 | 申请上传（预签名） |
 | `storage:download` | 否 | 申请下载（预签名） |
 | `storage:delete` | **是** | 删除对象（**不可逆**） |
-| `storage:lifecycle:manage` | **是** | 配置保留期（**会导致数据到期自动消失**） |
 
 ⚠️ **本模块不定义 `storage:bucket:*`** —— 桶由平台管理（D2），租户无权操作。
+
+> ⚠️ **2026-10-06 更正：初稿列了 5 个，删掉了 `storage:lifecycle:manage`。**
+> 理由：**它没有任何端点**（`04-api-contract` 的 9 个端点里没有一个配置保留期）——
+> 一个没有 `@RequiresPermission` 落点的权限点是**死配置**：
+> 会被注册、会出现在权限树里、可以勾选，而**勾了什么也不会发生**。
+> **保留期改用 M04 配置系统的键**（`storage.retention-days`），
+> 改它用的是**既有的** `system:config:*` 权限 —— 否则「改配置」会有两个权限真相。
+> 详见 `05-permission-matrix.md` §2.1。
 
 ---
 
