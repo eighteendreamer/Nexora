@@ -118,13 +118,24 @@ CREATE TABLE IF NOT EXISTS platform.storage_object (
     CONSTRAINT ck_storage_object_status
         CHECK (status IN ('PENDING', 'READY', 'FAILED', 'DELETED')),
 
-    -- ⚠️ 形状不变式（02-domain-model 不变式 2）：
-    --    READY ⟺ 有大小 且 有 etag 且 核实过
-    --    写成双向等值 —— 「READY 但没有 etag」与「有 etag 但没 READY」都不合法
-    CONSTRAINT ck_storage_object_ready_shape
-        CHECK ((status = 'READY')
-               = (size IS NOT NULL AND size > 0
-                  AND etag IS NOT NULL AND verified_at IS NOT NULL)),
+    -- ⚠️⚠️ 形状不变式（02-domain-model 不变式 2）。
+    --    ⚠️ **V1901 修正**：初稿写成**双向等值**（`(status='READY') = (三个都有)`），
+    --    而它会让「**已核实的对象删不掉**」—— DELETED 行的 size/etag/verifiedAt 仍然非空，
+    --    于是 `false = true` → 违反约束。**集成测试抓到的**（09-test-plan §4.1）。
+    --    现改为**四分支形状**（三分支 + 一个正交保护）：
+    CONSTRAINT ck_storage_object_ready_shape CHECK (
+        -- ⓪ 状态取值非法时本条**不表态**，交给 ck_storage_object_status
+        --    ⚠️ 没有它，`status='UNKNOWN'` 会让两条约束同时命中，而 PG 报哪一条**不确定**
+        status NOT IN ('READY', 'PENDING', 'FAILED', 'DELETED')
+        -- ① 已核实：三个证据齐备
+        OR (status = 'READY' AND size IS NOT NULL AND size > 0
+            AND etag IS NOT NULL AND verified_at IS NOT NULL)
+        -- ② 未核实：三个证据**都不存在**（比初稿更严）
+        OR (status IN ('PENDING', 'FAILED')
+            AND size IS NULL AND etag IS NULL AND verified_at IS NULL)
+        -- ③ 已删除：不校验（保留生前证据）
+        OR status = 'DELETED'
+    ),
 
     -- 形状不变式 3：DELETED ⟺ 有删除时刻
     CONSTRAINT ck_storage_object_deleted_shape
@@ -194,6 +205,28 @@ COMMENT ON COLUMN platform.storage_object.upload_id IS
 > ⚠️ **实测的价值**：`{26}` 的重复次数、`split_part` 能否用在 CHECK 里
 > （它必须是 immutable）、布尔等值 `(A) = (B)` 的写法 ——
 > **这三条都是「不确定」的，实测一次就全确定了**，比查文档快。
+
+### 3.1.2 ⚠️⚠️ 但上面的实测**漏了一整类**：**状态之间的转换**
+
+> **2026-10-08 回写**：`V1900` 的 `ck_storage_object_ready_shape` 是**双向等值**，
+> 而它**让「已核实的对象删不掉」** —— `DELETED` 行的 `size`/`etag`/`verifiedAt` 仍然非空，
+> 于是 `(status='READY') = true` 变成 `false = true` → **违反约束**。
+> 结果：**任何 `READY` 对象都不能被标记删除**（`markDeleted` 与物理 `DELETE` 都被库层拒绝）。
+
+⚠️ **§3.1.1 的 5 条插入为什么没发现**：它验的是**每个状态各自的形状**
+（合法 PENDING / READY 缺 etag / 跨租户前缀 / 合法 READY / 小文件带 upload_id）——
+**没有一条覆盖「从一个状态走到另一个状态」**。
+
+> ⚠️ **判据（本次学到的）：测「形状」时要同时测「转换」。**
+> 一个只在「构造态」成立的约束，会在**第一次状态迁移**时才暴露 ——
+> 而那时它表现为「某个功能用不了」，而不是「约束写错了」。
+>
+> ⚠️ **真正抓到它的是集成测试**（`Nexora_App` 的
+> `StoragePersistenceIntegrationTest`），而不是 §3.1.1 的手工实测 ——
+> 因为集成测试**跑了 `READY → DELETED` 这条路径**（`DELETED往返` 与 `列表过滤` 两个用例）。
+
+**修法**：新增 **`V1901__fix_storage_object_ready_shape.sql`**（**不修改已应用的 `V1900`**），
+把约束改成**四分支形状**（见 §3.1 的 DDL）。
 
 ### 3.2 ⚠️ 三条 CHECK 的写法要点（都是踩过的坑）
 

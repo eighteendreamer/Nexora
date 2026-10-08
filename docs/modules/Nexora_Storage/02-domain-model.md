@@ -53,7 +53,7 @@
 | # | 不变式 | 违反时 |
 |---|---|---|
 | 1 | **`key` 的租户前缀 == `tenantId`** | 构造期抛 `STORAGE_KEY_TENANT_MISMATCH` |
-| 2 | `status = READY` **⟺** `size > 0` **且** `etag` 非空 **且** `verifiedAt` 非空 | 库层 CHECK（**形状不变式**，与 M09「非空 ⟺ 已确认」同形） |
+| 2 | ⚠️ **形状**：`READY` ⟹ `size > 0` ∧ `etag` 非空 ∧ `verifiedAt` 非空；<br>`PENDING` / `FAILED` ⟹ 三者**都不存在**；<br>`DELETED` ⟹ **不校验**（保留生前证据） | 库层 CHECK（`ck_storage_object_ready_shape`，**V1901 修正后**） |
 | 3 | `status = DELETED` **⟹** `deletedAt` 非空 | 库层 CHECK |
 | 4 | **`PENDING → READY` 只能由 `markVerified(...)` 驱动** | ⚠️ **没有 `setStatus(...)`** —— 编译期保证（见 §三） |
 | 5 | `declaredSize ≤ 8 MiB` **⟹** `uploadId` 为空 | 库层 CHECK |
