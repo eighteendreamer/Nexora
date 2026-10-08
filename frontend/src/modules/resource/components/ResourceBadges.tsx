@@ -22,13 +22,7 @@ import {
   RESOURCE_TYPE_LABELS,
   RUN_STATUS_META,
 } from "../lib/resource-format";
-import type {
-  ChangeType,
-  CommandStatus,
-  ContainerState,
-  ResourceType,
-  RunStatus,
-} from "../types";
+import type { ChangeType, CommandStatus, ContainerState, ResourceType, RunStatus } from "../types";
 
 /** 已知的容器状态集合（用于判断取值是否认识）。 */
 const KNOWN_CONTAINER_STATES: ReadonlySet<string> = new Set<ContainerState>([

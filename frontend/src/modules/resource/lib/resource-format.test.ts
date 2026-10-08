@@ -195,7 +195,9 @@ describe("错误识别：模块错误码用字面量，428 用平台码", () => 
       exitCode: 1,
       stderrExcerpt: "No such container",
     });
-    expect(operationFailureData(new ApiError(RESOURCE_OPERATION_FAILED, "x", "t", 502, {}))).toBeNull();
+    expect(
+      operationFailureData(new ApiError(RESOURCE_OPERATION_FAILED, "x", "t", 502, {})),
+    ).toBeNull();
     expect(operationFailureData(conflict)).toBeNull();
   });
 
@@ -213,7 +215,16 @@ describe("错误识别：模块错误码用字面量，428 用平台码", () => 
 describe("⚠️ 状态映射表的清单一致性（漏一项只会静默退化成英文）", () => {
   it("容器状态恰好 8 个（与后端 ContainerState 一致）", () => {
     expect(Object.keys(CONTAINER_STATE_META).sort()).toEqual(
-      ["CREATED", "DEAD", "EXITED", "PAUSED", "REMOVING", "RESTARTING", "RUNNING", "UNKNOWN"].sort(),
+      [
+        "CREATED",
+        "DEAD",
+        "EXITED",
+        "PAUSED",
+        "REMOVING",
+        "RESTARTING",
+        "RUNNING",
+        "UNKNOWN",
+      ].sort(),
     );
   });
 

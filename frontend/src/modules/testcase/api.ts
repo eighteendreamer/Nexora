@@ -102,15 +102,11 @@ export const testCaseApi = {
     projectId: number,
     query: { status?: TestProjectStatus; pageNumber?: number; pageSize?: number } = {},
   ) =>
-    api.get<PageResult<TestProject>>(
-      `/projects/${projectId}/test-projects${toQueryString(query)}`,
-    ),
+    api.get<PageResult<TestProject>>(`/projects/${projectId}/test-projects${toQueryString(query)}`),
 
   /** 创建测试项目。 */
-  createTestProject: (
-    projectId: number,
-    payload: { name: string; description: string | null },
-  ) => api.post<number>(`/projects/${projectId}/test-projects`, { body: payload }),
+  createTestProject: (projectId: number, payload: { name: string; description: string | null }) =>
+    api.post<number>(`/projects/${projectId}/test-projects`, { body: payload }),
 
   /** 测试项目详情。 */
   getTestProject: (testProjectId: number) =>
@@ -143,10 +139,8 @@ export const testCaseApi = {
   // ── 测试套件（TestSuiteController）──────────────────────────────
 
   /** 创建测试套件。 */
-  createTestSuite: (
-    testProjectId: number,
-    payload: { parentId: number | null; name: string },
-  ) => api.post<number>(`/test-projects/${testProjectId}/test-suites`, { body: payload }),
+  createTestSuite: (testProjectId: number, payload: { parentId: number | null; name: string }) =>
+    api.post<number>(`/test-projects/${testProjectId}/test-suites`, { body: payload }),
 
   /** 套件树。 */
   getSuiteTree: (testProjectId: number) =>
@@ -177,9 +171,7 @@ export const testCaseApi = {
 
   /** 删除测试套件（**高危，需二次确认**）。`confirmed` 走 query。 */
   deleteTestSuite: (testSuiteId: number, version: number, confirmed: boolean) =>
-    api.delete<void>(
-      `/test-suites/${testSuiteId}${toQueryString({ version, confirmed })}`,
-    ),
+    api.delete<void>(`/test-suites/${testSuiteId}${toQueryString({ version, confirmed })}`),
 
   // ── 用例列表与主体（TestCaseController）─────────────────────────
 
@@ -195,9 +187,7 @@ export const testCaseApi = {
 
   /** 项目内用例列表。 */
   listProjectTestCases: (projectId: number, query: TestCaseListQuery = {}) =>
-    api.get<PageResult<TestCaseSummary>>(
-      `/projects/${projectId}/testcases${toQueryString(query)}`,
-    ),
+    api.get<PageResult<TestCaseSummary>>(`/projects/${projectId}/testcases${toQueryString(query)}`),
 
   /** 某测试项目下的用例列表（含「未分组」视图）。 */
   listTestProjectTestCases: (
@@ -246,8 +236,7 @@ export const testCaseApi = {
   // ── 协作（TestCaseCollaborationController）──────────────────────
 
   /** 查用例标签标识列表。 */
-  getTestCaseTags: (testCaseId: number) =>
-    api.get<number[]>(`/test-cases/${testCaseId}/tags`),
+  getTestCaseTags: (testCaseId: number) => api.get<number[]>(`/test-cases/${testCaseId}/tags`),
 
   /** 整体替换标签（空数组 = 清空）。 */
   replaceTestCaseTags: (testCaseId: number, payload: { labelIds: number[]; version: number }) =>
@@ -285,7 +274,10 @@ export const testCaseApi = {
    * ⚠️ `present` 必须显式传 `true`：后端用它区分「请求体里没有这个字段」
    * 与「显式传了 `null`」。只改任务关联时**不要**调本方法。
    */
-  linkRequirement: (testCaseId: number, payload: { requirementId: number | null; version: number }) =>
+  linkRequirement: (
+    testCaseId: number,
+    payload: { requirementId: number | null; version: number },
+  ) =>
     api.put<void>(`/test-cases/${testCaseId}/requirement`, {
       body: { ...payload, present: true },
     }),

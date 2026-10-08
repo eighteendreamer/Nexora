@@ -59,5 +59,4 @@ export const RESOURCE_PERMISSIONS = {
 } as const;
 
 /** 权限点值的联合类型。 */
-export type ResourcePermission =
-  (typeof RESOURCE_PERMISSIONS)[keyof typeof RESOURCE_PERMISSIONS];
+export type ResourcePermission = (typeof RESOURCE_PERMISSIONS)[keyof typeof RESOURCE_PERMISSIONS];

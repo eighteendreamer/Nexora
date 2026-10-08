@@ -151,8 +151,8 @@ export function TaskAssigneeSelect({
 
       {valueIsInactive ? (
         <p className="text-xs text-destructive">
-          当前负责人已不在项目内（后端 <code className="font-mono">assigneeActive = false</code>）。任务仍然可以推进，
-          但建议改派给在职成员——被移出项目的人通常不会再处理它。
+          当前负责人已不在项目内（后端 <code className="font-mono">assigneeActive = false</code>
+          ）。任务仍然可以推进， 但建议改派给在职成员——被移出项目的人通常不会再处理它。
         </p>
       ) : null}
 

@@ -95,7 +95,9 @@ export function NginxPage() {
             <TableBody>
               {sites.map((site) => (
                 <TableRow key={site.siteKey}>
-                  <TableCell className="font-medium">{formatServerNames(site.serverNames)}</TableCell>
+                  <TableCell className="font-medium">
+                    {formatServerNames(site.serverNames)}
+                  </TableCell>
                   <TableCell className="font-mono text-xs">
                     {site.listenPorts.join("，") || "—"}
                   </TableCell>

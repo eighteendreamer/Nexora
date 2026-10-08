@@ -69,9 +69,7 @@ export function TestCaseLinkEditor({
   const replace = useReplaceTestCaseLinks(testCaseId);
 
   const update = (index: number, patch: Partial<DraftLink>) => {
-    setDraft((current) =>
-      current.map((row, i) => (i === index ? { ...row, ...patch } : row)),
-    );
+    setDraft((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   };
 
   const submit = async () => {
@@ -81,9 +79,7 @@ export function TestCaseLinkEditor({
       (link) => link.title === "" || !/^https?:\/\//i.test(link.url),
     );
     if (badIndex >= 0) {
-      setError(
-        `第 ${badIndex + 1} 条链接的标题不能为空，且地址必须以 http:// 或 https:// 开头。`,
-      );
+      setError(`第 ${badIndex + 1} 条链接的标题不能为空，且地址必须以 http:// 或 https:// 开头。`);
       return;
     }
     try {
@@ -137,9 +133,7 @@ export function TestCaseLinkEditor({
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() =>
-                        setDraft((current) => current.filter((_, i) => i !== index))
-                      }
+                      onClick={() => setDraft((current) => current.filter((_, i) => i !== index))}
                     >
                       删除
                     </Button>

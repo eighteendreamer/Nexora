@@ -249,8 +249,8 @@ export function TaskActionButtons({ task, onRefresh, refreshing = false }: TaskA
 
             {conflict ? (
               <p className="text-xs opacity-80">
-                你的版本号已过期。平台在错误响应里<strong>不返回最新版本号</strong>，因此只能整页重载
-                ——刷新后请重新确认你要执行的动作。
+                你的版本号已过期。平台在错误响应里<strong>不返回最新版本号</strong>
+                ，因此只能整页重载 ——刷新后请重新确认你要执行的动作。
                 {refreshing ? "（刷新中…）" : null}
               </p>
             ) : null}

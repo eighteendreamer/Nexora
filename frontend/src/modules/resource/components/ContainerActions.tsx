@@ -48,7 +48,11 @@ import {
 
 import { useResourceMutations } from "../hooks/use-resource-mutations";
 import { resourceApi } from "../api";
-import { formatDurationMs, isConfirmationRequired, operationFailureData } from "../lib/resource-format";
+import {
+  formatDurationMs,
+  isConfirmationRequired,
+  operationFailureData,
+} from "../lib/resource-format";
 import { serverTerminalPath } from "../lib/resource-paths";
 import { RESOURCE_PERMISSIONS } from "../permissions";
 import type { OperationOutcome, ResourceContainerRef } from "../types";
@@ -62,13 +66,14 @@ const CONFIRM_TEXT: Record<ConfirmableAction, { title: string; body: string }> =
     title: "删除容器",
     // ⚠️ 这里是**字符串**（不是 JSX），因此不能写 `<strong>` ——
     //    也**不能**写 markdown 的 `**`：JSX 不会解析它，用户会看到字面上的星号。
-    body: "删除后不可逆，容器内的临时数据会丢失。若它是 Compose 管理的，"
-      + "下次 up 会重新创建它。",
+    body:
+      "删除后不可逆，容器内的临时数据会丢失。若它是 Compose 管理的，" + "下次 up 会重新创建它。",
   },
   rebuild: {
     title: "重建容器",
-    body: "重建会销毁并新建容器，期间服务会短暂中断。"
-      + "它使用 Compose 文件与工作目录，因此只会对 Compose 容器生效。",
+    body:
+      "重建会销毁并新建容器，期间服务会短暂中断。" +
+      "它使用 Compose 文件与工作目录，因此只会对 Compose 容器生效。",
   },
 };
 
@@ -142,17 +147,29 @@ export function ContainerActions({ container }: { container: ResourceContainerRe
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Can permission={RESOURCE_PERMISSIONS.CONTAINER_START}>
-        <Button size="sm" variant="outline" onClick={() => runSimple(mutations.startContainer.mutate)}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => runSimple(mutations.startContainer.mutate)}
+        >
           启动
         </Button>
       </Can>
       <Can permission={RESOURCE_PERMISSIONS.CONTAINER_STOP}>
-        <Button size="sm" variant="outline" onClick={() => runSimple(mutations.stopContainer.mutate)}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => runSimple(mutations.stopContainer.mutate)}
+        >
           停止
         </Button>
       </Can>
       <Can permission={RESOURCE_PERMISSIONS.CONTAINER_RESTART}>
-        <Button size="sm" variant="outline" onClick={() => runSimple(mutations.restartContainer.mutate)}>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => runSimple(mutations.restartContainer.mutate)}
+        >
           重启
         </Button>
       </Can>
@@ -162,7 +179,9 @@ export function ContainerActions({ container }: { container: ResourceContainerRe
           variant="outline"
           disabled={!isCompose}
           // ⚠️ 属性决定「能不能点」，权限决定「看不看得见」
-          title={isCompose ? undefined : "只有 Compose 管理的容器才能重建（需要 compose 文件与工作目录）"}
+          title={
+            isCompose ? undefined : "只有 Compose 管理的容器才能重建（需要 compose 文件与工作目录）"
+          }
           onClick={() => setConfirming("rebuild")}
         >
           重建
@@ -209,7 +228,9 @@ export function ContainerActions({ container }: { container: ResourceContainerRe
       <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirming === null ? "" : CONFIRM_TEXT[confirming].title}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {confirming === null ? "" : CONFIRM_TEXT[confirming].title}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {confirming === null ? "" : CONFIRM_TEXT[confirming].body}
             </AlertDialogDescription>
@@ -226,7 +247,8 @@ export function ContainerActions({ container }: { container: ResourceContainerRe
           <DialogHeader>
             <DialogTitle>{outcome?.action ?? ""} 结果</DialogTitle>
             <DialogDescription>
-              退出码 {outcome?.exitCode ?? "—"} · 耗时 {formatDurationMs(outcome?.durationMs ?? null)}
+              退出码 {outcome?.exitCode ?? "—"} · 耗时{" "}
+              {formatDurationMs(outcome?.durationMs ?? null)}
               {" · "}
               <span className="text-muted-foreground">
                 输出<strong>原样返回，不做脱敏</strong>（那是这台机器上服务自己的输出）

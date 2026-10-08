@@ -111,11 +111,7 @@ export function TestCaseTagEditor({
               <li key={id} className="flex items-center gap-1">
                 <span>未知标签 #{id}</span>
                 {!disabled && (
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() => toggle(id)}
-                  >
+                  <button type="button" className="underline" onClick={() => toggle(id)}>
                     摘除
                   </button>
                 )}

@@ -27,11 +27,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { testCaseApi } from "../api";
-import type {
-  CreateTestCasePayload,
-  StepInput,
-  UpdateTestCasePayload,
-} from "../types";
+import type { CreateTestCasePayload, StepInput, UpdateTestCasePayload } from "../types";
 
 import { testCaseKeys } from "./use-testcase-keys";
 
@@ -58,8 +54,7 @@ export function useCreateTestCase(testProjectId: number) {
 export function useUpdateTestCase(testCaseId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: UpdateTestCasePayload) =>
-      testCaseApi.updateTestCase(testCaseId, payload),
+    mutationFn: (payload: UpdateTestCasePayload) => testCaseApi.updateTestCase(testCaseId, payload),
     onSuccess: () => invalidateAll(queryClient),
   });
 }
@@ -122,10 +117,8 @@ export function useReplaceTestCaseTags(testCaseId: number) {
 export function useReplaceTestCaseLinks(testCaseId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: {
-      links: Array<{ title: string; url: string }>;
-      version: number;
-    }) => testCaseApi.replaceTestCaseLinks(testCaseId, payload),
+    mutationFn: (payload: { links: Array<{ title: string; url: string }>; version: number }) =>
+      testCaseApi.replaceTestCaseLinks(testCaseId, payload),
     onSuccess: () => invalidateAll(queryClient),
   });
 }
@@ -134,11 +127,8 @@ export function useReplaceTestCaseLinks(testCaseId: number) {
 export function useRegisterTestCaseAttachment(testCaseId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: {
-      fileName: string;
-      fileSize: number;
-      contentType: string | null;
-    }) => testCaseApi.registerTestCaseAttachment(testCaseId, payload),
+    mutationFn: (payload: { fileName: string; fileSize: number; contentType: string | null }) =>
+      testCaseApi.registerTestCaseAttachment(testCaseId, payload),
     onSuccess: () => invalidateAll(queryClient),
   });
 }
@@ -148,11 +138,7 @@ export function useDeleteTestCaseAttachment(testCaseId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: { attachmentId: number; confirmed: boolean }) =>
-      testCaseApi.deleteTestCaseAttachment(
-        testCaseId,
-        payload.attachmentId,
-        payload.confirmed,
-      ),
+      testCaseApi.deleteTestCaseAttachment(testCaseId, payload.attachmentId, payload.confirmed),
     onSuccess: () => invalidateAll(queryClient),
   });
 }

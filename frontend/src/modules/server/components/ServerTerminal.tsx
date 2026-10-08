@@ -85,8 +85,8 @@ export function ServerTerminal({
           <code className="font-mono">{serverName}</code>
           {/* ⚠️ 这里是**字符串表达式**（不是 JSX 文本），因此 `**` 会原样渲染 ——
               必须改成 JSX 元素才生效 */}
-          {environment === "PROD" ? <strong>（生产环境）</strong> : ""}。 这里的每一步操作都会被记录，
-          且<strong>危险命令策略只拦得住手滑，拦不住有心人</strong>。
+          {environment === "PROD" ? <strong>（生产环境）</strong> : ""}。
+          这里的每一步操作都会被记录， 且<strong>危险命令策略只拦得住手滑，拦不住有心人</strong>。
         </AlertDescription>
       </Alert>
 

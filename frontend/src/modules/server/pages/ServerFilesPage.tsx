@@ -104,11 +104,7 @@ export function ServerFilesPage() {
 
       {/* 路径面包屑 */}
       <div className="flex flex-wrap items-center gap-1 text-sm">
-        <button
-          type="button"
-          className="text-primary hover:underline"
-          onClick={() => go("/")}
-        >
+        <button type="button" className="text-primary hover:underline" onClick={() => go("/")}>
           /
         </button>
         {segments.map((segment, index) => {
@@ -198,11 +194,7 @@ export function ServerFilesPage() {
                   <td className="py-1.5 text-right">
                     {/* ⚠️ 只有「预览」—— 没有删除 / 移动 / 改权限 */}
                     {!entry.directory ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setPreviewPath(target)}
-                      >
+                      <Button size="sm" variant="ghost" onClick={() => setPreviewPath(target)}>
                         预览
                       </Button>
                     ) : null}
@@ -264,9 +256,7 @@ export function ServerFilesPage() {
           ) : previewQuery.isError ? (
             <Alert variant="destructive">
               <AlertDescription>
-                {previewQuery.error instanceof ApiError
-                  ? previewQuery.error.message
-                  : "读取失败"}
+                {previewQuery.error instanceof ApiError ? previewQuery.error.message : "读取失败"}
               </AlertDescription>
             </Alert>
           ) : previewQuery.data?.binary ? (

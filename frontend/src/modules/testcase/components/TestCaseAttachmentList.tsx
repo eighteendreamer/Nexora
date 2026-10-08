@@ -155,11 +155,7 @@ export function TestCaseAttachmentList({
                 </TableCell>
                 {!disabled && (
                   <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setDeleting(attachment)}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => setDeleting(attachment)}>
                       删除
                     </Button>
                   </TableCell>
@@ -205,9 +201,7 @@ export function TestCaseAttachmentList({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除附件「{deleting?.fileName}」？</AlertDialogTitle>
-            <AlertDialogDescription>
-              附件一旦删除就无法从数据库恢复。
-            </AlertDialogDescription>
+            <AlertDialogDescription>附件一旦删除就无法从数据库恢复。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>

@@ -25,8 +25,7 @@ export const resourceKeys = {
   // ── 资源清单 ────────────────────────────────────────────────────
   serverResources: (serverId: number) => [...resourceKeys.all, "server", serverId] as const,
 
-  containers: (query: ContainerListQuery) =>
-    [...resourceKeys.all, "containers", query] as const,
+  containers: (query: ContainerListQuery) => [...resourceKeys.all, "containers", query] as const,
 
   applications: (query: ApplicationListQuery) =>
     [...resourceKeys.all, "applications", query] as const,

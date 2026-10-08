@@ -98,11 +98,7 @@ describe("JSX 文本卫生：不得出现 markdown 强调标记", () => {
           }
 
           // JSDoc 的 `*` / `/**`、行注释 `//`、单行 JSX 注释
-          if (
-            trimmed.startsWith("*") ||
-            trimmed.startsWith("//") ||
-            trimmed.startsWith("/*")
-          ) {
+          if (trimmed.startsWith("*") || trimmed.startsWith("//") || trimmed.startsWith("/*")) {
             return;
           }
           // ⚠️ 例外 2：`<code>**加粗**</code>` 是**刻意展示 markdown 语法**
@@ -120,10 +116,9 @@ describe("JSX 文本卫生：不得出现 markdown 强调标记", () => {
         });
     }
 
-    expect(
-      offenders,
-      "JSX 文本用 <strong>X</strong>；字符串里只能去掉标记（写不了 JSX）",
-    ).toEqual([]);
+    expect(offenders, "JSX 文本用 <strong>X</strong>；字符串里只能去掉标记（写不了 JSX）").toEqual(
+      [],
+    );
   });
 
   it("⚠️ 守卫本身要能发现东西（防「扫了个空目录所以永远绿」）", () => {

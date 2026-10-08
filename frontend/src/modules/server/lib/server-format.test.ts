@@ -119,8 +119,9 @@ describe("错误识别", () => {
     expect(isVersionConflict(apiError("OTHER"))).toBe(false);
     expect(isVersionConflict(new Error("x"))).toBe(false);
 
-    expect(conflictSnapshot(apiError(SERVER_VERSION_CONFLICT, { version: 3, status: "ONLINE" })))
-      .toEqual({ version: 3, status: "ONLINE" });
+    expect(
+      conflictSnapshot(apiError(SERVER_VERSION_CONFLICT, { version: 3, status: "ONLINE" })),
+    ).toEqual({ version: 3, status: "ONLINE" });
   });
 
   it("conflictSnapshot：形状不符时返回 null（**不用类型断言**）", () => {

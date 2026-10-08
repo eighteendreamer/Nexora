@@ -46,7 +46,12 @@ import {
 } from "../lib/resource-format";
 import { RESOURCE_PERMISSIONS } from "../permissions";
 import type { FailureKind } from "../types";
-import { ChangeTypeBadge, CommandStatusBadge, ResourceTypeBadge, RunStatusBadge } from "./ResourceBadges";
+import {
+  ChangeTypeBadge,
+  CommandStatusBadge,
+  ResourceTypeBadge,
+  RunStatusBadge,
+} from "./ResourceBadges";
 
 /**
  * 发现面板。
@@ -84,8 +89,8 @@ export function DiscoveryPanel({ serverId }: { serverId: number }) {
         <div>
           <h2 className="text-base font-semibold">资源发现</h2>
           <p className="text-sm text-muted-foreground">
-            一次发现会采集容器 / 镜像 / 卷 / 网络 / Compose / Nginx / 服务 / 端口 / 进程。
-            ⚠️ 它是<strong>异步</strong>的（最多 120 秒），不会阻塞这个页面。
+            一次发现会采集容器 / 镜像 / 卷 / 网络 / Compose / Nginx / 服务 / 端口 / 进程。 ⚠️ 它是
+            <strong>异步</strong>的（最多 120 秒），不会阻塞这个页面。
           </p>
         </div>
         <Can permission={RESOURCE_PERMISSIONS.DISCOVER}>
@@ -157,9 +162,7 @@ export function DiscoveryPanel({ serverId }: { serverId: number }) {
           <div>
             <h3 className="mb-2 text-sm font-semibold">本次变化（{run.changes.length}）</h3>
             {run.changes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                与上一轮相比没有变化。
-              </p>
+              <p className="text-sm text-muted-foreground">与上一轮相比没有变化。</p>
             ) : (
               <Table>
                 <TableHeader>
@@ -172,7 +175,9 @@ export function DiscoveryPanel({ serverId }: { serverId: number }) {
                 </TableHeader>
                 <TableBody>
                   {run.changes.map((change) => (
-                    <TableRow key={`${change.resourceType}:${change.naturalKey}:${change.changeType}`}>
+                    <TableRow
+                      key={`${change.resourceType}:${change.naturalKey}:${change.changeType}`}
+                    >
                       <TableCell>
                         <ResourceTypeBadge resourceType={change.resourceType} />
                       </TableCell>

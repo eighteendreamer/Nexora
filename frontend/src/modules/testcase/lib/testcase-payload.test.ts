@@ -128,10 +128,7 @@ describe("buildUpdatePayload", () => {
   });
 
   it("三个可清空字段各自独立（只清一个不影响另两个）", () => {
-    const payload = buildUpdatePayload(
-      existing(),
-      values({ precondition: "" }),
-    );
+    const payload = buildUpdatePayload(existing(), values({ precondition: "" }));
 
     expect(payload.clearPrecondition).toBe(true);
     expect(payload).not.toHaveProperty("clearDescription");

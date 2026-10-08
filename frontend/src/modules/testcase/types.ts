@@ -37,13 +37,7 @@ export type TestCaseStatus = "DRAFT" | "ACTIVE" | "DEPRECATED" | "ARCHIVED";
 
 /** 变更分类（与后端的 `ChangeType` 逐字一致）。 */
 export type TestCaseChangeType =
-  | "CREATED"
-  | "UPDATED"
-  | "STATUS"
-  | "STEPS"
-  | "LINK"
-  | "TAG"
-  | "VERSION";
+  "CREATED" | "UPDATED" | "STATUS" | "STEPS" | "LINK" | "TAG" | "VERSION";
 
 /** 附件上传状态。 */
 export type UploadStatus = "PENDING" | "READY" | "FAILED";

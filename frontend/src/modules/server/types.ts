@@ -45,12 +45,7 @@ export type CredentialStatus = "ACTIVE" | "RETIRED";
 
 /** 连接测试的失败分类（**分类而不是原始报错**）。 */
 export type ConnectionFailureReason =
-  | "CONNECTION_REFUSED"
-  | "TIMEOUT"
-  | "DNS_FAILURE"
-  | "AUTH_FAILED"
-  | "HOST_KEY_REJECTED"
-  | "OTHER";
+  "CONNECTION_REFUSED" | "TIMEOUT" | "DNS_FAILURE" | "AUTH_FAILED" | "HOST_KEY_REJECTED" | "OTHER";
 
 /** 服务器列表项（`GET /servers` 的 `records` 元素）。 */
 export interface ServerSummary {

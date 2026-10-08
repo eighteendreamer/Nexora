@@ -18,11 +18,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { serverApi } from "../api";
-import type {
-  CreateServerPayload,
-  ServerListQuery,
-  UpdateServerPayload,
-} from "../types";
+import type { CreateServerPayload, ServerListQuery, UpdateServerPayload } from "../types";
 
 import { serverKeys } from "./use-server-keys";
 

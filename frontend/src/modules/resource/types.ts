@@ -47,14 +47,7 @@ export type OnlineStatus = "ONLINE" | "OFFLINE" | "UNKNOWN";
  * ⚠️ `UNKNOWN` **不是**「停止」—— 它是「Docker 加了一个我们不认识的状态」。
  */
 export type ContainerState =
-  | "RUNNING"
-  | "EXITED"
-  | "CREATED"
-  | "PAUSED"
-  | "RESTARTING"
-  | "DEAD"
-  | "REMOVING"
-  | "UNKNOWN";
+  "RUNNING" | "EXITED" | "CREATED" | "PAUSED" | "RESTARTING" | "DEAD" | "REMOVING" | "UNKNOWN";
 
 /** 资源类型（6 类）。 */
 export type ResourceType = "CONTAINER" | "IMAGE" | "VOLUME" | "NETWORK" | "COMPOSE" | "NGINX_SITE";
@@ -70,11 +63,7 @@ export type CommandStatus = "OK" | "FAILED" | "UNPARSEABLE" | "SKIPPED";
 
 /** 失败分类。 */
 export type FailureKind =
-  | "NOT_INSTALLED"
-  | "PERMISSION_DENIED"
-  | "DAEMON_NOT_RUNNING"
-  | "TIMEOUT"
-  | "OTHER";
+  "NOT_INSTALLED" | "PERMISSION_DENIED" | "DAEMON_NOT_RUNNING" | "TIMEOUT" | "OTHER";
 
 /**
  * 一个已发布的端口映射。
@@ -324,15 +313,7 @@ export interface OperationOutcome {
 
 /** 容器操作的动作。 */
 export type OperationAction =
-  | "START"
-  | "STOP"
-  | "RESTART"
-  | "REMOVE"
-  | "REBUILD"
-  | "CLEAN"
-  | "LOGS"
-  | "INSPECT"
-  | "PROCESSES";
+  "START" | "STOP" | "RESTART" | "REMOVE" | "REBUILD" | "CLEAN" | "LOGS" | "INSPECT" | "PROCESSES";
 
 /** 跨服务器容器列表的筛选条件（**与后端 `ResourceController.containers` 逐字对应**）。 */
 export interface ContainerListQuery {

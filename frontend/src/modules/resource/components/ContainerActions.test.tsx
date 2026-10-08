@@ -54,7 +54,9 @@ describe("ContainerActions", () => {
   ) =>
     render(
       <MemoryRouter initialEntries={["/resources"]}>
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
           <PermissionProvider permissions={permissions}>
             <Routes>
               <Route path="/resources" element={<ContainerActions container={container} />} />

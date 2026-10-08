@@ -48,7 +48,12 @@ import { ContainerStateBadge } from "../components/ResourceBadges";
 import { ResourceServerSelect, ServerRequiredHint } from "../components/ResourceServerSelect";
 import { useResourceMutations } from "../hooks/use-resource-mutations";
 import { useServerResources } from "../hooks/use-resources";
-import { formatPorts, isConfirmationRequired, operationFailureData, shortId } from "../lib/resource-format";
+import {
+  formatPorts,
+  isConfirmationRequired,
+  operationFailureData,
+  shortId,
+} from "../lib/resource-format";
 import { RESOURCE_PERMISSIONS } from "../permissions";
 
 /**
@@ -147,7 +152,9 @@ export function DockerPage() {
                   <TabsTrigger value="images">镜像（{data.images.length}）</TabsTrigger>
                   <TabsTrigger value="volumes">卷（{data.volumes.length}）</TabsTrigger>
                   <TabsTrigger value="networks">网络（{data.networks.length}）</TabsTrigger>
-                  <TabsTrigger value="compose">Compose（{data.composeProjects.length}）</TabsTrigger>
+                  <TabsTrigger value="compose">
+                    Compose（{data.composeProjects.length}）
+                  </TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="containers">
@@ -183,9 +190,7 @@ export function DockerPage() {
                           </TableCell>
                           <TableCell>
                             {/* ⚠️ 这里没有行 id —— 操作按钮在「资源」页（它才返回 rowId） */}
-                            <span className="text-xs text-muted-foreground">
-                              在「资源」页操作
-                            </span>
+                            <span className="text-xs text-muted-foreground">在「资源」页操作</span>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -303,9 +308,9 @@ export function DockerPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>清理未使用的资源</AlertDialogTitle>
             <AlertDialogDescription>
-              它会执行 <code className="font-mono">docker system prune -f</code>，
-              删除<strong>未使用的容器、网络与镜像</strong>。
-              ⚠️ 它<strong>可能删掉别的项目</strong>还没跑起来的镜像 —— 这个操作<strong>不可逆</strong>。
+              它会执行 <code className="font-mono">docker system prune -f</code>， 删除
+              <strong>未使用的容器、网络与镜像</strong>。 ⚠️ 它<strong>可能删掉别的项目</strong>
+              还没跑起来的镜像 —— 这个操作<strong>不可逆</strong>。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

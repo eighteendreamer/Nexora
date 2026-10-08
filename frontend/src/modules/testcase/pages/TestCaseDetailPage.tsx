@@ -233,12 +233,7 @@ export function TestCaseDetailPage() {
                 {changeLogs.data?.records.map((log, index) => (
                   <li key={`${log.createdAt}-${index}`} className="flex flex-col">
                     <span>
-                      {describeChange(
-                        log.changeType,
-                        log.fieldName,
-                        log.oldValue,
-                        log.newValue,
-                      )}
+                      {describeChange(log.changeType, log.fieldName, log.oldValue, log.newValue)}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {formatDateTime(log.createdAt)}

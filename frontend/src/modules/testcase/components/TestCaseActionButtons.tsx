@@ -63,12 +63,11 @@ export function TestCaseActionButtons({ testCase }: { testCase: TestCaseDetail }
   const archive = useArchiveTestCase(testCase.id);
 
   const allowed = testCase.allowedActions;
-  const canActivate = isActionAllowed(allowed, "activate")
-    && can(TESTCASE_PERMISSIONS.STATUS_CHANGE);
-  const canDeprecate = isActionAllowed(allowed, "deprecate")
-    && can(TESTCASE_PERMISSIONS.STATUS_CHANGE);
-  const canArchive = isActionAllowed(allowed, "archive")
-    && can(TESTCASE_PERMISSIONS.ARCHIVE);
+  const canActivate =
+    isActionAllowed(allowed, "activate") && can(TESTCASE_PERMISSIONS.STATUS_CHANGE);
+  const canDeprecate =
+    isActionAllowed(allowed, "deprecate") && can(TESTCASE_PERMISSIONS.STATUS_CHANGE);
+  const canArchive = isActionAllowed(allowed, "archive") && can(TESTCASE_PERMISSIONS.ARCHIVE);
 
   /**
    * 把写操作的失败翻译成可读提示。
@@ -115,12 +114,7 @@ export function TestCaseActionButtons({ testCase }: { testCase: TestCaseDetail }
           </Button>
         )}
         {canDeprecate && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void run("deprecate")}
-          >
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void run("deprecate")}>
             标记过时
           </Button>
         )}

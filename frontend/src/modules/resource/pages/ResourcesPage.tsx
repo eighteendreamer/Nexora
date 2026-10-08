@@ -219,7 +219,8 @@ export function ResourcesPage() {
       {serverId !== null && (
         <Can permission={RESOURCE_PERMISSIONS.CLEAN}>
           <p className="text-xs text-muted-foreground">
-            服务器级清理（<code className="font-mono">docker system prune</code>）在「Docker」页 —— 它可能删掉别的项目的镜像。
+            服务器级清理（<code className="font-mono">docker system prune</code>）在「Docker」页 ——
+            它可能删掉别的项目的镜像。
           </p>
         </Can>
       )}

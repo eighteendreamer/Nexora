@@ -128,9 +128,7 @@ describe("路径常量与契约的命名风格", () => {
   });
 
   it("项目内用例列表的路径与 Tab 的落点一致", () => {
-    const tabs = resolveProjectTabs(undefined).filter(
-      (tab) => tab.requiresModule === "testcase",
-    );
+    const tabs = resolveProjectTabs(undefined).filter((tab) => tab.requiresModule === "testcase");
     // Tab 的 path 是相对段（`testcases`），落点是 `/projects/:id/testcases`——
     // 两者必须指向同一个 URL，否则点 Tab 会走到别处
     expect(TESTCASE_PATHS.projectCases(1)).toBe(`/projects/1/${tabs[0]?.path}`);

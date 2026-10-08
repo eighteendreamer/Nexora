@@ -81,11 +81,7 @@ export function TestCaseLinkPanel({
   const linkTask = useLinkTask(testCaseId);
 
   // 候选集：本项目的需求，排除草稿（projectId 为 null）与只读状态
-  const requirements = useProjectRequirementList(
-    projectId,
-    { page: 1, pageSize: 50 },
-    !disabled,
-  );
+  const requirements = useProjectRequirementList(projectId, { page: 1, pageSize: 50 }, !disabled);
   // ⚠️ 两个 hook 的返回**形状不同**（既有代码的不一致，不是笔误）：
   //    `useProjectRequirementList` 返回完整信封（`data.data.records`），
   //    而 `useProjectTaskList` 返回 `PageResult`（`data.records`）。
@@ -182,9 +178,7 @@ export function TestCaseLinkPanel({
               className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
               value=""
               onChange={(event) =>
-                event.target.value === ""
-                  ? undefined
-                  : void changeTask(Number(event.target.value))
+                event.target.value === "" ? undefined : void changeTask(Number(event.target.value))
               }
             >
               <option value="">选择任务…</option>

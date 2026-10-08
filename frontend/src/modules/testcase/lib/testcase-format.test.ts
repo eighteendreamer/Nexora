@@ -104,16 +104,12 @@ describe("describeChange", () => {
   });
 
   it("字段名映射成中文标签", () => {
-    expect(describeChange("UPDATED", "title", "旧标题", "新标题")).toBe(
-      "标题：旧标题 → 新标题",
-    );
+    expect(describeChange("UPDATED", "title", "旧标题", "新标题")).toBe("标题：旧标题 → 新标题");
     expect(describeChange("STEPS", "steps", "3 个", "5 个")).toBe("测试步骤：3 个 → 5 个");
   });
 
   it("未知字段名原样显示（后端加字段时不应显示空白）", () => {
-    expect(describeChange("UPDATED", "brandNewField", "a", "b")).toBe(
-      "brandNewField：a → b",
-    );
+    expect(describeChange("UPDATED", "brandNewField", "a", "b")).toBe("brandNewField：a → b");
   });
 
   it("清空与设置分别有专门文案", () => {

@@ -71,9 +71,7 @@ export function TestCasePoolPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">测试用例</h1>
-          <p className="text-sm text-muted-foreground">
-            跨项目的用例池，按你可见的项目范围收窄
-          </p>
+          <p className="text-sm text-muted-foreground">跨项目的用例池，按你可见的项目范围收窄</p>
         </div>
       </header>
 
@@ -112,8 +110,7 @@ export function TestCasePoolPage() {
 
       {data && data.records.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          没有符合条件的用例。若你认为应该能看到更多，
-          可能是你的可见项目范围不包含它们。
+          没有符合条件的用例。若你认为应该能看到更多， 可能是你的可见项目范围不包含它们。
         </p>
       )}
 
@@ -135,10 +132,7 @@ export function TestCasePoolPage() {
                 <TableRow key={testCase.id}>
                   <TableCell className="font-mono text-xs">{testCase.code}</TableCell>
                   <TableCell>
-                    <Link
-                      className="hover:underline"
-                      to={TESTCASE_PATHS.caseDetail(testCase.id)}
-                    >
+                    <Link className="hover:underline" to={TESTCASE_PATHS.caseDetail(testCase.id)}>
                       {testCase.title}
                     </Link>
                   </TableCell>

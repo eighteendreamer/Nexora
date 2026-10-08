@@ -44,8 +44,7 @@ export const testCaseKeys = {
     [...testCaseKeys.testProjects(), "detail", testProjectId] as const,
 
   suiteTrees: () => [...testCaseKeys.all, "suite-tree"] as const,
-  suiteTree: (testProjectId: number) =>
-    [...testCaseKeys.suiteTrees(), testProjectId] as const,
+  suiteTree: (testProjectId: number) => [...testCaseKeys.suiteTrees(), testProjectId] as const,
 
   // ── 协作（标签 / 链接 / 附件）───────────────────────────────────
   tags: (testCaseId: number) => [...testCaseKeys.all, "tags", testCaseId] as const,

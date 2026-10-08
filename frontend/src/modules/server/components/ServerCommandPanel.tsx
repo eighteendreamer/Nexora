@@ -34,7 +34,12 @@ import { ApiError } from "@/lib/api-client";
 
 import { useExecuteCommand } from "../hooks/use-server-mutations";
 import { useServerCommandHistory } from "../hooks/use-servers";
-import { commandDeniedData, formatBytes, formatDateTime, isConfirmationRequired } from "../lib/server-format";
+import {
+  commandDeniedData,
+  formatBytes,
+  formatDateTime,
+  isConfirmationRequired,
+} from "../lib/server-format";
 import { SERVER_PERMISSIONS } from "../permissions";
 import type { CommandExecutionResult } from "../types";
 
@@ -110,7 +115,11 @@ export function ServerCommandPanel({ serverId }: ServerCommandPanelProps) {
           <AlertDescription className="space-y-2">
             <p>
               命中规则 <code className="font-mono">{denied.ruleId}</code>
-              {denied.digest ? <>，命令摘要：<code className="font-mono">{denied.digest}</code></> : null}
+              {denied.digest ? (
+                <>
+                  ，命令摘要：<code className="font-mono">{denied.digest}</code>
+                </>
+              ) : null}
             </p>
             <p className="text-muted-foreground">
               ⚠️ 危险命令策略只拦得住「手滑」与「习惯性粘贴」，<strong>拦不住有心人</strong> ——

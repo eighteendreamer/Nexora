@@ -185,8 +185,8 @@ export function ServerDetailPage() {
           <AlertDescription className="space-y-2">
             <p>
               这不是「连不上」—— 是<strong>对方出示的密钥与已记录的不一致</strong>。
-              可能是重装了系统，也可能是<strong>中间人攻击</strong>。
-              请先用 <code className="font-mono">ssh-keyscan</code> 从别的渠道核对指纹，
+              可能是重装了系统，也可能是<strong>中间人攻击</strong>。 请先用{" "}
+              <code className="font-mono">ssh-keyscan</code> 从别的渠道核对指纹，
               确认无误后再点「确认变更」。
             </p>
             <Can permission={SERVER_PERMISSIONS.HOSTKEY_CONFIRM}>
@@ -333,9 +333,7 @@ export function ServerDetailPage() {
         </div>
         <div className="space-y-2">
           <h2 className="text-sm font-medium">凭据</h2>
-          <p className="text-sm text-muted-foreground">
-            当前：{data.credentialName ?? "未绑定"}
-          </p>
+          <p className="text-sm text-muted-foreground">当前：{data.credentialName ?? "未绑定"}</p>
           <Can permission={SERVER_PERMISSIONS.CREDENTIAL_ASSIGN}>
             <div className="flex items-end gap-2">
               <ServerCredentialSelect
@@ -371,8 +369,8 @@ export function ServerDetailPage() {
           <DialogHeader>
             <DialogTitle>确认主机密钥变更</DialogTitle>
             <DialogDescription>
-              请先用 <code className="font-mono">ssh-keyscan</code> 从别的渠道取得指纹，
-              确认无误后<strong>粘贴</strong>到下面。服务端会校验它与当前观察到的一致 ——
+              请先用 <code className="font-mono">ssh-keyscan</code> 从别的渠道取得指纹， 确认无误后
+              <strong>粘贴</strong>到下面。服务端会校验它与当前观察到的一致 ——
               这样「无脑点确认」就过不去。
             </DialogDescription>
           </DialogHeader>
@@ -402,7 +400,9 @@ export function ServerDetailPage() {
             <Button
               variant="destructive"
               disabled={
-                fingerprint.trim() === "" || reason.trim() === "" || confirmHostKeyMutation.isPending
+                fingerprint.trim() === "" ||
+                reason.trim() === "" ||
+                confirmHostKeyMutation.isPending
               }
               onClick={() =>
                 confirmHostKeyMutation.mutate(

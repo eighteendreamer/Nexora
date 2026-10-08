@@ -86,9 +86,7 @@ export function ProjectTestCaseListPage() {
                   className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
                   value={creatingUnder === null ? "" : String(creatingUnder)}
                   onChange={(event) =>
-                    setCreatingUnder(
-                      event.target.value === "" ? null : Number(event.target.value),
-                    )
+                    setCreatingUnder(event.target.value === "" ? null : Number(event.target.value))
                   }
                 >
                   <option value="">选择测试项目…</option>
@@ -185,10 +183,7 @@ export function ProjectTestCaseListPage() {
                 <TableRow key={testCase.id}>
                   <TableCell className="font-mono text-xs">{testCase.code}</TableCell>
                   <TableCell>
-                    <Link
-                      className="hover:underline"
-                      to={TESTCASE_PATHS.caseDetail(testCase.id)}
-                    >
+                    <Link className="hover:underline" to={TESTCASE_PATHS.caseDetail(testCase.id)}>
                       {testCase.title}
                     </Link>
                   </TableCell>

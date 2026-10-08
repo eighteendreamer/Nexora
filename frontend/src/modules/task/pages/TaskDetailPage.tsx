@@ -468,8 +468,8 @@ export function TaskDetailPage() {
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  这里是只读摘要（数据来自详情响应，不额外请求）。增删改在「关联」标签里
-                  ——后端用<strong>一个</strong> <code>task:link:manage</code> 权限点覆盖两组关联的整体替换。
+                  这里是只读摘要（数据来自详情响应，不额外请求）。增删改在「关联」标签里 ——后端用
+                  <strong>一个</strong> <code>task:link:manage</code> 权限点覆盖两组关联的整体替换。
                 </p>
               </div>
             )}

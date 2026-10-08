@@ -100,8 +100,9 @@ export function ProcessesPage() {
           {data?.truncated === true && (
             <Alert>
               <AlertDescription>
-                只显示前 {data.limit} 条（<strong>按 CPU 降序</strong>）—— 这台机器上的进程比这更多，
-                这里<strong>不是全部</strong>。要提高上限请用上面的选择器（最多 500 条）。
+                只显示前 {data.limit} 条（<strong>按 CPU 降序</strong>）——
+                这台机器上的进程比这更多， 这里<strong>不是全部</strong>
+                。要提高上限请用上面的选择器（最多 500 条）。
               </AlertDescription>
             </Alert>
           )}
@@ -128,7 +129,10 @@ export function ProcessesPage() {
                   <TableRow key={process.pid}>
                     <TableCell className="font-mono text-xs">{process.pid}</TableCell>
                     <TableCell className="font-mono text-xs">{process.user}</TableCell>
-                    <TableCell className="max-w-2xl truncate font-mono text-xs" title={process.command}>
+                    <TableCell
+                      className="max-w-2xl truncate font-mono text-xs"
+                      title={process.command}
+                    >
                       {process.command}
                     </TableCell>
                     {/* ⚠️ null 显示「—」而不是 0% —— 「采不到」与「是 0%」是两件事 */}

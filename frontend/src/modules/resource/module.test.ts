@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { REGISTERED_MODULES, resolveProjectSubRoutes, resolveProjectTabs } from "@/app/module-registry";
+import {
+  REGISTERED_MODULES,
+  resolveProjectSubRoutes,
+  resolveProjectTabs,
+} from "@/app/module-registry";
 
 import { RESOURCE_PATHS, serverDetailPath, serverTerminalPath } from "./lib/resource-paths";
 import { resourceModule } from "./module";

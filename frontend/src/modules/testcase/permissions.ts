@@ -75,5 +75,4 @@ export const TESTCASE_PERMISSIONS = {
 } as const;
 
 /** 权限点值的联合类型（供需要精确类型的入参使用）。 */
-export type TestCasePermission =
-  (typeof TESTCASE_PERMISSIONS)[keyof typeof TESTCASE_PERMISSIONS];
+export type TestCasePermission = (typeof TESTCASE_PERMISSIONS)[keyof typeof TESTCASE_PERMISSIONS];

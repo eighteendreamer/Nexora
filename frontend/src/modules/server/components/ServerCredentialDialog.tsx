@@ -214,9 +214,7 @@ export function ServerCredentialDialog({
                 {credentials.map((credential) => (
                   <tr key={credential.id} className="border-b last:border-0">
                     <td className="py-1.5">{credential.name}</td>
-                    <td className="py-1.5">
-                      {credential.type === "SSH_KEY" ? "密钥" : "密码"}
-                    </td>
+                    <td className="py-1.5">{credential.type === "SSH_KEY" ? "密钥" : "密码"}</td>
                     <td className="py-1.5">
                       <Badge variant="outline">
                         {credential.status === "ACTIVE" ? "生效" : "已退役"}

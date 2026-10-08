@@ -368,8 +368,8 @@ function RequirementTemplateFormBody({
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                「租户级」不是「没选项目」——它是一个明确的取值（<code className="font-mono">projectId = null</code>），
-                表示所有项目都能用这个模板。
+                「租户级」不是「没选项目」——它是一个明确的取值（
+                <code className="font-mono">projectId = null</code>）， 表示所有项目都能用这个模板。
               </p>
             )}
           </div>

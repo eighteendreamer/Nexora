@@ -40,7 +40,9 @@ vi.mock("../api", () => ({ resourceApi: spies }));
 describe("DiscoveryPanel", () => {
   const renderPanel = (permissions: readonly string[] = [RESOURCE_PERMISSIONS.DISCOVER]) =>
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <PermissionProvider permissions={permissions}>
           <DiscoveryPanel serverId={12} />
         </PermissionProvider>
@@ -73,13 +75,15 @@ describe("DiscoveryPanel", () => {
   });
 
   it("⚠️⚠️ 409「已有发现在跑」**不弹错误** —— 直接跟踪那一次（用 data 里的 runId）", async () => {
-    spies.triggerDiscovery.mockRejectedValue(new ApiError(
-      "RESOURCE_DISCOVERY_IN_PROGRESS",
-      "这台服务器上已有一次发现在进行中（轮次 991）",
-      "trace-1",
-      409,
-      { runId: 991, startedAt: "2026-10-05T04:00:00Z" },
-    ));
+    spies.triggerDiscovery.mockRejectedValue(
+      new ApiError(
+        "RESOURCE_DISCOVERY_IN_PROGRESS",
+        "这台服务器上已有一次发现在进行中（轮次 991）",
+        "trace-1",
+        409,
+        { runId: 991, startedAt: "2026-10-05T04:00:00Z" },
+      ),
+    );
     spies.runDetail.mockResolvedValue(runView("PARTIAL"));
 
     renderPanel();
@@ -163,7 +167,14 @@ function runView(status: DiscoveryRunView["status"]): DiscoveryRunView {
     triggeredBy: "zhangsan",
     counts: { containers: 3, images: 12 },
     commands: [
-      { key: "CONTAINERS", status: "OK", exitCode: 0, failureKind: null, itemCount: 3, stderrExcerpt: null },
+      {
+        key: "CONTAINERS",
+        status: "OK",
+        exitCode: 0,
+        failureKind: null,
+        itemCount: 3,
+        stderrExcerpt: null,
+      },
       {
         key: "NGINX_SITES",
         status: "FAILED",
@@ -172,11 +183,30 @@ function runView(status: DiscoveryRunView["status"]): DiscoveryRunView {
         itemCount: 0,
         stderrExcerpt: "nginx: command not found",
       },
-      { key: "PROCESSES", status: "SKIPPED", exitCode: null, failureKind: null, itemCount: 0, stderrExcerpt: null },
+      {
+        key: "PROCESSES",
+        status: "SKIPPED",
+        exitCode: null,
+        failureKind: null,
+        itemCount: 0,
+        stderrExcerpt: null,
+      },
     ],
     changes: [
-      { resourceType: "CONTAINER", changeType: "ADDED", naturalKey: "a1b2", displayName: "web-1", changedFields: null },
-      { resourceType: "CONTAINER", changeType: "REMOVED", naturalKey: "c3d4", displayName: "web-0", changedFields: null },
+      {
+        resourceType: "CONTAINER",
+        changeType: "ADDED",
+        naturalKey: "a1b2",
+        displayName: "web-1",
+        changedFields: null,
+      },
+      {
+        resourceType: "CONTAINER",
+        changeType: "REMOVED",
+        naturalKey: "c3d4",
+        displayName: "web-0",
+        changedFields: null,
+      },
       {
         resourceType: "CONTAINER",
         changeType: "CHANGED",

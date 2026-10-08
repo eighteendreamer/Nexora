@@ -51,11 +51,7 @@ import type { TestCaseDetail } from "../types";
 
 /** 表单字段。 */
 const schema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, "标题不能为空")
-    .max(256, "标题不能超过 256 个字符"),
+  title: z.string().trim().min(1, "标题不能为空").max(256, "标题不能超过 256 个字符"),
   description: z.string().max(20000, "描述不能超过 20000 个字符"),
   precondition: z.string().max(20000, "前置条件不能超过 20000 个字符"),
   expectedResult: z.string().max(20000, "预期结果不能超过 20000 个字符"),
@@ -177,9 +173,7 @@ export function TestCaseFormDialog({
           <div className="grid gap-1">
             <Label htmlFor="tc-precondition">
               前置条件
-              <span className="ml-2 text-xs text-muted-foreground">
-                改动它会生成一个新版本
-              </span>
+              <span className="ml-2 text-xs text-muted-foreground">改动它会生成一个新版本</span>
             </Label>
             <textarea
               id="tc-precondition"
@@ -192,9 +186,7 @@ export function TestCaseFormDialog({
           <div className="grid gap-1">
             <Label htmlFor="tc-expected">
               用例级预期结果
-              <span className="ml-2 text-xs text-muted-foreground">
-                改动它会生成一个新版本
-              </span>
+              <span className="ml-2 text-xs text-muted-foreground">改动它会生成一个新版本</span>
             </Label>
             <textarea
               id="tc-expected"

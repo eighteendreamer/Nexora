@@ -100,12 +100,7 @@ export function useApplicationList(query: ApplicationListQuery = {}, enabled = t
  * @param enabled    是否启用
  * @returns TanStack Query 结果
  */
-export function useDiscoveryRuns(
-  serverId: number,
-  pageNumber = 1,
-  pageSize = 20,
-  enabled = true,
-) {
+export function useDiscoveryRuns(serverId: number, pageNumber = 1, pageSize = 20, enabled = true) {
   return useQuery({
     queryKey: resourceKeys.runs(serverId, pageNumber, pageSize),
     queryFn: () => resourceApi.listRuns(serverId, pageNumber, pageSize),

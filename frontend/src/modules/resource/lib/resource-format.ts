@@ -223,10 +223,7 @@ export function discoveryInProgressData(error: unknown): DiscoveryInProgressData
  * ⚠️ `UNKNOWN` **不是**「已停止」—— 它是「Docker 报了一个我们不认识的状态」。
  * 显示成「已停止」会让用户以为容器被关了，而实际可能是新版本的新状态。
  */
-export const CONTAINER_STATE_META: Record<
-  ContainerState,
-  { label: string; className: string }
-> = {
+export const CONTAINER_STATE_META: Record<ContainerState, { label: string; className: string }> = {
   RUNNING: {
     label: "运行中",
     className: "bg-emerald-100 text-emerald-800 border-emerald-200",
@@ -336,10 +333,7 @@ export function formatDateTime(iso: string | null | undefined): string {
  * @param digits 小数位
  * @returns 展示串
  */
-export function formatPercent(
-  value: number | null | undefined,
-  digits = 1,
-): string {
+export function formatPercent(value: number | null | undefined, digits = 1): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "—";
   }

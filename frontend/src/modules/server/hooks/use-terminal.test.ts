@@ -142,7 +142,10 @@ describe("在线终端协议", () => {
     mocks.terminal.written = [];
     mocks.terminal.cols = 120;
     mocks.terminal.rows = 30;
-    issueTerminalTicket.mockResolvedValue({ ticket: "ticket-1", expiresAt: "2026-10-03T04:00:00Z" });
+    issueTerminalTicket.mockResolvedValue({
+      ticket: "ticket-1",
+      expiresAt: "2026-10-03T04:00:00Z",
+    });
     vi.stubGlobal("WebSocket", mocks.FakeWebSocket);
   });
 

@@ -61,7 +61,9 @@ const schema = z.object({
     .string()
     .trim()
     .refine(
-      (value) => value === "" || (Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 65535),
+      (value) =>
+        value === "" ||
+        (Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 65535),
       "端口必须是 1–65535 之间的整数（留空用默认 22）",
     ),
   sshUser: z.string().trim().min(1, "SSH 用户名不能为空").max(64, "用户名不能超过 64 个字符"),
@@ -148,10 +150,9 @@ export function ServerFormDialog({
    */
   const onSubmit = form.handleSubmit((values) => {
     if (isEdit && existing) {
-      updateMutation.mutate(
-        buildServerUpdatePayload(existing.version, values, initialValues),
-        { onSuccess: () => onOpenChange(false) },
-      );
+      updateMutation.mutate(buildServerUpdatePayload(existing.version, values, initialValues), {
+        onSuccess: () => onOpenChange(false),
+      });
       return;
     }
     createMutation.mutate(buildServerCreatePayload(values), {
@@ -185,7 +186,12 @@ export function ServerFormDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="server-host">地址</Label>
-              <Input id="server-host" className="w-56" placeholder="10.0.0.11" {...form.register("host")} />
+              <Input
+                id="server-host"
+                className="w-56"
+                placeholder="10.0.0.11"
+                {...form.register("host")}
+              />
               {form.formState.errors.host ? (
                 <p className="text-xs text-destructive">{form.formState.errors.host.message}</p>
               ) : null}
@@ -208,7 +214,12 @@ export function ServerFormDialog({
           <div className="flex flex-wrap gap-3">
             <div className="space-y-2">
               <Label htmlFor="server-ssh-user">SSH 用户</Label>
-              <Input id="server-ssh-user" className="w-40" placeholder="deploy" {...form.register("sshUser")} />
+              <Input
+                id="server-ssh-user"
+                className="w-40"
+                placeholder="deploy"
+                {...form.register("sshUser")}
+              />
               {form.formState.errors.sshUser ? (
                 <p className="text-xs text-destructive">{form.formState.errors.sshUser.message}</p>
               ) : null}
@@ -246,7 +257,9 @@ export function ServerFormDialog({
               <Label htmlFor="server-credential">凭据</Label>
               <ServerCredentialSelect
                 id="server-credential"
-                value={form.watch("credentialId") === "" ? null : Number(form.watch("credentialId"))}
+                value={
+                  form.watch("credentialId") === "" ? null : Number(form.watch("credentialId"))
+                }
                 onChange={(credentialId) =>
                   form.setValue("credentialId", credentialId === null ? "" : String(credentialId))
                 }

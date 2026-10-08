@@ -66,7 +66,6 @@ const ServerTerminalPage = lazy(() =>
 /** 懒加载期间的占位（**只在内容区**，侧栏不动）。 */
 const LAZY_FALLBACK = <div className="p-6 text-sm text-muted-foreground">加载中…</div>;
 
-
 /** 挂在 AppLayout 内的模块路由。 */
 export const serverRoutes = (
   <>

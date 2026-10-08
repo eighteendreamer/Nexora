@@ -68,9 +68,7 @@ export function ServerTerminalPage() {
         environment={data.environment}
         enabled={hasCredential}
         disabledReason={
-          hasCredential
-            ? undefined
-            : "该服务器尚未配置凭据，无法连接。请先在详情页绑定一个凭据。"
+          hasCredential ? undefined : "该服务器尚未配置凭据，无法连接。请先在详情页绑定一个凭据。"
         }
       />
     </div>

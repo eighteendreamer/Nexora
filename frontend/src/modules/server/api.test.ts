@@ -80,7 +80,10 @@ describe("服务器端点的路径与参数", () => {
     expect(spies.get).toHaveBeenCalledWith("/servers/12");
 
     serverApi.create({ name: "a", host: "127.0.0.1", sshUser: "deploy" });
-    expect(spies.post).toHaveBeenCalledWith("/servers", expect.objectContaining({ body: expect.anything() }));
+    expect(spies.post).toHaveBeenCalledWith(
+      "/servers",
+      expect.objectContaining({ body: expect.anything() }),
+    );
 
     serverApi.update(12, { version: 1, name: "b" });
     expect(spies.patch).toHaveBeenCalledWith("/servers/12", { body: { version: 1, name: "b" } });
@@ -141,7 +144,12 @@ describe("服务器端点的路径与参数", () => {
   it("命令：默认 confirmed 为 false（**不能默认 true**）", () => {
     serverApi.executeCommand(12, "ls");
     expect(spies.post).toHaveBeenCalledWith("/servers/12/commands", {
-      body: { command: "ls", timeoutSeconds: undefined, maxOutputBytes: undefined, confirmed: false },
+      body: {
+        command: "ls",
+        timeoutSeconds: undefined,
+        maxOutputBytes: undefined,
+        confirmed: false,
+      },
     });
   });
 
@@ -249,9 +257,7 @@ describe("路径前缀只加一次", () => {
     serverApi.listGroups();
     serverApi.listTags();
 
-    const paths = [
-      ...spies.get.mock.calls.map((call) => call[0] as string),
-    ];
+    const paths = [...spies.get.mock.calls.map((call) => call[0] as string)];
     for (const path of paths) {
       // 带前缀会变成 /api/v1/api/v1/... —— 而它**不在编译期报错**，
       // 只表现为「所有接口 404」

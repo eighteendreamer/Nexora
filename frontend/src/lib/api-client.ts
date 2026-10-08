@@ -246,12 +246,7 @@ async function send<T>(
       // 调用方的显式值放在最后，保留覆盖能力
       ...options.headers,
     },
-    body:
-      body === undefined
-        ? undefined
-        : "json" in body
-          ? JSON.stringify(body.json)
-          : body.raw,
+    body: body === undefined ? undefined : "json" in body ? JSON.stringify(body.json) : body.raw,
     signal: options.signal,
   });
 

@@ -78,9 +78,7 @@ export function TestCaseStepEditor({
   const replace = useReplaceSteps(testCaseId);
 
   const update = (index: number, patch: Partial<DraftStep>) => {
-    setDraft((current) =>
-      current.map((row, i) => (i === index ? { ...row, ...patch } : row)),
-    );
+    setDraft((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   };
 
   const addRow = () => {
@@ -109,9 +107,7 @@ export function TestCaseStepEditor({
     }));
     // 前端先给出可读提示：后端会拒绝，但「第 2 步的预期结果不能为空」
     // 比后端的一句 STEP_EXPECTED_RESULT_REQUIRED 有用得多
-    const badIndex = payload.findIndex(
-      (step) => step.action === "" || step.expectedResult === "",
-    );
+    const badIndex = payload.findIndex((step) => step.action === "" || step.expectedResult === "");
     if (badIndex >= 0) {
       setError(`第 ${badIndex + 1} 步的「操作」与「预期结果」都必须填写。`);
       return;
@@ -168,9 +164,7 @@ export function TestCaseStepEditor({
                   aria-label={`第 ${index + 1} 步的预期结果`}
                   disabled={disabled}
                   value={row.expectedResult}
-                  onChange={(event) =>
-                    update(index, { expectedResult: event.target.value })
-                  }
+                  onChange={(event) => update(index, { expectedResult: event.target.value })}
                 />
               </TableCell>
               {!disabled && (

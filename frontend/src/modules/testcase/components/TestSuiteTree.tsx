@@ -238,9 +238,7 @@ export function TestSuiteTree({
                 onClick={() => onSelect(row.node.id)}
               >
                 {row.node.name}
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {row.node.caseCount}
-                </span>
+                <span className="ml-2 text-xs text-muted-foreground">{row.node.caseCount}</span>
               </button>
 
               {canCreate && (
@@ -359,19 +357,16 @@ export function TestSuiteTree({
               {impact.data && (
                 <>
                   会一并删除 <strong>{impact.data.subtreeSuiteCount}</strong> 个子套件；
-                  <strong>{impact.data.caseCount}</strong> 条用例会被退回「未分组」
-                  （<strong>不会</strong>被删除）；
-                  这些用例共有 <strong>{impact.data.attachmentCount}</strong> 个附件。
+                  <strong>{impact.data.caseCount}</strong> 条用例会被退回「未分组」 （
+                  <strong>不会</strong>被删除）； 这些用例共有{" "}
+                  <strong>{impact.data.attachmentCount}</strong> 个附件。
                 </>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={busy || !impact.data}
-              onClick={() => void submitDelete()}
-            >
+            <AlertDialogAction disabled={busy || !impact.data} onClick={() => void submitDelete()}>
               确认删除
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -408,4 +403,3 @@ function flatten(
   }
   return rows;
 }
-

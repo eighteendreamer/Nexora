@@ -127,8 +127,7 @@ export const serverApi = {
    * @param payload 请求体
    * @returns 新服务器
    */
-  create: (payload: CreateServerPayload) =>
-    api.post<ServerSummary>(`/servers`, { body: payload }),
+  create: (payload: CreateServerPayload) => api.post<ServerSummary>(`/servers`, { body: payload }),
 
   /**
    * 服务器详情（含端口与最近指标）。
@@ -136,8 +135,7 @@ export const serverApi = {
    * @param serverId 服务器标识
    * @returns 详情
    */
-  detail: (serverId: number) =>
-    api.get<ServerDetail>(`/servers/${serverId}`),
+  detail: (serverId: number) => api.get<ServerDetail>(`/servers/${serverId}`),
 
   /**
    * 更新服务器（`PATCH` 语义）。
@@ -196,8 +194,7 @@ export const serverApi = {
    * @param serverId 服务器标识
    * @returns 标签列表
    */
-  listServerTags: (serverId: number) =>
-    api.get<ServerTag[]>(`/servers/${serverId}/tags`),
+  listServerTags: (serverId: number) => api.get<ServerTag[]>(`/servers/${serverId}/tags`),
 
   /**
    * 整体替换某服务器的标签（**空数组 = 清空**）。
@@ -217,8 +214,7 @@ export const serverApi = {
    * @param serverId 服务器标识
    * @returns 端口列表
    */
-  ports: (serverId: number) =>
-    api.get<ServerPort[]>(`/servers/${serverId}/ports`),
+  ports: (serverId: number) => api.get<ServerPort[]>(`/servers/${serverId}/ports`),
 
   /**
    * 指标样本（曲线用）。
@@ -265,10 +261,9 @@ export const serverApi = {
    * @returns 受理结果
    */
   restart: (serverId: number, graceful: boolean) =>
-    api.post<{ accepted: boolean; serverId: number }>(
-      `/servers/${serverId}/restart`,
-      { body: { confirmed: true, graceful } },
-    ),
+    api.post<{ accepted: boolean; serverId: number }>(`/servers/${serverId}/restart`, {
+      body: { confirmed: true, graceful },
+    }),
 
   // ────────────────────────────────────────────────────────────
   // 命令与终端（6 个端点）
@@ -397,10 +392,7 @@ export const serverApi = {
    * @returns 轮换后的元数据
    */
   rotateCredential: (credentialId: number, payload: RotateServerCredentialPayload) =>
-    api.post<ServerCredential>(
-      `/server-credentials/${credentialId}/rotate`,
-      { body: payload },
-    ),
+    api.post<ServerCredential>(`/server-credentials/${credentialId}/rotate`, { body: payload }),
 
   /**
    * 退役凭据（**高危 + 不可逆 + 二次确认**）。
@@ -487,10 +479,8 @@ export const serverApi = {
    * @param payload 请求体（`color` 缺失=不改，空串=清空）
    * @returns 更新后的标签
    */
-  updateTag: (
-    tagId: number,
-    payload: { name?: string; color?: string; sortOrder?: number },
-  ) => api.patch<ServerTag>(`/server-tags/${tagId}`, { body: payload }),
+  updateTag: (tagId: number, payload: { name?: string; color?: string; sortOrder?: number }) =>
+    api.patch<ServerTag>(`/server-tags/${tagId}`, { body: payload }),
 
   /**
    * 删除标签（**需要二次确认**）。

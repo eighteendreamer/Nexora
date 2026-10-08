@@ -215,7 +215,10 @@ export function ServerListPage() {
             {records.map((server) => (
               <TableRow key={server.id}>
                 <TableCell>
-                  <Link className="text-primary hover:underline" to={SERVER_PATHS.detail(server.id)}>
+                  <Link
+                    className="text-primary hover:underline"
+                    to={SERVER_PATHS.detail(server.id)}
+                  >
                     {server.name}
                   </Link>
                 </TableCell>

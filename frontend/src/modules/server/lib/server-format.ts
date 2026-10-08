@@ -36,11 +36,7 @@
 
 import { ApiError, ERROR_CODE } from "@/lib/api-client";
 
-import type {
-  ConnectionFailureReason,
-  OnlineStatus,
-  ServerEnvironment,
-} from "../types";
+import type { ConnectionFailureReason, OnlineStatus, ServerEnvironment } from "../types";
 
 /** 版本冲突错误码（与后端 `ServerErrorCode` 逐字一致）。 */
 export const SERVER_VERSION_CONFLICT = "SERVER_VERSION_CONFLICT";
@@ -183,10 +179,7 @@ export const ONLINE_STATUS_META: Record<
 };
 
 /** 环境的展示元数据。 */
-export const ENVIRONMENT_META: Record<
-  ServerEnvironment,
-  { label: string; className: string }
-> = {
+export const ENVIRONMENT_META: Record<ServerEnvironment, { label: string; className: string }> = {
   DEV: { label: "开发", className: "bg-slate-100 text-slate-700 border-slate-200" },
   STAGING: { label: "预发", className: "bg-amber-100 text-amber-800 border-amber-200" },
   // ⚠️ PROD 用醒目色：它是唯一「删除需要二次确认」的环境
@@ -231,11 +224,7 @@ export function formatDateTime(iso: string | null | undefined): string {
  * @param digits 小数位
  * @returns 展示串
  */
-export function formatMetric(
-  value: number | null | undefined,
-  suffix = "",
-  digits = 2,
-): string {
+export function formatMetric(value: number | null | undefined, suffix = "", digits = 2): string {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "—";
   }
@@ -363,9 +352,7 @@ export function parseNetJson(json: string | null | undefined): NetworkUsage[] {
  * @param json jsonb 字符串，可为 `null`
  * @returns 键值对；解析失败时返回 `null`
  */
-export function parseOsInfo(
-  json: string | null | undefined,
-): Record<string, string> | null {
+export function parseOsInfo(json: string | null | undefined): Record<string, string> | null {
   if (!json) {
     return null;
   }

@@ -30,7 +30,10 @@ import { ApplicationTable } from "./ApplicationTable";
  * （`00-scope` D3 硬规则 3）。这里断言它在 `title` 上。
  */
 describe("ApplicationTable：三种「所属项目」状态", () => {
-  const renderTable = (applications: ApplicationView[], permissions = [RESOURCE_PERMISSIONS.LINK]) =>
+  const renderTable = (
+    applications: ApplicationView[],
+    permissions = [RESOURCE_PERMISSIONS.LINK],
+  ) =>
     render(
       <PermissionProvider permissions={permissions}>
         <ApplicationTable applications={applications} />

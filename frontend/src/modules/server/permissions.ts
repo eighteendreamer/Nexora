@@ -101,5 +101,4 @@ export const SERVER_PERMISSIONS = {
 } as const;
 
 /** 权限点值的联合类型（供需要精确类型的入参使用）。 */
-export type ServerPermission =
-  (typeof SERVER_PERMISSIONS)[keyof typeof SERVER_PERMISSIONS];
+export type ServerPermission = (typeof SERVER_PERMISSIONS)[keyof typeof SERVER_PERMISSIONS];

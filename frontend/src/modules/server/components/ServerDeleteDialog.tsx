@@ -102,16 +102,16 @@ export function ServerDeleteDialog({
         <DialogHeader>
           <DialogTitle>删除服务器「{server.name}」</DialogTitle>
           <DialogDescription>
-            这是<strong>软删除</strong>：平台不再显示它，但数据库里的记录仍在（可审计）。
-            ⚠️ 它<strong>不会</strong>停止服务器上的任何进程 —— 机器还在那里跑着。
+            这是<strong>软删除</strong>：平台不再显示它，但数据库里的记录仍在（可审计）。 ⚠️ 它
+            <strong>不会</strong>停止服务器上的任何进程 —— 机器还在那里跑着。
           </DialogDescription>
         </DialogHeader>
 
         {isProd ? (
           <Alert variant="destructive">
             <AlertDescription>
-              这是<strong>生产环境</strong>的服务器。请输入它的名字 <code className="font-mono">{server.name}</code>{" "}
-              以确认。
+              这是<strong>生产环境</strong>的服务器。请输入它的名字{" "}
+              <code className="font-mono">{server.name}</code> 以确认。
             </AlertDescription>
           </Alert>
         ) : null}

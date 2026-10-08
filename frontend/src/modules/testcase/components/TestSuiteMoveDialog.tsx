@@ -75,9 +75,7 @@ export function TestSuiteMoveDialog({
   }
 
   const forbidden = collectSubtreeIds(suite);
-  const candidates = flatten(tree.data?.items ?? []).filter(
-    (node) => !forbidden.has(node.id),
-  );
+  const candidates = flatten(tree.data?.items ?? []).filter((node) => !forbidden.has(node.id));
 
   const submit = async () => {
     setBusy(true);
