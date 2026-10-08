@@ -1,9 +1,11 @@
 package com.nexora.storage.application;
 
+import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.storage.application.command.PresignUploadCommand;
 import com.nexora.storage.application.query.PresignResult;
 import com.nexora.storage.domain.StorageErrorCode;
+import com.nexora.storage.domain.event.StorageObjectDeletedEvent;
 import com.nexora.storage.domain.event.StorageObjectFailedEvent;
 import com.nexora.storage.domain.event.StorageObjectVerifiedEvent;
 import com.nexora.storage.domain.model.ObjectKey;
@@ -218,5 +220,64 @@ public class ObjectUploadService {
         return repository
                 .updateWithVersion(object)
                 .orElseThrow(() -> writeSupport.concurrent(object.version()));
+    }
+
+    /**
+     * 删除对象（{@code 04-api-contract.md} 端点 9）。
+     *
+     * <h2>⚠️ 两步，<u>顺序不能反</u></h2>
+     * <ol>
+     *   <li><strong>先标记</strong>（{@code DELETED} + {@code deleted_at}）——
+     *       可审计、可回滚；</li>
+     *   <li><strong>再真删字节</strong>（{@code provider.delete}）。</li>
+     * </ol>
+     * <p>合并成一步会让<strong>误删无法恢复</strong>（{@code 03-database-design} §7.2）。
+     * <p>⚠️ 若第 ② 步失败，对象<strong>已经标记为 {@code DELETED}</strong> 而字节还在 ——
+     * 那是<strong>可接受</strong>的中间态：清理任务会重试（而反过来「字节没了、记录还在」
+     * 就<strong>再也找不回来</strong>了）。
+     *
+     * @param id        对象标识
+     * @param version   乐观锁版本（**必填** —— 缺失是 400，不是 409）
+     * @param confirmed 二次确认位（**必填** —— 删除不可逆）
+     * @return 删除后的对象
+     * @throws NexoraException 不存在 / 缺确认 / 版本不符 / provider 不可达
+     */
+    @Transactional
+    public StorageObject delete(long id, Long version, Boolean confirmed) {
+        long tenantId = guard.tenantId();
+        Instant now = Instant.now();
+
+        StorageObject object =
+                repository.findById(tenantId, id)
+                        .orElseThrow(
+                                () ->
+                                        new NexoraException(
+                                                StorageErrorCode.STORAGE_OBJECT_NOT_FOUND,
+                                                "对象不存在：" + id));
+
+        // ⚠️ 走平台唯一的二次确认实现（AGENTS.md：同一规则只能有一个可信实现）
+        CommandSupport.requireConfirmed(confirmed, "删除对象");
+        writeSupport.requireVersion(version, object.version());
+
+        if (object.isDeleted()) {
+            // 幂等：已删除再删一次不报错（清理任务会重跑）
+            return object;
+        }
+
+        // ① 先标记
+        object.markDeleted(false, now);
+        StorageObject updated = update(object);
+
+        writeSupport.audit(
+                updated.id(), StorageWriteSupport.ACTION_DELETE, true,
+                "删除对象 key=" + object.key().value());
+
+        // ② 再真删字节（失败时留待清理重试，**不回滚标记**）
+        provider.delete(object.key().value());
+
+        writeSupport.publish(List.of(StorageObjectDeletedEvent.of(
+                tenantId, object.key().value(), false, now)));
+
+        return updated;
     }
 }
