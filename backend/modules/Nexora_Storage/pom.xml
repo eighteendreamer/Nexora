@@ -28,5 +28,17 @@
       <artifactId>spring-boot-starter-test</artifactId>
       <scope>test</scope>
     </dependency>
+
+    <!--
+      对象存储客户端（`adapter/output/storage` 的唯一生产实现）。
+
+      ⚠️ AWS SDK v2 是 **Apache-2.0**；而 MinIO 的 Java SDK 是 **AGPL-3.0** ——
+      后者会传染整个后端。依据与理由见 `backend/pom.xml` 的 `<awssdk.version>` 注释。
+    -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+    </dependency>
+
   </dependencies>
 </project>

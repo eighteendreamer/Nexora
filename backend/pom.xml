@@ -47,6 +47,22 @@
       版本：2.18.0（最新稳定版；3.0.0-M* 是里程碑版，不采用）。
     -->
     <sshd.version>2.18.0</sshd.version>
+    <!--
+      对象存储客户端（M19 的 StorageProvider 适配器）。
+
+      ⚠️ 为什么用 AWS SDK v2 而不是 MinIO 的 Java SDK —— **依据是 License，不是技术**：
+        MinIO 的服务端、网关与客户端（SDK）都是 **AGPL-3.0**
+        （MinIO 官方博客，2021 年随 RELEASE.2021-05-11 变更），
+        把它链进后端会让**整个后端**落入 AGPL 的传染范围。
+        ⚠️ 但「MinIO 是 AGPL」**不等于不能用 MinIO** ——
+        我们只通过 S3 API **网络调用**它，而 AGPL 的网络条款约束的是
+        「把**修改后的程序**作为网络服务提供」，**不约束它的客户端**。
+
+      ⚠️ 为什么一个适配器就够（§29 列了 5 个 Provider）：
+        S3 / MinIO / OSS / COS / R2 **都提供 S3 兼容 API** ——
+        写 5 份实现就是**同一规则五份副本**。
+    -->
+    <awssdk.version>2.46.7</awssdk.version>
     <checkstyle.plugin.version>3.6.0</checkstyle.plugin.version>
     <checkstyle.version>10.21.0</checkstyle.version>
     <!-- 实施文档 §51：Controller 不超过 300 行、Service 不超过 500 行 -->
@@ -161,6 +177,12 @@
         <groupId>org.apache.sshd</groupId>
         <artifactId>sshd-core</artifactId>
         <version>${sshd.version}</version>
+      </dependency>
+      <!-- M19 对象存储：客户端（Apache-2.0）+ 集成测试的 mock（Apache-2.0，**不需 Docker**） -->
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>s3</artifactId>
+        <version>${awssdk.version}</version>
       </dependency>
       <dependency>
         <groupId>org.apache.sshd</groupId>

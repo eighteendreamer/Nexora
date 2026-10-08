@@ -43,17 +43,55 @@ M11 的重心是**解析器**（9 条命令的输出）。**本模块没有解�
 
 ### 2.2 ⚠️ 集成测试的 provider 从哪来（**需你定**）
 
+> ⚠️ **2026-10-08 更新**：**选项 A′（S3Mock，进程内、不需 Docker）已被实测排除** ——
+> 见 §2.3。因此下表只剩三条。
+
 | 选项 | 说明 | 代价 |
 |---|---|---|
-| **A. Testcontainers MinIO**（推荐） | 与本项目既有的集成测试方式一致（Testcontainers 已在用） | ⚠️ **要拉 `minio/minio` 镜像**（与 `MEMORY.md` 7.5「不要重复拉镜像」有张力 —— 但那条针对的是「本机**已有**的服务」，而 MinIO **不属于本项目的设施**） |
+| **A. Testcontainers MinIO** | 与本项目既有的集成测试方式一致（`TestcontainersConfiguration` 默认就拉 `postgres:18`） | ⚠️ **要拉 `minio/minio` 镜像**（与 `MEMORY.md` 7.5「不要重复拉镜像」有张力 —— 但那条针对的是「本机**已有**的服务」，而 MinIO **不属于本项目的设施**） |
 | B. 本机 9000 端点 | 零成本 | ❌ 凭据不可知 |
 | C. **不测真实 provider**，只测 `StorageProvider` 的**桩** | 零成本 | ⚠️ **「预签名 URL 真的能用吗」永远没被验证过** |
 
 > ⚠️ **本稿建议 A**：`StorageProvider` 是**本模块唯一的外部系统**，
 > 而它的正确性（path-style、签名、分片）**无法用桩证明**。
-> ⚠️ **若你选 C，必须把「预签名 URL 的真实可用性」写进 §八 的未覆盖项** —— 不要冒充已覆盖。
+> ⚠️ **若选 C，必须把「预签名 URL 的真实可用性」写进 §八 的未覆盖项** —— 不要冒充已覆盖。
+
+### 2.3 ⚠️⚠️ 选项 A′（S3Mock）**已被实测排除** —— 记在这里，**避免下一个人重试**
+
+**为什么试它**：`adobe/S3Mock` 可以作 **JUnit 5 扩展在进程内启动**，
+**不需要 Docker** —— 那正好绕开「不要重复拉镜像」这条偏好。
+
+**核实到的优点**（查官方仓库，2026-10-08）：
+
+| 项 | 结论 |
+|---|---|
+| License | ✅ **Apache-2.0**（满足 §53 / `08-reference-projects` 的许可要求） |
+| 进程内启动 | ✅ 是（内嵌 Spring Boot 服务器） |
+| **分片上传** | ✅ 完整支持（Create / Upload / Complete / Abort / ListParts） |
+| **预签名 URL** | ⚠️ **「接受但不校验」** —— 不检查过期 / 签名 / HTTP 动词 |
+
+**⚠️ 实测结果（2026-10-08，本项目 Spring Boot 4 / JDK 21）**：
+
+```
+java.lang.NoClassDefFoundError:
+    org.springframework.boot.web.servlet.filter.OrderedFormContentFilter
+Caused by: Failed to introspect Class [com.adobe.testing.s3mock.S3MockConfiguration]
+```
+
+那个类**在 Spring Boot 3 里有、Boot 4 里没有** —— S3Mock 4.11.0（最新版）
+面向 **Boot 3**，与 **Boot 4 不兼容**。
+
+> ⚠️ 这正是官方文档里那句「**may conflict with your application's dependencies**」
+> 与「**Recommended: use Testcontainers**」的实测确认。
+>
+> ⚠️ **另一个即使能跑也要记住的限制**：S3Mock 的预签名 URL
+> **接受但不校验**（不查过期 / 签名 / 动词）——
+> 因此它**只能**验证「URL 真的能用」，**不能**验证「过期被拒」。
+
+**结论**：S3Mock 路线**排除**；已从 `pom.xml` 移除该依赖（不保留用不上的配置）。
 
 ---
+
 
 ## 三、单元测试（用例 1–40）
 
