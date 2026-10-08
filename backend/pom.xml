@@ -178,11 +178,26 @@
         <artifactId>sshd-core</artifactId>
         <version>${sshd.version}</version>
       </dependency>
-      <!-- M19 对象存储：客户端（Apache-2.0）+ 集成测试的 mock（Apache-2.0，**不需 Docker**） -->
+      <!--
+        M19 对象存储：客户端（Apache-2.0）+ 集成测试的 mock（Apache-2.0，**不需 Docker**）
+
+        ⚠️⚠️ **必须导入 BOM，不能只钉单个模块** ——
+        AWS SDK v2 的各个 artifact（`s3` / `auth` / `aws-core` / `sdk-core` …）
+        **互相依赖时不带版本号**，全靠消费方导入 `bom` 来对齐。
+        只钉 `s3` 的版本会得到一个**能编译、能打包、但运行期缺类**的应用：
+
+            NoClassDefFoundError:
+                software/amazon/awssdk/auth/credentials/AwsCredentialsProvider
+
+        ⚠️ 而那个错误出现在**启动时**（`@ConditionalOnMissingBean` 反射 bean 方法时），
+        编译期与单测**全绿** —— 典型的「构建通过但应用起不来」。
+      -->
       <dependency>
         <groupId>software.amazon.awssdk</groupId>
-        <artifactId>s3</artifactId>
+        <artifactId>bom</artifactId>
         <version>${awssdk.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
       <dependency>
         <groupId>org.apache.sshd</groupId>
