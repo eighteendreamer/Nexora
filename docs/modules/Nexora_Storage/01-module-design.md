@@ -246,7 +246,7 @@ public interface StorageProvider {
 | 1 | **M07 / M08 / M09** | 「登记元数据」的 `storageKey` 改为**服务端预分配**（调 M19 的接口），并在登记时校验 | ⚠️ **安全**：前端自选 key 可跨租户前缀，且**不报错** | 改 3 个模块的请求体语义（`storageKey` 从「客户端必填」变成「客户端回传服务端给的值」） |
 | 2 | **M07 / M08 / M09** | `uploadStatus` 的 `PENDING → READY` 改由 M19 核实结果驱动 | 客户端能直接 `PATCH` 成 `READY`，等于**自证清白** | 动到三个模块的接口与前端 |
 | 3 | M07 / M08 / M09（前端） | 删掉 `buildStorageKey(...)` | 它拼的 key **不知道租户前缀** | 前端改动 |
-| 4 | `application.yml` | 注册 `nexora.modules.storage` | 骨架已建、**尚未注册** | 与 M09/M10/M11 开工前同形 |
+| ~~4~~ | ~~`application.yml`~~ | ✅ **不需要改** —— ⚠️ **本模块早已注册**（`00-scope` §九 已更正） | 实测：`application.yml` 的 `nexora.modules.storage`（`artifact: Nexora_Storage`、`display-name: 对象存储`、`order: 200`）+ `Nexora_App/pom.xml` 已依赖。**注册与否是「仓库现状」，必须查不能推** |
 | 5 | `docs/modules/Nexora_Requirement/04-api-contract.md` | 把 D67 标为「**已由 M19 裁决：服务端预分配**」 | 那条决策**明确写着「待 M19 裁决」** | 文档回写 |
 
 > ⚠️ **第 1、2 项是本模块开工后最贵的一批改动**（跨 3 个已交付模块 + 前端），

@@ -309,8 +309,15 @@ public interface StorageProvider {
 
 1. **本稿（`00-scope.md`）待你确认** —— 特别是 D1 的子问题、D8 的「公开链接」、§八 的 4 条；
 2. 确认后写 `01-module-design.md`（模块结构与 `StorageProvider` 的落地）；
-3. 后端骨架已存在（`backend/modules/Nexora_Storage/`，`pom.xml` + `package-info.java`），
-   **尚未注册**到 `application.yml` 的模块表 —— 与 M09/M10/M11 开工前的形态一致。
+3. 后端骨架已存在（`backend/modules/Nexora_Storage/`，`pom.xml` + `package-info.java`）。
+   ⚠️ **2026-10-06 更正：模块<u>早已注册</u>，本模块<u>不需要</u>做注册这件事。**
+   实测 `application.yml` 第 205-208 行已有：
+   `storage: { artifact: Nexora_Storage, display-name: 对象存储, order: 200 }`；
+   且 `Nexora_App/pom.xml:102` 已依赖 `Nexora_Storage`。
+   → **与 M09/M10/M11 开工前的形态一致**（它们的骨架也是**一次性全部预注册**的，
+   见 `memory/2026-09-30.md`：15 个模块的骨架一起建的）。
+   ⚠️ **原稿写「尚未注册」是<u>错的</u>** —— 那是照 M09/M10/M11 的**记忆**推的，
+   而没有实测。**注册与否是「仓库现状」，必须查，不能推。**
 
 > ⚠️ **本稿只定范围与边界，不含实现**。按 `MEMORY.md` 1.9：
 > 写设计文档的第一步是**查仓库里已有什么** —— 本稿的 §二 就是那一步的产物。
