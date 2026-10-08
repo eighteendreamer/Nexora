@@ -14,15 +14,16 @@
 com.nexora.storage
 ├── api/                     对外契约（其它模块只能 import 这里）
 │   ├── StorageFacade.java            被 M07/M08/M09 用：预分配键 / 核实对象 / 删除
-│   ├── PresignedUpload.java          { key, url, method, headers, expiresAt, multipart }
-│   ├── ObjectStat.java               { key, size, contentType, etag }
 │   └── package-info.java             ⚠️ 需 @NamedInterface("api")（M11 踩过）
 │
 ├── domain/                  领域层（不依赖 application / adapter / infrastructure）
 │   ├── model/               StorageObject / ObjectKey / ContentType / ObjectSize / ObjectEtag
 │   ├── service/             ObjectKeyPolicy   ← **key 的签发与校验规则（唯一实现）**
 │   ├── port/                StorageProvider   ← **端口**，实现放 adapter/output/storage
+│   │                        PresignedUpload / PresignedPart / UploadedPart / ObjectStat
+│   │                        ⚠️ 端口的**类型**也在这里，不放 api/（见下）
 │   ├── repository/          StorageObjectRepository
+│   ├── event/               3 个事件（见 06-event-contract.md）
 │   └── StorageErrorCode.java
 │
 ├── application/             应用层（编排 + 跨模块判定）
@@ -59,6 +60,18 @@ com.nexora.storage
 仓储管**聚合的持久化**，而它管**字节的存取**。
 放 `domain/port/` 是为了让「领域层不知道 S3 存在」这件事在**目录结构上可见**。
 
+**⚠️ 端口的<u>类型</u>（`PresignedUpload` / `PresignedPart` / `UploadedPart` / `ObjectStat`）
+也放在 `domain/port/`，不放 `api/`**（初稿把它们放在 `api/`，已修正）。理由：
+
+| 若放 `api/` | 放 `domain/port/`（采用） |
+|---|---|
+| `domain` 要 import `api` → **依赖方向反了**（`api` 应当依赖 `domain`，不是反过来） | `api` 的 `StorageFacade` import `domain/port` → **方向正确** |
+| 端口的类型与端口分居两处，改一个要记得改另一个 | 端口与它的类型**同处一地** |
+
+> ⚠️ **判据：一个类型该放哪一层，看<u>谁依赖谁</u>，不看「谁会被别的模块看到」。**
+> `PresignedUpload` 确实会被 M07/M08/M09 看到 —— 但那是**经由 `StorageFacade` 看到**的，
+> 而 `StorageFacade` 本来就在 `api/`。
+
 ---
 
 ## 二、十个关键设计决策
@@ -67,12 +80,55 @@ com.nexora.storage
 
 ```java
 public interface StorageProvider {
-    PresignedUpload presignUpload(PresignUploadRequest request);
+    /** 签发上传地址：单次 PUT，或（>8 MiB）先 CreateMultipartUpload 再逐分片签发。 */
+    PresignedUpload presignUpload(String key, long declaredSize, ContentType contentType, Duration ttl);
+
+    /** 为**已存在的**分片会话续签（TTL 过期后只重签要重传的那几个）。 */
+    List<PresignedPart> presignParts(String key, String uploadId, List<Integer> partNumbers, Duration ttl);
+
+    /** 列出**已上传**的分片（断点续传）。 */
+    List<UploadedPart> listParts(String key, String uploadId);
+
+    /** 完成分片上传，合并为一个对象。 */
+    ObjectStat completeMultipart(String key, String uploadId, List<UploadedPart> parts);
+
+    /** 放弃分片会话，释放已上传的分片。 */
+    void abortMultipart(String key, String uploadId);
+
+    /** 签发下载 URL（**必须带 Content-Disposition: attachment**，见 D7）。 */
     String presignDownload(String key, String downloadFileName, Duration ttl);
+
+    /** 对象是否存在及其事实（size / contentType / etag）。 */
     Optional<ObjectStat> stat(String key);
+
+    /** 删除对象。 */
     void delete(String key);
 }
 ```
+
+> ### ⚠️⚠️ 2026-10-08 修正：初稿写的是「四个方法」，**漏了分片上传的生命周期**
+>
+> 初稿的四个方法是 `presignUpload` / `presignDownload` / `stat` / `delete` ——
+> 它把分片当成了「签一次 URL」，而分片是 **S3 的一条状态机**：
+>
+> ```
+> CreateMultipartUpload → UploadPart×N → CompleteMultipartUpload
+>                       ↘ ListParts（断点续传）/ AbortMultipartUpload（放弃）
+> ```
+>
+> 而 `04-api-contract` 的**端点 4 / 5 / 6** 分别要「续签分片 / 列出已上传分片 / 完成分片」——
+> **没有对应的端口方法，那三个端点就无处落地**。
+>
+> ⚠️ **这是「文档里逐条列出的清单要逐条问落点」（`MEMORY.md` 2.16）的又一实例**：
+> 初稿的四个方法**看着自洽**，而它**没有对着 `04-api-contract` 的 9 个端点逐个核** ——
+> **端点 4/5/6 就是那三个「没有落点的清单项」。**
+>
+> ⚠️ 另加 `abortMultipart`：**没有它，失败的分片上传会在对象存储里留下
+> <u>不可见的残留</u>** —— 它们占空间、计费，而**本模块的 `storage_object` 表里看不出来**。
+>
+> ⚠️ **所有方法都<u>不</u>接收 `tenantId`**：租户隔离由 `ObjectKeyPolicy` 在**键的形状**里保证 ——
+> 键的前缀就是租户，而端口只认键。**多一个 `tenantId` 参数会让「调用方传错租户」
+> 变成一件可能的事**，而那是本模块最贵的错误。
 
 ⚠️ **刻意没有 `put(byte[])` / `get(): InputStream`**（`00-scope` D5/D6/D10）——
 **一旦有了这两个方法，调用方会开始用它，而应用服务器会成为大文件通道。**
