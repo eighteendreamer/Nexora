@@ -62,4 +62,28 @@ class ApiExportGuardTest {
     void 注解类型存在() {
         assertThat(NamedInterface.class).isNotNull();
     }
+
+    @Test
+    @DisplayName("⚠️ domain/event/package-info.java 必须有 @NamedInterface(\"events\")")
+    void 事件包必须声明命名接口() throws Exception {
+        // ⚠️⚠️ 与 api 包**同一个坑，但更晚才暴露**：
+        //    M19 交付时 3 个事件类都建好了，却**没有这个 package-info**，
+        //    而当时**没有任何模块 import 它们** → NexoraModulithTest 从不报错 → 构建全绿。
+        //    直到 M07 第一次订阅 StorageObjectVerifiedEvent 才炸。
+        //
+        // ⚠️ 这与 M10 漏 @NamedInterface("api") 是**同一个失效模式**：
+        //    「没有消费者的对外契约」无法被边界测试验证（MEMORY.md 2.21）。
+        Path packageInfo =
+                Path.of("src/main/java/com/nexora/storage/domain/event/package-info.java");
+        assertThat(Files.exists(packageInfo))
+                .as("找不到 %s —— 事件包对其它模块不可见，M07/M08/M09 无法订阅", packageInfo)
+                .isTrue();
+
+        String source = Files.readString(packageInfo, StandardCharsets.UTF_8);
+
+        assertThat(source)
+                .as("⚠️ 删掉它，M07/M08/M09 订阅事件时会得到 "
+                        + "`Module 'nexora.requirement' depends on non-exposed type`")
+                .contains("@org.springframework.modulith.NamedInterface(\"events\")");
+    }
 }
