@@ -297,13 +297,29 @@ public interface StorageProvider {
 
 ## 四、需同步修改的其它模块（**M19 自己不改，先登记**）
 
-| # | 模块 | 改什么 | 为什么 | 风险 |
-|---|---|---|---|---|
-| 1 | **M07 / M08 / M09** | 「登记元数据」的 `storageKey` 改为**服务端预分配**（调 M19 的接口），并在登记时校验 | ⚠️ **安全**：前端自选 key 可跨租户前缀，且**不报错** | 改 3 个模块的请求体语义（`storageKey` 从「客户端必填」变成「客户端回传服务端给的值」） |
-| 2 | **M07 / M08 / M09** | `uploadStatus` 的 `PENDING → READY` 改由 M19 核实结果驱动 | 客户端能直接 `PATCH` 成 `READY`，等于**自证清白** | 动到三个模块的接口与前端 |
-| 3 | M07 / M08 / M09（前端） | 删掉 `buildStorageKey(...)` | 它拼的 key **不知道租户前缀** | 前端改动 |
-| ~~4~~ | ~~`application.yml`~~ | ✅ **不需要改** —— ⚠️ **本模块早已注册**（`00-scope` §九 已更正） | 实测：`application.yml` 的 `nexora.modules.storage`（`artifact: Nexora_Storage`、`display-name: 对象存储`、`order: 200`）+ `Nexora_App/pom.xml` 已依赖。**注册与否是「仓库现状」，必须查不能推** |
-| 5 | `docs/modules/Nexora_Requirement/04-api-contract.md` | 把 D67 标为「**已由 M19 裁决：服务端预分配**」 | 那条决策**明确写着「待 M19 裁决」** | 文档回写 |
+| # | 模块 | 改什么 | 为什么 | 风险 | 状态 |
+|---|---|---|---|---|---|
+| 1 | **M07 / M08 / M09** | 「登记元数据」的 `storageKey` 改为**服务端预分配**（调 M19 的接口），并在登记时校验 | ⚠️ **安全**：前端自选 key 可跨租户前缀，且**不报错** | 改 3 个模块的请求体语义（`storageKey` 从「客户端必填」变成「客户端回传服务端给的值」） | **M07 ✅ 2026-10-09**（M08/M09 ⏸） |
+| 2 | **M07 / M08 / M09** | `uploadStatus` 的 `PENDING → READY` 改由 M19 核实结果驱动 | 客户端能直接 `PATCH` 成 `READY`，等于**自证清白** | 动到三个模块的接口与前端 | **M07 ✅ 2026-10-09**（M08/M09 ⏸） |
+| 3 | M07 / M08 / M09（前端） | 删掉 `buildStorageKey(...)` | 它拼的 key **不知道租户前缀** | 前端改动 | ⏸ |
+| ~~4~~ | ~~`application.yml`~~ | ✅ **不需要改** —— ⚠️ **本模块早已注册**（`00-scope` §九 已更正） | 实测：`application.yml` 的 `nexora.modules.storage`（`artifact: Nexora_Storage`、`display-name: 对象存储`、`order: 200`）+ `Nexora_App/pom.xml` 已依赖。**注册与否是「仓库现状」，必须查不能推** | — | ✅ |
+| 5 | `docs/modules/Nexora_Requirement/04-api-contract.md` | 把 D67 标为「**已由 M19 裁决：服务端预分配**」 | 那条决策**明确写着「待 M19 裁决」** | 文档回写 | ✅ **2026-10-09** |
+
+> **M07 的实际改法（2026-10-09，可作为 M08/M09 的模板）**：
+>
+> | 落点 | 改了什么 |
+> |---|---|
+> | `pom.xml` | 新增 `Nexora_Storage` 依赖（只 import 它的 `api` 与 `domain.event` 包） |
+> | `RequirementAttachmentCommandService#register` | ① `StorageFacade.requireIssued(key, tenantId)`；② 查一次快照，**已核实则直接登记为 `READY`** |
+> | `RequirementAttachmentCommandService#updateStatus` | 目标 `READY` → **400**（请求形状问题，放在加载附件之前） |
+> | 新增 `StorageObjectEventListener`（`infrastructure/`） | 订阅 `StorageObjectVerifiedEvent` / `FailedEvent`，按 `storage_key` **幂等**置位 |
+> | 仓储 | 新增 `updateStatusByStorageKey(tenantId, key, status)` |
+> | `domain/event/package-info.java`（**M19 侧**） | ⚠️ 补上 `@NamedInterface("events")` —— 此前**没有**，而因为没有订阅方所以构建全绿 |
+>
+> ⚠️⚠️ **「订阅事件」与「登记时查快照」<u>两件都要做</u>**：
+> D10 规定的顺序是「③ 核实 → ④ 登记」，也就是说**事件往往在附件行存在之前就发完了**
+> （订阅者影响 0 行）。只做订阅 → 那种顺序下附件**永远停在 `PENDING`**。
+> 反过来只做查快照 → 「先登记后核实」的顺序下也停在 `PENDING`。
 
 > ⚠️ **第 1、2 项是本模块开工后最贵的一批改动**（跨 3 个已交付模块 + 前端），
 > 且**必须在 M19 交付前完成**，否则「预分配」形同虚设。

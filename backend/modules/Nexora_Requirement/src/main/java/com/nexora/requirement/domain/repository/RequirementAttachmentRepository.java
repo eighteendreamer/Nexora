@@ -36,6 +36,29 @@ public interface RequirementAttachmentRepository {
     int updateStatus(long tenantId, long id, AttachmentStatus status);
 
     /**
+     * 按对象存储键更新上传状态（<strong>供 M19 的事件订阅者使用</strong>）。
+     *
+     * <p>⚠️ <strong>为什么按 key 而不是按 id</strong>：M19 的事件载荷里只有
+     * {@code key}（它不认识本模块的附件 id）—— 而「消费方存的就是这个 key」
+     * 正是事件契约 {@code 06-event-contract.md} §3.1 选择把 key 放进载荷的理由。
+     *
+     * <p>⚠️ <strong>为什么它天然幂等</strong>（{@code 06-event-contract.md} §6.3）：
+     * {@code UPDATE … WHERE storage_key = ?} 第二次执行影响 0 行。
+     * 因此事件重复投递<strong>不会</strong>产生「重复置位」的副作用。
+     *
+     * <p>⚠️ <strong>仍然带 {@code tenantId}</strong>：事件里的 {@code key} 已含租户前缀，
+     * 但「跨租户隔离靠仓储层的 SQL 条件」是本项目的硬约束
+     * （{@code Nexora_Storage/01-module-design.md} D5 第 2 条）——
+     * 不靠应用层过滤，也不靠前缀。
+     *
+     * @param tenantId   租户标识
+     * @param storageKey 对象存储键
+     * @param status     目标状态
+     * @return 影响行数（0 表示没有附件用这个 key）
+     */
+    int updateStatusByStorageKey(long tenantId, String storageKey, AttachmentStatus status);
+
+    /**
      * 物理删除附件元数据。
      *
      * @param tenantId 租户标识

@@ -57,6 +57,22 @@
       <artifactId>Nexora_System</artifactId>
     </dependency>
     <!--
+      M19 Nexora_Storage：**登记附件时必须调 StorageFacade.requireIssued(key, tenantId)**
+      （Nexora_Storage/01-module-design.md D3，裁决 M07 的 D67）。
+
+      ⚠️ 只依赖它的 `api` 包（`@NamedInterface("api")`）与
+      `domain.event` 包（`@NamedInterface("events")`）——
+      不得引用 domain.model / domain.port / 仓储。
+
+      ⚠️ 为什么必须加这条依赖：不加的话，附件登记的 `storageKey` 是**客户端自选**的
+      —— 客户端可以填 `t{其它租户}/...` 的前缀，而登记**不校验**它，**且不报错**。
+      「生成权」收到服务端还不够，还要把「认可权」也收回来。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Storage</artifactId>
+    </dependency>
+    <!--
       **刻意不依赖 M05 audit**（01-module-design.md §4.5.3「明确禁止」）：
       审计走 Core 的端口（CommandSupport.audit + AuditEventPublisher），
       M07 不需要编译期依赖 M05。依赖它会让「M05 出问题时需求模块不可用」，

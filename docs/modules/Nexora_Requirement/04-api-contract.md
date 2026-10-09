@@ -1090,7 +1090,7 @@ DELETE /api/v1/requirements/{id}/attachments/{attachmentId}     删除附件（�
 
 | 字段 | 说明 |
 |---|---|
-| `storageKey` | **由前端生成**（对象存储的键）。**不接受 URL**（库层 CHECK 拒绝含 `:` 的值，`03-database-design.md` §4.2） |
+| `storageKey` | ⚠️ **由 M19 服务端预分配**，客户端**原样回传**。**不接受 URL**（库层 CHECK 拒绝含 `:` 的值，`03-database-design.md` §4.2）。⚠️ **登记时必须通过 M19 的 `StorageFacade.requireIssued` 校验**（见下） |
 | `fileSize` | 必须 > 0 且 ≤ 配置值（默认 20MB） |
 
 **响应 `201`**：
@@ -1101,37 +1101,68 @@ DELETE /api/v1/requirements/{id}/attachments/{attachmentId}     删除附件（�
   "fileName": "需求说明书.pdf",
   "fileSize": 204800,
   "contentType": "application/pdf",
-  "storageKey": "tenant/1/req/456/9f8e7d6c.pdf",
+  "storageKey": "t1/2026/10/01J8Z9K2M4N6P8Q0R2S4T6V8W0",
   "uploadStatus": "PENDING",
   "createdAt": "2026-09-20T10:15:30Z"
 }
 ```
 
-> **为什么 `storageKey` 由前端生成**：M07 无法生成一个「与对象存储实际路径一致」的键
-> （那需要 M19 的协调）。**前端直传时它已经知道最终的键**，登记时带上即可。
-> **若评审认为键应由后端生成**，那需要 M19 先提供一个「预分配键」的接口。记为决策 D67。
+> ⚠️ **2026-10-09 更新 —— 决策 D67 已由 M19 裁决：改为<u>服务端预分配</u>。**
+>
+> 原稿是「`storageKey` 由前端生成」，理由是「M07 无法生成与对象存储路径一致的键，
+> 而前端直传时已经知道」。**M19 的 `01-module-design` D2 把它改掉了**，因为：
+>
+> 1. ⚠️ **安全**：前端生成 key 意味着客户端可以自选**任意** key（包括
+>    `t{其它租户}/...`），而登记**不校验**它 —— 「往别人的前缀里登记附件」
+>    是一件**不报错**的事；
+> 2. 前端用的 `buildStorageKey(...)` **根本不知道租户前缀规则**，也没有义务知道。
+>
+> **新流程**（M19 `01-module-design` D10）：
+>
+> ```
+> ① 客户端 → M19  POST /storage/uploads            → { key, url, ... }
+> ② 客户端 → S3   PUT {url}
+> ③ 客户端 → M19  POST /storage/objects/{key}/verify → 已核实（READY）
+> ④ 客户端 → M07  POST /attachments（回传 key）      → 登记元数据
+> ```
+>
+> ⚠️ **登记时 M07 会做两件事**：调 `StorageFacade.requireIssued(key, tenantId)`
+> 校验「这个键是 M19 为本租户签发过的」（未签发 **400** / 别的租户 **404** /
+> 已删除 **409**）；并查一次快照 —— **若已核实，附件直接登记为 `READY`**。
+>
+> ⚠️ **`requireIssued` 不是可选的**：只把「生成权」收到服务端，攻击面只是从
+> 「自选任意 key」变成「**自选别人签发的 key**」。两半必须成对。
 
 ### 7.2 更新上传状态
 
-**请求**：`{ "uploadStatus": "READY" }`（或 `"FAILED"`）。
+**请求**：`{ "uploadStatus": "FAILED" }`（或 `"PENDING"` 重试）。
+
+⚠️ **2026-10-09 更新：不再接受 `"READY"`** —— 它返回 **400**。
+理由见下表的「谁驱动」。
 
 **响应**：附件视图。
 
-**`uploadStatus` 的状态机**（`02-domain-model.md` §5.1）：
+**`uploadStatus` 的状态机**（`02-domain-model.md` §5.1）与**驱动方**：
 
-| from | to | 允许 |
-|---|---|---|
-| `PENDING` | `READY` | ✅ |
-| `PENDING` | `FAILED` | ✅ |
-| `FAILED` | `PENDING` | ✅（重试） |
-| `READY` | 任何 | ❌（已就绪的附件不能回退） |
-| `FAILED` | `READY` | ❌（必须先回 `PENDING`） |
+| from | to | 允许 | 由谁驱动 |
+|---|---|---|---|
+| `PENDING` | `READY` | ✅ | ⚠️ **只能由 M19 的核实结果**（登记时查快照 / 订阅 `StorageObjectVerifiedEvent`）—— **客户端置不了** |
+| `PENDING` | `FAILED` | ✅ | 客户端可报（它知道得比服务端多：网络断了） |
+| `FAILED` | `PENDING` | ✅（重试） | 客户端 |
+| `READY` | 任何 | ❌（已就绪的附件不能回退） | — |
+| `FAILED` | `READY` | ❌（必须先回 `PENDING`） | — |
 
 **非法流转** → 409 `REQUIREMENT_ATTACHMENT_STATUS_INVALID`（需加入 §2.2 的清单）。
+**目标是 `READY`** → **400**（请求形状问题，与状态机无关）。
 
 > **为什么状态机这么严格**：`READY` 是**终态**——它意味着「这个附件可用」。
 > 允许 `READY → FAILED` 会让「用户看到可下载的附件突然变成失败」，
 > 而实际上文件还在（只是状态被改了）。**「就绪」是一个单向的事实。**
+>
+> ⚠️ **为什么客户端不能置 `READY`**：原稿允许它，那是决策 D31 登记的
+> **已知信任缺口** —— 前端可以回调 `READY` 而实际没上传，此时列表显示
+> 「可下载」、点击后 404。M19 的 D4 用服务端 `stat()` 核实取代了客户端的自述：
+> **「客户端说完成了」不是证据。**
 
 ---
 
@@ -1530,7 +1561,7 @@ public record RequirementSnapshot(
 | D64 | 负责人变更是否独立接口 | **不独立**（放在 `PATCH` 里），但审计记两个动作（`requirement.update` + 高危的 `requirement.owner-change`） | 独立接口（与 M06 的 `transfer-lead` 对齐，但 M07 的换人不涉及控制权） |
 | D65 | 是否新增 `reviewer_employee_id` 列 | **不新增**（`REVIEWING` 是瞬态，从变更记录里查「谁把它变成 REVIEWING 的」） | 新增（状态变化后变成过期数据） |
 | D66 | `CANCELLED` / `DONE` 时哪些写操作仍允许 | **评论、附件允许**；**改字段、移动、状态流转、自定义字段不允许** | 全部禁止（「取消后讨论一下为什么」是合理场景） |
-| D67 | `storageKey` 由谁生成 | **前端**（它直传时已经知道最终的键）<br>**⚠️ 2026-09-21 查证：本项依赖「前端直传」这一未被规定的假设**——实施文档只登记了 M19 Storage 模块与 S3/MinIO 选型，**未规定直传 / 中转**，且 `docs/modules/` 下**没有 M19 设计文档**（§15 Q5）。**建议把「前端直传」显式标注为假设**，待 M19 裁决 | 后端（需要 M19 先提供「预分配键」接口） |
+| D67 | `storageKey` 由谁生成 | ~~**前端**（它直传时已经知道最终的键）~~<br>✅ **2026-10-09 已由 M19 裁决：改为<u>服务端预分配</u>**（`Nexora_Storage/01-module-design.md` D2）。M07 的实现已同步：登记时调 `StorageFacade.requireIssued(key, tenantId)`（§7.1），`storageKey` 语义由「客户端必填」变为「客户端回传服务端给的值」 | ~~后端（需要 M19 先提供「预分配键」接口）~~ → **已采用** |
 | D68 | 错误响应是否带 `data` | ~~**带**（`REQUIREMENT_CHILDREN_NOT_DONE` 返回未完成的子需求列表）——**需查证 Core 的 `Result.failure` 是否支持**（§15 Q1）~~ **⚠️ 2026-09-21 查证：`Result.failure` 不支持 `data`（硬编码 `null`，`Result.java:133-137`），本项无法按原方案实现。建议改为「独立读接口提供未完成子需求列表」**（`10-open-questions.md` §6 E4） | 不带（前端只能显示纯文本提示，不可操作） |
 | D69 | 树视图的节点数保护 | **超过配置阈值（2000）时降级为「只返回顶层」+ `degradations`** | 不保护（大项目会返回几 MB 响应 / 超时） |
 | D70 | 需求状态枚举是否作为 Facade 返回类型 | **不**（Facade 返回 `String`，枚举只作「已知取值清单」） | 返回枚举（M08 会写 `switch`，M07 加状态值时编译失败） |

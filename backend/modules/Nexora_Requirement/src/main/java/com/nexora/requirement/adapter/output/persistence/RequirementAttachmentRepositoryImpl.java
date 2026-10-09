@@ -63,6 +63,20 @@ public class RequirementAttachmentRepositoryImpl implements RequirementAttachmen
     }
 
     @Override
+    public int updateStatusByStorageKey(long tenantId, String storageKey, AttachmentStatus status) {
+        // ⚠️ 与 updateStatus 同一个形状，只是把「按 id」换成「按 storage_key」——
+        //    事件载荷里只有 key（06-event-contract.md §3.1）。
+        //    ⚠️ 天然幂等：重复执行时第二次影响 0 行（§6.3）。
+        RequirementAttachmentEntity patch = new RequirementAttachmentEntity();
+        patch.setUploadStatus(status.name());
+        patch.setUpdatedAt(Instant.now());
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(REQUIREMENT_ATTACHMENT_ENTITY.TENANT_ID.eq(tenantId))
+                .and(REQUIREMENT_ATTACHMENT_ENTITY.STORAGE_KEY.eq(storageKey));
+        return requirementAttachmentMapper.updateByQuery(patch, true, wrapper);
+    }
+
+    @Override
     public int delete(long tenantId, long id) {
         QueryWrapper wrapper = QueryWrapper.create()
                 .where(REQUIREMENT_ATTACHMENT_ENTITY.TENANT_ID.eq(tenantId))
