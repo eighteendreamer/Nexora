@@ -3,7 +3,6 @@ package com.nexora.notification.domain.model;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.notification.domain.NotificationErrorCode;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * 模板码（{@code 02-domain-model.md} §四 第 2 条）。
@@ -17,8 +16,8 @@ import java.util.regex.Pattern;
  * <h2>⚠️ 「分类」= 模板码的第一段</h2>
  * <p>{@code notification_preference.category} 的取值就是它（{@code V2000} 的注释：
  * 「用模板码的第一段」）。因此 {@link #category()} 直接返回首段 ——
- * <strong>分类格式的规则只有一份实现</strong>（在 {@link #SEGMENT} 里），
- * {@link PreferenceCategory} 复用它。
+ * <strong>形状规则只有一份实现</strong>（在 {@link CodePatterns} 里，
+ * {@link EventCode} 与 {@link PreferenceCategory} 复用同一份）。
  *
  * <h2>⚠️ 为什么用「点分」而不是斜杠</h2>
  * <p>它要能做 <strong>URL 路径变量</strong>（{@code 04-api-contract} §2.4 的
@@ -29,12 +28,6 @@ import java.util.regex.Pattern;
  * @param value 模板码
  */
 public record TemplateCode(String value) {
-
-    /** 单段形状（{@link #category()} 与 {@link PreferenceCategory} 共用）。 */
-    public static final String SEGMENT = "[a-z][a-z0-9-]*";
-
-    /** 完整形状：**至少两段**。 */
-    private static final Pattern PATTERN = Pattern.compile("^" + SEGMENT + "(\\." + SEGMENT + ")+$");
 
     /** 最大长度，与库层 {@code varchar(96)} 一致。 */
     public static final int MAX_LENGTH = 96;
@@ -56,7 +49,7 @@ public record TemplateCode(String value) {
                     NotificationErrorCode.NOTIFICATION_TEMPLATE_CODE_INVALID,
                     "模板码不能超过 " + MAX_LENGTH + " 个字符，实际：" + value.length());
         }
-        if (!PATTERN.matcher(value).matches()) {
+        if (!CodePatterns.DOTTED_PATTERN.matcher(value).matches()) {
             throw new NexoraException(
                     NotificationErrorCode.NOTIFICATION_TEMPLATE_CODE_INVALID,
                     "模板码必须是「模块.事件」形式（每段小写字母开头、只含小写字母/数字/连字符），实际：" + value);

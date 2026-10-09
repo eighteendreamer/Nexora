@@ -92,6 +92,49 @@ class NotificationValueObjectsTest {
     }
 
     @Nested
+    @DisplayName("EventCode（与 TemplateCode **同形状、不同概念**：共享 CodePatterns）")
+    class EventCodeTest {
+
+        @Test
+        @DisplayName("合法：点分至少两段")
+        void 合法() {
+            assertThat(new EventCode("task.assigned").value()).isEqualTo("task.assigned");
+            assertThat(new EventCode("requirement.status-changed").value())
+                    .isEqualTo("requirement.status-changed");
+        }
+
+        @ParameterizedTest
+        @DisplayName("⚠️ 与 TemplateCode 同一套非法形状（单段 / 大写 / 斜杠 / 空段）")
+        @ValueSource(strings = {"assigned", "Task.Assigned", "task/assigned", "task..assigned", "   "})
+        void 非法被拒(String value) {
+            assertThatThrownBy(() -> new EventCode(value)).isInstanceOf(NexoraException.class);
+        }
+
+        @Test
+        @DisplayName("⚠️ 与 TemplateCode 用同一条正则（形状只有一份实现，不各写一份）")
+        void 与模板码同形状() {
+            for (String candidate : List.of("task.assigned", "a.b.c", "ci-pipeline.failed", "x.y")) {
+                assertThat(new EventCode(candidate).value())
+                        .as("%s 在两者里都该合法", candidate)
+                        .isEqualTo(new TemplateCode(candidate).value());
+            }
+        }
+
+        @Test
+        @DisplayName("⚠️ 超过 96 字符被拒（与库层 varchar(96) 同源）")
+        void 超长被拒() {
+            assertThatThrownBy(() -> new EventCode("a".repeat(95) + ".b"))
+                    .isInstanceOf(NexoraException.class);
+        }
+
+        @Test
+        @DisplayName("orNull：null 进 null 出")
+        void orNull() {
+            assertThat(EventCode.orNull(null)).isNull();
+        }
+    }
+
+    @Nested
     @DisplayName("PreferenceCategory（单段；与 TemplateCode 共用正则）")
     class PreferenceCategoryTest {
 

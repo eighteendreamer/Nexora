@@ -3,7 +3,6 @@ package com.nexora.notification.domain.model;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.notification.domain.NotificationErrorCode;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * 偏好的分类（{@code 02-domain-model.md} §五 的 {@code ChannelPreferencePolicy} 用到）。
@@ -14,15 +13,13 @@ import java.util.regex.Pattern;
  * <p>库层同源：{@code ck_notification_preference_category_format}（{@code V2000}）。
  *
  * <h2>⚠️ 格式规则<u>只有一份实现</u></h2>
- * <p>正则复用 {@link TemplateCode#SEGMENT} —— 分类是模板码的首段，
+ * <p>正则复用 {@link CodePatterns#SEGMENT_PATTERN} —— 分类是模板码的首段，
  * 两者必须是<strong>同一条规则</strong>；各写一份会在某天不一致，
  * 而那时表现为「模板建得出来、偏好存不进去」（{@code MEMORY.md} 1.12）。
  *
  * @param value 分类
  */
 public record PreferenceCategory(String value) {
-
-    private static final Pattern PATTERN = Pattern.compile("^" + TemplateCode.SEGMENT + "$");
 
     /** 最大长度，与库层 {@code varchar(32)} 一致。 */
     public static final int MAX_LENGTH = 32;
@@ -44,7 +41,7 @@ public record PreferenceCategory(String value) {
                     NotificationErrorCode.NOTIFICATION_CATEGORY_INVALID,
                     "分类不能超过 " + MAX_LENGTH + " 个字符，实际：" + value.length());
         }
-        if (!PATTERN.matcher(value).matches()) {
+        if (!CodePatterns.SEGMENT_PATTERN.matcher(value).matches()) {
             throw new NexoraException(
                     NotificationErrorCode.NOTIFICATION_CATEGORY_INVALID,
                     "分类必须是小写字母开头、只含小写字母/数字/连字符，实际：" + value);
