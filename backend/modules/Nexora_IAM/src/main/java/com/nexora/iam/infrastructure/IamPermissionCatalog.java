@@ -106,7 +106,18 @@ public final class IamPermissionCatalog {
                     new PermissionPoint("resource:container:rebuild", "重建容器（销毁并新建）", true),
                     new PermissionPoint("resource:container:logs", "查看容器日志", false),
                     new PermissionPoint("resource:container:inspect", "查看容器详情（含环境变量）", false),
-                    new PermissionPoint("resource:clean", "清理未使用的镜像 / 容器 / 网络（不可逆）", true));
+                    new PermissionPoint("resource:clean", "清理未使用的镜像 / 容器 / 网络（不可逆）", true),
+                    // ── M19 Nexora_Storage（对象存储）─────────────────────
+                    //
+                    // ⚠️ 只有 2 段（`storage:<动作>`）—— 见 Nexora_Storage/05-permission-matrix.md §一：
+                    //   桶是平台配置（租户无权操作），而「对象」是本模块唯一的资源，
+                    //   再加一层 `object:` 不会让任何判定更准确。
+                    // ⚠️ 与 M11 同一坑：这里列一遍是为了让 `high_risk` 准确 ——
+                    //   自动扫描只会给 false 与占位描述。
+                    new PermissionPoint("storage:view", "查看对象清单与详情", false),
+                    new PermissionPoint("storage:upload", "预分配 / 上传 / 核实对象", false),
+                    new PermissionPoint("storage:download", "签发对象下载地址", false),
+                    new PermissionPoint("storage:delete", "删除对象（不可逆）", true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -145,7 +156,12 @@ public final class IamPermissionCatalog {
                     "server:",
                     // M11 Nexora_Resource 交付时新增（Nexora_Resource/05-permission-matrix.md §6）：
                     // 同一坑。⚠️ 资源是**运维域**，与研发域并列而不重叠。
-                    "resource:");
+                    "resource:",
+                    // M19 Nexora_Storage 交付时新增（Nexora_Storage/05-permission-matrix.md §四 第 2 处）：
+                    // ⚠️⚠️ 这一处是**最容易漏、且漏了没有任何守卫测试盯着**的一处 ——
+                    //    漏掉只表现为「租户所有者/管理员进不去存储页、所有接口 403」，
+                    //    且**无从排查**（M09 交付时的注释逐字记录过同一现象）。
+                    "storage:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -198,7 +214,11 @@ public final class IamPermissionCatalog {
                                     // 漏一个 IamPermissionCatalogTest 直接红
                                     "server:",
                                     // M11 Nexora_Resource 交付时新增：平台管理员持有全部 resource:*
-                                    "resource:")),
+                                    "resource:",
+                                    // M19 Nexora_Storage 交付时新增：平台管理员持有全部 storage:*
+                                    // ⚠️ 漏掉这一处**会主动报错** —— IamPermissionCatalogTest
+                                    //    的「平台管理员持有全部已注册权限点」直接红
+                                    "storage:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",
@@ -250,7 +270,13 @@ public final class IamPermissionCatalog {
                                     // 给前缀会让普通成员默认获得「停 / 删生产容器 + 清空镜像卷」，
                                     // 后果与 M10 的「对生产机执行任意命令」同级或更重。
                                     // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
-                                    "resource:view")),
+                                    "resource:view",
+                                    // M19 Nexora_Storage 交付时新增：
+                                    // ⚠️⚠️ **只给 storage:view** —— **绝不能给 "storage:" 前缀**。
+                                    // 给前缀会让普通成员默认获得 storage:delete（删对象，不可逆），
+                                    // 与上面 resource: 那一处同级。
+                                    // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
+                                    "storage:view")),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
                             "企业所有者",

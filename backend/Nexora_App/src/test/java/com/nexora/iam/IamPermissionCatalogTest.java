@@ -180,6 +180,42 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️ 普通成员对 storage 恰好只持有 storage:view（**不得给前缀**）")
+    void 普通成员只持有存储的只读权限() {
+        Set<String> registered = registeredCodes();
+        IamPermissionCatalog.BuiltInRoleDefinition member =
+                IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                        .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                        .findFirst()
+                        .orElseThrow();
+
+        Set<String> storagePermissions =
+                BuiltInRoleProvisioner.resolvePermissions(member, registered).stream()
+                        .map(PermissionCode::value)
+                        .filter(code -> code.startsWith("storage:"))
+                        .collect(Collectors.toSet());
+
+        // ⚠️⚠️ 与上面 resource: 那一处同级（Nexora_Storage/05-permission-matrix.md §3.1）：
+        //    若写成 `"storage:"` 前缀，普通成员会默认获得 `storage:delete`
+        //    —— 「**新租户的普通成员默认能删文件**」，而它**不会报错**。
+        assertThat(storagePermissions)
+                .as("TENANT_MEMBER 对 storage 只能有 storage:view")
+                .containsExactly("storage:view");
+    }
+
+    @Test
+    @DisplayName("⚠️ 不存在 storage:bucket:* / storage:object:*（桶是平台配置，对象无需再分层）")
+    void 不存在三段的存储权限点() {
+        // ⚠️ Nexora_Storage/05-permission-matrix.md §一：
+        //    桶是**平台配置**（租户无权操作），而「对象」是本模块唯一的资源。
+        //    加一层 `object:` 只会让权限名变长（storage:object:view vs storage:view），
+        //    而**没有任何判定需要区分** —— 那是死配置。
+        assertThat(registeredCodes())
+                .as("storage 权限点只能是 2 段")
+                .noneMatch(code -> code.startsWith("storage:") && code.split(":").length > 2);
+    }
+
+    @Test
     @DisplayName("企业级角色不持有任何系统管理权限")
     void 企业级角色不持有系统权限() {
         Set<String> registered = registeredCodes();
@@ -213,7 +249,12 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                             || code.startsWith("task:")
                             || code.startsWith("testcase:")
                             || code.startsWith("server:")
-                            || code.startsWith("resource:"));
+                            || code.startsWith("resource:")
+                            // ⚠️ 2026-10-09（M19 交付时）补上 **`storage:`** ——
+                            //    M19 的 05-permission-matrix.md §3.2 明确写了
+                            //    「企业级角色不碰存储」，此处必须同步。
+                            //    又一次印证上面的注释：**漏列一个与通过看起来一样**。
+                            || code.startsWith("storage:"));
         }
     }
 }
