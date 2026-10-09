@@ -235,7 +235,84 @@ class NotificationConfigAggregatesTest {
         }
 
         @Test
-        @DisplayName("⚠️⚠️ IN_APP 不该有 Provider（它不经过外部服务，配了就是死配置）")
+        @DisplayName("⚠️⚠️ WEBHOOK 渠道**必须**配目标 URL（否则是一条注定失败的死配置）")
+        void webhook必须有目标() {
+            assertThatThrownBy(
+                            () ->
+                                    new NotificationProvider(
+                                            TENANT, NotificationChannel.WEBHOOK, "hook-1",
+                                            ProviderConfig.empty(), "u1", NOW))
+                    .isInstanceOf(NexoraException.class)
+                    .hasMessageContaining(NotificationProvider.WEBHOOK_URL_KEY);
+
+            assertThatThrownBy(
+                            () ->
+                                    new NotificationProvider(
+                                            TENANT, NotificationChannel.WEBHOOK, "hook-1",
+                                            new ProviderConfig(Map.of("url", "   "), null), "u1", NOW))
+                    .isInstanceOf(NexoraException.class);
+        }
+
+        @Test
+        @DisplayName("⚠️⚠️ WEBHOOK 的目标走 WebhookUrl 的第 1 道闸（非 https / 带凭据一律拒）")
+        void webhook目标过第1道闸() {
+            assertThatThrownBy(
+                            () ->
+                                    new NotificationProvider(
+                                            TENANT, NotificationChannel.WEBHOOK, "hook-1",
+                                            new ProviderConfig(Map.of("url", "http://hooks.example.com/x"), null),
+                                            "u1", NOW))
+                    .isInstanceOf(NexoraException.class);
+
+            assertThatThrownBy(
+                            () ->
+                                    new NotificationProvider(
+                                            TENANT, NotificationChannel.WEBHOOK, "hook-1",
+                                            new ProviderConfig(
+                                                    Map.of("url", "https://u:p@hooks.example.com/x"), null),
+                                            "u1", NOW))
+                    .as("带用户名密码的 URL 会进日志与审计")
+                    .isInstanceOf(NexoraException.class);
+
+            // 合法的 https 通过
+            NotificationProvider ok =
+                    new NotificationProvider(
+                            TENANT, NotificationChannel.WEBHOOK, "hook-1",
+                            new ProviderConfig(Map.of("url", "https://hooks.example.com/x"), null),
+                            "u1", NOW);
+            assertThat(ok.channel()).isEqualTo(NotificationChannel.WEBHOOK);
+        }
+
+        @Test
+        @DisplayName("⚠️ update 也要过同一道闸（不能只在新建时校验）")
+        void update也校验webhook目标() {
+            NotificationProvider p =
+                    new NotificationProvider(
+                            TENANT, NotificationChannel.WEBHOOK, "hook-1",
+                            new ProviderConfig(Map.of("url", "https://hooks.example.com/x"), null),
+                            "u1", NOW);
+
+            assertThatThrownBy(() -> p.update(ProviderConfig.empty(), "u2", NOW))
+                    .isInstanceOf(NexoraException.class);
+            assertThat(p.config().settings())
+                    .as("被拒的更新不该改到原配置")
+                    .containsEntry("url", "https://hooks.example.com/x");
+        }
+
+        @Test
+        @DisplayName("⚠️ 非 Webhook 渠道不受目标 URL 约束（email 的 settings 里有 url 也无妨）")
+        void 别的渠道不受约束() {
+            NotificationProvider p =
+                    new NotificationProvider(
+                            TENANT, NotificationChannel.EMAIL, "smtp-1",
+                            new ProviderConfig(Map.of("host", "smtp.example.com", "url", "whatever"), null),
+                            "u1", NOW);
+
+            assertThat(p.channel()).isEqualTo(NotificationChannel.EMAIL);
+        }
+
+        @Test
+        @DisplayName("⚠️ IN_APP 不该有 Provider（它不经过外部服务，配了就是死配置）")
         void 站内信不可配provider() {
             assertThatThrownBy(() -> provider(NotificationChannel.IN_APP))
                     .isInstanceOf(NexoraException.class)

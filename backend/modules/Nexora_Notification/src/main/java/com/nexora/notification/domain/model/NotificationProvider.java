@@ -33,6 +33,14 @@ public class NotificationProvider {
     /** Provider 编码上限，与库层 {@code code varchar(64)} 一致。 */
     public static final int CODE_MAX_LENGTH = 64;
 
+    /**
+     * {@code WEBHOOK} 渠道在 {@code config} 里放目标 URL 的键名。
+     *
+     * <p>⚠️ 它<strong>只在</strong> {@code WEBHOOK} 渠道有意义 ——
+     * 别的渠道的 {@code settings} 里出现 {@code url} 键不会被当成目标。
+     */
+    public static final String WEBHOOK_URL_KEY = "url";
+
     /** Provider 标识，数据库生成；新建时为 {@code null}。 */
     private Long id;
 
@@ -85,6 +93,7 @@ public class NotificationProvider {
         this.channel = channel;
         this.code = requireCode(code);
         this.config = Objects.requireNonNull(config, "配置不可为 null（无配置时用空配置）");
+        requireWebhookTarget(channel, this.config);
         this.createdBy = Objects.requireNonNull(operator, "操作人不可为空");
         this.createdAt = Objects.requireNonNull(now, "时刻不可为空");
         this.updatedBy = operator;
@@ -146,7 +155,9 @@ public class NotificationProvider {
      * @param now      时刻
      */
     public void update(ProviderConfig config, String operator, Instant now) {
-        this.config = Objects.requireNonNull(config, "配置不可为 null");
+        ProviderConfig next = Objects.requireNonNull(config, "配置不可为 null");
+        requireWebhookTarget(channel, next);
+        this.config = next;
         this.updatedBy = Objects.requireNonNull(operator, "操作人不可为空");
         this.updatedAt = Objects.requireNonNull(now, "时刻不可为空");
     }
@@ -325,6 +336,33 @@ public class NotificationProvider {
                     NotificationErrorCode.NOTIFICATION_CHANNEL_UNSUPPORTED,
                     channel + " 不经过 Provider，不应配置（那会是一条永远不会被读到的死配置）");
         }
+    }
+
+    /**
+     * 校验 {@code WEBHOOK} 渠道必须配了合法的目标 URL。
+     *
+     * <p>⚠️ 与 {@link #requireExternalChannel} 同一条理由：没有 URL 的 Webhook Provider
+     * 是<strong>永远不会成功投递</strong>的死配置 —— 而它看起来是配好的。
+     *
+     * <p>⚠️ 这里用 {@link WebhookUrl} 校验<strong>第 1 道闸</strong>（形状：https / 无凭据 / ≤512）——
+     * 第 2 道闸（解析后校验 IP）在发送适配器里，因为它需要 DNS（{@code 02} §四 第 3 条）。
+     *
+     * @param channel 渠道
+     * @param config  配置
+     * @throws NexoraException 是 Webhook 渠道但 URL 缺失或非法
+     */
+    private static void requireWebhookTarget(NotificationChannel channel, ProviderConfig config) {
+        if (channel != NotificationChannel.WEBHOOK) {
+            return;
+        }
+        String raw = config.settings().get(WEBHOOK_URL_KEY);
+        if (raw == null || raw.isBlank()) {
+            throw new NexoraException(
+                    NotificationErrorCode.NOTIFICATION_WEBHOOK_URL_INVALID,
+                    "Webhook Provider 必须在 config 里配 " + WEBHOOK_URL_KEY + "（否则是一条注定失败的死配置）");
+        }
+        // ⚠️ 构造即校验：非 https / 带用户名密码 / 超长都会在这里抛 400
+        new WebhookUrl(raw);
     }
 
     /**
