@@ -112,21 +112,41 @@ public class S3CompatibleStorageProvider implements StorageProvider {
         return new PresignedUpload(
                 presigned.url().toString(),
                 presigned.httpRequest().method().name(),
-                // ⚠️ signedHeaders() 返回 Map<String, List<String>>（HTTP 头可多值），
-                //    而客户端要的是 Map<String, String> —— 多值用逗号连接（HTTP 的合法形式）。
-                //    ⚠️ 这些头**必须原样带上**：它们是签名的一部分。
-                presigned.signedHeaders().entrySet().stream()
-                        .collect(
-                                java.util.stream.Collectors.toMap(
-                                        Map.Entry::getKey,
-                                        entry -> String.join(", ", entry.getValue()),
-                                        (a, b) -> a,
-                                        java.util.LinkedHashMap::new)),
+                clientHeaders(presigned.signedHeaders()),
                 false,
                 null,
                 null,
                 List.of(),
                 Instant.now().plus(ttl));
+    }
+
+    /**
+     * 把签名头转成「客户端要原样带上的头」。
+     *
+     * <p>⚠️⚠️ <strong>必须剔除 {@code host}</strong> —— 这是实测出来的，不是理论推断：
+     * 用真实端点跑集成测试时，{@code java.net.http.HttpClient} 直接抛
+     * {@code IllegalArgumentException: restricted header name: "host"}；
+     * 浏览器的 {@code fetch} 则把它列为 <em>forbidden header name</em> 而<strong>静默丢弃</strong>。
+     *
+     * <p>剔除它是<strong>安全</strong>的：{@code host} 由 HTTP 客户端根据 URL
+     * <strong>自动生成</strong>，值与签名时一致 —— 签名依然有效。
+     * 让调用方去设一个它无法设、也不该设的头，只会让「照着返回值原样设置」这条
+     * 最自然的用法<strong>必然失败</strong>。
+     *
+     * @param signedHeaders SDK 返回的签名头（HTTP 头可多值）
+     * @return 客户端应带的头
+     */
+    private static Map<String, String> clientHeaders(Map<String, List<String>> signedHeaders) {
+        Map<String, String> headers = new java.util.LinkedHashMap<>();
+        signedHeaders.forEach(
+                (name, values) -> {
+                    if ("host".equalsIgnoreCase(name)) {
+                        return;
+                    }
+                    // 多值用逗号连接（HTTP 的合法形式）
+                    headers.put(name, String.join(", ", values));
+                });
+        return headers;
     }
 
     // ── 分片上传 ────────────────────────────────────────────────
