@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
-import { FileDropzone, type StorageObjectView } from "@/modules/storage";
+import { FileDropzone, storageApi, type StorageObjectView } from "@/modules/storage";
 
 import {
   useDeleteRequirementAttachment,
@@ -77,6 +77,7 @@ export function RequirementAttachmentList({
   enabled,
 }: RequirementAttachmentListProps) {
   const [pendingDelete, setPendingDelete] = useState<RequirementAttachment | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const query = useRequirementAttachments(requirementId, enabled);
   const register = useRegisterRequirementAttachment(requirementId);
@@ -95,6 +96,25 @@ export function RequirementAttachmentList({
    * @param object M19 核实通过的对象快照
    * @param file   原始文件（`StorageObjectView` 里没有文件名，键里也不含它）
    */
+  /**
+   * 下载：向 M19 换一个**短时效**的预签名地址，然后让浏览器去取。
+   *
+   * ⚠️ **按 `storageKey` 换地址**（不是按对象 id）—— 本模块只存了 key
+   * （`Nexora_Storage/04-api-contract` §1.2.1）。
+   * ⚠️ **不自己 `fetch` 字节**：URL 指向对象存储的域名，
+   * 让浏览器直接下载才能用上它写死的 `Content-Disposition: attachment`。
+   */
+  const handleDownload = async (attachment: RequirementAttachment) => {
+    setDownloadError(null);
+    try {
+      const signed = await storageApi.downloadUrlByKey(attachment.storageKey, attachment.fileName);
+      // ⚠️ noopener：不让对象存储那个页面拿到本页的 window 引用
+      window.open(signed.url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setDownloadError(describeRequirementError(err));
+    }
+  };
+
   const handleUploaded = (object: StorageObjectView, file: File) => {
     register.mutate({
       fileName: file.name.slice(0, 256),
@@ -132,6 +152,10 @@ export function RequirementAttachmentList({
       {register.error !== null && register.error !== undefined ? (
         <p className="text-sm text-destructive">{describeRequirementError(register.error)}</p>
       ) : null}
+
+      {downloadError === null ? null : (
+        <p className="text-sm text-destructive">下载失败：{downloadError}</p>
+      )}
 
       <DataState
         loading={query.isLoading}
@@ -177,19 +201,13 @@ export function RequirementAttachmentList({
               </span>
 
               <span className="ml-auto flex items-center gap-1">
-                {/* 下载只在 READY 时出现。
-                    ⚠️ 尚未接通：M19 的下载端点收的是**它自己的对象 id**，
-                       而本模块只存了 storageKey（没有 id）—— 见 O-46。 */}
+                {/* 下载只在 READY 时出现 —— 未就绪时存储里还没有字节 */}
                 {attachment.uploadStatus === "READY" ? (
                   <Button
                     variant="ghost"
                     size="sm"
-                    title="下载需要 M19 签发的地址；本页尚未接通（已知缺口 O-46）"
-                    onClick={() =>
-                      window.alert(
-                        "下载尚未接通：\nM19 的下载端点按对象 id 签发地址，而本页只存了对象键。\n已登记为已知缺口 O-46。",
-                      )
-                    }
+                    title="向对象存储换一个短时效的下载地址"
+                    onClick={() => void handleDownload(attachment)}
                   >
                     <Download />
                     下载

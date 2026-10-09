@@ -80,10 +80,23 @@ export const storageApi = {
   completeMultipart: (id: number, parts: CompletedPartInput[]) =>
     api.post<StorageObjectView>(`${BASE}/${id}/complete`, { body: { parts } }),
 
-  /** 签发下载地址。 */
+  /** 签发下载地址（按**对象 id**）。 */
   downloadUrl: (id: number, fileName?: string) =>
     api.get<DownloadUrlView>(`${BASE}/${id}/download-url`, {
       query: fileName ? { fileName } : undefined,
+    }),
+
+  /**
+   * 签发下载地址（按**对象键**）—— 消费方（M07/M08/M09）用这个。
+   *
+   * ⚠️ **为什么消费方要按 key 而不是按 id**：它们只存了 `storageKey`，
+   * **不持有 M19 的对象 id**（`Nexora_Storage/04-api-contract` §1.2.1，`OPEN-DECISIONS` O-46）。
+   *
+   * ⚠️ `key` 走 **query 而不是路径** —— 含 `/` 的 key 做不了路径变量（同 §1.1）。
+   */
+  downloadUrlByKey: (key: string, fileName?: string) =>
+    api.get<DownloadUrlView>(`${BASE}/download-url`, {
+      query: fileName ? { key, fileName } : { key },
     }),
 
   /**
