@@ -1340,8 +1340,37 @@ PUT /api/v1/test-cases/{testCaseId}/links
 ```
 GET    /api/v1/test-cases/{testCaseId}/attachments
 POST   /api/v1/test-cases/{testCaseId}/attachments
+PATCH  /api/v1/test-cases/{testCaseId}/attachments/{attachmentId}   # 确认上传完成
 DELETE /api/v1/test-cases/{testCaseId}/attachments/{attachmentId}
 ```
+
+### ⚠️ 2026-10-09 补上：**确认上传完成**（`PATCH …/attachments/{attachmentId}`）
+
+**请求**：`{ "storageKey": "t1/2026/10/01J8Z9K2M4N6P8Q0R2S4T6V8W0" }`
+
+**权限点**：`testcase:attachment:add`。**响应**：空结果。
+
+⚠️ **为什么必须有它**：本节的「登记请求体」里 `storageKey` 是 `null`，
+而本节又写着「`storageKey` 由**上传完成后的确认动作**产生」——
+**那个动作此前只存在于领域层**（`TestCaseAttachment.confirm(...)` 与仓储
+`updateWithVersion` 的注释），**没有服务方法与端点**。
+结果：附件**永远停在 `PENDING`**（登记为 `OPEN-DECISIONS` **O-45**）。
+
+⚠️ **服务端不信客户端**：拿 `storageKey` 去 M19 复核两件事 ——
+① 这个键是 M19 为**本租户**签发过的（`requireIssued`）；
+② **M19 说它已核实**（查快照）。两者都过才置 `READY`。
+
+| 情况 | 结果 |
+|---|---|
+| 键不是 M19 签发的 | **400** `STORAGE_KEY_NOT_ISSUED` |
+| 键属于别的租户 | **404**（不是 403 —— 403 会外泄「这个键存在」） |
+| 对象尚未核实 | **409**（先调 M19 的 `POST /storage/objects/{id}/verify`） |
+| 附件不是 `PENDING` | **409**（`READY` 是终态） |
+
+⚠️ **M09 与 M07/M08 的一处差异**：M07/M08 **登记时就带键**，因此还能订阅
+M19 的 `StorageObjectVerifiedEvent` 兜「先登记后核实」的顺序；
+而 M09 的 `PENDING` 行**还没有键**（键正是本接口写进去的）——
+**事件无从关联**。因此 M09 只能走显式确认，且必须**先核实、后确认**。
 
 **登记请求体**：
 

@@ -198,6 +198,8 @@ class RouteRegistrationTest {
                         "PUT /api/v1/test-cases/{testCaseId}/links",
                         "GET /api/v1/test-cases/{testCaseId}/attachments",
                         "POST /api/v1/test-cases/{testCaseId}/attachments",
+                        // ⚠️ 2026-10-09 新增：确认上传完成（O-45 补的缺口）
+                        "PATCH /api/v1/test-cases/{testCaseId}/attachments/{attachmentId}",
                         "DELETE /api/v1/test-cases/{testCaseId}/attachments/{attachmentId}",
                         "PUT /api/v1/test-cases/{testCaseId}/requirement",
                         "PUT /api/v1/test-cases/{testCaseId}/task"));

@@ -2,6 +2,7 @@ package com.nexora.testcase.adapter.input.web;
 
 import com.nexora.core.common.response.Result;
 import com.nexora.core.security.RequiresPermission;
+import com.nexora.testcase.adapter.input.web.dto.ConfirmAttachmentRequest;
 import com.nexora.testcase.adapter.input.web.dto.LinkRequirementRequest;
 import com.nexora.testcase.adapter.input.web.dto.LinkTaskRequest;
 import com.nexora.testcase.adapter.input.web.dto.RegisterAttachmentRequest;
@@ -23,6 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -178,6 +180,31 @@ public class TestCaseCollaborationController {
             @PathVariable long testCaseId,
             @Valid @RequestBody RegisterAttachmentRequest request) {
         return Result.success(attachmentService.register(testCaseId, request.toCommand()));
+    }
+
+    /**
+     * 确认附件上传完成（{@code PENDING → READY}）。
+     *
+     * <p>⚠️ <strong>2026-10-09 新增</strong>：补上契约 §7.4 里一直缺失的「确认动作」
+     * （{@code OPEN-DECISIONS} O-45）。此前附件**永远停在 {@code PENDING}**。
+     *
+     * <p>⚠️ 服务端会拿 {@code storageKey} 去 M19 复核（签发过 + 已核实），
+     * **不信**客户端说「传完了」。
+     *
+     * @param testCaseId   用例标识
+     * @param attachmentId 附件标识
+     * @param request      请求（只带 {@code storageKey}）
+     * @return 空结果
+     */
+    @Operation(summary = "确认附件上传完成（服务端向对象存储复核）")
+    @RequiresPermission("testcase:attachment:add")
+    @PatchMapping("/attachments/{attachmentId}")
+    public Result<Void> confirmAttachment(
+            @PathVariable long testCaseId,
+            @PathVariable long attachmentId,
+            @Valid @RequestBody ConfirmAttachmentRequest request) {
+        attachmentService.confirm(testCaseId, attachmentId, request.toCommand());
+        return Result.success();
     }
 
     /**

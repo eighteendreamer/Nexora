@@ -2,6 +2,7 @@ package com.nexora.testcase.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.testcase.application.command.ConfirmAttachmentCommand;
 import com.nexora.testcase.application.command.DeleteAttachmentCommand;
 import com.nexora.testcase.application.command.RegisterAttachmentCommand;
 import com.nexora.testcase.domain.TestCaseErrorCode;
@@ -9,6 +10,8 @@ import com.nexora.testcase.domain.event.TestCaseAttachmentAddedEvent;
 import com.nexora.testcase.domain.model.TestCase;
 import com.nexora.testcase.domain.model.TestCaseAttachment;
 import com.nexora.testcase.domain.repository.TestCaseAttachmentRepository;
+import com.nexora.storage.api.StorageFacade;
+import com.nexora.storage.api.StorageObjectSnapshot;
 import com.nexora.testcase.infrastructure.TestCaseSettings;
 import java.time.Instant;
 import java.util.List;
@@ -39,6 +42,7 @@ public class TestCaseAttachmentCommandService {
     private final TestCaseWriteSupport writeSupport;
     private final TestCaseAttachmentRepository attachmentRepository;
     private final TestCaseSettings settings;
+    private final StorageFacade storageFacade;
 
     /**
      * 构造服务。
@@ -47,16 +51,19 @@ public class TestCaseAttachmentCommandService {
      * @param writeSupport         写操作公共动作
      * @param attachmentRepository 附件仓储
      * @param settings             本模块配置（附件大小上限）
+     * @param storageFacade        M19 的对象存储门面（只用于 {@code requireIssued} / 快照）
      */
     public TestCaseAttachmentCommandService(
             TestCaseAccessGuard guard,
             TestCaseWriteSupport writeSupport,
             TestCaseAttachmentRepository attachmentRepository,
-            TestCaseSettings settings) {
+            TestCaseSettings settings,
+            StorageFacade storageFacade) {
         this.guard = guard;
         this.writeSupport = writeSupport;
         this.attachmentRepository = attachmentRepository;
         this.settings = settings;
+        this.storageFacade = storageFacade;
     }
 
     /**
@@ -103,6 +110,81 @@ public class TestCaseAttachmentCommandService {
                 saved.fileName(),
                 Instant.now())));
         return saved.id();
+    }
+
+    /**
+     * 确认附件上传完成（{@code PATCH /api/v1/test-cases/{id}/attachments/{attachmentId}}）。
+     *
+     * <p>⚠️ <strong>2026-10-09 新增</strong>：补上 {@code 04-api-contract} §7.4 里
+     * <strong>一直缺失的「确认动作」</strong>（登记为 {@code OPEN-DECISIONS} O-45）。
+     * 领域层的 {@link TestCaseAttachment#confirm} 与仓储的 {@code updateWithVersion}
+     * 注释里都写着它的存在，只是<strong>没有服务方法与端点</strong> ——
+     * 于是附件永远停在 {@code PENDING}。
+     *
+     * <h2>⚠️⚠️ 「客户端说完成了」不是证据</h2>
+     * <p>本方法<strong>不信</strong>客户端提交的键，而是：
+     * <ol>
+     *   <li>调 {@link StorageFacade#requireIssued} —— 键必须是 M19 为<strong>本租户</strong>
+     *       签发过的（否则客户端可以填别的租户的键）；</li>
+     *   <li>查一次快照 —— <strong>只有 M19 说已核实</strong>才置 {@code READY}。</li>
+     * </ol>
+     * 少了第 2 步，附件会在「存储里没有字节」的情况下被标成就绪，而
+     * <strong>下载时才发现是坏的</strong>。
+     *
+     * <h2>⚠️ 为什么不用 M19 的事件订阅</h2>
+     * <p>M07/M08 靠「按 {@code storage_key} 置位」的订阅者兜「先登记后核实」的顺序，
+     * 而本模块的 {@code PENDING} 行<strong>还没有键</strong>（键正是本方法写进去的）——
+     * 事件<strong>无从关联</strong>。因此 M09 只能走显式确认，
+     * 且必须<strong>先核实、后确认</strong>。
+     *
+     * @param testCaseId   用例标识
+     * @param attachmentId 附件标识
+     * @param command      确认命令（只带 {@code storageKey}）
+     * @throws NexoraException 不可见（404）／容器已归档或角色不足（403）／
+     *                         附件不存在（404）／键不是 M19 签发的（400/404）／
+     *                         键指向的对象尚未核实（409）／状态不是 {@code PENDING}（409）
+     */
+    @Transactional
+    public void confirm(long testCaseId, long attachmentId, ConfirmAttachmentCommand command) {
+        long tenantId = guard.tenantId();
+        TestCase testCase = guard.requireWritableTestCase(testCaseId).testCase();
+
+        TestCaseAttachment attachment = attachmentRepository.findById(tenantId, attachmentId)
+                .orElseThrow(() -> new NexoraException(
+                        TestCaseErrorCode.TEST_CASE_ATTACHMENT_NOT_FOUND,
+                        "附件不存在或无权访问：" + attachmentId));
+        if (attachment.testCaseId() != testCase.id()) {
+            throw new NexoraException(
+                    TestCaseErrorCode.TEST_CASE_ATTACHMENT_NOT_FOUND,
+                    "附件不属于该用例：" + attachmentId);
+        }
+
+        String storageKey = command.storageKey();
+        // ① 键必须是 M19 为本租户签发过的（未签发 400 / 别的租户 404 / 已删除 409）
+        storageFacade.requireIssued(storageKey, tenantId);
+
+        // ② ⚠️ 只有 M19 说「已核实」才置 READY —— 客户端说了不算
+        boolean verified = storageFacade
+                .findSnapshot(tenantId, storageKey)
+                .map(StorageObjectSnapshot::isReady)
+                .orElse(false);
+        if (!verified) {
+            throw new NexoraException(
+                    TestCaseErrorCode.TEST_CASE_ATTACHMENT_NOT_WRITABLE,
+                    "对象尚未核实通过，请先调 M19 的 POST /storage/objects/{id}/verify");
+        }
+
+        // ③ 领域层置位（PENDING → READY，并写入 storageKey）
+        attachment.confirm(storageKey, guard.operator(), Instant.now());
+        attachmentRepository
+                .updateWithVersion(attachment)
+                .orElseThrow(() -> new NexoraException(
+                        TestCaseErrorCode.TEST_CASE_ATTACHMENT_NOT_WRITABLE,
+                        "附件已被他人修改，请刷新后重试：" + attachmentId));
+
+        writeSupport.audit(testCaseId, "testcase.attachment.confirm", false,
+                "asRole=" + guard.roleOf(testCase.projectId())
+                        + "; attachmentId=" + attachmentId + "; key=" + storageKey);
     }
 
     /**

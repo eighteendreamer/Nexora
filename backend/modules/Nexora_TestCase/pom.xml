@@ -86,6 +86,17 @@
       <artifactId>Nexora_Task</artifactId>
     </dependency>
     <!--
+      M19 Nexora_Storage：**确认附件上传时必须调 StorageFacade**
+      （Nexora_Storage/01-module-design.md D3）。
+
+      ⚠️ 只依赖它的 `api` 包 —— 不得引用 domain.model / 仓储。
+      ⚠️ 不加这条依赖的话，附件永远停在 PENDING（此前就是如此，见 O-45）。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Storage</artifactId>
+    </dependency>
+    <!--
       **刻意不依赖 M03 iam**：权限点判定走 Core 的 @RequiresPermission
       （05-permission-matrix.md §1.1 已写明 M09 不直接调 IAM 的任何门面）。
       **刻意不依赖 M05 audit**（01-module-design.md §10.1）：

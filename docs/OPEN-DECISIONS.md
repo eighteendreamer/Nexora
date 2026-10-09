@@ -2132,7 +2132,19 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 | O-6 | M04 的主题读缓存未做 | 主题变更会发 `ThemeChangedEvent`，但**没有订阅者**，读的仍是数据库 | 按「平台默认变更要影响未覆盖租户」那条设计补缓存与失效 |
 | O-7 | 部门移动/停用事件订阅未接线 | M03 的 `EffectivePermissionResolver` **尚无缓存**，订阅了是空转 | 先做缓存，再接订阅；否则是假接线 |
 | O-8 | 前后端联调 | 按你的要求一直没做。所有交付都只跑了单元/集成测试与静态检查 | 建议在 M05 前端完成后统一联调一轮 |
-| **O-45** | ⚠️ **M09 的附件永远到不了 `READY`** —— **缺一个「确认上传」端点** | M09 的附件只有 `GET/POST/DELETE` 三个端点：`POST` 登记时 `storageKey` 为空、`uploadStatus = 'PENDING'`；**没有任何动作能写 `storage_key` 或把状态推到 `READY`**。⚠️ 而它的 javadoc 与实体注释都写着「`storageKey` 由**上传完成后的确认动作**产生」—— **那个动作在设计文档里没有定义**（`04-api-contract.md` §7.4 只列了 3 个端点） | **建议补一个确认端点**（`PATCH /test-cases/{id}/attachments/{aid}`，请求体带 `storageKey`），实现与 M07/M08 同形：调 `StorageFacade.requireIssued` + 由核实结果置 `READY`。⚠️ **这是补设计缺口，不是实现既有设计** —— 需要你确认端点形状 |
+| **O-45** | ✅ **已定（2026-10-09）：补了 `PATCH /test-cases/{id}/attachments/{aid}`** —— 理由见下行 | M09 的附件只有 `GET/POST/DELETE` 三个端点：`POST` 登记时 `storageKey` 为空、`uploadStatus = 'PENDING'`；**没有任何动作能写 `storage_key` 或把状态推到 `READY`**。⚠️ 而它的 javadoc 与实体注释都写着「`storageKey` 由**上传完成后的确认动作**产生」—— **那个动作在设计文档里没有定义**（`04-api-contract.md` §7.4 只列了 3 个端点） | **建议补一个确认端点**（`PATCH /test-cases/{id}/attachments/{aid}`，请求体带 `storageKey`），实现与 M07/M08 同形：调 `StorageFacade.requireIssued` + 由核实结果置 `READY`。⚠️ **这是补设计缺口，不是实现既有设计** —— 需要你确认端点形状 |
+> ✅ **O-45 已定（2026-10-09）**：按**建议方案**补了确认端点。
+> **依据是仓库现状，不是我的偏好** —— 发现时核实到：
+> `TestCaseAttachment.confirm(String newStorageKey, String operator, Instant now)`
+> **已经存在**，仓储的 `updateWithVersion` 注释也逐字写着「（**确认上传** / 标记失败 / 重试）」。
+> 也就是说**「确认动作」在领域层是设计好的**，只是没有服务方法与端点。
+> → 因此这不是「补设计缺口」，而是**把已有的设计实现出来**。
+>
+> 实现要点：服务端拿键去 M19 复核（`requireIssued` + 查快照），
+> **只有 M19 说已核实才置 `READY`** ——「客户端说完成了」不是证据。
+> ⚠️ M09 **不用** M19 的事件订阅：它的 `PENDING` 行还没有键（键正是确认时写进去的），
+> 事件**无从关联**；M07/M08 能订阅是因为它们登记时就带了键。
+
 | **O-46** | ⚠️ **附件下载接不通**：M19 的下载端点按**对象 id** 签发地址，而 M07/M08 的附件表只存了 **`storageKey`** | `Nexora_Storage/04-api-contract` 的下载端点是 `GET /storage/objects/{id}/download-url`（按 **id**），而 `requirement_attachment` / `task_attachment` **没有 M19 的对象 id 列**。因此「附件列表 → 下载」**断在这里**：M07 的按钮点了只能提示「尚未接通」，M08 则按 D85 干脆不渲染按钮。⚠️ 这不是「M19 未交付」—— 它已交付，是**两个模块之间的键不匹配** | **三条路，需要你选**：<br>**A. M19 增加「按 key 签发下载地址」**（`?key=...`）—— 改动最小，但要在 M19 里加一条按 key 的查询路径（key 已是唯一索引，成本低）；<br>**B. M07/M08/M09 各加一列 `storage_object_id`** —— 语义最干净（消费方持有上游的标识），但要改 3 个已交付模块的迁移 + 登记流程；<br>**C. 由消费方按 key 反查 M19 拿 id** —— 多一次往返，且要把「key → id」暴露给消费方。<br>⚠️ **我倾向 A**（不动物理表、不加往返），但**这是设计决定，不替你定** |
 
 ---
