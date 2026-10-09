@@ -21,5 +21,39 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+
+    <!--
+      Email 渠道的发送栈（Apache-2.0，由 Spring Boot 的 BOM 托管）。
+      ⚠️ 它封装的是 Jakarta Mail，而 Jakarta Mail 本身是 **EPL-2.0 / GPL-2.0+CE 双许可** ——
+      EPL-2.0 是弱 copyleft，本项目可用；**已记录进 08-reference-projects**（§53 要求记 License）。
+    -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-mail</artifactId>
+    </dependency>
+
+    <!-- 测试：JUnit 5 + AssertJ + Mockito（与 M07–M19 同一份声明） -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <!--
+      ⚠️ 集成测试的**投递目标**（`00-scope` D2 的判定实验）。
+
+      本机**没有 SMTP**（2026-10-09 实测），而用户偏好是「不要重复拉镜像/起容器」——
+      因此用**进程内**的 SMTP 桩，而不是 MailHog/Mailpit 容器。
+
+      ⚠️ **为什么先做判定实验**：M19 的 `adobe/S3Mock` 是「最新稳定版」，
+      却**面向 Spring Boot 3**，在本项目（Boot 4）下 `NoClassDefFoundError`。
+      「最新稳定版」≠「能和我的框架共存」（`MEMORY.md` 2.9）。
+    -->
+    <dependency>
+      <groupId>com.icegreen</groupId>
+      <artifactId>greenmail-junit5</artifactId>
+      <version>2.1.3</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>
