@@ -1,6 +1,7 @@
 package com.nexora.core.security;
 
 import cn.dev33.satoken.stp.StpUtil;
+import java.util.OptionalLong;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,5 +37,40 @@ public class CurrentOperatorResolver {
     public String resolve() {
         Object loginId = StpUtil.getLoginIdDefaultNull();
         return loginId == null ? ANONYMOUS : String.valueOf(loginId);
+    }
+
+    /**
+     * 解析当前登录用户的<strong>账号 id</strong>（数值）。
+     *
+     * <h2>⚠️ 为什么需要它（而 {@link #resolve()} 不够）</h2>
+     * <p>{@code resolve()} 返回的是<strong>字符串</strong>，且未登录时是 {@code "anonymous"} ——
+     * 它适合写审计（「谁操作的」），<strong>不适合</strong>做数据库过滤条件：
+     * 有一类端点的<strong>唯一</strong>防线就是「按当前用户过滤」
+     * （M20 的收件箱：它<strong>没有权限点</strong>，漏掉过滤 = 任何人能读全租户的通知）。
+     * 那种地方需要的是一个<strong>类型正确</strong>的 id，而不是一个可能是
+     * {@code "anonymous"} 的字符串。
+     *
+     * <p>⚠️ 登录 id 就是用户 id：M03 的登录流程是 {@code StpUtil.login(user.getId())}
+     * （已核实）—— 因此这里不需要再查一次 IAM。
+     *
+     * <p>⚠️ <strong>本方法是本平台解析「当前用户 id」的唯一实现</strong>：
+     * 各模块自己 {@code Long.parseLong(resolver.resolve())} 会把
+     * 「未登录时是 {@code anonymous}」这个分支漏在每一处。
+     *
+     * @return 账号 id；未登录或登录 id 不是数值时返回空
+     */
+    public OptionalLong userId() {
+        Object loginId = StpUtil.getLoginIdDefaultNull();
+        if (loginId == null) {
+            return OptionalLong.empty();
+        }
+        try {
+            return OptionalLong.of(Long.parseLong(String.valueOf(loginId)));
+        } catch (NumberFormatException ex) {
+            // ⚠️ 登录 id 不是数值 = 会话里的身份形态与预期不符（例如被外部塞了非数值 id）。
+            //    这里**返回空**而不是抛异常：调用方（如收件箱）应当给出 401，
+            //    而那需要它自己决定「未登录」的语义。
+            return OptionalLong.empty();
+        }
     }
 }

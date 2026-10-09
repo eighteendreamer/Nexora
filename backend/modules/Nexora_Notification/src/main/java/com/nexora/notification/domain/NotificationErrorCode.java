@@ -87,6 +87,15 @@ public enum NotificationErrorCode implements NexoraError {
             "NOTIFICATION_CATEGORY_INVALID", "偏好分类格式非法", HttpStatus.BAD_REQUEST),
 
     // ── Provider ──────────────────────────────────────────────
+    /**
+     * Provider 不存在（<strong>或不属于本租户</strong>）。
+     *
+     * <p>⚠️ <strong>2026-10-09 补</strong>：初稿的清单里没有它，而实现端点 14（更新 Provider）时
+     * 必须区分「不存在」（404）与「渠道不支持」（400）—— 复用后者会让调用方
+     * 拿着一个<strong>错误的码</strong>去排查。
+     */
+    NOTIFICATION_PROVIDER_NOT_FOUND(
+            "NOTIFICATION_PROVIDER_NOT_FOUND", "Provider 不存在", HttpStatus.NOT_FOUND),
     /** 该渠道没有启用的 Provider。 */
     NOTIFICATION_PROVIDER_NOT_CONFIGURED(
             "NOTIFICATION_PROVIDER_NOT_CONFIGURED", "该渠道尚未配置可用的 Provider", HttpStatus.CONFLICT),

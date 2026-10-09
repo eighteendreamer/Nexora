@@ -214,6 +214,7 @@ PUT /api/v1/notification-preferences
 | `NOTIFICATION_WEBHOOK_URL_INVALID` | 400 | 不是 `https://` / 带用户名密码 / 超长 |
 | `NOTIFICATION_WEBHOOK_TARGET_BLOCKED` | 400 | ⚠️ 解析后的 IP 落在**私网/回环/链路本地**段（`01` D105 第 2 道闸） |
 | `NOTIFICATION_VERSION_CONFLICT` | 409 | 乐观锁冲突 |
+| `NOTIFICATION_PROVIDER_NOT_FOUND` | 404 | Provider 不存在或不属于本租户 |
 | `NOTIFICATION_STATUS_INVALID` | 409 | 通知状态不允许该流转（`02` §3.3） |
 | `NOTIFICATION_DELIVERY_STATUS_INVALID` | 409 | 投递状态不允许该流转（`02` §3.3 的 10 条非法边） |
 | `NOTIFICATION_CONTENT_INVALID` | 400 | 标题或正文为空 |
@@ -223,6 +224,9 @@ PUT /api/v1/notification-preferences
 
 > ⚠️ **`CONFIRMATION_REQUIRED` 是平台级 code**（`CommandSupport.requireConfirmed` 抛的就是它）——
 > 与 M08/M09/M10/M11/M19 同一个，**复用**。
+
+> ⚠️ **2026-10-09 实现命令服务时又补了 1 个**：`NOTIFICATION_PROVIDER_NOT_FOUND`（404）——
+> 端点 14（更新 Provider）必须区分「不存在」与「渠道不支持」，而初稿只有后者。
 
 > ⚠️⚠️ **2026-10-09 实现领域层时补了 5 个码**（初稿漏了它们）：
 > `NOTIFICATION_STATUS_INVALID` / `NOTIFICATION_DELIVERY_STATUS_INVALID` /
