@@ -2066,9 +2066,13 @@ O-31 是 `Boolean` 拆箱 NPE 把 428 变成 500；本条是查询不存在的�
 >
 > - **M07 / M08 / M09 三个已交付模块都有附件功能**（涉及附件文件数 22 + 22 + 24 = **68 个**），
 >   端点只有「列表 / **登记元数据** / **更新上传状态** / 删除」—— **没有上传、没有预签名**；
-> - 三张表的 `storage_key` 都是 `NOT NULL` 且格式受约束（`^[A-Za-z0-9][A-Za-z0-9/_.-]{0,510}$`），
->   而**没有任何代码把字节写进去**；
-> - `uploadStatus` 的 `PENDING` **永远不会变成 `UPLOADED`**。
+> - ⚠️ **2026-10-09 更正**：原文写「三张表的 `storage_key` 都是 `NOT NULL` 且格式受约束」——
+>   **对 M09 不成立**。实测：`requirement_attachment` 与 `task_attachment` 是 `NOT NULL`，
+>   而 `test_case_attachment.storage_key` **可空**
+>   （带 `CHECK (upload_status <> 'READY' OR storage_key IS NOT NULL)`）——
+>   那是**刻意**的（M09 的设计是「登记时为空、由确认动作产生」）。
+>   **结论（M19 必须先做）仍然对，但这条理由对 M09 不成立**（`MEMORY.md` 1.16）；
+> - 三张表都**没有任何代码把字节写进去**；`uploadStatus` 的 `PENDING` **永远不会变成 `READY`**。
 >
 > → **本模块不是「P2 的第一个」，而是「P1 三个模块的收尾」。**
 >
@@ -2128,6 +2132,7 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 | O-6 | M04 的主题读缓存未做 | 主题变更会发 `ThemeChangedEvent`，但**没有订阅者**，读的仍是数据库 | 按「平台默认变更要影响未覆盖租户」那条设计补缓存与失效 |
 | O-7 | 部门移动/停用事件订阅未接线 | M03 的 `EffectivePermissionResolver` **尚无缓存**，订阅了是空转 | 先做缓存，再接订阅；否则是假接线 |
 | O-8 | 前后端联调 | 按你的要求一直没做。所有交付都只跑了单元/集成测试与静态检查 | 建议在 M05 前端完成后统一联调一轮 |
+| **O-45** | ⚠️ **M09 的附件永远到不了 `READY`** —— **缺一个「确认上传」端点** | M09 的附件只有 `GET/POST/DELETE` 三个端点：`POST` 登记时 `storageKey` 为空、`uploadStatus = 'PENDING'`；**没有任何动作能写 `storage_key` 或把状态推到 `READY`**。⚠️ 而它的 javadoc 与实体注释都写着「`storageKey` 由**上传完成后的确认动作**产生」—— **那个动作在设计文档里没有定义**（`04-api-contract.md` §7.4 只列了 3 个端点） | **建议补一个确认端点**（`PATCH /test-cases/{id}/attachments/{aid}`，请求体带 `storageKey`），实现与 M07/M08 同形：调 `StorageFacade.requireIssued` + 由核实结果置 `READY`。⚠️ **这是补设计缺口，不是实现既有设计** —— 需要你确认端点形状 |
 
 ---
 

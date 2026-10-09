@@ -62,6 +62,20 @@ public class TaskAttachmentRepositoryImpl implements TaskAttachmentRepository {
     }
 
     @Override
+    public int updateStatusByStorageKey(long tenantId, String storageKey, UploadStatus status) {
+        // ⚠️ 与 updateStatus 同一个形状，只是把「按 id」换成「按 storage_key」——
+        //    事件载荷里只有 key（Nexora_Storage/06-event-contract.md §3.1）。
+        //    ⚠️ 天然幂等：重复执行时第二次影响 0 行（§6.3）。
+        TaskAttachmentEntity patch = new TaskAttachmentEntity();
+        patch.setUploadStatus(status.name());
+        patch.setUpdatedAt(Instant.now());
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(TASK_ATTACHMENT_ENTITY.TENANT_ID.eq(tenantId))
+                .and(TASK_ATTACHMENT_ENTITY.STORAGE_KEY.eq(storageKey));
+        return taskAttachmentMapper.updateByQuery(patch, true, wrapper);
+    }
+
+    @Override
     public int delete(long tenantId, long id) {
         QueryWrapper wrapper = QueryWrapper.create()
                 .where(TASK_ATTACHMENT_ENTITY.TENANT_ID.eq(tenantId))

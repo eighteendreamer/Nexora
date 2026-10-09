@@ -57,6 +57,10 @@ class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
     @Autowired
     private ProjectRepository projectRepository;
 
+    /** 直接插 M19 的 {@code platform.storage_object}（见 {@link #签发一个已核实的键()}）。 */
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     private long projectId;
 
     /**
@@ -292,14 +296,23 @@ class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         建立已登录会话(TENANT_ID, "TENANT_OWNER");
         long taskId = 建任务("附件宿主", "TASK", null);
 
+        // ⚠️⚠️ 2026-10-09：登记前**必须**先有一个「M19 为本租户签发过的键」——
+        //    否则 requireIssued 会 400（Nexora_Storage/01-module-design D3）。
+        //    这里直接插一行 storage_object（集成测试里 provider 未配置，
+        //    走不了 POST /storage/uploads），并把状态置成 READY ——
+        //    于是「登记时查快照」那条路径会把附件直接置为 READY。
+        String storageKey = 签发一个已核实的键();
+
+        // ⚠️ 刻意**不传 uploadStatus**：READY 由 M19 的核实结果驱动，
+        //    客户端传 READY 现在是 400（自证清白的口子已关）。
         perform(post("/api/v1/tasks/" + taskId + "/attachments")
                         .header("X-Tenant-Id", String.valueOf(TENANT_ID))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"fileName":"safari-blank.png","fileSize":204800,
                                  "contentType":"image/png",
-                                 "storageKey":"tasks/1/safari-blank.png","uploadStatus":"READY"}
-                                """))
+                                 "storageKey":"%s"}
+                                """.formatted(storageKey)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.fileName").value("safari-blank.png"))
                 .andExpect(jsonPath("$.data.uploadStatus").value("READY"))
@@ -311,6 +324,34 @@ class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].fileName").value("safari-blank.png"))
                 .andExpect(jsonPath("$.data[0].fileSize").value(204800));
+    }
+
+    /**
+     * 直接插一行 M19 的 {@code platform.storage_object}，模拟「已签发且已核实」。
+     *
+     * <p>⚠️ 为什么走原生 SQL：集成测试里 {@code nexora.storage.enabled} 是 false
+     * （本机没有配置对象存储端点），于是 {@code POST /storage/uploads} 会 503 ——
+     * 那样就永远签不出键。**这是「测试环境的能力缺口」，不是被测代码的问题。**
+     *
+     * <p>⚠️ 先 DELETE 再 INSERT：本类可能在同一个库上跑多次，
+     * 而 {@code uk_storage_object_key} 是租户内唯一的。
+     *
+     * @return 键（形状 {@code t{tenantId}/{yyyy}/{MM}/{26 位 ULID}}）
+     */
+    private String 签发一个已核实的键() {
+        String key = "t" + TENANT_ID + "/2026/10/01J8Z9K2M4N6P8Q0R2S4T6V8W0";
+        jdbcTemplate.update(
+                "DELETE FROM platform.storage_object WHERE tenant_id = ? AND object_key = ?",
+                TENANT_ID, key);
+        jdbcTemplate.update(
+                "INSERT INTO platform.storage_object"
+                        + " (tenant_id, object_key, status, declared_size, size, content_type,"
+                        + "  etag, upload_id, created_by, created_at, verified_at, deleted_at,"
+                        + "  expires_at, version)"
+                        + " VALUES (?, ?, 'READY', 204800, 204800, 'image/png',"
+                        + "  '\"etag\"', NULL, 'integration-test', now(), now(), NULL, NULL, 0)",
+                TENANT_ID, key);
+        return key;
     }
 
     @Test

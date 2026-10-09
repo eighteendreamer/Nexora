@@ -57,6 +57,18 @@
       <artifactId>Nexora_System</artifactId>
     </dependency>
     <!--
+      M19 Nexora_Storage：**登记附件时必须调 StorageFacade.requireIssued(key, tenantId)**
+      （Nexora_Storage/01-module-design.md D3，与 M07 同一处改造）。
+
+      ⚠️ 只依赖它的 `api` 包与 `domain.event` 包 —— 不得引用 domain.model / 仓储。
+      ⚠️ 不加这条依赖的话，附件登记的 `storageKey` 是**客户端自选**的：
+      客户端可以填 `t{其它租户}/...`，而登记**不校验**它、**且不报错**。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Storage</artifactId>
+    </dependency>
+    <!--
       M07 requirement.api：RequirementQueryFacade + RequirementSnapshot。
       任务可以关联需求（04-api-contract.md §8），关联前要校验「需求存在、可见、
       同项目、可写」——这些判定全在 M07 的门面里，M08 只编排不重算。

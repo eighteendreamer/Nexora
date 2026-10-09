@@ -1024,8 +1024,8 @@ POST /api/v1/tasks/{taskId}/attachments
   "fileName": "safari-blank.png",
   "fileSize": 204800,
   "contentType": "image/png",
-  "storageKey": "tasks/12345/safari-blank.png",
-  "uploadStatus": "READY"
+  "storageKey": "t1/2026/10/01J8Z9K2M4N6P8Q0R2S4T6V8W0",
+  "uploadStatus": null
 }
 ```
 
@@ -1035,12 +1035,25 @@ POST /api/v1/tasks/{taskId}/attachments
 |---|---|---|
 | `fileName` | 不含 `/` `\` 与 `..` | `TASK_ATTACHMENT_NAME_INVALID`（库层 CHECK 兜底） |
 | `fileSize` | `(0, 20MB]`（配置上限） | `TASK_ATTACHMENT_TOO_LARGE` |
-| `storageKey` | 字符集 `[A-Za-z0-9/_.-]`、**不含 `:`**（不是 URL） | `TASK_ATTACHMENT_KEY_INVALID` |
-| `uploadStatus` | `PENDING`/`READY`/`FAILED` | `TASK_ATTACHMENT_STATUS_INVALID` |
+| `storageKey` | 字符集 `[A-Za-z0-9/_.-]`、**不含 `:`**（不是 URL）；⚠️ **且必须是 M19 为本租户签发过的** | `TASK_ATTACHMENT_KEY_INVALID`；⚠️ 未签发 **400** / 别的租户 **404** |
+| `uploadStatus` | ⚠️ **只接受 `PENDING` / `FAILED`**（`READY` → **400**） | `TASK_ATTACHMENT_STATUS_INVALID` |
 
-> **`storageKey` 由谁生成**：**M19 Storage 未交付**，因此第一阶段**由前端/调用方传入**
-> （与 M07 的 `requirement_attachment` 相同做法）。**M19 交付后应改为后端生成**——
-> 登记为跨模块待办。
+> ✅ **2026-10-09 更新 —— `storageKey` 改为 M19 <u>服务端预分配</u>**（M19 的 D2
+> 裁决了 M07 的 D67，M08 同办）。原稿写的是「M19 未交付，第一阶段由前端/调用方传入」，
+> 现在 M19 已交付，该待办已关闭。
+>
+> **登记时本模块做三件事**：
+> ① 校验键**形态**（值对象）；② 调 `StorageFacade.requireIssued(key, tenantId)`
+> 校验**「这个键是不是 M19 为本租户签发的」**；③ 查一次快照 ——
+> **已核实则直接登记为 `READY`**。
+>
+> ⚠️ **`uploadStatus` 不再接受 `READY`**：客户端能报 `READY` 就是「自证清白」
+> （前端报了就绪、实际没上传 → 列表显示可下载、点开 404）。
+> 「已就绪」只能由 M19 的核实结果驱动 —— 登记时的快照，或
+> `StorageObjectEventListener` 收到的事件。
+> 客户端仍可报 `FAILED`（它知道得比服务端多：网络断了）。
+>
+> ⚠️ **快照优先于客户端自述**：若 M19 说对象已核实，客户端报什么都不该覆盖那个事实。
 
 ### 7.2 删除附件（**高危**）
 
@@ -1533,7 +1546,7 @@ public enum TaskApiErrorCode implements NexoraError {
 | **D58** | `TaskQueryFacade` 加 `findByRequirement` 与 `workLogsOf` 两个方法（M07 未预留） | 采用（§13.1）；**M09/M13 交付前先交付这两个方法，避免它们直读表** |
 | **D59** | 变更记录不提供「还原历史版本」能力 | 采用（§10.1） |
 | **D60** | 35 个端点是否过多（M07 是 31 个） | 接受。多出的是「改类型」独立端点、`issues` 别名、看板、树、标签两个、工时四个 |
-| **D61** | `storageKey` 第一阶段由调用方传入（M19 未交付） | 接受；登记跨模块待办 |
+| **D61** | ~~`storageKey` 第一阶段由调用方传入（M19 未交付）~~ ✅ **2026-10-09 已由 M19 裁决并落地：服务端预分配**（`Nexora_Storage/01-module-design.md` D2）。登记时调 `StorageFacade.requireIssued(key, tenantId)`；`uploadStatus` 不再接受客户端报 `READY`（§7.1） | ~~接受；登记跨模块待办~~ → **已关闭** |
 | **D62** | 全部 35 个端点的路径参数用描述性命名 | 采用（§1.10）；`09-test-plan.md` §4.4 加架构测试 |
 
 ---
