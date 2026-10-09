@@ -148,6 +148,10 @@ CREATE TABLE platform.notification (
     status           varchar(16)  NOT NULL,
     -- ⚠️ 被偏好拦掉的渠道数（02 §3.4）：让界面能说清「你关掉了邮件，所以只发了站内信」
     suppressed_count int          NOT NULL DEFAULT 0,
+    -- ⚠️ 2026-10-09 补：In-App 收件箱需要**已读/未读**（写 04-api-contract 时才发现 02 漏了它）。
+    --    ⚠️ 放在本表而不是另建一张表：本表**本来就是「某个人的一条通知」**
+    --    （`recipient_user_id` 在这），已读是它的属性，不是另一件事。
+    read_at          timestamptz,
     version          bigint       NOT NULL DEFAULT 0,
     created_at       timestamptz  NOT NULL DEFAULT now(),
     created_by       varchar(64),
@@ -233,3 +237,6 @@ CREATE INDEX idx_notification_inbox
     ON platform.notification (tenant_id, recipient_user_id, id DESC);
 -- ③ 按状态筛选（列表页）
 CREATE INDEX idx_notification_status ON platform.notification (tenant_id, status, id DESC);
+-- ④ **未读计数**（顶栏红点）：只扫未读行 —— 已读的行会持续增长，全表索引会越来越慢
+CREATE INDEX idx_notification_unread
+    ON platform.notification (tenant_id, recipient_user_id) WHERE read_at IS NULL;

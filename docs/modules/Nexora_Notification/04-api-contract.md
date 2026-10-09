@@ -1,0 +1,241 @@
+# Nexora_Notification　M20　API 契约
+
+> 承接 `00-scope.md`（D1–D8）、`01-module-design.md`（D101–D109）、`02-domain-model.md`。
+> 依据实施文档 **§44**（API 规范：`/api/v1/{module}/...`）、**§45**（返回规范）。
+> ⚠️ §30 **没有给接口清单**（与 §29 给了 M19 五个接口不同），因此本清单是**本模块定的**。
+
+---
+
+## 一、通用约定（§44 的落点）
+
+| 项 | 约定 |
+|---|---|
+| 前缀 | `/api/v1/notifications`（收件箱）与 `/api/v1/notification-<资源>`（管理） |
+| 信封 | `Result<T>`（`{code, message, data, traceId}`）—— **平台统一，本模块不另造** |
+| 分页 | `PageResult<T>`（`{records, page, pageSize, total}`）—— ⚠️ **不是 `PageSlice`**，那是内部类型 |
+| 租户 | 从**服务端上下文**取，**不接受客户端传 `tenantId`** |
+| 鉴权 | 走平台的权限拦截器（`@RequiresPermission`） |
+| 审计 | 见 `01` D106 的分工表 |
+
+### 1.1 ⚠️ 「自己的收件箱」没有权限点 —— 它是**登录用户的固有能力**
+
+收件箱的五个端点**不标 `@RequiresPermission`**，但**必须**在服务端强制
+`recipient_user_id = 当前用户`。
+
+⚠️ **为什么不造一个 `notification:inbox`**：它会是**死配置**（`00-scope` §六 已说明）——
+每个登录用户都有，勾不勾都一样。**这与 M11 的 `resource:view` 那类不同**：
+后者是「能不能看别人的资源」，前者是「只能看自己的」。
+
+⚠️ **代价（如实登记）**：漏掉 `recipient_user_id` 过滤 = **任何人能读全租户的通知**。
+因此 `09-test-plan` 必须有一条**跨用户越权**的集成测试。
+
+---
+
+## 二、端点清单（**16 个**）
+
+### 2.1 收件箱（**自己的**，无权限点 —— 见 §1.1）
+
+| # | 方法 | 路径 | 权限点 | 说明 |
+|---|---|---|---|---|
+| 1 | `GET` | `/notifications` | **无** | 列表（自己的），支持 `unreadOnly` / 分页 |
+| 2 | `GET` | `/notifications/{id}` | **无** | 详情（**只能看自己的**） |
+| 3 | `POST` | `/notifications/{id}/read` | **无** | 标记已读（幂等） |
+| 4 | `POST` | `/notifications/read-all` | **无** | 全部已读 |
+| 5 | `GET` | `/notifications/unread-count` | **无** | 未读数（顶栏红点） |
+
+⚠️ **端点 3/4 用 `POST` 而不是 `PATCH`**：它们**不接受请求体**（没有可改的字段），
+`PATCH` 语义上要求「部分修改」。⚠️ 这是**动作**端点，不是资源端点。
+
+### 2.2 发送
+
+| # | 方法 | 路径 | 权限点 | 高危 | 说明 |
+|---|---|---|---|---|---|
+| 6 | `POST` | `/notifications/send` | `notification:send` | | 手动发一条（运维/调试用） |
+
+### 2.3 模板
+
+| # | 方法 | 路径 | 权限点 | 说明 |
+|---|---|---|---|---|
+| 7 | `GET` | `/notification-templates` | `notification:view` | 列表 |
+| 8 | `POST` | `/notification-templates` | `notification:template:manage` | 新建 |
+| 9 | `PATCH` | `/notification-templates/{id}` | `notification:template:manage` | 更新（含 `version` 乐观锁） |
+
+### 2.4 工作流
+
+| # | 方法 | 路径 | 权限点 | 说明 |
+|---|---|---|---|---|
+| 10 | `GET` | `/notification-workflows` | `notification:view` | 列表 |
+| 11 | `PUT` | `/notification-workflows/{eventCode}` | `notification:template:manage` | **upsert**（按事件码） |
+
+⚠️ **端点 11 用 `PUT` + 事件码而不是 `POST` + id**：工作流的身份**就是事件码**
+（`uk_notification_workflow_event`），一个事件只应有一个工作流 ——
+用 id 会让「同一个事件建两条」在 API 上看起来合法。
+⚠️ `eventCode` 形如 `task.assigned`，**含 `.` 不含 `/`**，可以做路径变量 ✅。
+
+### 2.5 Provider
+
+| # | 方法 | 路径 | 权限点 | 高危 | 说明 |
+|---|---|---|---|---|---|
+| 12 | `GET` | `/notification-providers` | `notification:view` | | 列表（⚠️ **不含凭据**） |
+| 13 | `POST` | `/notification-providers` | `notification:provider:manage` | ✅ | 新建 |
+| 14 | `PATCH` | `/notification-providers/{id}` | `notification:provider:manage` | ✅ | 更新（含 `version`） |
+
+⚠️ **端点 13/14 是<u>高危</u>**：改 Provider 等于**改投递目标** ——
+把 SMTP 指向攻击者的服务器，就能收到本平台发出的所有邮件。
+因此它们**必须**走二次确认（§五）。
+
+### 2.6 偏好（**自己的**）
+
+| # | 方法 | 路径 | 权限点 | 说明 |
+|---|---|---|---|---|
+| 15 | `GET` | `/notification-preferences` | `notification:preference` | 查自己的 |
+| 16 | `PUT` | `/notification-preferences` | `notification:preference` | **整体替换**自己的偏好 |
+
+⚠️ **端点 16 是「整体替换」而不是「逐条改」**（与 M09 的标签替换同形）：
+偏好是一张**小表**（渠道 × 分类 ≤ 几十行），整体替换让「取消勾选」有明确语义
+（逐条改的话，「删除一条」与「没这条」无法区分）。
+
+---
+
+## 三、请求与响应形状（关键端点）
+
+### 3.1 端点 1：收件箱列表
+
+```json
+GET /api/v1/notifications?unreadOnly=true&page=1&pageSize=20
+{
+  "code": "SUCCESS", "message": "success",
+  "data": {
+    "records": [
+      { "id": 501, "title": "任务已分配", "body": "「登录优化」已分配给你",
+        "templateCode": "task.assigned", "status": "DELIVERED",
+        "readAt": null, "createdAt": "2026-10-09T05:00:00Z" }
+    ],
+    "page": 1, "pageSize": 20, "total": 1
+  },
+  "traceId": "…"
+}
+```
+
+⚠️ **`body` 是渲染后的快照**（`02` §2.3）—— 用户看到的**就是当时发出去的字**。
+
+### 3.2 端点 6：手动发
+
+```json
+POST /api/v1/notifications/send
+{
+  "recipientUserId": 100,
+  "templateCode": "system.notice",
+  "variables": { "name": "张三", "content": "系统将于今晚维护" },
+  "channels": ["IN_APP", "EMAIL"]
+}
+```
+
+⚠️ **不接收渲染后的正文**：调用方给**变量**，服务端渲染 ——
+否则「渲染规则」会有第二份实现（`00-scope` §4.3 第 3 条）。
+
+⚠️ **`channels` 可省略**：省略时按 `notification_workflow` 的配置。
+⚠️ **用户偏好**会在此基础上**再过滤**一次（`02` §五 的 `ChannelPreferencePolicy`）——
+两者**不冲突**：workflow 说「应该发什么」，偏好说「这个人愿不愿意收」。
+
+### 3.3 端点 14：更新 Provider（**高危**）
+
+```json
+PATCH /api/v1/notification-providers/7
+{
+  "config": { "host": "smtp.example.com", "port": 587 },
+  "credentialRef": "notification/smtp/main",
+  "confirmed": true,
+  "version": 3
+}
+```
+
+⚠️⚠️ **`credentialRef` 是「密钥管理里的键名」，不是凭据本身**（`02` §四 第 4 条）。
+接口**不接受** `password` / `secret` / `apiKey` 字段 —— 传了会 **400**。
+
+⚠️ **响应里也不回显凭据**（连 `credentialRef` 都只回显**是否存在**，
+不回显它的值 —— 虽然它只是个键名，但泄露它等于告诉攻击者「去哪里取」）。
+
+### 3.4 端点 16：替换偏好
+
+```json
+PUT /api/v1/notification-preferences
+{
+  "items": [
+    { "channel": "EMAIL", "category": "task", "enabled": true },
+    { "channel": "EMAIL", "category": "system", "enabled": false },
+    { "channel": "IN_APP", "category": "task", "enabled": true }
+  ]
+}
+```
+
+⚠️ **不在列表里的组合 = 默认开启**（不是「关闭」）——
+否则「新加一个渠道」会让所有老用户默认收不到。
+⚠️ 这条规则**必须写进响应**：`GET` 会回显「默认值来自哪里」。
+
+---
+
+## 四、错误码清单
+
+| 错误码 | HTTP | 说明 |
+|---|---|---|
+| `NOTIFICATION_NOT_FOUND` | 404 | 不存在**或不属于自己** —— ⚠️ **刻意不区分**（区分会外泄「这条通知存在」） |
+| `NOTIFICATION_TEMPLATE_NOT_FOUND` | 404 | 同上 |
+| `NOTIFICATION_TEMPLATE_CODE_DUPLICATE` | 409 | 模板码在租户内重复 |
+| `NOTIFICATION_TEMPLATE_DISABLED` | 409 | 模板已停用（不能用于发送） |
+| `NOTIFICATION_VARIABLE_MISSING` | 400 | 变量缺失，**且渲染后仍残留 `${`** |
+| `NOTIFICATION_BODY_TOO_LONG` | 400 | 渲染后正文 > 4000 |
+| `NOTIFICATION_CHANNEL_UNSUPPORTED` | 400 | 渠道不在四个之内 |
+| `NOTIFICATION_PROVIDER_NOT_CONFIGURED` | **409** | 该渠道没有启用的 Provider |
+| `NOTIFICATION_PROVIDER_CREDENTIAL_REJECTED` | 400 | 请求体里出现了凭据字段 |
+| `NOTIFICATION_WEBHOOK_URL_INVALID` | 400 | 不是 `https://` / 带用户名密码 / 超长 |
+| `NOTIFICATION_WEBHOOK_TARGET_BLOCKED` | 400 | ⚠️ 解析后的 IP 落在**私网/回环/链路本地**段（`01` D105 第 2 道闸） |
+| `NOTIFICATION_VERSION_CONFLICT` | 409 | 乐观锁冲突 |
+| `CONFIRMATION_REQUIRED` | 428 | **取自 `Nexora_Core.ErrorCode`** —— ⚠️ **本模块不新造**（`MEMORY.md` 4.7） |
+
+> ⚠️ **`CONFIRMATION_REQUIRED` 是平台级 code**（`CommandSupport.requireConfirmed` 抛的就是它）——
+> 与 M08/M09/M10/M11/M19 同一个，**复用**。
+
+---
+
+## 五、二次确认（`confirmed`）
+
+**两个高危动作**（`00-scope` §六 的 `notification:provider:manage`）：
+
+| 动作 | 为什么要确认 |
+|---|---|
+| 新建 Provider | 填错主机 = 所有邮件发给错误的服务器 |
+| **更新 Provider** | ⚠️ **最重的一处**：把 SMTP 指向攻击者的服务器，就能收到本平台发出的所有邮件 |
+
+`confirmed` 不为 `true` → **428**，实现走 `CommandSupport.requireConfirmed`。
+
+---
+
+## 六、⚠️ 本模块**没有**的端点（逐条说明为什么）
+
+| # | 没有的端点 | 为什么 |
+|---|---|---|
+| 1 | **`DELETE /notifications/{id}`** | 通知是**收件人的历史**，删掉会让「我到底收到过没有」不可考。清理走**保留期**（`01` D108 的定时任务） |
+| 2 | **`DELETE /notification-providers/{id}`** | 用 `enabled = false` 停用。⚠️ 删除会让**历史投递行的 `provider_code` 悬空**（`01` D106：投递日志要能回答「当时是谁发的」） |
+| 3 | **`POST /notifications/{id}/retry`** | ⚠️ 重试是**定时任务**的职责（`01` D102）。人工触发会绕过「重试上限」（`02` §3.3）—— 人工重发**必须是新的一行**，而那要走端点 6 |
+| 4 | **`DELETE /notification-templates/{id}`** | 用 `enabled = false`。同上：删除会让历史通知的 `template_code` 悬空 |
+| 5 | **任何「批量发送」端点** | ⚠️ 批量群发需要**限流 + 二次确认 + 影响预览**，本模块**没有**做（`00-scope` §八 第 2 条已登记：`notification:send` 定位为运维/调试） |
+| 6 | **`GET /notification-deliveries`** | 投递日志是**运维视图**，不是租户功能。第一阶段只留**表**，界面留到有真实需求时（M12 接入时一并评估） |
+
+---
+
+## 七、⚠️ 对其它模块的契约影响
+
+| # | 模块 | 影响 |
+|---|---|---|
+| 1 | **M03 IAM** | 必须在 `IamPermissionCatalog` 注册 **5 个权限点**（`00-scope` §六）。⚠️ 不注册则端点**全部 403**（`MEMORY.md` 2.22 的形态） |
+| 2 | M04 System | 租户级开关的配置键（`00-scope` D8） |
+| 3 | M12 Monitor（未开工） | ⚠️ 它的告警**走本模块还是自己发**，开工前必须定（`00-scope` §八 第 1 条） |
+
+---
+
+## 八、下一步
+
+1. 本稿待确认 —— 特别是 **§1.1**（收件箱不设权限点）、**§六 第 5 条**（不做批量发送）；
+2. 写 `05-permission-matrix.md`（⚠️ **按前缀匹配**核实内置角色，`MEMORY.md` 4.3）；
+3. 写 `06-event-contract.md`（2 个事件，⚠️ **建包时就加 `@NamedInterface("events")`**）。

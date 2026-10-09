@@ -41,6 +41,7 @@
 | `channel` | `NotificationChannel` | 见 §五 |
 | `title` / `body` | `String` | ⚠️ **渲染后的**快照（见 2.3） |
 | `status` | `NotificationStatus` | 见 §三 |
+| `readAt` | `Instant` | ⚠️ **2026-10-09 补**（写 04 时发现漏了）：In-App 收件箱的已读时刻，未读为 `null`。⚠️ 放在本聚合而不是另建表 —— 本聚合**本来就是「某个人的一条通知」** |
 | `createdAt` / `createdBy` | | |
 | `version` | `long` | 乐观锁 |
 
