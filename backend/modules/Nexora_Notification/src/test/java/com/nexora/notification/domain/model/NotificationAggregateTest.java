@@ -193,12 +193,40 @@ class NotificationAggregateTest {
         }
 
         @Test
-        @DisplayName("有投递行但都没到终态 → DELIVERING，返回 false")
-        void 投递进行中() {
+        @DisplayName("⚠️ 投递行都还是 PENDING → **保持 PENDING**（「有投递开始」还没发生）")
+        void 尚未开始投递() {
             Notification n = notification();
 
             assertThat(n.recomputeStatus(List.of(pending(NotificationChannel.EMAIL)), 0)).isFalse();
+            assertThat(n.status())
+                    .as("§3.1 的 DELIVERING 判据是「**有投递开始**」—— 刚建好投递行不算")
+                    .isEqualTo(NotificationStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("⚠️ 有投递行进入 SENDING → DELIVERING（这才叫「有投递开始」）")
+        void 投递进行中() {
+            Notification n = notification();
+            NotificationDelivery sending = pending(NotificationChannel.EMAIL);
+            sending.claim(NOW);
+
+            assertThat(n.recomputeStatus(List.of(sending), 0)).isFalse();
             assertThat(n.status()).isEqualTo(NotificationStatus.DELIVERING);
+        }
+
+        @Test
+        @DisplayName("⚠️⚠️ 尚未开始投递时重算，**不会推动状态** —— 这正是发送时能安全重算 suppressedCount 的原因")
+        void 未开始时不推动状态() {
+            Notification n = notification();
+
+            boolean terminal =
+                    n.recomputeStatus(List.of(pending(NotificationChannel.EMAIL)), 2);
+
+            assertThat(terminal).isFalse();
+            assertThat(n.status()).isEqualTo(NotificationStatus.PENDING);
+            assertThat(n.suppressedCount())
+                    .as("⚠️ 状态没动，但 suppressedCount 被写进去了 —— 部分被拦的场景靠它")
+                    .isEqualTo(2);
         }
 
         @Test

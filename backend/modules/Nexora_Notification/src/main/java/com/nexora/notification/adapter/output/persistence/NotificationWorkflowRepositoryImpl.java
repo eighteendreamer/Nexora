@@ -63,6 +63,17 @@ public class NotificationWorkflowRepositoryImpl implements NotificationWorkflowR
     }
 
     @Override
+    public List<NotificationWorkflow> listByTemplateCode(long tenantId, TemplateCode templateCode) {
+        List<NotificationWorkflowEntity> entities =
+                notificationWorkflowMapper.selectListByQuery(
+                        QueryWrapper.create()
+                                .where(NOTIFICATION_WORKFLOW_ENTITY.TENANT_ID.eq(tenantId))
+                                .and(NOTIFICATION_WORKFLOW_ENTITY.TEMPLATE_CODE.eq(templateCode.value()))
+                                .orderBy(NOTIFICATION_WORKFLOW_ENTITY.ID.asc()));
+        return entities.stream().map(NotificationWorkflowRepositoryImpl::toDomain).toList();
+    }
+
+    @Override
     public PageSlice<NotificationWorkflow> list(long tenantId, int page, int pageSize) {
         // ⚠️ 计数与列表用**同一组条件**
         long total =

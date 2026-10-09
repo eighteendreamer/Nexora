@@ -3,6 +3,8 @@ package com.nexora.notification.domain.repository;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.notification.domain.model.EventCode;
 import com.nexora.notification.domain.model.NotificationWorkflow;
+import com.nexora.notification.domain.model.TemplateCode;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -37,6 +39,29 @@ public interface NotificationWorkflowRepository {
      * @return 工作流，不存在时为空
      */
     Optional<NotificationWorkflow> findByEventCode(long tenantId, EventCode eventCode);
+
+    /**
+     * 按<strong>模板码</strong>反查工作流（⚠️ 返回**列表**，因为不唯一）。
+     *
+     * <h2>⚠️⚠️ 为什么需要这个方法 —— 一处契约缺口</h2>
+     * <p>{@code 04-api-contract} §3.2 写着「{@code channels} 可省略：省略时按
+     * {@code notification_workflow} 的配置」，但<strong>没说按什么键查</strong> ——
+     * 而发送请求里给的是 <strong>{@code templateCode}</strong>，工作流的唯一键却是
+     * <strong>{@code eventCode}</strong>（{@code uk_notification_workflow_event}）。
+     *
+     * <p>⚠️ 本模块取的读法是「**按 {@code template_code} 反查**」——
+     * 语义上是「**哪个工作流用了这个模板**」，比「把事件码当成模板码用」诚实得多
+     * （后者会把两个概念<strong>悄悄等同起来</strong>）。
+     *
+     * <p>⚠️ 它返回<strong>列表</strong>而不是 {@code Optional}：**不唯一是真实可能**
+     * （{@code task.assigned} 与 {@code task.reassigned} 可以共用一个模板）——
+     * 返回 {@code Optional} 会把「有多条」变成「随机取一条」。
+     *
+     * @param tenantId     租户标识
+     * @param templateCode 模板码
+     * @return 用到该模板的工作流（可能为空、可能多条）
+     */
+    List<NotificationWorkflow> listByTemplateCode(long tenantId, TemplateCode templateCode);
 
     /**
      * 列表查询。

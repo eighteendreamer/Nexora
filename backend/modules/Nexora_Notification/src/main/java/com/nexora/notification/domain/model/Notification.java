@@ -191,6 +191,16 @@ public class Notification {
      * <p>⚠️ 但那不是「跳步」—— 投递确实发生过，只是<strong>还没被记账</strong>。
      * 因此本方法先补记 {@code DELIVERING}，再迁到终态。
      *
+     * <h2>⚠️ 什么时候可以调用</h2>
+     * <ul>
+     *   <li>✅ <strong>发送时</strong>（投递行刚建好、都还是 {@code PENDING}）——
+     *       此时目标状态仍是 {@code PENDING}，<strong>不会推动状态</strong>，
+     *       但会把 {@code suppressedCount} 写进去
+     *       （⚠️ <strong>部分被拦</strong>正是那个字段要回答的场景，见 §3.4）；</li>
+     *   <li>✅ 投递行到达终态时（定时任务）；</li>
+     *   <li>✅ 确认无投递行需要投时（全部渠道被偏好拦掉）。</li>
+     * </ul>
+     *
      * @param deliveries      本通知的全部投递行（<strong>可为空</strong>）
      * @param suppressedCount 被偏好拦掉的渠道数（&ge; 0）
      * @return <strong>是否从非终态变为终态</strong>
@@ -419,6 +429,15 @@ public class Notification {
             return suppressedCount > 0
                     ? NotificationStatus.DELIVERED
                     : NotificationStatus.PENDING;
+        }
+        // ⚠️⚠️ **投递行都还是 PENDING = 一条都还没开始投** ——
+        //    而 §3.1 的 `DELIVERING` 的判据是「**有投递开始**」。
+        //    刚建好投递行、尚未开投时返回 DELIVERING 是**提前**的：
+        //    界面会显示「投递中」，而实际一次尝试都没发生。
+        //    ⚠️ 这一条还决定了 `suppressedCount` 能不能在发送时被写进去
+        //    （见 NotificationDispatchService：它必须在「不推动状态」的前提下重算一次）。
+        if (deliveries.stream().noneMatch(delivery -> delivery.status() != DeliveryStatus.PENDING)) {
+            return NotificationStatus.PENDING;
         }
         boolean allTerminal = deliveries.stream().allMatch(delivery -> delivery.status().isTerminal());
         if (!allTerminal) {
