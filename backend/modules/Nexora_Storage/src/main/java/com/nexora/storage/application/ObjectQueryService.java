@@ -4,6 +4,7 @@ import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.storage.application.query.DownloadUrl;
 import com.nexora.storage.domain.StorageErrorCode;
+import com.nexora.storage.domain.model.ObjectKey;
 import com.nexora.storage.domain.model.StorageObject;
 import com.nexora.storage.domain.model.StorageStatus;
 import com.nexora.storage.domain.port.StorageProvider;
@@ -100,14 +101,42 @@ public class ObjectQueryService {
         // ⚠️ 未 READY 时抛 409，而不是签一个必然失败的 URL
         object.requireReady();
 
-        String url = provider.presignDownload(object.key().value(), fileName, DOWNLOAD_TTL);
+        return sign(object, fileName);
+    }
 
-        // ⚠️ 审计里**只记 key**，绝不记 URL（01-module-design D8）
-        writeSupport.audit(
-                object.id(), StorageWriteSupport.ACTION_DOWNLOAD, false,
-                "签发下载地址 key=" + object.key().value());
-
-        return new DownloadUrl(url, Instant.now().plus(DOWNLOAD_TTL), fileName);
+    /**
+     * 按对象键签发下载地址（{@code 04-api-contract} §3.5，端点 10）。
+     *
+     * <p>⚠️ <strong>为什么需要「按 key」的入口</strong>：消费方（M07/M08/M09）
+     * 只存了 {@code storageKey}，<strong>不持有本模块的对象 id</strong>；
+     * 而本模块的 Facade <strong>刻意不提供</strong>「签发下载地址」
+     * （见 {@code StorageFacade} 的类注释：两个入口迟早会在一处漏掉权限检查）。
+     * 因此消费方的<strong>前端</strong>用自己已有的 {@code storageKey} 直接调本端点 ——
+     * 与它调「预分配」「核实」是同一个形状，权限检查仍走本模块的拦截器。
+     *
+     * <p>⚠️ <strong>key 走 <u>query</u> 而不是路径</strong>：{@code 04-api-contract} §1.1
+     * 已核实「含 {@code /} 的 key 不能做路径变量」（Spring 按 {@code /} 分段）。
+     * ⚠️ 这是 §1.2「key 只出现在响应里」的<strong>一处显式例外</strong>，
+     * 理由与边界见该节。
+     *
+     * @param key      对象键
+     * @param fileName 建议文件名，可为 {@code null}
+     * @return 预签名下载 URL
+     * @throws NexoraException 不存在 / 不属于本租户（都是 404）／未核实（409）
+     */
+    @Transactional
+    public DownloadUrl downloadUrlByKey(String key, String fileName) {
+        StorageObject object =
+                repository
+                        .findByKey(guard.tenantId(), new ObjectKey(key))
+                        .orElseThrow(
+                                () ->
+                                        new NexoraException(
+                                                StorageErrorCode.STORAGE_OBJECT_NOT_FOUND,
+                                                "对象不存在：" + key));
+        // ⚠️ 与按 id 的同一条规则：未 READY 时抛 409，而不是签一个必然失败的 URL
+        object.requireReady();
+        return sign(object, fileName);
     }
 
     /**
@@ -119,6 +148,15 @@ public class ObjectQueryService {
      * @param id 对象标识
      * @return 对象
      */
+    private StorageObject require(long id) {
+        return repository
+                .findById(guard.tenantId(), id)
+                .orElseThrow(
+                        () ->
+                                new NexoraException(
+                                        StorageErrorCode.STORAGE_OBJECT_NOT_FOUND, "对象不存在：" + id));
+    }
+
     /**
      * 列出对象存储里<strong>已上传的分片</strong>（断点续传用）。
      *
@@ -143,12 +181,23 @@ public class ObjectQueryService {
         return provider.listParts(object.key().value(), object.uploadId());
     }
 
-    private StorageObject require(long id) {
-        return repository
-                .findById(guard.tenantId(), id)
-                .orElseThrow(
-                        () ->
-                                new NexoraException(
-                                        StorageErrorCode.STORAGE_OBJECT_NOT_FOUND, "对象不存在：" + id));
+    /**
+     * 签发下载地址并记审计（<strong>唯一的签名落点</strong>）。
+     *
+     * <p>⚠️ 抽出来是为了让「按 id」与「按 key」两个入口<strong>只有一份实现</strong>
+     * （{@code MEMORY.md} 1.12）—— 复制一遍会让「审计里只记 key、绝不记 URL」
+     * 这条纪律迟早只改一处。
+     *
+     * @param object   已校验过 {@code READY} 的对象
+     * @param fileName 建议文件名，可为 {@code null}
+     * @return 预签名下载 URL
+     */
+    private DownloadUrl sign(StorageObject object, String fileName) {
+        String url = provider.presignDownload(object.key().value(), fileName, DOWNLOAD_TTL);
+        // ⚠️ 审计里**只记 key**，绝不记 URL（01-module-design D8）
+        writeSupport.audit(
+                object.id(), StorageWriteSupport.ACTION_DOWNLOAD, false,
+                "签发下载地址 key=" + object.key().value());
+        return new DownloadUrl(url, Instant.now().plus(DOWNLOAD_TTL), fileName);
     }
 }

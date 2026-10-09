@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * 也不会让应用起不来，只在前端调用时 404 —— 而 404 的信息量极低。
  * ⚠️ <strong>M11 漏了这条守卫</strong>（{@code MEMORY.md} 2.15）。
  *
- * <h2>✅ 2026-10-09：本测试断言「恰好 9 个」—— 契约已全部兑现</h2>
+ * <h2>✅ 2026-10-09：契约 9 个端点全部兑现，另加 1 个按 key 的下载入口（O-46）</h2>
  * <p>此前它断言「恰好 6 个」，并注明<strong>加回那三个时必须回来改这里</strong>
  * （分片续签 / 列出已上传分片 / 完成分片，即端点 4/5/6）。
  * 那三条注释起的作用正是它该起的：<strong>改这里时提醒人「契约里还有三条没兑现」</strong>。
@@ -36,7 +36,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  */
 class RouteRegistrationTest {
 
-    /** 契约 §二 的 9 个端点（**全部已实现**）。 */
+    /** 契约 §二 的 9 个端点 + 按 key 的下载入口（O-46，**共 10 个**）。 */
     private static final Set<String> EXPECTED_ROUTES =
             new TreeSet<>(
                     Set.of(
@@ -47,6 +47,8 @@ class RouteRegistrationTest {
                             "GET /api/v1/storage/objects/{id}/parts",
                             "POST /api/v1/storage/objects/{id}/complete",
                             "POST /api/v1/storage/objects/{id}/verify",
+                            // ⚠️ 2026-10-09 新增（O-46）：按 key 签发下载地址，key 走 query
+                            "GET /api/v1/storage/objects/download-url",
                             "GET /api/v1/storage/objects/{id}/download-url",
                             "DELETE /api/v1/storage/objects/{id}"));
 
@@ -55,8 +57,8 @@ class RouteRegistrationTest {
             Set.of("storage:view", "storage:upload", "storage:download", "storage:delete");
 
     @Test
-    @DisplayName("⚠️ 注册的路由**恰好**是契约里的那 9 个")
-    void 路由恰好九个() {
+    @DisplayName("⚠️ 注册的路由**恰好**是契约里的那 9 个 + 按 key 的下载入口")
+    void 路由恰好十个() {
         assertThat(routes()).isEqualTo(EXPECTED_ROUTES);
     }
 

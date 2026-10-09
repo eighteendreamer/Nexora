@@ -212,6 +212,32 @@ public class StorageObjectController {
     }
 
     /**
+     * 按对象键签发下载地址（{@code 04-api-contract} §3.5，端点 10）。
+     *
+     * <p>⚠️ <strong>消费方的前端用它</strong>：M07/M08/M09 只存了 {@code storageKey}，
+     * 不持有本模块的对象 id（{@code OPEN-DECISIONS} O-46）。
+     *
+     * <p>⚠️ <strong>key 走 query 而非路径</strong> —— 含 {@code /} 的 key 做不了路径变量
+     * （§1.1 已核实）。这是 §1.2「key 只出现在响应里」的显式例外，理由见该节。
+     *
+     * <p>⚠️ 与 {@code GET /storage/objects/{id}} 的路径**同为 2 段**，
+     * 但 Spring 的 {@code PathPattern} 匹配<strong>字面量优先于变量</strong>，
+     * 因此 {@code /storage/objects/download-url} 不会落到 {@code {id}} 上
+     * （否则会把 "download-url" 当 long 转换，得到一个 400）。
+     *
+     * @param key      对象键
+     * @param fileName 建议文件名，可为 {@code null}
+     * @return 下载地址
+     */
+    @GetMapping("/download-url")
+    @RequiresPermission("storage:download")
+    @Operation(summary = "按对象键签发下载地址（供消费方前端用）")
+    public Result<DownloadUrl> downloadUrlByKey(
+            @RequestParam String key, @RequestParam(required = false) String fileName) {
+        return Result.success(queryService.downloadUrlByKey(key, fileName));
+    }
+
+    /**
      * 签发下载地址。
      *
      * @param id       对象标识
