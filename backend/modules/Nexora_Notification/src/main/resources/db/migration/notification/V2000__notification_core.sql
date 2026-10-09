@@ -82,6 +82,14 @@ CREATE TABLE platform.notification_provider (
     -- ⚠️⚠️ **这里没有、也不得有凭据列**（02 §四 第 4 条）。
     --    只存「凭据的引用」（密钥管理里的键名）与**非敏感**配置（如 SMTP 主机与端口）。
     --    守卫测试用**反射扫字段名**守住这一点（02 §七 第 5 条）。
+    --
+    -- ⚠️ **2026-10-09 补 `credential_ref` 列**：`04-api-contract` §3.3 把 `credentialRef`
+    --    作为**与 `config` 并列的一等字段**（请求体里两者平级）。原 DDL 只有 `config`，
+    --    会导致「键名塞进 jsonb 的某个保留键」这种**隐式约定** —— 显式的列更好。
+    --    ⚠️ 它存的是**键名**（如 `notification/smtp/main`），**不是凭据本身**。
+    --    ⚠️ 改的是**尚未在任何真实库应用过**的迁移（`03` §七：验证是在临时库做的），
+    --       因此可以改；改后**重跑了那组「真插一条」用例**（`MEMORY.md` 3.1）。
+    credential_ref varchar(256),
     config      jsonb        NOT NULL DEFAULT '{}'::jsonb,
     enabled     boolean      NOT NULL DEFAULT true,
     version     bigint       NOT NULL DEFAULT 0,
@@ -101,7 +109,11 @@ CREATE TABLE platform.notification_provider (
         CHECK (jsonb_typeof(config) = 'object'),
     -- ⚠️ 显式拒绝「看起来像凭据」的键 —— 这是**兜底**，真正的守卫在 Java 侧
     CONSTRAINT ck_notification_provider_config_no_secret
-        CHECK (NOT (config ?| ARRAY['password', 'secret', 'apiKey', 'api_key', 'token']))
+        CHECK (NOT (config ?| ARRAY['password', 'secret', 'apiKey', 'api_key', 'token'])),
+    -- ⚠️ `credential_ref` 要么为 NULL（不需要凭据的渠道，如 IN_APP），
+    --    要么是**非空白的键名** —— 空串会让「没配」与「配了个空的」无法区分
+    CONSTRAINT ck_notification_provider_credential_ref_shape
+        CHECK (credential_ref IS NULL OR length(btrim(credential_ref)) > 0)
 );
 
 COMMENT ON TABLE platform.notification_provider IS

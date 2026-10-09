@@ -156,7 +156,30 @@ PATCH /api/v1/notification-providers/7
 ⚠️ **响应里也不回显凭据**（连 `credentialRef` 都只回显**是否存在**，
 不回显它的值 —— 虽然它只是个键名，但泄露它等于告诉攻击者「去哪里取」）。
 
-### 3.4 端点 16：替换偏好
+### 3.4 端点 7/8/9：模板的响应形状（⚠️ 2026-10-09 补）
+
+```json
+GET /api/v1/notification-templates
+{
+  "id": 31, "code": "task.assigned", "title": "任务已分配",
+  "body": "「${taskName}」已分配给你",
+  "variables": ["taskName"],
+  "enabled": true, "version": 2
+}
+```
+
+⚠️ **`variables` 是服务端算出来的「本模板声明的变量名」** ——
+**不是**让前端去 `body` 里正则匹配。
+
+| 若让前端自己解析 | 后果 |
+|---|---|
+| 占位符的规则（`\$\{name}`）**出现第二份实现** | 后端放宽/收紧正则时，前端**不会跟着改**，而症状是「界面提示的变量与实际能用的不一致」——**不报错** |
+
+> ⚠️ **判据：同一规则只能有一个实现**（`AGENTS.md`）——
+> 界面要展示「这个模板能用哪些变量」，就让**渲染器**（`TemplateRenderer.declaredVariables`）
+> 算给它，而不是让界面重写一遍正则。
+
+### 3.5 端点 16：替换偏好
 
 ```json
 PUT /api/v1/notification-preferences
@@ -191,10 +214,27 @@ PUT /api/v1/notification-preferences
 | `NOTIFICATION_WEBHOOK_URL_INVALID` | 400 | 不是 `https://` / 带用户名密码 / 超长 |
 | `NOTIFICATION_WEBHOOK_TARGET_BLOCKED` | 400 | ⚠️ 解析后的 IP 落在**私网/回环/链路本地**段（`01` D105 第 2 道闸） |
 | `NOTIFICATION_VERSION_CONFLICT` | 409 | 乐观锁冲突 |
+| `NOTIFICATION_STATUS_INVALID` | 409 | 通知状态不允许该流转（`02` §3.3） |
+| `NOTIFICATION_DELIVERY_STATUS_INVALID` | 409 | 投递状态不允许该流转（`02` §3.3 的 10 条非法边） |
+| `NOTIFICATION_CONTENT_INVALID` | 400 | 标题或正文为空 |
+| `NOTIFICATION_TEMPLATE_CODE_INVALID` | 400 | 模板码格式非法 |
+| `NOTIFICATION_CATEGORY_INVALID` | 400 | 偏好分类格式非法 |
 | `CONFIRMATION_REQUIRED` | 428 | **取自 `Nexora_Core.ErrorCode`** —— ⚠️ **本模块不新造**（`MEMORY.md` 4.7） |
 
 > ⚠️ **`CONFIRMATION_REQUIRED` 是平台级 code**（`CommandSupport.requireConfirmed` 抛的就是它）——
 > 与 M08/M09/M10/M11/M19 同一个，**复用**。
+
+> ⚠️⚠️ **2026-10-09 实现领域层时补了 5 个码**（初稿漏了它们）：
+> `NOTIFICATION_STATUS_INVALID` / `NOTIFICATION_DELIVERY_STATUS_INVALID` /
+> `NOTIFICATION_CONTENT_INVALID` / `NOTIFICATION_TEMPLATE_CODE_INVALID` /
+> `NOTIFICATION_CATEGORY_INVALID`。
+>
+> **为什么初稿会漏**：初稿是**从「端点」往下想**的（每个端点会返回什么），
+> 而它们是**从「值对象与状态机」往上冒**的 —— 两条状态机各有「流转非法」，
+> 三个值对象各有「形状非法」。⚠️ **这类码在写代码前想不全**，
+> 因为它们由**不变式的数量**决定，而不变式在实现时才落地。
+> ⚠️ 已回写本表（**改正文**，`MEMORY.md` 4.6）——
+> 而不是让实现里出现契约没有的码（那会让「契约 vs 实现」的审计报漂移）。
 
 ---
 

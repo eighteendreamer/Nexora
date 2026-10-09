@@ -76,19 +76,26 @@ M19 的重心是**状态机 + 租户隔离 + 签名**。本模块**没有签名�
 ### 3.1 `NotificationStatus` 状态机（用例 1–12）
 
 ```
-PENDING → DELIVERING → DELIVERED / PARTIAL / FAILED
+PENDING ──有投递开始──▶ DELIVERING → DELIVERED / PARTIAL / FAILED
+   └──无投递行需要投（全部渠道被偏好拦掉）──▶ DELIVERED
 ```
 
 | # | 用例 | 断言 |
 |---|---|---|
-| 1 | 新建 | 状态 = `PENDING`，`deliveredAt` / `failedAt` 为 `null` |
+| 1 | 新建 | 状态 = `PENDING`，`suppressedCount = 0`，`readAt` 为 `null` |
 | 2 | `PENDING → DELIVERING` | ✅ 通过 |
-| 3–5 | `DELIVERING → DELIVERED / PARTIAL / FAILED` | ✅ 三条都通过；各自写入对应的时间戳字段 |
-| 6 | ⚠️ **`PENDING → DELIVERED`（跳步）** | ❌ 抛（**没经过 `DELIVERING` = 没发就说到发了**） |
-| 7 | ⚠️ **`PENDING → FAILED`（跳步）** | ❌ 抛 |
-| 8–10 | ⚠️ **三个终态各自不可再迁** | `DELIVERED` / `PARTIAL` / `FAILED` → 任何目标都抛 |
+| 3–5 | `DELIVERING → DELIVERED / PARTIAL / FAILED` | ✅ 三条都通过；⚠️ **只改 `status`** —— `notification` 表**没有** `deliveredAt`/`failedAt` 列（完成时刻在**投递行**与**事件载荷**里） |
+| 6 | ⚠️⚠️ **`PENDING → DELIVERED`** | ✅ **允许**（**不是跳步**）—— 全部渠道被用户偏好关掉时，一条投递行都不会产生，「本模块处理完毕」是**事实**（`02` §3.4）。⚠️ 跳步的判据是「**没发就说到发了**」，而这里**本来就没有要发的东西** |
+| 7 | ⚠️ **`PENDING → PARTIAL` / `PENDING → FAILED`（跳步）** | ❌ 抛 —— 一条投递都没发生，不可能「部分成功」或「全部失败」 |
+| 8–10 | ⚠️ **三个终态各自不可再迁** | `DELIVERED` / `PARTIAL` / `FAILED` → 任何目标都抛（含自身） |
 | 11 | ⚠️ **没有 `setStatus` 方法** | 反射断言方法名集合（编译期保证的运行时补强） |
 | 12 | ⚠️ **`DELIVERED` 不等于「用户收到了」** | 断言存在 `suppressedCount` 字段且**不参与**状态判定（`02` §3.4） |
+
+> ⚠️⚠️ **2026-10-09 实现时更正了用例 1/3–5/6/7（四处）** —— 它们与 `02` §3.1/§3.4 矛盾：
+> ① 初稿把 `PENDING → DELIVERED` 当成「跳步」判 ❌，而 `02` §3.4 **明确论证了它合法**；
+> ② 用例 1/3–5 断言 `deliveredAt` / `failedAt` 字段，而 `V2000` 的 `notification` 表
+> **根本没有这两列**（只有 `read_at`）。
+> ⚠️ **以 `02` 与 `V2000` 为准**（前者有论证、后者是权威 DDL），**回写正文而不是加补充说明**（`MEMORY.md` 4.6）。
 
 ### 3.2 `DeliveryStatus` 状态机（用例 13–30）⭐ 幂等的核心
 
@@ -103,7 +110,7 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 15 | ⚠️ **`SENDING → PENDING`（重试回收）** | ✅ 通过 —— 它是 D103「先标 `SENDING` 再发」的**恢复路径** |
 | 16 | `SENDING → DELIVERED` | ✅ 通过，写入 `deliveredAt` |
 | 17 | `SENDING → FAILED` | ✅ 通过，写入 `errorCode` |
-| 18 | ⚠️ **`PENDING → DELIVERED`（跳步）** | ❌ 抛（与用例 6 同形） |
+| 18 | ⚠️ **`PENDING → DELIVERED`（跳步）** | ❌ 抛 —— ⚠️ **投递的跳步是<u>真跳步</u>**：它**没有**「全部被偏好拦掉」那条例外（用例 6 的那条例外只属于 `Notification` —— 投递行是「确定要投」才建的，建了就必须经过 `SENDING`） |
 | 19 | ⚠️ **`PENDING → FAILED`（跳步）** | ❌ 抛 |
 | 20 | ⚠️ **`SENDING → SENDING`** | ❌ 抛 —— **并发重复领取**会让同一条被发两次 |
 | 21 | ⚠️⚠️ **`DELIVERED → SENDING`（回退）** | ❌ 抛 —— ⚠️ **库层 CHECK 拦不住这条**（`03` §3.2 实测），**只能靠领域层** |

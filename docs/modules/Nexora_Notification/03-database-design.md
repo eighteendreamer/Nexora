@@ -26,6 +26,19 @@
 | 5 | `platform.notification` | `Notification` |
 | 6 | `platform.notification_delivery` | `NotificationDelivery` |
 
+### 2.1 ⚠️ 2026-10-09 补一列：`notification_provider.credential_ref`
+
+**问题**：`04-api-contract` §3.3 把 `credentialRef` 作为**与 `config` 并列的一等字段**
+（请求体里两者平级），而初稿的 DDL **只有 `config jsonb`** —— 那会导致
+「键名塞进 jsonb 的某个保留键」这种**隐式约定**。
+
+**处置**：**加一列** `credential_ref varchar(256)`（可空 —— `IN_APP` 这类渠道不需要凭据），
+并加一条形状约束（非 `NULL` 时不得为空白 —— 空串会让「没配」与「配了个空的」无法区分）。
+
+⚠️ **为什么可以直接改 V2000**：它**尚未在任何真实库应用过**（§七）——
+这正是「**还没应用**与**已应用**要分清」那条纪律的正面用法（`MEMORY.md` 3.1）。
+⚠️ 改完**重跑了那组「真插一条」用例**（见 §四）。
+
 ---
 
 ## 三、⚠️⚠️ 一处必须写清的分工：**库层只管「形状」，转换靠领域层**
@@ -77,7 +90,8 @@
 ## 四、⭐ 「真插一条」验证结果（**已执行，2026-10-09**）
 
 **方法**：在全新临时库 `nexora_probe_m20` 里建 `platform` schema，
-**原样**跑 `V2000__notification_core.sql`，再用 15 个用例逐条验。
+**原样**跑 `V2000__notification_core.sql`，再用 **17 个用例**逐条验。
+⚠️ **2026-10-09 加列后已重跑**（`MEMORY.md` 3.1：改 DDL 就必须重验）。
 
 | # | 用例 | 结果 |
 |---|---|---|
@@ -96,6 +110,8 @@
 | ⑬ | ⚠️ **转换** `SENDING → DELIVERED` | ✅ **合法** |
 | ⑭ | **转换** `DELIVERED → SENDING`（回退） | ⚠️ **库层拦不住** —— 见 §三（**领域层**管） |
 | ⑮ | 行数断言 | ✅ `notification = 1`、`delivery = 1` |
+| ⑯ | ⚠️ **带 `credential_ref` 的 provider** | ✅ 插入成功（2026-10-09 补列后新增） |
+| ⑰ | ⚠️ **空白 `credential_ref`** | ✅ 被拒（`ck_notification_provider_credential_ref_shape`） |
 
 > ⚠️ **⑫⑬ 才是「转换」类用例的意义**（`MEMORY.md` 3.6）：
 > 它们证明**合法的转换没有被形状约束误拦**。
