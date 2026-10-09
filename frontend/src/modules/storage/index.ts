@@ -16,13 +16,19 @@
  * import { FileDropzone, STORAGE_PERMISSIONS } from "@/modules/storage";
  *
  * <FileDropzone
- *   onUploaded={(object) => registerAttachment({ storageKey: object.key, ... })}
+ *   onUploaded={(object, file) =>
+ *     registerAttachment({ storageKey: object.key, fileName: file.name, ... })
+ *   }
  * />
  * ```
  *
- * ⚠️ **`onUploaded` 拿到的是核实通过的快照** ——
+ * ⚠️ **`onUploaded` 拿到的是核实通过的快照 + 原始 `File`** ——
  * 调用方据此去调**自己模块**的「登记元数据」接口。
  * 让本模块去调别的模块的接口，会让「附件归属」出现第二个实现。
+ *
+ * ⚠️ **第二个参数（`File`）不能省**：登记附件**需要原始文件名**，
+ * 而 `StorageObjectView` 里没有它 —— 键的形状 `t{租户}/{年}/{月}/{ULID}`
+ * **不含文件名**。
  */
 
 export { storageApi } from "./api";

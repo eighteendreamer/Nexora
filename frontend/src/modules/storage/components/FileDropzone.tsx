@@ -33,8 +33,14 @@ import { UploadProgress } from "./UploadProgress";
 
 /** 允许的文件类型（**与后端不做白名单一致** —— 见下）。 */
 export interface FileDropzoneProps {
-  /** 上传并核实成功后的回调（调用方据此登记附件元数据）。 */
-  onUploaded?: (object: StorageObjectView) => void;
+  /**
+   * 上传并核实成功后的回调（调用方据此登记附件元数据）。
+   *
+   * ⚠️⚠️ <strong>第二个参数是必须的</strong>：调用方登记附件时**需要原始文件名**，
+   * 而 `StorageObjectView` 里没有它 —— 键的形状是 `t{租户}/{年}/{月}/{ULID}`，
+   * **不含文件名**。只给对象视图的话，调用方**无法凑出**登记请求的 `fileName`。
+   */
+  onUploaded?: (object: StorageObjectView, file: File) => void;
   /** 是否禁用（例如无 `storage:upload` 权限，或页面只读）。 */
   disabled?: boolean;
   /** 接受的文件类型（透传给 `<input type="file">`）。 */
@@ -76,7 +82,8 @@ export function FileDropzone({ onUploaded, disabled, accept }: FileDropzoneProps
       {
         onSuccess: (object) => {
           setProgress(null);
-          onUploaded?.(object);
+          // ⚠️ 把 file 一起交出去：调用方要用 file.name 填登记请求的 fileName
+          onUploaded?.(object, file);
         },
         onError: (err: unknown) => {
           setProgress(null);

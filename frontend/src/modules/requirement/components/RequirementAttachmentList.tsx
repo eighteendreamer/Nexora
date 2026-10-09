@@ -1,5 +1,5 @@
-import { Download, Info, Paperclip, Trash2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { Download, Info, Paperclip, Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import { Can } from "@/app/permissions/Can";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
+import { FileDropzone, type StorageObjectView } from "@/modules/storage";
 
 import {
   useDeleteRequirementAttachment,
@@ -15,7 +16,6 @@ import {
   useUpdateAttachmentStatus,
 } from "../hooks/use-requirement-attachments";
 import {
-  buildStorageKey,
   describeRequirementError,
   exceedsAttachmentSizeLimit,
   formatFileSize,
@@ -33,25 +33,30 @@ import {
 /**
  * 附件列表 + 上传入口。
  *
- * ## ⚠️ M19（对象存储）未交付，因此**不能真正上传**
+ * ## ⚠️ 上传走 M19（对象存储），**登记只写元数据**
  *
- * 契约里的附件是两段式：`POST` 登记元数据得到 `PENDING`，对象存储传完后
- * `PATCH` 置为 `READY`。当前**没有对象存储**，`storageKey` 只能由前端生成
- * （`buildStorageKey`），文件内容**无处可传**。
+ * M19 已交付，上传是**三步**（`Nexora_Storage/01-module-design` D10）：
  *
- * 本组件的处理是**如实呈现**，而不是假装上传成功：
+ * ```
+ * ① FileDropzone → M19  POST /storage/uploads（服务端预分配 key）
+ * ② FileDropzone → S3   PUT（直传，**不带平台令牌**）
+ * ③ FileDropzone → M19  POST /storage/objects/{key}/verify（服务端核实）
+ * ④ 本组件       → M07  POST /attachments（回传 key，登记元数据）
+ * ```
  *
- * 1. 顶部常驻一条提示，写明「文件本体尚未接入对象存储」；
- * 2. 选择文件后只**登记元数据**，附件停在「上传中」；
- * 3. 提供「标记为可用 / 标记为失败 / 重试」——它们是**人工推进状态**的入口，
- *    在没有对象存储时这是唯一能走完 `PENDING → READY` 的方式；
- * 4. 「下载」按钮**只在 `READY` 时渲染**，且点击时明确说明「没有可下载的地址」
- *    （后端没有下载接口，`storageKey` 也不是 URL）。**不渲染一个点了报错的按钮**。
+ * ⚠️ **`storageKey` 不再是前端生成的**（原先用 `buildStorageKey`）：
+ * 客户端自选 key 意味着它可以填 `t{其它租户}/...` 的前缀，
+ * 而登记**不校验**它 —— 那是**不报错**的越权。现在 key 由服务端签发，
+ * 登记时后端还会调 `requireIssued` 复核。
+ *
+ * ⚠️ **`READY` 不再由客户端推进**：它由 M19 的核实结果驱动
+ * （后端在登记时查快照，或收到核实事件后置位）。
+ * 因此行内按钮**只剩「标记为失败」与「重试」** ——
+ * 那两件事是「客户端知道得比服务端多」的情形（例如网络断了）。
  *
  * ## 状态按钮由后端的状态机决定
  *
- * 只允许三条边（`PENDING → READY` / `PENDING → FAILED` / `FAILED → PENDING`），
- * 前端按 `ATTACHMENT_STATUS_TRANSITIONS` 只显示合法的目标状态——
+ * 前端按 `ATTACHMENT_STATUS_TRANSITIONS` 只显示合法的目标状态 ——
  * 与「流转按钮由 `allowedActions` 驱动」是同一判据：状态机只有一份实现。
  *
  * ## 大小上限只做**提前提示**
@@ -71,7 +76,6 @@ export function RequirementAttachmentList({
   requirementId,
   enabled,
 }: RequirementAttachmentListProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingDelete, setPendingDelete] = useState<RequirementAttachment | null>(null);
 
   const query = useRequirementAttachments(requirementId, enabled);
@@ -82,66 +86,42 @@ export function RequirementAttachmentList({
   const rows = query.data ?? [];
   const atLimit = rows.length >= REQUIREMENT_LIMITS.ATTACHMENT_MAX_COUNT;
 
-  const handleFiles = (files: FileList | null) => {
-    if (files === null || files.length === 0) {
-      return;
-    }
-    // 一次只登记一个：登记接口是单条语义，批量提交会在中途失败时留下半成品
-    const file = files[0];
-    register.mutate(
-      {
-        fileName: file.name.slice(0, 256),
-        fileSize: file.size,
-        contentType: file.type === "" ? null : file.type.slice(0, 255),
-        storageKey: buildStorageKey(requirementId, file.name),
-      },
-      {
-        onSettled: () => {
-          if (fileInputRef.current !== null) {
-            fileInputRef.current.value = "";
-          }
-        },
-      },
-    );
+  /**
+   * 上传并核实成功后登记元数据。
+   *
+   * ⚠️ **只用 M19 返回的 `object.key`** —— **不再自己拼键**。
+   * ⚠️ **不传 `uploadStatus`**：就绪与否由 M19 的核实结果决定（后端查快照）。
+   *
+   * @param object M19 核实通过的对象快照
+   * @param file   原始文件（`StorageObjectView` 里没有文件名，键里也不含它）
+   */
+  const handleUploaded = (object: StorageObjectView, file: File) => {
+    register.mutate({
+      fileName: file.name.slice(0, 256),
+      fileSize: file.size,
+      contentType: file.type === "" ? null : file.type.slice(0, 255),
+      storageKey: object.key,
+    });
   };
 
   return (
     <div className="space-y-4">
       <Alert>
         <Info />
-        <AlertTitle>附件目前只能登记元数据</AlertTitle>
+        <AlertTitle>附件上传后需要「核实」才会变成可用</AlertTitle>
         <AlertDescription>
-          对象存储（M19）尚未交付，因此<strong>文件本体不会被上传</strong>
-          ：这里记录文件名、大小与类型，并把对象存储键登记为{" "}
-          <code className="font-mono text-xs">
-            requirement/&lt;id&gt;/&lt;时间戳&gt;-&lt;文件名&gt;
-          </code>
-          （由前端生成）。登记后附件处于「上传中」，可用行内按钮人工推进到「可用」。
-          请勿在此上传含敏感信息的文件。
+          上传走对象存储（M19）：服务端预分配键 → 浏览器直传 → <strong>服务端核实</strong>。 ⚠️
+          「是否可用」由服务端的核实结果决定（客户端说了不算）， 因此上传完成后
+          <strong>可能需要稍候刷新</strong>才会显示「可用」。 ⚠️ 分片上传尚未接通，
+          <strong>超过 8 MiB 的文件暂时传不了</strong>。
         </AlertDescription>
       </Alert>
 
       <div className="flex flex-wrap items-center gap-2">
         <Can permission={REQUIREMENT_PERMISSIONS.ATTACHMENT}>
-          <input
-            ref={fileInputRef}
-            type="file"
-            className="hidden"
-            onChange={(event) => handleFiles(event.target.files)}
-          />
-          <Button
-            size="sm"
-            disabled={register.isPending || atLimit}
-            title={
-              atLimit
-                ? `附件数已达前端兜底上限 ${REQUIREMENT_LIMITS.ATTACHMENT_MAX_COUNT} 个（真实上限由后端配置决定），请先删除不再需要的附件`
-                : "选择文件后只登记元数据（文件本体不会上传）"
-            }
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload />
-            {register.isPending ? "登记中…" : "登记附件"}
-          </Button>
+          {/* ⚠️ 上传由 M19 的 FileDropzone 负责（三步：预分配 → 直传 → 核实）；
+              本组件只在核实成功后登记元数据。 */}
+          <FileDropzone onUploaded={handleUploaded} disabled={atLimit || register.isPending} />
         </Can>
 
         <span className="text-xs text-muted-foreground">
@@ -197,15 +177,17 @@ export function RequirementAttachmentList({
               </span>
 
               <span className="ml-auto flex items-center gap-1">
-                {/* 下载只在 READY 时出现，且明确说明没有真实地址 */}
+                {/* 下载只在 READY 时出现。
+                    ⚠️ 尚未接通：M19 的下载端点收的是**它自己的对象 id**，
+                       而本模块只存了 storageKey（没有 id）—— 见 O-46。 */}
                 {attachment.uploadStatus === "READY" ? (
                   <Button
                     variant="ghost"
                     size="sm"
-                    title="对象存储尚未交付，后端也没有下载接口，因此这里无法真正下载"
+                    title="下载需要 M19 签发的地址；本页尚未接通（已知缺口 O-46）"
                     onClick={() =>
                       window.alert(
-                        "对象存储（M19）尚未交付，附件没有可下载的地址。\n这里登记的是对象存储键，不是可访问的 URL。",
+                        "下载尚未接通：\nM19 的下载端点按对象 id 签发地址，而本页只存了对象键。\n已登记为已知缺口 O-46。",
                       )
                     }
                   >
@@ -230,11 +212,7 @@ export function RequirementAttachmentList({
                           })
                         }
                       >
-                        {target === "READY"
-                          ? "标记为可用"
-                          : target === "FAILED"
-                            ? "标记为失败"
-                            : "重试"}
+                        {target === "FAILED" ? "标记为失败" : "重试"}
                       </Button>
                     ),
                   )}

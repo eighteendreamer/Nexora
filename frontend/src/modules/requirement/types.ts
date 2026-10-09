@@ -238,7 +238,10 @@ export const ATTACHMENT_STATUS_LABELS: Record<AttachmentStatus, string> = {
  * 前端只做「把后端已表达的状态机翻译成按钮」。
  */
 export const ATTACHMENT_STATUS_TRANSITIONS: Record<AttachmentStatus, AttachmentStatus[]> = {
-  PENDING: ["READY", "FAILED"],
+  // ⚠️ **没有 READY** —— 「是否可用」由 M19 的核实结果驱动，**客户端置不了**
+  //    （后端会返回 400：那是「自证清白」的口子）。
+  //    仍可报 FAILED（客户端知道得比服务端多，例如网络断了）与重试。
+  PENDING: ["FAILED"],
   READY: [],
   FAILED: ["PENDING"],
 };

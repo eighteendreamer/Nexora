@@ -173,39 +173,6 @@ export function formatFileSize(bytes: number): string {
   return `${(kib / 1024).toFixed(1)} MB`;
 }
 
-/** 附件文件名允许出现在对象存储键里的字符（其余替换成 `_`）。 */
-const STORAGE_KEY_UNSAFE = /[^A-Za-z0-9._-]/g;
-
-/**
- * 生成附件的对象存储键。
- *
- * ⚠️ **这是 M19（对象存储）未交付时的临时做法**：真正的实现应由后端在
- * 「申请上传凭证」时返回一个权威的 key（预签名 URL 的 key 由存储侧决定），
- * 前端生成 key 意味着「谁都能往任意 key 上登记元数据」。
- *
- * 当前契约（`RegisterTaskAttachmentRequest.storageKey` 必填 + 前端生成）
- * 就是这么要求的，因此照它实现，并在界面上**明确写出「文件本体尚未接入对象存储」**，
- * 而不是假装上传成功。
- *
- * @param taskId   任务标识
- * @param fileName 原始文件名
- * @param now      当前时间戳（可注入，便于测试）
- * @returns 对象存储键（长度 ≤ 512，与后端 `@Size(max = 512)` 一致）
- */
-export function buildTaskStorageKey(
-  taskId: number,
-  fileName: string,
-  now: number = Date.now(),
-): string {
-  const safe = fileName.replace(STORAGE_KEY_UNSAFE, "_").slice(0, 160);
-  return `task/${taskId}/${now}-${safe}`;
-}
-
-/** 附件大小是否超过前端兜底上限（**只用于提前提示**，不作为拦截依据）。 */
-export function exceedsAttachmentSizeLimit(fileSize: number): boolean {
-  return fileSize > TASK_LIMITS.ATTACHMENT_MAX_SIZE_BYTES;
-}
-
 // ------------------------------------------------------------ 名称与文案
 
 /**

@@ -587,12 +587,14 @@ export const TASK_TREE_DEPTH_HINT = `任务树最多 ${TASK_LIMITS.TREE_MAX_DEPT
 /**
  * 附件区块的常驻说明（决策 D85：**不提供下载**）。
  *
- * `storageKey` 是对象存储的内部标识（库层 CHECK 禁止它是 URL），M19 Storage
- * 未交付 → **没有可用的下载链路**。**不做一个假的下载按钮**
- * （那会让人以为功能坏了）。
+ * ⚠️ **2026-10-09 更新**：原因**不再是「M19 未交付」**（它已交付），
+ * 而是**接线缺口**：M19 的下载端点收的是**它自己的对象 id**，
+ * 而本模块只存了 `storageKey`（没有 id）—— 见 `OPEN-DECISIONS` **O-46**。
+ *
+ * 决策 D85 不变：**不做一个假的下载按钮**（那会让人以为功能坏了）。
  */
 export const TASK_ATTACHMENT_NO_DOWNLOAD_NOTE =
-  "文件存储模块（M19）未交付，当前仅登记附件信息，不提供下载。";
+  "附件目前不提供下载：下载地址需由对象存储模块按对象 id 签发，而本页只存了对象键（已知缺口 O-46）。";
 
 /**
  * 评论分页的额外语义（契约与实现不一致的第 3 处）。
@@ -1107,9 +1109,9 @@ export interface AddTaskCommentPayload {
 /**
  * 登记附件元数据的请求体。
  *
- * ⚠️ **M19（对象存储）未交付**：`storageKey` 只能由**前端生成**
- * （`buildTaskStorageKey`），`uploadStatus` 由前端传 `PENDING`。
- * 文件本体**没有地方可传**——界面必须明确写出这一点，而不是假装上传成功了。
+ * ⚠️ **2026-10-09 更新**：`storageKey` 改为**由 M19 服务端预分配**
+ * （不再是前端生成），登记时后端会调 `requireIssued` 复核。
+ * `uploadStatus` **不再接受 `READY`**（是否可用由 M19 的核实结果驱动）。
  */
 export interface RegisterTaskAttachmentPayload {
   fileName: string;

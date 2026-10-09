@@ -402,8 +402,8 @@ export const taskApi = {
   /**
    * 登记附件元数据（201）。
    *
-   * ⚠️ **M19（对象存储）未交付**：`storageKey` 由前端生成（`buildTaskStorageKey`），
-   * **文件本体没有地方可传**。界面必须明确写出这一点，而不是假装上传成功了。
+   * ⚠️ `storageKey` 必须是 **M19 为本租户签发过的键**（登记时后端会复核），
+   * 且**不传 `uploadStatus = READY`**（是否可用由 M19 的核实结果驱动）。
    */
   registerAttachment: (taskId: number, payload: RegisterTaskAttachmentPayload) =>
     api.post<TaskAttachment>(`${BASE}/${taskId}/attachments`, { body: payload }),

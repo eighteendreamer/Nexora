@@ -7,21 +7,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { FileDropzone, type StorageObjectView } from "@/modules/storage";
 
 import {
   useDeleteTaskAttachment,
   useRegisterTaskAttachment,
   useTaskAttachments,
 } from "../hooks/use-task-attachments";
-import {
-  buildTaskStorageKey,
-  describeTaskError,
-  exceedsAttachmentSizeLimit,
-  formatDateTime,
-  formatFileSize,
-} from "../lib/task-format";
+import { describeTaskError, formatDateTime, formatFileSize } from "../lib/task-format";
 import { TASK_PERMISSIONS } from "../permissions";
 import {
   TASK_ATTACHMENT_NO_DOWNLOAD_NOTE,
@@ -33,30 +26,35 @@ import {
 } from "../types";
 
 /**
- * 附件区块（**登记元数据，不提供下载**）。
+ * 附件区块（**上传走 M19，登记只写元数据**）。
  *
- * ## ★ 为什么没有下载按钮，而且必须写在界面上
+ * ## ★ 为什么没有下载按钮
  *
- * `TaskAttachmentResponse` 带 `downloadable` 字段，但 **M19（对象存储）未交付**：
- *
- * - `storageKey` 是对象存储的内部标识（库层 CHECK 禁止它是 URL）；
- * - **没有可用的下载链路**；
- * - 因此 `downloadable` 即使为真也**下载不了**。
+ * `TaskAttachmentResponse` 带 `downloadable` 字段，但**本模块只存了 `storageKey`**：
+ * M19 的下载端点收的是**它自己的对象 id**，而 M08 没有那个 id
+ * （见 {@link TASK_ATTACHMENT_NO_DOWNLOAD_NOTE} 与 `OPEN-DECISIONS` O-46）。
  *
  * 决策 D85：**不做一个假的下载按钮**——那会让人以为功能坏了。
- * 取而代之的是常驻说明（{@link TASK_ATTACHMENT_NO_DOWNLOAD_NOTE}）。
+ * 取而代之的是常驻说明。
  *
- * ## ★ 为什么选文件之后「上传」只是登记
+ * ## ★ 上传是三步，`storageKey` 由服务端预分配
  *
- * 契约里的附件是「登记元数据 + 状态流转」两段式，而 M08 **只交付了登记与删除**，
- * 没有「更新上传状态」的端点。因此：
+ * M19 已交付（`Nexora_Storage/01-module-design` D10）：
  *
- * - `storageKey` 由前端生成（`buildTaskStorageKey`）；
- * - `uploadStatus` 提交 `PENDING`；
- * - **文件本体没有地方可传**——登记后的附件会一直是「上传中」。
+ * ```
+ * ① FileDropzone → M19  POST /storage/uploads（服务端预分配 key）
+ * ② FileDropzone → S3   PUT（直传，**不带平台令牌**）
+ * ③ FileDropzone → M19  POST /storage/objects/{key}/verify（服务端核实）
+ * ④ 本组件       → M08  POST /attachments（回传 key，登记元数据）
+ * ```
  *
- * 本组件用一个**常驻的警示条**把这件事说清楚，而不是在提交后给一个
- * 「上传成功」的假提示。让用户以为文件已经存好，是「半交付」功能最容易造成的实际损失。
+ * ⚠️ **`storageKey` 不再是前端生成的**（原先用 `buildTaskStorageKey`）：
+ * 客户端自选 key 意味着它可以填 `t{其它租户}/...` 的前缀，
+ * 而登记**不校验**它 —— 那是**不报错**的越权。现在键由服务端签发，
+ * 登记时后端还会调 `requireIssued` 复核。
+ *
+ * ⚠️ **`uploadStatus` 不再由客户端指定**：是否可用由 M19 的核实结果驱动。
+ * 客户端报 `READY` 会被后端拒绝（400）。
  *
  * ## 删除是**高危**动作
  *
@@ -70,9 +68,6 @@ export interface TaskAttachmentListProps {
 }
 
 export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps) {
-  const [fileName, setFileName] = useState("");
-  const [fileSize, setFileSize] = useState("");
-  const [contentType, setContentType] = useState("");
   const [pendingDelete, setPendingDelete] = useState<TaskAttachment | null>(null);
 
   const query = useTaskAttachments(taskId, enabled);
@@ -82,101 +77,48 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
   const records = query.data ?? [];
   const overLimit = records.length >= TASK_LIMITS.ATTACHMENT_MAX_COUNT;
 
-  const parsedSize = Number(fileSize);
-  const sizeValid = fileSize.trim() !== "" && Number.isFinite(parsedSize) && parsedSize >= 0;
-  const sizeTooLarge = sizeValid && exceedsAttachmentSizeLimit(parsedSize);
-  const canSubmit =
-    fileName.trim() !== "" && sizeValid && !sizeTooLarge && !register.isPending && !overLimit;
-
-  const submit = () => {
-    if (!canSubmit) {
-      return;
-    }
-    const trimmedName = fileName.trim();
-    const trimmedType = contentType.trim();
-
-    register.mutate(
-      {
-        fileName: trimmedName,
-        fileSize: parsedSize,
-        contentType: trimmedType === "" ? undefined : trimmedType,
-        storageKey: buildTaskStorageKey(taskId, trimmedName),
-        uploadStatus: "PENDING",
-      },
-      {
-        onSuccess: () => {
-          setFileName("");
-          setFileSize("");
-          setContentType("");
-        },
-      },
-    );
+  /**
+   * 上传并核实成功后登记元数据。
+   *
+   * ⚠️ **只用 M19 返回的 `object.key`** —— **不再自己拼键**（原先用
+   * `buildTaskStorageKey`，而客户端自选的键可以带别的租户前缀，且**不报错**）。
+   * ⚠️ **不传 `uploadStatus`**：就绪与否由 M19 的核实结果决定（后端查快照）。
+   *
+   * @param object M19 核实通过的对象快照
+   * @param file   原始文件（`StorageObjectView` 里没有文件名，键里也不含它）
+   */
+  const handleUploaded = (object: StorageObjectView, file: File) => {
+    register.mutate({
+      fileName: file.name.slice(0, 256),
+      fileSize: file.size,
+      contentType: file.type === "" ? undefined : file.type.slice(0, 255),
+      storageKey: object.key,
+    });
   };
 
   return (
     <div className="space-y-4">
       <Alert>
         <Info />
-        <AlertTitle>附件仅登记元数据，不提供下载</AlertTitle>
+        <AlertTitle>附件上传后需要「核实」才会变成可用</AlertTitle>
         <AlertDescription className="space-y-1">
           <p>{TASK_ATTACHMENT_NO_DOWNLOAD_NOTE}</p>
           <p className="text-xs">
-            当前「添加附件」只是把文件名与大小登记到任务上（状态为「上传中」）：
-            接口没有接收文件本体的字段，也没有「更新上传状态」的端点，因此附件
-            <strong>不会变成可用</strong>。 在 M19
-            交付之前，请把文件放在团队既有的存储里，只在这里记录它的存在。
+            上传走对象存储（M19）：服务端预分配键 → 浏览器直传 → <strong>服务端核实</strong>。 ⚠️
+            「是否可用」由服务端的核实结果决定（客户端说了不算）， 因此上传完成后
+            <strong>可能需要稍候刷新</strong>才会显示「可用」。 ⚠️ 分片上传尚未接通，
+            <strong>超过 8 MiB 的文件暂时传不了</strong>。
           </p>
         </AlertDescription>
       </Alert>
 
       <Can permission={TASK_PERMISSIONS.ATTACHMENT}>
         <div className="space-y-3 rounded-lg border p-3">
-          <p className="text-sm font-medium">登记附件</p>
+          <p className="text-sm font-medium">上传附件</p>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="task-attachment-name">
-                文件名 <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="task-attachment-name"
-                value={fileName}
-                placeholder="如 report.pdf"
-                onChange={(event) => setFileName(event.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="task-attachment-size">
-                文件大小（字节） <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="task-attachment-size"
-                inputMode="numeric"
-                value={fileSize}
-                aria-invalid={sizeTooLarge}
-                placeholder="如 1048576"
-                onChange={(event) => setFileSize(event.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="task-attachment-type">内容类型</Label>
-              <Input
-                id="task-attachment-type"
-                value={contentType}
-                placeholder="如 application/pdf"
-                onChange={(event) => setContentType(event.target.value)}
-              />
-            </div>
-          </div>
-
-          {sizeTooLarge ? (
-            <p className="text-xs text-destructive">
-              超过前端记录的大小上限 {formatFileSize(TASK_LIMITS.ATTACHMENT_MAX_SIZE_BYTES)}
-              （实际以服务端配置为准），后端会拒绝。
-            </p>
-          ) : null}
+          {/* ⚠️ 上传由 M19 的 FileDropzone 负责（服务端预分配键 → 直传 → 服务端核实）；
+              本组件只在核实成功后登记元数据。 */}
+          <FileDropzone onUploaded={handleUploaded} disabled={overLimit || register.isPending} />
 
           {overLimit ? (
             <p className="text-xs text-destructive">
@@ -185,15 +127,9 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
             </p>
           ) : null}
 
-          <div className="flex items-center gap-2">
-            <Button size="sm" disabled={!canSubmit} onClick={submit}>
-              <Paperclip />
-              {register.isPending ? "登记中…" : "登记附件"}
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              共 {records.length} / {TASK_LIMITS.ATTACHMENT_MAX_COUNT} 个（上限为前端兜底值）
-            </span>
-          </div>
+          <span className="text-xs text-muted-foreground">
+            共 {records.length} / {TASK_LIMITS.ATTACHMENT_MAX_COUNT} 个（上限为前端兜底值）
+          </span>
 
           {register.error !== null && register.error !== undefined ? (
             <p className="text-sm text-destructive">{describeTaskError(register.error)}</p>
