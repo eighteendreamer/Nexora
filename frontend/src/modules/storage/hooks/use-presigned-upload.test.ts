@@ -7,16 +7,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { storageApi } from "../api";
-import {
-  MultipartNotAvailableError,
-  MULTIPART_THRESHOLD,
-  uploadFile,
-} from "./use-presigned-upload";
+import { uploadFile } from "./use-presigned-upload";
 import type { PresignUploadResponse, StorageObjectView } from "../types";
 
 vi.mock("../api", () => ({
   storageApi: {
     presign: vi.fn(),
+    completeMultipart: vi.fn(),
     verify: vi.fn(),
   },
 }));
@@ -110,16 +107,52 @@ describe("uploadFile（四步编排）", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("⚠️ 超过 8 MiB → 抛 MultipartNotAvailableError，且**不调预分配**", async () => {
-    const fetchMock = vi.fn();
+  it("⚠️ 服务端返回分片模式 → 逐片 PUT + complete + verify（阈值由**服务端**判）", async () => {
+    const partSize = 8;
+    const total = partSize * 2 + 3; // 3 片：8 / 8 / 3
+    vi.mocked(storageApi.presign).mockResolvedValue(
+      presigned({
+        multipart: true,
+        upload: null,
+        uploadId: "2~abc",
+        partSize,
+        parts: [
+          { partNumber: 1, url: "http://127.0.0.1:9000/p1", expiresAt: "2026-10-08T06:15:00Z" },
+          { partNumber: 2, url: "http://127.0.0.1:9000/p2", expiresAt: "2026-10-08T06:15:00Z" },
+          { partNumber: 3, url: "http://127.0.0.1:9000/p3", expiresAt: "2026-10-08T06:15:00Z" },
+        ],
+      }),
+    );
+    vi.mocked(storageApi.completeMultipart).mockResolvedValue(verified);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ ETag: '"e1"' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ ETag: '"e2"' }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ ETag: '"e3"' }) });
     vi.stubGlobal("fetch", fetchMock);
 
-    const big = new File([new Uint8Array(MULTIPART_THRESHOLD + 1)], "big.bin");
+    const onProgress = vi.fn();
+    const file = new File([new Uint8Array(total)], "big.bin");
+    const result = await uploadFile({ file, onProgress });
 
-    await expect(uploadFile({ file: big })).rejects.toBeInstanceOf(MultipartNotAvailableError);
-    // ⚠️ 不是「传了才发现不行」—— 一开始就不该向服务端要上传地址
-    expect(storageApi.presign).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
+    // ⚠️ 与旧行为的关键差异：**先调了预分配**（由服务端决定分片），而不是前端拦下
+    expect(storageApi.presign).toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // ⚠️ 每片的 ETag 必须原样回传（缺一个就 InvalidPart）；末片用 min 夹住，大小是 3
+    expect(storageApi.completeMultipart).toHaveBeenCalledWith(42, [
+      { partNumber: 1, etag: '"e1"', size: partSize },
+      { partNumber: 2, etag: '"e2"', size: partSize },
+      { partNumber: 3, etag: '"e3"', size: 3 },
+    ]);
+    // ⚠️ 合并后**还要核实** —— 少了它附件永远不会变 READY
+    expect(storageApi.verify).toHaveBeenCalledWith(42);
+    expect(onProgress.mock.calls.at(-1)?.[0]).toMatchObject({
+      uploadedBytes: total,
+      completedParts: 3,
+      totalParts: 3,
+    });
+    expect(result).toBe(verified);
   });
 
   it("进度回调给出**分片级**信息（不是只有一根总进度条）", async () => {
@@ -138,14 +171,27 @@ describe("uploadFile（四步编排）", () => {
     });
   });
 
-  it("⚠️ 预分配返回分片模式时明确抛错（本函数只处理单次上传）", async () => {
+  it("⚠️ 某片响应里没有 ETag → 明确抛错，且**不去调合并**", async () => {
     vi.mocked(storageApi.presign).mockResolvedValue(
-      presigned({ multipart: true, upload: null, uploadId: "2~abc", partSize: 8388608 }),
+      presigned({
+        multipart: true,
+        upload: null,
+        uploadId: "2~abc",
+        partSize: 8,
+        parts: [
+          { partNumber: 1, url: "http://127.0.0.1:9000/p1", expiresAt: "2026-10-08T06:15:00Z" },
+        ],
+      }),
     );
-    vi.stubGlobal("fetch", vi.fn());
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers() }),
+    );
 
-    const file = new File(["x"], "a.pdf", { type: "application/pdf" });
+    const file = new File([new Uint8Array(8)], "big.bin");
 
-    await expect(uploadFile({ file })).rejects.toThrow("分片模式");
+    await expect(uploadFile({ file })).rejects.toThrow("ETag");
+    // ⚠️ 没有 ETag 就完成不了，不该去调合并
+    expect(storageApi.completeMultipart).not.toHaveBeenCalled();
   });
 });

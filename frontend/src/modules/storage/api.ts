@@ -24,10 +24,13 @@
 
 import { api, type PageResult } from "@/lib/api-client";
 import type {
+  CompletedPartInput,
   DownloadUrlView,
   PresignUploadResponse,
+  PresignedPartInfo,
   StorageObjectView,
   StorageStatus,
+  UploadedPartView,
 } from "./types";
 
 /** 本模块的接口前缀（**裸路径** —— `BASE = /api/v1` 已在 `api-client` 里加过）。 */
@@ -56,6 +59,26 @@ export const storageApi = {
    * 附件会在「存储里没有字节」的情况下被登记为 `READY`。
    */
   verify: (id: number) => api.post<StorageObjectView>(`${BASE}/${id}/verify`),
+
+  /**
+   * 分片续签（端点 4）：只重签客户端指定的那几个分片。
+   *
+   * ⚠️ **已上传的分片不需要重签** —— 先用 {@link storageApi.listParts} 查哪些已上传。
+   * 全量重签会让「续传」变成「重传」。
+   */
+  presignParts: (id: number, partNumbers: number[]) =>
+    api.post<PresignedPartInfo[]>(`${BASE}/${id}/parts`, { body: { partNumbers } }),
+
+  /** 已上传的分片（端点 5）—— **断点续传用**。 */
+  listParts: (id: number) => api.get<UploadedPartView[]>(`${BASE}/${id}/parts`),
+
+  /**
+   * 完成分片上传（端点 6）：把各分片的 ETag 交给服务端合并。
+   *
+   * ⚠️ 完成后对象**仍是 `PENDING`** —— 还要调 {@link storageApi.verify}。
+   */
+  completeMultipart: (id: number, parts: CompletedPartInput[]) =>
+    api.post<StorageObjectView>(`${BASE}/${id}/complete`, { body: { parts } }),
 
   /** 签发下载地址。 */
   downloadUrl: (id: number, fileName?: string) =>

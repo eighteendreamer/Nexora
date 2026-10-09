@@ -17,7 +17,7 @@
  *
  * ## ⚠️ 两种失败要分开说
  *
- * - **`MultipartNotAvailableError`**（>8 MiB）→ 「功能还没做」，
+ * - **分片失败**（>8 MiB）→ 可重试，
  *   重试**不会成功**，不该显示「重试」按钮；
  * - **其他失败** → 「网络 / 存储的问题」，可以重试。
  *
@@ -27,7 +27,7 @@ import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { MultipartNotAvailableError, usePresignedUpload } from "../hooks/use-presigned-upload";
+import { usePresignedUpload } from "../hooks/use-presigned-upload";
 import type { StorageObjectView, UploadProgress as UploadProgressValue } from "../types";
 import { UploadProgress } from "./UploadProgress";
 
@@ -90,7 +90,9 @@ export function FileDropzone({ onUploaded, disabled, accept }: FileDropzoneProps
           // ⚠️ 区分「功能还没做」与「这次失败了」—— 前者重试不会成功
           setError({
             message: err instanceof Error ? err.message : "上传失败",
-            retryable: !(err instanceof MultipartNotAvailableError),
+            // ⚠️ 分片上传已接通（2026-10-09），失败一律可重试 ——
+            //    此前这里靠 MultipartNotAvailableError 区分「功能还没做」。
+            retryable: true,
           });
         },
       },
@@ -140,7 +142,7 @@ export function FileDropzone({ onUploaded, disabled, accept }: FileDropzoneProps
         }}
       >
         <p className="text-sm">把文件拖到这里，或点击选择</p>
-        <p className="text-muted-foreground mt-1 text-xs">超过 8 MiB 的分片上传尚未接通</p>
+        <p className="text-muted-foreground mt-1 text-xs">超过 8 MiB 会自动走分片上传</p>
         <input
           ref={inputRef}
           type="file"

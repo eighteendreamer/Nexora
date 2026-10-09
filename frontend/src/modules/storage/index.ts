@@ -34,12 +34,7 @@
 export { storageApi } from "./api";
 export { FileDropzone } from "./components/FileDropzone";
 export { UploadProgress } from "./components/UploadProgress";
-export {
-  usePresignedUpload,
-  uploadFile,
-  MULTIPART_THRESHOLD,
-  MultipartNotAvailableError,
-} from "./hooks/use-presigned-upload";
+export { usePresignedUpload, uploadFile, MULTIPART_THRESHOLD } from "./hooks/use-presigned-upload";
 export { storageKeys } from "./lib/storage-keys";
 export {
   STORAGE_PERMISSIONS,

@@ -32,7 +32,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { storageApi } from "../api";
 import { storageKeys } from "../lib/storage-keys";
-import type { StorageObjectView, UploadProgress } from "../types";
+import type {
+  CompletedPartInput,
+  PresignUploadResponse,
+  StorageObjectView,
+  UploadProgress,
+} from "../types";
 
 /** 单次 PUT 的上限（与后端 `ObjectSize.MULTIPART_THRESHOLD` 一致）。 */
 export const MULTIPART_THRESHOLD = 8 * 1024 * 1024;
@@ -45,42 +50,30 @@ export interface UploadRequest {
 }
 
 /**
- * ⚠️ 分片上传尚未接通时抛出的错误。
- *
- * 单独定义一个类型，是为了让调用方能**区分**它与其他失败
- * （例如「网络断了」可以重试，而这个是「功能还没做」）。
- */
-export class MultipartNotAvailableError extends Error {
-  constructor(size: number) {
-    super(
-      `分片上传尚未接通：文件 ${size} 字节超过 ${MULTIPART_THRESHOLD} 字节，` +
-        "而完成分片的端点（04-api-contract 端点 6）随对象存储适配器交付",
-    );
-    this.name = "MultipartNotAvailableError";
-  }
-}
-
-/**
  * 编排一次上传（**导出以便单独测试** —— 不必起 React 组件树）。
+ *
+ * <p>三步（{@code Nexora_Storage/01-module-design} D10）：
+ * 预分配 → 直传对象存储 → **服务端核实**。
+ * 文件超过 8 MiB 时由服务端返回分片模式，改走 {@link 上传分片}。
  *
  * @param request 上传请求
  * @returns 核实后的对象视图
- * @throws MultipartNotAvailableError 文件超过 8 MiB（分片端点尚未实现）
  * @throws Error 任一步失败
  */
 export async function uploadFile(request: UploadRequest): Promise<StorageObjectView> {
   const { file, onProgress } = request;
 
-  // ⚠️ 超阈值时**明确抛错**，而不是「假装传成功」
-  if (file.size > MULTIPART_THRESHOLD) {
-    throw new MultipartNotAvailableError(file.size);
-  }
-
   // ── ① 预分配 ──────────────────────────────────────────────────
+  // ⚠️ **由服务端决定单次还是分片**（依据 declaredSize）——
+  //    前端不再自己判断阈值：那会让「阈值改了」需要同时改两处。
   const presigned = await storageApi.presign({
     declaredSize: file.size,
     contentType: file.type || null,
   });
+
+  if (presigned.multipart) {
+    return 上传分片(presigned, file, onProgress);
+  }
 
   onProgress?.({
     uploadedBytes: 0,
@@ -92,9 +85,7 @@ export async function uploadFile(request: UploadRequest): Promise<StorageObjectV
   // ── ② 直传对象存储（**不经应用服务器**）────────────────────────
   const upload = presigned.upload;
   if (!upload) {
-    throw new Error(
-      `预分配返回了分片模式（multipart=${presigned.multipart}），但本函数只处理单次上传`,
-    );
+    throw new Error(`预分配返回了单次模式（multipart=${presigned.multipart}），但没有上传地址`);
   }
 
   // ⚠️ 原生 fetch —— 目标是**对象存储的域名**，不带任何平台令牌头。
@@ -121,6 +112,74 @@ export async function uploadFile(request: UploadRequest): Promise<StorageObjectV
 
   // ── ③ 核实（**服务端**确认字节真的在）──────────────────────────
   // ⚠️ 这一步不能省：跳过它，附件会在「存储里没有字节」的情况下被登记为 READY。
+  return storageApi.verify(presigned.id);
+}
+
+/**
+ * 分片上传（服务端判定需要分片时）。
+ *
+ * <p>⚠️ **串行**逐片 PUT：并发会让进度乱序，且失败时「哪些片成功」难以确定 ——
+ * 而串行的代价只是慢一些，换来的是**每一片成功即可记下 ETag**（断点续传的基础）。
+ *
+ * <p>⚠️ **不重试同一片**：预签名有 TTL，且失败原因可能是签名不符，
+ * 重试只会得到同样的结果。续传的正确做法是重新预分配 + 用
+ * {@code storageApi.listParts} 查已上传的分片、只重签缺的那些。
+ *
+ * @param presigned  预分配响应（分片模式）
+ * @param file       文件
+ * @param onProgress 进度回调（**分片级**）
+ * @returns 核实后的对象视图
+ */
+async function 上传分片(
+  presigned: PresignUploadResponse,
+  file: File,
+  onProgress: ((progress: UploadProgress) => void) | undefined,
+): Promise<StorageObjectView> {
+  const parts = presigned.parts;
+  if (parts.length === 0) {
+    throw new Error("预分配返回了分片模式，但没有分片地址");
+  }
+  const totalParts = parts.length;
+  // 服务端在分片模式下必定给出 partSize；兜底用阈值，避免 undefined 算出 NaN
+  const partSize = presigned.partSize ?? MULTIPART_THRESHOLD;
+
+  onProgress?.({ uploadedBytes: 0, totalBytes: file.size, completedParts: 0, totalParts });
+
+  const completed: CompletedPartInput[] = [];
+  let uploadedBytes = 0;
+
+  for (const part of parts) {
+    // ⚠️ 最后一片可能更小 —— 用 min 夹住，否则 slice 会越界（或补出多余字节）
+    const start = (part.partNumber - 1) * partSize;
+    const end = Math.min(start + partSize, file.size);
+    const body = file.slice(start, end);
+
+    const response = await fetch(part.url, { method: "PUT", body });
+
+    if (!response.ok) {
+      throw new Error(`分片 ${part.partNumber} 上传失败：HTTP ${response.status}`);
+    }
+    const etag = response.headers.get("ETag");
+    if (etag === null) {
+      // ⚠️ 没有 ETag 就完成不了（InvalidPart），而那个报错不会告诉你缺哪一片
+      throw new Error(`分片 ${part.partNumber} 的响应里没有 ETag（完成分片时必须回传它）`);
+    }
+
+    completed.push({ partNumber: part.partNumber, etag, size: end - start });
+    uploadedBytes += end - start;
+    onProgress?.({
+      uploadedBytes,
+      totalBytes: file.size,
+      completedParts: completed.length,
+      totalParts,
+    });
+  }
+
+  // ── ③ 合并（服务端把各片合成一个对象）────────────────────────
+  // ⚠️ 合并后对象**仍是 PENDING** —— 还要核实。
+  await storageApi.completeMultipart(presigned.id, completed);
+
+  // ── ④ 核实（**服务端**确认字节真的在）──────────────────────────
   return storageApi.verify(presigned.id);
 }
 

@@ -33,6 +33,29 @@ export interface PresignedPartInfo {
   expiresAt: string;
 }
 
+/**
+ * 一个**已上传**的分片（`GET …/parts` 的响应元素，断点续传用）。
+ *
+ * ⚠️ 它来自**对象存储那一侧**的事实，不是本地记录 —— 据此只重签缺的那些分片。
+ * ⚠️ **不含 URL**：已上传的分片不需要重签。
+ */
+export interface UploadedPartView {
+  /** ⚠️ 从 **1** 开始。 */
+  partNumber: number;
+  size: number;
+  /**
+   * ⚠️ 该分片的 ETag（**含引号**）—— 完成分片时**原样回传**，缺一个就 `InvalidPart`。
+   */
+  etag: string;
+}
+
+/** 完成分片时提交的一个分片。 */
+export interface CompletedPartInput {
+  partNumber: number;
+  etag: string;
+  size: number;
+}
+
 /** 预分配响应（`04-api-contract` §3.1）。 */
 export interface PresignUploadResponse {
   /** 本模块后续端点用的标识。 */
