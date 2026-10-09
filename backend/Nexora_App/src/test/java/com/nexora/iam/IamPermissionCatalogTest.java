@@ -216,6 +216,48 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️⚠️ 普通成员对 notification 恰好只持有 notification:preference（**不得给前缀**）")
+    void 普通成员只持有通知偏好权限() {
+        Set<String> registered = registeredCodes();
+        IamPermissionCatalog.BuiltInRoleDefinition member =
+                IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                        .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                        .findFirst()
+                        .orElseThrow();
+
+        Set<String> notificationPermissions =
+                BuiltInRoleProvisioner.resolvePermissions(member, registered).stream()
+                        .map(PermissionCode::value)
+                        .filter(code -> code.startsWith("notification:"))
+                        .collect(Collectors.toSet());
+
+        // ⚠️⚠️ 比 M11 的 resource: 与 M19 的 storage: **更隐蔽**：
+        //    若写成 `"notification:"` 前缀，普通成员会默认获得
+        //    `notification:provider:manage`（**改投递目标**）——
+        //    把 SMTP 指向攻击者的服务器，就能收到本平台发出的**所有邮件**，
+        //    而**界面上看起来什么都没变**。
+        //
+        // 判据：断言**集合相等**而不是 `contains` —— 后者放得过「多了一个不该有的」。
+        assertThat(notificationPermissions)
+                .as("TENANT_MEMBER 对 notification 只能有 notification:preference")
+                .containsExactly("notification:preference");
+    }
+
+    @Test
+    @DisplayName("⚠️ 不存在四段的 notification:*（PermissionCode 最多三段）")
+    void 不存在四段的通知权限点() {
+        // ⚠️ Nexora_Notification/05-permission-matrix.md §一：
+        //    `PermissionCode` 的正则**最多三段** —— 四段的
+        //    `notification:provider:credential:manage` **注册不了**，
+        //    而报错位置离原因很远（它会表现成「权限点没生效」）。
+        //
+        // ⚠️ 因此「凭据管理」不单独设权限点 —— 它并进 `notification:provider:manage`。
+        assertThat(registeredCodes())
+                .as("notification 权限点最多 3 段")
+                .noneMatch(code -> code.startsWith("notification:") && code.split(":").length > 3);
+    }
+
+    @Test
     @DisplayName("企业级角色不持有任何系统管理权限")
     void 企业级角色不持有系统权限() {
         Set<String> registered = registeredCodes();
@@ -254,7 +296,13 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                             //    M19 的 05-permission-matrix.md §3.2 明确写了
                             //    「企业级角色不碰存储」，此处必须同步。
                             //    又一次印证上面的注释：**漏列一个与通过看起来一样**。
-                            || code.startsWith("storage:"));
+                            || code.startsWith("storage:")
+                            // ⚠️ 2026-10-09（M20 交付时）补上 **`notification:`** ——
+                            //    M20 的 05-permission-matrix.md §三 明确写了
+                            //    「通知是租户级能力，企业级角色一概不给」，此处必须同步。
+                            //    ⚠️ 这已是**第三次**踩同一坑（M11 漏 server:、M19 漏 storage:）——
+                            //    又一次印证上面的注释：**漏列一个与通过看起来一样**。
+                            || code.startsWith("notification:"));
         }
     }
 }

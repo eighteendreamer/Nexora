@@ -135,24 +135,6 @@ public class NotificationQueryService {
     }
 
     /**
-     * 模板详情。
-     *
-     * @param id 模板标识
-     * @return 模板
-     * @throws NexoraException 不存在或不属于本租户（404）
-     */
-    @Transactional(readOnly = true)
-    public NotificationTemplate templateDetail(long id) {
-        return templateRepository
-                .findById(guard.tenantId(), id)
-                .orElseThrow(
-                        () ->
-                                new NexoraException(
-                                        NotificationErrorCode.NOTIFICATION_TEMPLATE_NOT_FOUND,
-                                        "模板不存在：" + id));
-    }
-
-    /**
      * 工作流列表。
      *
      * @param page     页码（从 1 开始）
