@@ -129,6 +129,69 @@
 
 ---
 
+## 4.2 ⚠️⚠️ 集成测试抓到的**两个真缺陷**（2026-10-09，**都只有真跑一次才暴露**）
+
+### ① `ck_notification_workflow_channels_not_empty` **对空数组完全不生效**
+
+初稿写的是 `CHECK (array_length(channels, 1) >= 1)`。
+
+⚠️ **PostgreSQL 的 `array_length` 对<u>空数组</u>返回 NULL**（不是 0）：
+
+```
+array_length(ARRAY[]::varchar[], 1)  →  NULL
+NULL >= 1                            →  NULL
+```
+
+⚠️ 而 **CHECK 约束只在表达式为 FALSE 时才算违反** —— NULL 是「未知」，**视为通过**。
+→ 那条约束对空数组**静默放过**（实测：空数组插得进去）。
+
+⚠️ 也不能指望另一条 `channels <@ ARRAY[...]` —— **空集是任何集合的子集**，
+`ARRAY[] <@ ARRAY['EMAIL',...]` 为 **TRUE**。
+
+**修法**：改用 `cardinality(channels) >= 1`（空数组 → 0，非空 → 元素个数）。
+⚠️ 因为 **V2000 已应用**，修法是**新增 `V2001`**（`MEMORY.md` 3.1）。
+
+> ⚠️ **通用判据（新得）：用聚合函数的结果做 CHECK 时，先问「它对<u>空输入</u>返回什么」** ——
+> 聚合函数对空输入返回 NULL 是**常态**，而 CHECK 把 NULL 当成「通过」。
+
+### ② 实体字段名 `configJson` 被映射到**不存在的列** `config_json`
+
+MyBatis-Flex 按 camelToUnderline 把 `configJson` 映射成 `config_json`，
+而**列叫 `config`** → `ERROR: column "config_json" of relation "notification_provider" does not exist`。
+
+⚠️ 这与 M06 的 `ProjectViewEntity` 是**同一个坑的两个方向**：
+那里是「列叫 `filter_json`，所以字段必须叫 `filterJson`」；
+这里是「列叫 `config`，所以字段必须**显式写** `@Column(value = "config")`」。
+
+**修法**：`@Column(value = "config", typeHandler = JsonbStringTypeHandler.class)`。
+⚠️ 字段名保留 `Json` 后缀是为了**表明类型是 JSON 文本**（不是 Map）——
+列名与字段名不一致时，**显式写 `value`** 比改名更清楚。
+
+### ③ ⚠️ 一处「库层比领域层松」的已知方向（**刻意不改**）
+
+`created_by` 在库层**可空**，而聚合的构造器要求它非空 ——
+这是 **「库层比领域层松」的方向，是安全方向**（`MEMORY.md` 3.6）：
+领域层更严只会让「**绕过领域层的写**」读不回来，**不会**让合法写入失败。
+⚠️ 反向（库层更严）才危险 —— 那会让「领域层通过、写库失败」。
+
+### ④ ⚠️ Flyway 把 SQL 里的 `${...}` 当成**它自己的占位符**
+
+初稿的注释与表注释里写了 `${name}` → Flyway **解析阶段直接失败**：
+
+```
+FlywayException: Unable to parse statement in db/migration/notification/V2000__notification_core.sql
+No value provided for placeholder: ${name}
+```
+
+⚠️ **而它用 `psql` 手工执行 DDL 时<u>永远发现不了</u>**（psql 不认识 Flyway 占位符）——
+§四 的 17 条「真插一条」全是 psql 跑的，因此**全部漏过了这一条**。
+
+**修法**：迁移文件里**不得出现**「美元符紧跟左花括号」这两个连续字符；
+需要表达它时用**正则转义写法**：`body !~ '\$\{'`（`\$` 是字面美元符、`\{` 是字面左花括号，
+语义与 `position(...) = 0` 等价 —— 已实测三条边界：无占位符通过 / 含占位符被拦 / 单独的 `$` 与 `{` 不误拦）。
+
+---
+
 ## 五、索引（**按查询形状建，不是按列建**）
 
 | 索引 | 服务的查询 | 形状 |

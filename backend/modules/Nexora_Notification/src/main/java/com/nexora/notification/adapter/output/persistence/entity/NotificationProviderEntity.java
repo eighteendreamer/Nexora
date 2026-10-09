@@ -43,8 +43,20 @@ public class NotificationProviderEntity {
     /** 凭据在密钥管理里的**键名**（不是凭据本身） */
     private String credentialRef;
 
-    /** 非敏感配置（jsonb 对象） */
-    @Column(typeHandler = JsonbStringTypeHandler.class)
+    /**
+     * 非敏感配置（jsonb 对象）。
+     *
+     * <p>⚠️⚠️ <strong>必须显式写列名 {@code config}</strong> ——
+     * 字段名 {@code configJson} 经 camelToUnderline 会得到 {@code config_json}，
+     * 而**列叫 {@code config}** → 会写到**不存在的列**上：
+     * {@code ERROR: column "config_json" of relation "notification_provider" does not exist}。
+     * ⚠️ 这与 M06 的 {@code ProjectViewEntity} 是同一个坑的**两个方向**
+     * （那里是「列叫 {@code filter_json}，所以字段必须叫 {@code filterJson}」）。
+     *
+     * <p>⚠️ 字段名保留 {@code Json} 后缀是为了**表明类型是 JSON 文本**（不是 Map）；
+     * 列名与字段名不一致时，**显式写 {@code value}** 比改名更清楚。
+     */
+    @Column(value = "config", typeHandler = JsonbStringTypeHandler.class)
     private String configJson;
 
     /** 是否启用 */

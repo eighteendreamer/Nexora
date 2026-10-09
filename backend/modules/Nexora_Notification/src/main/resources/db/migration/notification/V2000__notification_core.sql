@@ -7,6 +7,12 @@
 --
 -- ⚠️ 本文件的约束是 `02-domain-model.md` §三 两条状态机的**直接落点**：
 --    §3.3 的「非法转换清单」逐条对应下面的 CHECK。
+--
+-- ⚠️⚠️ **本文件（以及任何迁移文件）里<u>不得出现</u>「美元符紧跟左花括号」这两个连续字符** ——
+--    **Flyway 会把它当成自己的占位符**，解析阶段直接失败：
+--    `FlywayException: No value provided for placeholder`。
+--    ⚠️ 而那个错误**只在真实库上跑 Flyway 时才出现** —— 用 psql 手工执行 DDL 永远发现不了
+--    （psql 不认识 Flyway 的占位符）。需要表达它时用正则转义写法（见下面的 ck_..._body_rendered）。
 -- ═══════════════════════════════════════════════════════════════════════════
 
 -- ── 1. 模板 ────────────────────────────────────────────────────────────────
@@ -15,7 +21,7 @@ CREATE TABLE platform.notification_template (
     tenant_id   bigint       NOT NULL,
     code        varchar(96)  NOT NULL,
     title       varchar(256) NOT NULL,
-    -- ⚠️ 正文只做 ${name} 变量替换（01 D104），**不做模板语言** ——
+    -- ⚠️ 正文只做**变量替换**（01 D104），**不做模板语言** ——
     --    因此这里不需要「模板引擎」相关的列
     body        text         NOT NULL,
     enabled     boolean      NOT NULL DEFAULT true,
@@ -39,7 +45,7 @@ CREATE TABLE platform.notification_template (
 );
 
 COMMENT ON TABLE platform.notification_template IS
-    '通知模板。⚠️ body 只做 ${name} 变量替换，不做模板语言（01 D104）';
+    '通知模板。⚠️ body 只做变量替换，不做模板语言（01 D104）';
 
 -- ── 2. 工作流（事件 → 模板 → 渠道）────────────────────────────────────────
 CREATE TABLE platform.notification_workflow (
@@ -180,13 +186,15 @@ CREATE TABLE platform.notification (
     CONSTRAINT ck_notification_body_not_blank CHECK (length(btrim(body)) > 0),
     CONSTRAINT ck_notification_body_length CHECK (length(body) <= 4000),
     -- ⚠️ 渲染后的正文**不得残留占位符**（02 §2.4 第 4 条）：
-    --    渲染器保留它（不报错），但聚合必须拦住 —— 否则用户收到「尊敬的 ${name}」
-    CONSTRAINT ck_notification_body_rendered CHECK (position('${' in body) = 0),
+    --    渲染器保留它（不报错），但聚合必须拦住 —— 否则用户会收到**带占位符的残句**
+    -- ⚠️ 用正则 `\$\{` 而不是字面量：**Flyway 会把字面量当成自己的占位符**（见文件头）。
+    --    正则里 `\$` 是字面美元符、`\{` 是字面左花括号 —— 语义与 position(...) = 0 等价。
+    CONSTRAINT ck_notification_body_rendered CHECK (body !~ '\$\{'),
     CONSTRAINT ck_notification_suppressed_non_negative CHECK (suppressed_count >= 0)
 );
 
 COMMENT ON TABLE platform.notification IS
-    '通知。⚠️ title/body 是渲染后的快照，且不得残留 ${ 占位符（02 §2.3/§2.4）';
+    '通知。⚠️ title/body 是渲染后的快照，且不得残留未替换的占位符（02 §2.3/§2.4）';
 
 -- ── 6. 投递（一条通知在某个渠道上的一次投递）──────────────────────────────
 CREATE TABLE platform.notification_delivery (
