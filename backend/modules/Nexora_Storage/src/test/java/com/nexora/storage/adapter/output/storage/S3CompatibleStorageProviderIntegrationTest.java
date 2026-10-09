@@ -3,8 +3,12 @@ package com.nexora.storage.adapter.output.storage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nexora.storage.domain.model.ContentType;
+import com.nexora.storage.domain.model.ObjectEtag;
+import com.nexora.storage.domain.model.ObjectSize;
 import com.nexora.storage.domain.port.ObjectStat;
+import com.nexora.storage.domain.port.PresignedPart;
 import com.nexora.storage.domain.port.PresignedUpload;
+import com.nexora.storage.domain.port.UploadedPart;
 import com.nexora.storage.domain.port.StorageProvider;
 import com.nexora.storage.infrastructure.StorageConfiguration;
 import com.nexora.storage.infrastructure.StorageProperties;
@@ -14,6 +18,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -157,6 +164,54 @@ class S3CompatibleStorageProviderIntegrationTest {
         provider.delete(key);
 
         assertThat(provider.stat(key)).as("删除后必须看不见").isEmpty();
+    }
+
+    /**
+     * ⚠️ **这是 §八 里「真实分片仍未验证」那条的消除** ——
+     * 此前分片逻辑**只靠桩验证**，而桩永远返回不了真实的 uploadId / ETag / 合并结果。
+     */
+    @Test
+    @Order(5)
+    @DisplayName("⑤ 分片上传全流程：预分配 → 逐片 PUT → listParts → complete（**真实分片**）")
+    void 分片上传全流程() throws Exception {
+        final int partSize = 8 * 1024 * 1024;
+        String key = "it/multipart/big.bin";
+        long total = partSize + 1024L;
+
+        PresignedUpload presigned =
+                provider.presignUpload(
+                        key, total, new ContentType("application/octet-stream"),
+                        Duration.ofMinutes(15));
+
+        assertThat(presigned.multipart()).as(">8 MiB 必须走分片").isTrue();
+        assertThat(presigned.uploadId()).as("分片必须有 uploadId").isNotBlank();
+        assertThat(presigned.parts()).as("8 MiB + 1 KiB 应为 2 片").hasSize(2);
+
+        // ⚠️ 逐片 PUT，并**收集每一片的 ETag** —— 完成分片时必须原样回传，
+        //    缺一个就会得到 InvalidPart（而那时错误信息不会告诉你缺哪一片）。
+        List<UploadedPart> uploaded = new ArrayList<>();
+        for (PresignedPart p : presigned.parts()) {
+            byte[] body = new byte[p.partNumber() == 1 ? partSize : 1024];
+            HttpResponse<String> response = put(p.url(), Map.of(), body);
+            assertThat(response.statusCode())
+                    .as("分片 %s 的 PUT：%s", p.partNumber(), response.body())
+                    .isEqualTo(200);
+            String etag = response.headers().firstValue("ETag").orElseThrow();
+            uploaded.add(
+                    new UploadedPart(p.partNumber(), new ObjectSize(body.length), new ObjectEtag(etag)));
+        }
+
+        // 断点续传：客户端据此只重签缺的那些分片
+        assertThat(provider.listParts(key, presigned.uploadId()))
+                .as("已上传的分片应当能列出来")
+                .hasSize(2);
+
+        ObjectStat merged = provider.completeMultipart(key, presigned.uploadId(), uploaded);
+
+        assertThat(merged.size().bytes()).as("合并后的大小应为各片之和").isEqualTo(total);
+        assertThat(provider.stat(key).orElseThrow().size().bytes())
+                .as("合并后的对象必须能被 stat 看见")
+                .isEqualTo(total);
     }
 
     /**

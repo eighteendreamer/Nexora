@@ -26,22 +26,26 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * 也不会让应用起不来，只在前端调用时 404 —— 而 404 的信息量极低。
  * ⚠️ <strong>M11 漏了这条守卫</strong>（{@code MEMORY.md} 2.15）。
  *
- * <h2>⚠️ 本测试断言「<u>恰好</u> 6 个」，而契约写的是 9 个</h2>
- * <p>未实现的三个是<strong>分片续签 / 列出已上传分片 / 完成分片</strong>
- * （{@code 04-api-contract} 端点 4/5/6），随 provider 适配器交付。
- * <p>⚠️ <strong>这条差异是刻意写在断言里的</strong>：写成「至少 6 个」会让
- * 「实现悄悄少了一个」也通过；写成「恰好 6 个」则<strong>加回那三个时必须回来改这里</strong> ——
- * 而那次修改会提醒人「契约里还有三条没兑现」。
+ * <h2>✅ 2026-10-09：本测试断言「恰好 9 个」—— 契约已全部兑现</h2>
+ * <p>此前它断言「恰好 6 个」，并注明<strong>加回那三个时必须回来改这里</strong>
+ * （分片续签 / 列出已上传分片 / 完成分片，即端点 4/5/6）。
+ * 那三条注释起的作用正是它该起的：<strong>改这里时提醒人「契约里还有三条没兑现」</strong>。
+ * 现在 9 个端点全部实现。
+ *
+ * <p>⚠️ 这条断言的价值不变：写成「至少 9 个」会让「实现悄悄少了一个」也通过。
  */
 class RouteRegistrationTest {
 
-    /** 契约 §二 的 9 个端点里，本期实现的 6 个。 */
+    /** 契约 §二 的 9 个端点（**全部已实现**）。 */
     private static final Set<String> EXPECTED_ROUTES =
             new TreeSet<>(
                     Set.of(
                             "POST /api/v1/storage/objects",
                             "GET /api/v1/storage/objects",
                             "GET /api/v1/storage/objects/{id}",
+                            "POST /api/v1/storage/objects/{id}/parts",
+                            "GET /api/v1/storage/objects/{id}/parts",
+                            "POST /api/v1/storage/objects/{id}/complete",
                             "POST /api/v1/storage/objects/{id}/verify",
                             "GET /api/v1/storage/objects/{id}/download-url",
                             "DELETE /api/v1/storage/objects/{id}"));
@@ -51,8 +55,8 @@ class RouteRegistrationTest {
             Set.of("storage:view", "storage:upload", "storage:download", "storage:delete");
 
     @Test
-    @DisplayName("⚠️ 注册的路由**恰好**是契约里的那 6 个（本期实现范围）")
-    void 路由恰好六个() {
+    @DisplayName("⚠️ 注册的路由**恰好**是契约里的那 9 个")
+    void 路由恰好九个() {
         assertThat(routes()).isEqualTo(EXPECTED_ROUTES);
     }
 

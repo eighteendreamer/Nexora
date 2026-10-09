@@ -225,8 +225,13 @@ public interface StorageProvider {
 
 ### 2.8 D8　⚠️ **审计：记 key 与大小，<u>绝不记预签名 URL</u>**
 
-**决策**：`storage.upload.presign` / `storage.download.presign` / `storage.object.delete`
-三个动作进审计，`detail` 里只放 **key / size / contentType**。
+**决策**：`storage.upload.presign` / `storage.upload.complete` /
+`storage.download.presign` / `storage.object.delete` **四个动作**进审计，
+`detail` 里只放 **key / size / contentType / 片号**。
+
+> ⚠️ **2026-10-09 从 3 个增为 4 个**：补分片端点时发现「完成分片」**改变了存储里的东西**
+> （它让对象存储真的合并出一个对象），而 `presign` 只是签发地址。
+> 合并成一个动作会让审计里看不出「到底合过几次」。
 
 ⚠️ **预签名 URL 本身就是凭据**（含签名，有效期内可直接存取）——
 把它写进审计表等于**把凭据复制到另一张表**，且审计表的保留期通常更长。

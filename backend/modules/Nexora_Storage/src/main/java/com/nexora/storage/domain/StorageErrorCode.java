@@ -37,6 +37,16 @@ public enum StorageErrorCode implements NexoraError {
     STORAGE_OBJECT_DELETED("STORAGE_OBJECT_DELETED", "对象已删除", HttpStatus.CONFLICT),
     /** 当前状态不允许该操作（期望 PENDING）。 */
     STORAGE_OBJECT_NOT_PENDING("STORAGE_OBJECT_NOT_PENDING", "对象不在「已签发未核实」状态", HttpStatus.CONFLICT),
+
+    /**
+     * 该对象不是分片上传（没有 {@code uploadId}）。
+     *
+     * <p>⚠️ <strong>不能复用 {@link #STORAGE_OBJECT_NOT_PENDING}</strong>：
+     * 一个单次 PUT 的对象**也是** {@code PENDING}，但它**没有分片会话** ——
+     * 复用会让「状态不对」与「不是分片」两件事用同一个码，
+     * 而调用方要做的处置完全不同（前者等状态，后者改用单次上传）。
+     */
+    STORAGE_OBJECT_NOT_MULTIPART("STORAGE_OBJECT_NOT_MULTIPART", "该对象不是分片上传", HttpStatus.CONFLICT),
     /** 当前状态不允许该操作（期望 READY）。 */
     STORAGE_OBJECT_NOT_READY("STORAGE_OBJECT_NOT_READY", "对象尚未核实通过", HttpStatus.CONFLICT),
     /** 乐观锁冲突。 */

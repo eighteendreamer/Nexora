@@ -3,19 +3,26 @@ package com.nexora.storage.adapter.input.web;
 import com.nexora.core.common.response.PageResult;
 import com.nexora.core.common.response.Result;
 import com.nexora.core.security.RequiresPermission;
+import com.nexora.storage.adapter.input.web.dto.CompleteMultipartRequest;
+import com.nexora.storage.adapter.input.web.dto.PresignPartsRequest;
 import com.nexora.storage.adapter.input.web.dto.PresignUploadRequest;
 import com.nexora.storage.adapter.input.web.dto.PresignUploadResponse;
+import com.nexora.storage.adapter.input.web.dto.PresignedPartResponse;
 import com.nexora.storage.adapter.input.web.dto.StorageObjectResponse;
+import com.nexora.storage.adapter.input.web.dto.UploadedPartResponse;
 import com.nexora.storage.application.ObjectQueryService;
 import com.nexora.storage.application.ObjectUploadService;
 import com.nexora.storage.application.command.PresignUploadCommand;
 import com.nexora.storage.application.query.DownloadUrl;
 import com.nexora.storage.domain.model.ContentType;
+import com.nexora.storage.domain.model.ObjectEtag;
 import com.nexora.storage.domain.model.ObjectSize;
 import com.nexora.storage.domain.model.StorageStatus;
+import com.nexora.storage.domain.port.UploadedPart;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -140,6 +147,68 @@ public class StorageObjectController {
     @Operation(summary = "核实对象（服务端向对象存储确认字节存在）")
     public Result<StorageObjectResponse> verify(@PathVariable long id) {
         return Result.success(StorageObjectResponse.from(uploadService.verify(id)));
+    }
+
+    /**
+     * 分片续签（{@code 04-api-contract.md} §3.2，端点 4）。
+     *
+     * <p>⚠️ 只签客户端要的那几个分片 —— 已上传的不需要重签。
+     *
+     * @param id      对象标识
+     * @param request 要签的分片序号
+     * @return 分片地址
+     */
+    @PostMapping("/{id}/parts")
+    @RequiresPermission("storage:upload")
+    @Operation(summary = "分片续签（只重签指定的分片）")
+    public Result<List<PresignedPartResponse>> presignParts(
+            @PathVariable long id, @Valid @RequestBody PresignPartsRequest request) {
+        return Result.success(
+                uploadService.presignParts(id, request.partNumbers()).stream()
+                        .map(PresignedPartResponse::from)
+                        .toList());
+    }
+
+    /**
+     * 已上传的分片（{@code 04-api-contract.md} §3.2，端点 5）—— **断点续传用**。
+     *
+     * @param id 对象标识
+     * @return 已上传的分片
+     */
+    @GetMapping("/{id}/parts")
+    @RequiresPermission("storage:view")
+    @Operation(summary = "已上传的分片（断点续传用）")
+    public Result<List<UploadedPartResponse>> listParts(@PathVariable long id) {
+        return Result.success(
+                queryService.listParts(id).stream().map(UploadedPartResponse::from).toList());
+    }
+
+    /**
+     * 完成分片上传（{@code 04-api-contract.md} §3.3，端点 6）。
+     *
+     * <p>⚠️ 完成后对象<strong>仍是 {@code PENDING}</strong> —— 还要调 {@code verify}。
+     *
+     * @param id      对象标识
+     * @param request 各分片（序号 + ETag + 大小）
+     * @return 对象视图
+     */
+    @PostMapping("/{id}/complete")
+    @RequiresPermission("storage:upload")
+    @Operation(summary = "完成分片上传（合并分片）")
+    public Result<StorageObjectResponse> completeMultipart(
+            @PathVariable long id, @Valid @RequestBody CompleteMultipartRequest request) {
+        return Result.success(
+                StorageObjectResponse.from(
+                        uploadService.completeMultipart(
+                                id,
+                                request.parts().stream()
+                                        .map(
+                                                part ->
+                                                        new UploadedPart(
+                                                                part.partNumber(),
+                                                                new ObjectSize(part.size()),
+                                                                new ObjectEtag(part.etag())))
+                                        .toList())));
     }
 
     /**

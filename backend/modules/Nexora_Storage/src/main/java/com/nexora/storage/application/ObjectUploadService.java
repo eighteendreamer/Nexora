@@ -11,8 +11,10 @@ import com.nexora.storage.domain.event.StorageObjectVerifiedEvent;
 import com.nexora.storage.domain.model.ObjectKey;
 import com.nexora.storage.domain.model.StorageObject;
 import com.nexora.storage.domain.port.ObjectStat;
+import com.nexora.storage.domain.port.PresignedPart;
 import com.nexora.storage.domain.port.PresignedUpload;
 import com.nexora.storage.domain.port.StorageProvider;
+import com.nexora.storage.domain.port.UploadedPart;
 import com.nexora.storage.domain.repository.StorageObjectRepository;
 import com.nexora.storage.domain.service.ObjectKeyPolicy;
 import java.time.Duration;
@@ -216,6 +218,89 @@ public class ObjectUploadService {
      * @param object 对象
      * @return 更新后的对象
      */
+    /**
+     * 分片续签：只重签客户端指定的那几个分片。
+     *
+     * <p>⚠️ **已上传的分片不需要重签** —— 客户端先用
+     * {@link ObjectQueryService#listParts(long)} 查哪些已上传，
+     * 再只对缺的那些调本方法。全量重签会让「续传」变成「重传」。
+     *
+     * @param id          对象标识
+     * @param partNumbers 要签的分片序号
+     * @return 分片地址
+     * @throws NexoraException 对象不存在 / 已删除 / 不是分片上传
+     */
+    @Transactional(readOnly = true)
+    public List<PresignedPart> presignParts(long id, List<Integer> partNumbers) {
+        StorageObject object = requireMultipartObject(id);
+
+        List<PresignedPart> parts =
+                provider.presignParts(object.key().value(), object.uploadId(), partNumbers, UPLOAD_TTL);
+
+        // ⚠️ 与 presignUpload 同一取舍（D8）：**审计里只记 key 与片号，绝不记 URL**
+        //    —— 预签名 URL 本身就是凭据。
+        writeSupport.audit(
+                object.id(),
+                StorageWriteSupport.ACTION_PRESIGN,
+                false,
+                "分片续签 key=" + object.key().value() + " parts=" + partNumbers);
+
+        return parts;
+    }
+
+    /**
+     * 完成分片上传：把客户端收集到的各分片 ETag 交给对象存储合并。
+     *
+     * <p>⚠️ **{@code etag} 必须由客户端收集**（每个分片 PUT 的<strong>响应头</strong>里给）——
+     * 服务端拿不到它们，缺一个就会得到 {@code InvalidPart}。
+     *
+     * <p>⚠️ 合并完成后对象<strong>仍是 {@code PENDING}</strong>：
+     * 「合并成功」不等于「字节已核实」，客户端还要调 {@code verify}
+     * （{@code 01-module-design} D4 / D10 的第 ③ 步）。
+     * 因此这里<strong>不</strong>改状态 —— 改了就等于把核实绕过去了。
+     *
+     * @param id    对象标识
+     * @param parts 各分片（序号 + ETag + 大小）
+     * @return 合并后的对象（状态不变）
+     * @throws NexoraException 对象不存在 / 已删除 / 不是分片上传
+     */
+    @Transactional
+    public StorageObject completeMultipart(long id, List<UploadedPart> parts) {
+        StorageObject object = requireMultipartObject(id);
+
+        ObjectStat stat =
+                provider.completeMultipart(object.key().value(), object.uploadId(), parts);
+
+        writeSupport.audit(
+                object.id(),
+                StorageWriteSupport.ACTION_COMPLETE,
+                false,
+                "完成分片 key=" + object.key().value() + " parts=" + parts.size()
+                        + " mergedSize=" + stat.size().bytes());
+
+        return object;
+    }
+
+    /**
+     * 加载对象并要求它是<strong>分片上传</strong>。
+     *
+     * @param id 对象标识
+     * @return 对象
+     * @throws NexoraException 对象不存在 / 已删除 / 不是分片上传
+     */
+    private StorageObject requireMultipartObject(long id) {
+        long tenantId = guard.tenantId();
+        StorageObject object =
+                repository.findById(tenantId, id)
+                        .orElseThrow(
+                                () ->
+                                        new NexoraException(
+                                                StorageErrorCode.STORAGE_OBJECT_NOT_FOUND,
+                                                "对象不存在：" + id));
+        object.requireMultipart();
+        return object;
+    }
+
     private StorageObject update(StorageObject object) {
         return repository
                 .updateWithVersion(object)

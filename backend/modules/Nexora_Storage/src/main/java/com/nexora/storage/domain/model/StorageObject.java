@@ -276,6 +276,26 @@ public class StorageObject {
     }
 
     /**
+     * 要求当前对象是<strong>分片上传</strong>（有 {@code uploadId}）。
+     *
+     * <p>⚠️ 判据是 {@code uploadId != null}，**不是** {@link #requiresMultipart()}：
+     * 后者看的是「申报大小超没超过阈值」—— 而一个申报 100 MiB、实际走了单次 PUT 的对象
+     * 也会让它返回 {@code true}。<strong>「应该分片」与「真的是分片」是两件事。</strong>
+     *
+     * @throws NexoraException 不是分片上传 / 已删除
+     */
+    public void requireMultipart() {
+        if (status == StorageStatus.DELETED) {
+            throw new NexoraException(StorageErrorCode.STORAGE_OBJECT_DELETED, "对象已删除");
+        }
+        if (uploadId == null) {
+            throw new NexoraException(
+                    StorageErrorCode.STORAGE_OBJECT_NOT_MULTIPART,
+                    "该对象不是分片上传（没有分片会话），请改用单次上传");
+        }
+    }
+
+    /**
      * 要求当前状态是 {@code READY}。
      *
      * @throws NexoraException 当前不是 {@code READY}

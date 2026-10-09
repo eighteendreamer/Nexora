@@ -7,9 +7,11 @@ import com.nexora.storage.domain.StorageErrorCode;
 import com.nexora.storage.domain.model.StorageObject;
 import com.nexora.storage.domain.model.StorageStatus;
 import com.nexora.storage.domain.port.StorageProvider;
+import com.nexora.storage.domain.port.UploadedPart;
 import com.nexora.storage.domain.repository.StorageObjectRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -117,6 +119,30 @@ public class ObjectQueryService {
      * @param id 对象标识
      * @return 对象
      */
+    /**
+     * 列出对象存储里<strong>已上传的分片</strong>（断点续传用）。
+     *
+     * <p>⚠️ 它返回的是<strong>对象存储那一侧的事实</strong>，不是本地记录 ——
+     * 客户端据此**只重签缺的那些分片**（全量重签会让「续传」变成「重传」）。
+     *
+     * @param id 对象标识
+     * @return 已上传的分片
+     * @throws NexoraException 对象不存在 / 已删除 / 不是分片上传
+     */
+    @Transactional(readOnly = true)
+    public List<UploadedPart> listParts(long id) {
+        long tenantId = guard.tenantId();
+        StorageObject object =
+                repository.findById(tenantId, id)
+                        .orElseThrow(
+                                () ->
+                                        new NexoraException(
+                                                StorageErrorCode.STORAGE_OBJECT_NOT_FOUND,
+                                                "对象不存在：" + id));
+        object.requireMultipart();
+        return provider.listParts(object.key().value(), object.uploadId());
+    }
+
     private StorageObject require(long id) {
         return repository
                 .findById(guard.tenantId(), id)

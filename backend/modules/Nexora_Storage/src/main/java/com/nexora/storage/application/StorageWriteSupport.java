@@ -28,6 +28,15 @@ public class StorageWriteSupport {
     /** 审计动作：预分配（签发上传地址）。 */
     public static final String ACTION_PRESIGN = "storage.upload.presign";
 
+    /**
+     * 完成分片上传（合并分片）。
+     *
+     * <p>⚠️ 与 {@link #ACTION_PRESIGN} 分开：前者是「签发地址」（高频、无副作用），
+     * 后者是「让对象存储真的合并出一个对象」—— 后者**改变了存储里的东西**。
+     * 合并成一个动作会让审计里看不出「到底合过几次」。
+     */
+    public static final String ACTION_COMPLETE = "storage.upload.complete";
+
     /** 审计动作：核实。 */
     public static final String ACTION_VERIFY = "storage.object.verify";
 
