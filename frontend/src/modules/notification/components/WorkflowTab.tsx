@@ -78,6 +78,18 @@ export function WorkflowTab() {
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: notificationKeys.workflows(1, PAGE_SIZE) });
 
+  /** 停用 / 启用（⚠️ `PUT` 是 upsert，因此必须带上模板码与渠道）。 */
+  const toggleEnabled = useMutation({
+    mutationFn: (workflow: NotificationWorkflowView) =>
+      notificationApi.upsertWorkflow(workflow.eventCode, {
+        templateCode: workflow.templateCode,
+        channels: workflow.channels,
+        enabled: !workflow.enabled,
+        version: workflow.version,
+      }),
+    onSuccess: invalidate,
+  });
+
   const rows = query.data?.records ?? [];
 
   return (
@@ -126,6 +138,15 @@ export function WorkflowTab() {
                       onClick={() => setEditing(workflow)}
                     >
                       <Pencil className="size-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      disabled={toggleEnabled.isPending}
+                      onClick={() => toggleEnabled.mutate(workflow)}
+                    >
+                      {workflow.enabled ? "停用" : "启用"}
                     </Button>
                   </Can>
                 </TableCell>

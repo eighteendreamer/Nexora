@@ -14,8 +14,15 @@ import java.util.List;
  * @param eventCode    事件码（身份）
  * @param templateCode 指向的模板码
  * @param channels     渠道名（⚠️ 可为空？不 —— 工作流至少要一个渠道）
+ * @param enabled      ⚠️ 是否启用；{@code null} = **不改**（`PUT` 的 upsert 语义里，
+ *                     新建时恒为启用）。⚠️ 它让 {@code NotificationWorkflow.requireEnabled()}
+ *                     在生产里**可达** —— 否则那个分支永远不会被走到
  * @param version      客户端持有的版本；{@code null} 表示**新建**
  */
 public record UpsertWorkflowCommand(
-        EventCode eventCode, TemplateCode templateCode, List<String> channels, Long version) {
+        EventCode eventCode,
+        TemplateCode templateCode,
+        List<String> channels,
+        Boolean enabled,
+        Long version) {
 }

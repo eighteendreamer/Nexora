@@ -96,6 +96,7 @@ public class NotificationWorkflowController {
                                         new EventCode(eventCode),
                                         new TemplateCode(request.templateCode()),
                                         request.channels(),
+                                        request.enabled(),
                                         request.version()))));
     }
 }

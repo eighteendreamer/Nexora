@@ -16,5 +16,7 @@ import java.util.List;
 public record UpsertWorkflowRequest(
         @NotBlank(message = "模板码不能为空") String templateCode,
         @NotEmpty(message = "工作流至少要有一个渠道") List<String> channels,
+        /** ⚠️ 是否启用；{@code null} = **不改**（新建时忽略）。 */
+        Boolean enabled,
         Long version) {
 }

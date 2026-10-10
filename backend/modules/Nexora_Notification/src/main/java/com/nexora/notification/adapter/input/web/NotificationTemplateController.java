@@ -115,6 +115,9 @@ public class NotificationTemplateController {
                         commandService.updateTemplate(
                                 id,
                                 new UpdateTemplateCommand(
-                                        request.title(), request.body(), request.version()))));
+                                        request.title(),
+                                        request.body(),
+                                        request.enabled(),
+                                        request.version()))));
     }
 }

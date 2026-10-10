@@ -125,6 +125,13 @@ export interface CreateTemplateBody {
 export interface UpdateTemplateBody {
   title: string;
   body: string;
+  /**
+   * ⚠️ 是否启用；**省略 = 不改**（PATCH 语义）。
+   *
+   * 它是 `04` §六 第 4 条「用停用代替删除」的入口 —— 本模块**不提供** `DELETE`
+   * （删除会让历史通知的 `templateCode` 悬空）。
+   */
+  enabled?: boolean;
   version: number;
 }
 
@@ -132,6 +139,8 @@ export interface UpdateTemplateBody {
 export interface UpsertWorkflowBody {
   templateCode: string;
   channels: NotificationChannel[];
+  /** ⚠️ 是否启用；**省略 = 不改**（新建时忽略 —— 新工作流恒为启用）。 */
+  enabled?: boolean;
   /** ⚠️ 新建时**不要传**（传了说明以为在改一条已存在的记录）。 */
   version?: number;
 }
@@ -141,7 +150,16 @@ export interface SaveProviderBody {
   channel: string;
   code?: string;
   config?: Record<string, string>;
+  /**
+   * ⚠️ 凭据的**键名**；**省略 = 不改**（不是「清空」）。
+   *
+   * ⚠️⚠️ 响应里**不回显它**（只回显 `hasCredentialRef`），因此前端**拿不到它的值** ——
+   * 若「省略 = 清空」，那么「改一次配置」就会**静默清掉凭据引用**，
+   * 该 Provider 立刻不再「可用」，投递开始失败，而**没有人动过凭据**。
+   */
   credentialRef?: string | null;
+  /** ⚠️ 是否启用；**省略 = 不改**（新建时忽略）。 */
+  enabled?: boolean;
   confirmed: boolean;
   version?: number;
 }

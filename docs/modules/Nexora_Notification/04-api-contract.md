@@ -166,6 +166,7 @@ PATCH /api/v1/notification-providers/7
 {
   "config": { "host": "smtp.example.com", "port": 587 },
   "credentialRef": "notification/smtp/main",
+  "enabled": true,
   "confirmed": true,
   "version": 3
 }
@@ -235,6 +236,47 @@ PUT /api/v1/notification-preferences
 
 ---
 
+### 3.6 ⚠️⚠️ 「停用」的入口：`enabled`（**2026-10-10 补，`§六` 的落点**）
+
+§六 第 2/4 条写着「`DELETE /notification-providers/{id}` 与
+`DELETE /notification-templates/{id}` **不存在**，**用 `enabled = false` 停用**」
+（删除会让历史行的 `provider_code` / `template_code` 悬空）。
+
+⚠️⚠️ **而在 2026-10-10 之前，<u>没有任何入口能设 `enabled`</u>** ——
+三个写端点的请求体里都没有它。后果：
+
+| # | 后果 |
+|---|---|
+| 1 | **管理员无法停用一个模板 / Provider** —— 只能删，而 §六 说不要删 |
+| 2 | `enable()` / `disable()`（三个聚合）在生产里**零调用点** |
+| 3 | `NOTIFICATION_TEMPLATE_DISABLED`（409）**永远不可达**（模板恒为 `enabled = true`） |
+| 4 | `NotificationWorkflow.requireEnabled()` 同理 |
+
+⚠️ 这是 **`OPEN-DECISIONS` O-51**；它与 O-37 / O-45 同族：
+**设计描述了一个能力，而没有给它入口。**
+
+#### 处置：给**现有**的写端点加一个可选 `enabled`
+
+| 端点 | 请求体新增 |
+|---|---|
+| 端点 9 `PATCH /notification-templates/{id}` | `"enabled": true\|false`（**可省略**） |
+| 端点 11 `PUT /notification-workflows/{eventCode}` | 同上（⚠️ **新建时忽略** —— 新工作流恒为启用） |
+| 端点 13/14 `POST`/`PATCH /notification-providers[/{id}]` | 同上（⚠️ **新建时忽略**） |
+
+⚠️ **为什么是「加一个字段」而不是「加一个端点」**：§2.3/§2.5 明确写了
+「模板 / Provider 各 **3 个端点**」—— 加端点会破坏那条约束。
+而「要能停用」（§六）与「只有 3 个端点」（§2.3/§2.5）这两条规则的**交集**
+就是：**在现有的 `PATCH`/`PUT` 上开一个字段**（`MEMORY.md` 1.17）。
+
+⚠️ **`enabled` 的语义是「`null` = <u>不改</u>」**（PATCH 语义）——
+**不是**「缺省 = 启用」。若实现成后者，管理员**改一次标题就会静默地把模板重新启用**。
+`NotificationApiIntegrationTest.不传enabled时不改动` 断言这一点。
+
+⚠️ **新建时忽略 `enabled`**：新模板 / 工作流 / Provider 恒为**启用**
+（先建好再停用，而不是建一个停用的 —— 那会让「为什么新建的没有生效」成为一个新谜题）。
+
+---
+
 ## 四、错误码清单
 
 | 错误码 | HTTP | 说明 |
@@ -297,9 +339,9 @@ PUT /api/v1/notification-preferences
 | # | 没有的端点 | 为什么 |
 |---|---|---|
 | 1 | **`DELETE /notifications/{id}`** | 通知是**收件人的历史**，删掉会让「我到底收到过没有」不可考。清理走**保留期**（`01` D108 的定时任务） |
-| 2 | **`DELETE /notification-providers/{id}`** | 用 `enabled = false` 停用。⚠️ 删除会让**历史投递行的 `provider_code` 悬空**（`01` D106：投递日志要能回答「当时是谁发的」） |
+| 2 | **`DELETE /notification-providers/{id}`** | 用 `enabled = false` 停用（**入口见 §3.6**）。⚠️ 删除会让**历史投递行的 `provider_code` 悬空**（`01` D106：投递日志要能回答「当时是谁发的」） |
 | 3 | **`POST /notifications/{id}/retry`** | ⚠️ 重试是**定时任务**的职责（`01` D102）。人工触发会绕过「重试上限」（`02` §3.3）—— 人工重发**必须是新的一行**，而那要走端点 6 |
-| 4 | **`DELETE /notification-templates/{id}`** | 用 `enabled = false`。同上：删除会让历史通知的 `template_code` 悬空 |
+| 4 | **`DELETE /notification-templates/{id}`** | 用 `enabled = false`（**入口见 §3.6**）。同上：删除会让历史通知的 `template_code` 悬空 |
 | 5 | **任何「批量发送」端点** | ⚠️ 批量群发需要**限流 + 二次确认 + 影响预览**，本模块**没有**做（`00-scope` §八 第 2 条已登记：`notification:send` 定位为运维/调试） |
 | 6 | **`GET /notification-deliveries`** | 投递日志是**运维视图**，不是租户功能。第一阶段只留**表**，界面留到有真实需求时（M12 接入时一并评估） |
 

@@ -15,5 +15,7 @@ import jakarta.validation.constraints.NotNull;
 public record UpdateTemplateRequest(
         @NotBlank(message = "标题不能为空") String title,
         @NotBlank(message = "正文不能为空") String body,
+        /** ⚠️ 是否启用；{@code null} = **不改**（`04` §六 第 4 条：用停用代替删除）。 */
+        Boolean enabled,
         @NotNull(message = "缺少 version 参数") Long version) {
 }

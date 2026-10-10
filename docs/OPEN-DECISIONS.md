@@ -2135,7 +2135,7 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 | **O-48** | ⚠️ **§54 说 Novu 是 AGPL-3.0，而 Novu 仓库的一手文件是 MIT** —— 两份**互相矛盾**，我无法判定哪个描述「当前社区版」 | **§54 原文**：「注意：**当前社区版为 AGPL-3.0**，主要参考产品和架构，不直接复制代码」（逐字读取）。**我核实到的**（2026-10-09）：① `novuhq/novu` 的 `LICENSE` 文件正文 = **MIT License**（`Copyright (c) 2019 Dima Grossman`）；② README 的许可徽章 `alt="MIT"` 指向同一个 `LICENSE`。⚠️ **两个一手来源互相印证都是 MIT**。⚠️ 但**未能排除**「open-core：根 `LICENSE` 是 MIT，子目录/企业版另有许可」（GitHub API 当时限流，**没能枚举子目录**） | **请你裁决 §54 那句是否要更正**。⚠️ **不阻塞 M20** —— 因为**两种许可导出同一个行动**（§53 的项目规则是「无论 License 一律不抄代码」，且 Novu 是 Node/TS 产品、**不可能**成为 Java 模块的依赖）。⚠️ 我**没有**擅自改实施文档：我判定不了「哪一边对」（`MEMORY.md` 1.16：只写核实到的结论，不写不确定的理由） |
 | **O-49** | ⚠️⚠️ **`notification_provider.credential_ref` 指向一个<u>不存在</u>的「密钥管理」** —— 它**阻塞 M20 的真实渠道投递** | `02` §四 第 4 条把 `credential_ref` 定义成「**密钥管理里的键名**」（不是凭据本身），而**平台没有这个存储**：`Nexora_Core` 只有 `SecretCipher`（一个**加解密器**），而 **M10 的既有约定**是「**加密后存在实体自己的列里**」（`ServerCredential.encryptedSecret`）。⚠️ 于是**两个条件互相锁死**：`SmtpChannelTransport` 见到 `credentialRef` 就 **fail-closed**（无法解析凭据），而 `findUsableByChannel` 又要求 `credential_ref IS NOT NULL` 才算「可用」 | **需要你定**（见下）。⚠️ **不阻塞 M20 的其余部分** —— 编排/持久化/前端/定时任务全部已验证；⚠️ 也**没有在测试里偷偷绕过**（用桩发送器验编排 + 把冲突登记在 `09-test-plan` §八 第 12 条） |
 | **O-50** | ⚠️ **「被偏好拦掉的渠道」要不要建投递行** —— `09-test-plan` §九 第 4 条**本稿未定** | 设计**未定**，但给了判据与倾向：「**投递日志要回答「为什么没发」** → 倾向**建**，否则「用户没收到」在数据里查不到原因」。⚠️ 而**实现不建**（只在 `notification.suppressed_count` 上计一个数） | **需要你定**（见下）。⚠️ 与 O-49 不同：**这一条不需要新增平台能力**，只是补几行代码 + 一条不变式 |
-| **O-51** | ⚠️⚠️ **`enabled = false`「停用」<u>没有入口</u>** —— 设计说「用停用代替删除」，而**没有任何端点能设它** | `04` §六 第 2/4 条：`DELETE /notification-providers/{id}` 与 `DELETE /notification-templates/{id}` **不存在**，理由是「**用 `enabled = false` 停用**」（删除会让历史行的 `provider_code` / `template_code` 悬空）。⚠️ 而 §2.3/§2.5 的 `PATCH` 请求体**都不含 `enabled`**（模板是 `{title, body, version}`、Provider 是 `{channel, code, config, credentialRef, confirmed, version}`），§2.4 的 `PUT` 也不含 | **需要你定**（见下）。⚠️ 后果：管理员**无法停用一个模板 / Provider**，只能删（而设计说不要删）；`NOTIFICATION_TEMPLATE_DISABLED` 这个错误码在生产里**不可达** |
+| **O-51** | ✅ **已定（2026-10-10）：给三个写端点的请求体加了可选 `enabled`** —— 见下行 | —— 设计说「用停用代替删除」，而**没有任何端点能设它** | `04` §六 第 2/4 条：`DELETE /notification-providers/{id}` 与 `DELETE /notification-templates/{id}` **不存在**，理由是「**用 `enabled = false` 停用**」（删除会让历史行的 `provider_code` / `template_code` 悬空）。⚠️ 而 §2.3/§2.5 的 `PATCH` 请求体**都不含 `enabled`**（模板是 `{title, body, version}`、Provider 是 `{channel, code, config, credentialRef, confirmed, version}`），§2.4 的 `PUT` 也不含 | ✅ **已定**：按**方案 A**（给现有的 `PATCH`/`PUT` 请求体加可选 `enabled`）—— ⚠️ 判定依据：`NotificationTemplate.disable(operator, now)` 的**签名与注释都在** → 这是「**没接线**」而不是设计缺口（`MEMORY.md` 2.22），可以按既有形状直接补 |
 | O-8 | 前后端联调 | 按你的要求一直没做。所有交付都只跑了单元/集成测试与静态检查 | 建议在 M05 前端完成后统一联调一轮 |
 > ## ⚠️ O-48：§54 的 Novu License 与仓库现状不一致（**不阻塞 M20**）
 >
@@ -2283,7 +2283,38 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 > ⚠️ **与 O-49 不同：这一条不需要新增平台能力** —— 只是补几行代码 + 一条不变式。
 > 但**必须选一个并回写文档**：现在「设计的倾向」与「实现」不一致，而**两者都不报错**。
 
-> ## ⚠️ O-51：`enabled = false`「停用」没有入口（**设计与实现之间的缺口**）
+> ## ✅ O-51（**已定，2026-10-10**）：`enabled = false`「停用」没有入口 —— 已按方案 A 接线
+>
+> ### 判定：这是「**没接线**」而不是设计缺口
+>
+> `NotificationTemplate.disable(operator, now)` / `NotificationWorkflow.disable(...)` /
+> `NotificationProvider.disable(...)` 的**签名与注释都在** ——
+> 按 `MEMORY.md` 2.22：「**若它的签名与注释都在，那就只是<u>没接线</u>，可以按既有形状直接补**」。
+>
+> ⚠️ 且 §六 的措辞**明确要求**「用 `enabled = false` 停用」—— 补上入口是**履行**一条写明的决定，
+> 不是推翻它。
+>
+> ### 落地（**方案 A**）
+>
+> | 改动 | 内容 |
+> |---|---|
+> | 三个命令 | `UpdateTemplateCommand` / `UpsertWorkflowCommand` / `SaveProviderCommand` 各加 `Boolean enabled` |
+> | 服务 | `applyEnabled(enabled, target, operator)` —— **一处映射**（三个聚合共用），`null` = 不改 |
+> | 三个请求体 | `enabled` 可选；**新建时忽略** |
+> | 契约 | `04` **§3.6**（新增）+ §3.3 的示例 + §六 的措辞指向 §3.6 |
+> | 前端 | 三个 Tab 各加「停用 / 启用」按钮（⚠️ Provider 的走二次确认 —— 它也是高危） |
+> | 测试 | `NotificationApiIntegrationTest` +3（**停用后发送被拒 = 接线生效的唯一可观察证据**） |
+>
+> ⚠️⚠️ **顺带修了一个真 bug**：`PATCH` 里 `credentialRef` 缺失原本被当成「**清空**」，
+> 而响应**不回显它** → 前端**构造不出**合法的 PATCH → **编辑一次 Provider 就静默丢掉凭据引用**
+> （该 Provider 立刻不再「可用」，投递开始失败，而**没有人动过凭据**）。
+> → 改为「**缺失 = 不改**」（与 `enabled` 同一条 PATCH 语义）。
+>
+> ---
+>
+> ### （原记录）事实与后果
+>
+> #### 事实（2026-10-10 逐条核实）
 >
 > ### 事实（2026-10-10 逐条核实）
 >

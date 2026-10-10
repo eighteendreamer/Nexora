@@ -182,6 +182,7 @@ public class NotificationCommandService {
         writeSupport.requireVersion(command.version(), template.version());
 
         template.update(command.title(), command.body(), guard.operator(), Instant.now());
+        NotificationCommandMapping.applyEnabled(command.enabled(), template, guard.operator());
         NotificationTemplate saved = update(template);
         writeSupport.audit(
                 saved.id(),
@@ -234,11 +235,18 @@ public class NotificationCommandService {
             saved = update(workflow);
             action = "update";
         }
+        // ⚠️ enabled 只在**更新**时生效 —— 新建的工作流恒为启用
+        //    （与 Provider 同一条约定：新建时忽略 enabled）
+        if ("update".equals(action) && command.enabled() != null) {
+            NotificationCommandMapping.applyEnabled(command.enabled(), saved, operator);
+            saved = update(saved);
+        }
         writeSupport.audit(
                 saved.id(),
                 NotificationWriteSupport.ACTION_WORKFLOW_CHANGE,
                 false,
-                action + " eventCode=" + saved.eventCode().value() + "; channels=" + saved.channels());
+                action + " eventCode=" + saved.eventCode().value() + "; channels=" + saved.channels()
+                        + "; enabled=" + saved.enabled());
         return saved;
     }
 
@@ -263,7 +271,7 @@ public class NotificationCommandService {
                                 tenantId,
                                 command.channel(),
                                 command.code(),
-                                toConfig(command),
+                                NotificationCommandMapping.toConfig(command),
                                 guard.operator(),
                                 Instant.now()));
         writeSupport.audit(
@@ -296,7 +304,14 @@ public class NotificationCommandService {
                                                 "Provider 不存在：" + id));
         writeSupport.requireVersion(command.version(), provider.version());
 
-        provider.update(toConfig(command), guard.operator(), Instant.now());
+        // ⚠️⚠️ `credentialRef` 为 null = **不改**（不是「清空」）——
+        //    因为**响应里不回显它**（`04` §3.3：只回显 `hasCredentialRef`），
+        //    所以调用方**根本拿不到它的值**、也就**构造不出**一个「把它带上」的 PATCH。
+        //    ⚠️ 若实现成「缺失 = 清空」，那么「编辑一次 Provider 的描述」就会
+        //    **静默地清掉凭据引用** → 该 Provider 立刻变成「不可用」（`findUsableByChannel`
+        //    要求 `credential_ref IS NOT NULL`）→ 投递开始失败，而**没有人改过凭据**。
+        provider.update(NotificationCommandMapping.toConfigKeepingCredential(command, provider), guard.operator(), Instant.now());
+        NotificationCommandMapping.applyEnabled(command.enabled(), provider, guard.operator());
         NotificationProvider saved = update(provider);
         writeSupport.audit(
                 saved.id(),
@@ -349,17 +364,6 @@ public class NotificationCommandService {
     }
 
     // ── 私有 ─────────────────────────────────────────────────────
-
-    /**
-     * 由命令构造配置。
-     *
-     * @param command 命令
-     * @return 配置（⚠️ 凭据字段已在 {@code ProviderConfig} 的构造器里被拒）
-     */
-    private static ProviderConfig toConfig(SaveProviderCommand command) {
-        return new ProviderConfig(
-                command.config() == null ? Map.of() : command.config(), command.credentialRef());
-    }
 
     /**
      * 乐观锁更新通知（冲突时抛 409）。

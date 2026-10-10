@@ -1,5 +1,6 @@
 package com.nexora.notification;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -329,6 +330,70 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         }
 
         @Test
+        @DisplayName("⚠️⚠️ 用例 129（新）：PATCH `enabled=false` 停用 → 再发送 → 409 TEMPLATE_DISABLED")
+        void 停用后发送被拒() throws Exception {
+            建立已登录会话(TENANT, "TENANT_OWNER");
+            long id = 建模板(CODE, "任务已分配", "正文");
+
+            // ⚠️⚠️ 在补上请求体的 `enabled` 之前，**没有任何入口能设它**
+            //    （`OPEN-DECISIONS` O-51）—— 于是 `NOTIFICATION_TEMPLATE_DISABLED`
+            //    这个错误码在生产里**不可达**，而 `disable()` 零调用点。
+            perform(patch("/api/v1/notification-templates/" + id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"title":"任务已分配","body":"正文","enabled":false,"version":0}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.enabled").value(false))
+                    // ⚠️ 版本 +1（`updateWithVersion` 回填）—— 下一次改动要用它
+                    .andExpect(jsonPath("$.data.version").value(1));
+
+            // ⚠️ 这条断言是「接线真的生效」的**唯一可观察证据** ——
+            //    没有它，「`enabled` 字段被忽略」与「接线成功」看起来完全一样
+            perform(post("/api/v1/notifications/send")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"recipientUserId":%d,"templateCode":"task.assigned","channels":["IN_APP"]}
+                                    """.formatted(RECIPIENT)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("NOTIFICATION_TEMPLATE_DISABLED"));
+        }
+
+        @Test
+        @DisplayName("⚠️ 不传 `enabled` = **不改**（PATCH 语义）；传 true 可重新启用")
+        void 不传enabled时不改动() throws Exception {
+            建立已登录会话(TENANT, "TENANT_OWNER");
+            long id = 建模板(CODE, "任务已分配", "正文");
+
+            perform(patch("/api/v1/notification-templates/" + id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"title":"任务已分配","body":"正文","enabled":false,"version":0}
+                                    """))
+                    .andExpect(status().isOk());
+
+            // ⚠️ 只改标题、**不传 `enabled`** → 必须保持停用
+            //    （「不传 = 不改」是 PATCH 语义；若实现成「不传 = 启用」，
+            //     管理员改一次标题就会**静默地把模板重新启用**）
+            perform(patch("/api/v1/notification-templates/" + id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"title":"新标题","body":"正文","version":1}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.enabled").value(false));
+
+            // 显式传 true → 重新启用
+            perform(patch("/api/v1/notification-templates/" + id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"title":"新标题","body":"正文","enabled":true,"version":2}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.enabled").value(true));
+        }
+
+        @Test
         @DisplayName("用例 130：变量缺失返回 400 NOTIFICATION_VARIABLE_MISSING")
         void 变量缺失返回400() throws Exception {
             建立已登录会话(TENANT, "TENANT_OWNER");
@@ -495,6 +560,30 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                                     """))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("NOTIFICATION_WEBHOOK_URL_INVALID"));
+        }
+
+        @Test
+        @DisplayName("⚠️⚠️ PATCH 不带 `credentialRef` → **保留原引用**（不是清空）")
+        void 编辑provider不清掉凭据引用() throws Exception {
+            建立已登录会话(TENANT, "TENANT_OWNER");
+            long id = 建Provider(NotificationChannel.EMAIL, "smtp-1");
+
+            // 只改配置、**不带 credentialRef**（响应里不回显它，因此前端拿不到它的值）
+            perform(patch("/api/v1/notification-providers/" + id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"channel":"EMAIL","config":{"host":"new-host"},"confirmed":true,
+                                     "version":0}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.hasCredentialRef").value(true));
+
+            // ⚠️⚠️ 这条断言防的是「编辑一次 Provider 就静默清掉凭据引用」——
+            //    清了之后它不再「可用」（`findUsableByChannel` 要求 credential_ref 非空）
+            //    → 投递开始失败，而**没有人动过凭据**。
+            assertThat(providerRepository.findUsableByChannel(TENANT, NotificationChannel.EMAIL))
+                    .as("编辑配置不该让 Provider 变得不可用")
+                    .isPresent();
         }
 
         @Test

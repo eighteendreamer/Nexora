@@ -148,6 +148,25 @@ export function ProviderTab() {
                     >
                       <Pencil className="size-4" />
                     </Button>
+                    {/* ⚠️ 停用/启用 Provider 也是**高危**（它改的是投递目标是否生效）
+                        → 与编辑走**同一个** ConfirmDialog */}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => {
+                        setPendingId(provider.id);
+                        setPendingBody({
+                          channel: provider.channel,
+                          config: provider.config,
+                          enabled: !provider.enabled,
+                          confirmed: false,
+                          version: provider.version,
+                        });
+                      }}
+                    >
+                      {provider.enabled ? "停用" : "启用"}
+                    </Button>
                   </Can>
                 </TableCell>
               </TableRow>

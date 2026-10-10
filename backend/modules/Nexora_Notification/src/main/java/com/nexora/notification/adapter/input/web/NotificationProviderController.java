@@ -102,6 +102,7 @@ public class NotificationProviderController {
                                         request.code(),
                                         request.config(),
                                         request.credentialRef(),
+                                        request.enabled(),
                                         request.confirmed(),
                                         request.version()))));
     }
@@ -130,6 +131,7 @@ public class NotificationProviderController {
                                         request.code(),
                                         request.config(),
                                         request.credentialRef(),
+                                        request.enabled(),
                                         request.confirmed(),
                                         request.version()))));
     }

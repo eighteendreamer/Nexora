@@ -73,6 +73,23 @@ export function TemplateTab() {
       queryKey: notificationKeys.templates(false, 1, PAGE_SIZE),
     });
 
+  /**
+   * 停用 / 启用（⚠️ `04` §六 第 4 条「用停用代替删除」的入口）。
+   *
+   * ⚠️ 必须把 `title`/`body` **一起带上**（PATCH 是全量替换，不是部分更新）——
+   *    只发 `enabled` 会让标题与正文被写成空值。
+   */
+  const toggleEnabled = useMutation({
+    mutationFn: (template: NotificationTemplateView) =>
+      notificationApi.updateTemplate(template.id, {
+        title: template.title,
+        body: template.body,
+        enabled: !template.enabled,
+        version: template.version,
+      }),
+    onSuccess: invalidate,
+  });
+
   const rows = query.data?.records ?? [];
 
   return (
@@ -124,6 +141,15 @@ export function TemplateTab() {
                       onClick={() => setEditing(template)}
                     >
                       <Pencil className="size-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      disabled={toggleEnabled.isPending}
+                      onClick={() => toggleEnabled.mutate(template)}
+                    >
+                      {template.enabled ? "停用" : "启用"}
                     </Button>
                   </Can>
                 </TableCell>

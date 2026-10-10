@@ -22,6 +22,8 @@ public record SaveProviderRequest(
         String code,
         Map<String, String> config,
         String credentialRef,
+        /** ⚠️ 是否启用；{@code null} = **不改**（`04` §六 第 2 条：用停用代替删除）。 */
+        Boolean enabled,
         Boolean confirmed,
         Long version) {
 }
