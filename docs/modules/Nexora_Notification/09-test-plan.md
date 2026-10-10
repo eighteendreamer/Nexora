@@ -266,6 +266,28 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 139 | ⚠️ **`notification:provider:manage` 无权限时** | `403`（**不是 428** —— 授权检查早于参数解析，`MEMORY.md` 2.19） |
 | 140 | ⚠️ **端点 3/4 用 `POST` 而非 `PATCH`** | 断言路由方法（`04` §2.1） |
 
+> ✅ **2026-10-10：本组已落成代码** ——
+> `Nexora_App/src/test/java/com/nexora/notification/NotificationApiIntegrationTest.java`
+> （**23 条**，全部通过）。它是**唯一**能验证「契约承诺的状态码」的地方 ——
+> 单测直接调 Service 会**绕过**拦截器与异常处理器（`MEMORY.md` 2.15）。
+>
+> ⚠️⚠️ **两条如实登记（不冒充已覆盖）**：
+> - **用例 136（Webhook 目标落在私网 → 400）**：
+>   `NOTIFICATION_WEBHOOK_TARGET_BLOCKED` 目前**没有抛出点** ——
+>   第 2 道闸（解析后校验 IP）在发送适配器里，而 **SMTP / Webhook 适配器尚未实现**
+>   （`domain/port` 只有端口接口）。该用例要等适配器落地后补。
+> - **用例 140（端点 3/4 用 POST 而非 PATCH）**：
+>   已由 `RouteRegistrationTest` 在模块内断言路由方法，**不在本类重复**。
+>
+> ⚠️⚠️ **本类发现并修复了一个<u>平台级</u>缺口**：
+> `GET /api/v1/notifications/send` 会**匹配到** `GET /notifications/{id}`（端点 3 是 POST），
+> 于是 `"send"` 解析 `long id` 失败 → `MethodArgumentTypeMismatchException`
+> → 落到 Core 的 `@ExceptionHandler(Exception.class)` 兜底成 **500**。
+> **「id 写成了非数字」被报成「服务器内部错误」** —— 它会污染 5xx 告警，
+> 并把用户引向「联系运维」而不是「改 URL」（与 `handleEndpointNotFound` 同一类）。
+> → 已在 Core 的 `GlobalExceptionHandler` 补 `MethodArgumentTypeMismatchException` → **400**
+> （**加法式**，惠及全部模块；Core 自带一条单测）。
+
 ---
 
 ## 五、架构测试（用例 141–155）

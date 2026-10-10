@@ -12,6 +12,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -122,6 +123,32 @@ public class GlobalExceptionHandler {
         log.warn("访问了不存在的端点：{}", ex.getMessage());
         return ResponseEntity.status(ErrorCode.NOT_FOUND.httpStatus())
                 .body(Result.failure(ErrorCode.NOT_FOUND));
+    }
+
+    /**
+     * 路径变量 / 查询参数<strong>类型不匹配</strong>：这是客户端错误（<strong>400</strong>），不是 500。
+     *
+     * <h2>⚠️ 为什么必须单独处理它</h2>
+     * <p>把 {@code /api/v1/notifications/abc} 这样的请求交给 {@code @PathVariable long id}
+     * 会抛 {@link MethodArgumentTypeMismatchException}，而它会被下面的
+     * {@code @ExceptionHandler(Exception.class)} 兜底成 <strong>500</strong> ——
+     * 于是「id 写成了非数字」被报成「服务器内部错误」。
+     *
+     * <p>⚠️ 本方法是 M20 的 API 集成测试发现的：{@code GET /notifications/send}
+     * 恰好匹配到 {@code GET /notifications/{id}}（端点 3 是 POST），
+     * 于是 {@code "send"} 解析 {@code long} 失败。与 {@link #handleEndpointNotFound}
+     * 同一类问题：<strong>客户端错误不该是 5xx</strong> —— 它会污染 5xx 告警，
+     * 并把用户引向「联系运维」而不是「改 URL」。
+     *
+     * @param ex 异常
+     * @return 400 统一响应
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<Result<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        String detail = "参数 " + ex.getName() + " 的取值不合法：" + ex.getValue();
+        log.warn("参数类型不匹配 {}", detail);
+        return ResponseEntity.status(ErrorCode.BAD_REQUEST.httpStatus())
+                .body(Result.failure(ErrorCode.BAD_REQUEST, detail));
     }
 
     /** 兜底：未预期异常，必须打印完整堆栈，禁止静默吞掉。 */

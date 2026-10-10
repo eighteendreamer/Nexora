@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.nexora.core.common.response.Result;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.MethodParameter;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import tools.jackson.databind.json.JsonMapper;
@@ -87,6 +89,30 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<Result<Object>> response = handler.handleNexoraException(conflict);
 
         assertThat(response.getStatusCode().value()).isEqualTo(409);
+    }
+
+    @Test
+    void 路径变量类型不匹配应返回400而不是500() throws Exception {
+        // ⚠️ M20 的 API 集成测试发现：`GET /notifications/send` 匹配到 `/{id}`，
+        //    于是 "send" 解析 long 失败 → MethodArgumentTypeMismatchException
+        //    → 落到 `@ExceptionHandler(Exception.class)` 兜底成 **500**。
+        //    而「id 写成了非数字」是**客户端错误**，必须是 400 ——
+        //    500 会污染 5xx 告警，并把用户引向「联系运维」而不是「改 URL」。
+        MethodParameter parameter =
+                new MethodParameter(
+                        GlobalExceptionHandler.class.getDeclaredMethod(
+                                "handleTypeMismatch", MethodArgumentTypeMismatchException.class),
+                        0);
+        MethodArgumentTypeMismatchException ex =
+                new MethodArgumentTypeMismatchException(
+                        "send", Long.class, "id", parameter,
+                        new NumberFormatException("For input string: \"send\""));
+
+        ResponseEntity<Result<Void>> response = handler.handleTypeMismatch(ex);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo("BAD_REQUEST");
     }
 
     /** 用于断言的现状快照（与 M08 的冲突快照同构）。 */
