@@ -88,6 +88,18 @@ public abstract class AuthenticatedApiIntegrationTest extends AbstractIntegratio
     /** 当前会话令牌，由 {@link #建立已登录会话} 写入。 */
     private String token;
 
+    /**
+     * 当前会话<strong>用户</strong>的标识。
+     *
+     * <p>⚠️ 会话用户是每次 {@link #建立已登录会话} <strong>新建</strong>的
+     * （用户名 {@code it<uuid>}），而 {@code GET /iam/auth/me} <strong>不返回 id</strong> ——
+     * 因此需要「给自己发一条通知 / 读自己的数据」的用例<strong>拿不到自己的 id</strong>。
+     * 信息在创建时就存在，暴露它是顺手的。
+     *
+     * <p>⚠️ {@link #建立额外会话} <strong>不</strong>改它（那个会话有自己的身份）。
+     */
+    protected long currentUserId;
+
     /** 令牌请求头名，取自登录响应的 {@code tokenName}，避免与配置脱节。 */
     private String tokenHeader = "nexora-token";
 
@@ -143,6 +155,7 @@ public abstract class AuthenticatedApiIntegrationTest extends AbstractIntegratio
                 "integration-test"));
 
         token = 登录(tenantId, username);
+        currentUserId = user.getId();
         return token;
     }
 

@@ -1,5 +1,7 @@
 package com.nexora.notification;
 
+import com.jayway.jsonpath.JsonPath;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -226,6 +228,40 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                                     {"items":[{"channel":"EMAIL","category":"task","enabled":false}]}
                                     """))
                     .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("⚠️⚠️ 偏好是**整体替换**：写一次读回来；再写一次，**上一次的不见了**")
+        void 偏好整体替换后读回来() throws Exception {
+            建立已登录会话(TENANT, "TENANT_MEMBER");
+
+            perform(put("/api/v1/notification-preferences")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"items":[{"channel":"EMAIL","category":"task","enabled":false},
+                                              {"channel":"SMS","category":"task","enabled":false}]}
+                                    """))
+                    .andExpect(status().isOk());
+
+            perform(get("/api/v1/notification-preferences"))
+                    .andExpect(jsonPath("$.data.items.length()").value(2))
+                    .andExpect(jsonPath("$.data.items[0].enabled").value(false));
+
+            // ⚠️⚠️ 第二次**只发一条** → 上一次的另一条**必须消失**
+            //    「整体替换」的语义就是「这份清单**就是**全部」。
+            //    ⚠️ 若实现成「合并」，用户就**永远无法把某个组合改回默认** ——
+            //    而界面上看起来「我取消勾选了」，实际那条 `enabled=false` 还在。
+            perform(put("/api/v1/notification-preferences")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"items":[{"channel":"EMAIL","category":"task","enabled":true}]}
+                                    """))
+                    .andExpect(status().isOk());
+
+            perform(get("/api/v1/notification-preferences"))
+                    .andExpect(jsonPath("$.data.items.length()").value(1))
+                    .andExpect(jsonPath("$.data.items[0].channel").value("EMAIL"))
+                    .andExpect(jsonPath("$.data.items[0].enabled").value(true));
         }
     }
 
@@ -699,6 +735,58 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         }
 
         @Test
+        @DisplayName("⚠️⚠️ 标记一条已读：写一行 → **读回来**（未读数 −1 且 readAt 非空）")
+        void 标记已读后读回来() throws Exception {
+            建立已登录会话(TENANT, "TENANT_OWNER");
+            建模板(CODE, "任务已分配", "正文");
+
+            // ⚠️ 发给**自己**（RECIPIENT 是别人 —— 发给他的我看不到）
+            long first = 发一条(currentUserId);
+            long second = 发一条(currentUserId);
+
+            perform(get("/api/v1/notifications/unread-count"))
+                    .andExpect(jsonPath("$.data.unread").value(2));
+
+            perform(post("/api/v1/notifications/" + first + "/read")).andExpect(status().isOk());
+
+            // ⚠️⚠️ 「写一行再读回来」—— 只断言 200 证明不了**写对了哪一行**：
+            //    一个把 `readAt` 写到**所有行**的实现同样会 200。
+            perform(get("/api/v1/notifications/unread-count"))
+                    .andExpect(jsonPath("$.data.unread").value(1));
+            perform(get("/api/v1/notifications/" + first))
+                    .andExpect(jsonPath("$.data.readAt").isNotEmpty());
+            // ⚠️ 另一条**必须仍是未读** —— 否则「标记一条」被实现成了「全部已读」
+            perform(get("/api/v1/notifications/" + second))
+                    .andExpect(jsonPath("$.data.readAt").isEmpty());
+
+            // ⚠️ 幂等：重复标记不报错，且**不再减**（后端幂等，前端不是 —— 见 InboxBell 的测试）
+            perform(post("/api/v1/notifications/" + first + "/read")).andExpect(status().isOk());
+            perform(get("/api/v1/notifications/unread-count"))
+                    .andExpect(jsonPath("$.data.unread").value(1));
+        }
+
+        @Test
+        @DisplayName("⚠️⚠️ 全部已读：未读数归零，且**每一条**的 readAt 都非空")
+        void 全部已读后未读数归零() throws Exception {
+            建立已登录会话(TENANT, "TENANT_OWNER");
+            建模板(CODE, "任务已分配", "正文");
+
+            发一条(currentUserId);
+            发一条(currentUserId);
+            perform(get("/api/v1/notifications/unread-count"))
+                    .andExpect(jsonPath("$.data.unread").value(2));
+
+            perform(post("/api/v1/notifications/read-all")).andExpect(status().isOk());
+
+            perform(get("/api/v1/notifications/unread-count"))
+                    .andExpect(jsonPath("$.data.unread").value(0));
+            // ⚠️ 列表里也必须是「全部已读」—— 只改未读计数会留下一个自相矛盾的界面
+            perform(get("/api/v1/notifications"))
+                    .andExpect(jsonPath("$.data.records[0].readAt").isNotEmpty())
+                    .andExpect(jsonPath("$.data.records[1].readAt").isNotEmpty());
+        }
+
+        @Test
         @DisplayName("⚠️ 渠道全被偏好拦掉时：状态直接 DELIVERED（PENDING → DELIVERED 是合法路径）")
         void 全部渠道被拦时直接DELIVERED() throws Exception {
             建立已登录会话(TENANT, "TENANT_OWNER");
@@ -746,6 +834,32 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
      * @param body  正文
      * @return 模板标识
      */
+    /**
+     * 发一条通知并取回它的 id。
+     *
+     * @param recipient 收件人用户 id
+     * @return 通知标识
+     * @throws Exception 请求失败
+     */
+    private long 发一条(long recipient) throws Exception {
+        String body =
+                perform(
+                                post("/api/v1/notifications/send")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                """
+                                                {"recipientUserId":%d,"templateCode":"task.assigned","channels":["IN_APP"]}
+                                                """
+                                                        .formatted(recipient)))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString();
+        // ⚠️ JsonPath 把 JSON 数字解析成 **Integer**（放得下时）——
+        //    直接赋给 long 会 ClassCastException。必须显式取 Number 再 longValue()。
+        return ((Number) JsonPath.read(body, "$.data.id")).longValue();
+    }
+
     private long 建模板(TemplateCode code, String title, String body) {
         return templateRepository.insert(new NotificationTemplate(TENANT, code, title, body, "it", AT)).id();
     }
