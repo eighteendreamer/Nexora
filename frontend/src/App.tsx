@@ -11,6 +11,7 @@ import { AppLayout } from "@/layouts/AppLayout";
 import { auditRoutes } from "@/modules/audit/routes";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import { iamRoutes, loginRoute } from "@/modules/iam/routes";
+import { notificationRoutes } from "@/modules/notification/routes";
 import { invitationRoute, organizationRoutes } from "@/modules/organization/routes";
 import { projectRoutes } from "@/modules/project/routes";
 import { requirementRoutes } from "@/modules/requirement/routes";
@@ -82,6 +83,7 @@ function AuthenticatedApp() {
             {testcaseRoutes}
             {serverRoutes}
             {resourceRoutes}
+            {notificationRoutes}
             <Route
               path="*"
               element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}

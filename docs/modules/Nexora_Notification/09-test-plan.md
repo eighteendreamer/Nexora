@@ -478,6 +478,38 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 204 | ⚠️ **`api.ts` 的路径** | **所有路径都不以 `/api/v1` 开头**（`MEMORY.md` 5.3） |
 | 205 | ⚠️ **JSX 文本卫生** | 已有**全仓**守卫（`jsx-text-hygiene.test.ts`） |
 
+> ✅ **2026-10-10：本组已落成代码** —— `frontend/src/modules/notification/`（**40 条测试**）。
+>
+> | 用例 | 落点 |
+> |---|---|
+> | 181①（0 不显示红点）/ 181②（99+） | `components/InboxBell.test.tsx` + `lib/notification-format.test.ts` |
+> | 181③（下拉打开才拉列表） | `InboxBell.test.tsx`（断言**关着时不拉**） |
+> | 181④（全部已读后红点消失） | `InboxBell.test.tsx` |
+> | 181⑤（未读数只查自己的） | `api.test.ts`（断言 query 里**没有** `userId` / `tenantId`） |
+> | 181⑥（轮询间隔可配置） | `lib/notification-format.ts` 的 `pollIntervalMs()`（读 `VITE_NOTIFICATION_POLL_MS`） |
+> | 187①（点单条 → markRead） | `InboxBell.test.tsx` |
+> | 187②（幂等：已读的不再调） | `InboxBell.test.tsx` |
+> | 187③（本地 -1 且不超过 0） | `InboxBell.test.tsx`（乐观更新） |
+> | 187④（失败回滚） | `InboxBell.test.tsx` |
+> | 187⑤（read-all 后列表变已读） | `InboxBell.test.tsx`（`onSettled` 失效重取） |
+> | 187⑥（不轮询整页） | `InboxBell.test.tsx`（列表查询 `enabled: open`） |
+> | 193–198（三个 Tab） | `components/TemplateTab.tsx` / `WorkflowTab.tsx` / `ProviderTab.tsx` |
+> | 195②（**表单里没有密码框**） | `ProviderTab.tsx`（只有 `credentialRef`，并写明「是**键名**不是凭据」） |
+> | 195④（正文用 textarea 不是 Monaco） | `components/NotificationTextarea.tsx` |
+> | 199①–199④（偏好对话框） | `components/PreferencesDialog.test.tsx` |
+> | 199⑤（无权限时按钮隐藏） | `InboxBell.test.tsx`（`Can` 判定） |
+> | 204（路径不以 `/api/v1` 开头） | `api.test.ts`（**逐条断言 15 个路径**） |
+> | 205（JSX 文本卫生） | 全仓守卫（已有，本次未触发） |
+>
+> ⚠️⚠️ **用例 199②③ 是本组最要紧的两条**（`PreferencesDialog.test.tsx`）：
+> 接口语义是「这份清单**就是**全部」—— 只发「改动的」会让**先前显式关闭**的组合被删除
+> → 退回默认 → **悄悄变成开启**；而「取消勾选」不发 `false` 会与「没设置过」**无法区分**。
+> 两条都**不报错**，只表现为「我明明关掉了，怎么还在发」。
+>
+> ⚠️ **一处测试自身的坑（值得记）**：`InboxBell` 的「全部已读」用例初稿让桩一直返回 `unread: 5`
+> —— 而 `onSettled` 会失效重取，**服务端的值覆盖乐观值**（这是**期望**行为）。
+> 桩必须**模拟服务端**（已读后返回 0），否则红的是**测试**而不是被测代码。
+
 ---
 
 ## 八、⚠️ 本模块**不做**的测试（**如实登记，不冒充已覆盖**）

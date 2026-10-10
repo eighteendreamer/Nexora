@@ -114,9 +114,27 @@
 
 ---
 
-## 七、下一步
+## 七、⚠️ 实现落点（**2026-10-10 补，本稿已实现**）
 
-1. 本稿待确认 —— 特别是 **§三**（收件箱不是页面）与 **§四**（偏好用对话框）；
-2. 写 `08-reference-projects.md`（⚠️ **Novu 是 AGPL-3.0，只参考不抄**；
-   并记录 `jakarta.mail` 的 EPL-2.0 双许可 —— `§53` 要求记 License）；
-3. 写 `09-test-plan.md`（9 份文档的最后一份）。
+| 本稿的决策 | 落点 |
+|---|---|
+| §二 一个页面 + 三个 Tab | `pages/NotificationsPage.tsx` + `components/{Template,Workflow,Provider}Tab.tsx` |
+| §三 收件箱是**顶栏组件** | `components/InboxBell.tsx`，由 `layouts/AppLayout.tsx` import |
+| §四 偏好用**对话框**（页面数不变） | `components/PreferencesDialog.tsx` |
+| §五 页面可见 ≠ 按钮可见 | 菜单走 `notification:view`；写按钮逐个走 `Can` |
+| §六 用 shadcn 的 `Tabs`/`Table`/`Dialog`/`Badge`/`Switch` | 已用 |
+| §六 **不新增 `components/ui/` 组件** | ⚠️ `ui/` 里**没有 `textarea`** → 建了**模块内**的 `NotificationTextarea`（与 M07 的 `RequirementTextarea` 同一处理） |
+| §六 **不引 Monaco** | 正文用 `NotificationTextarea`（纯文本 + `${变量}`） |
+| §一 菜单归「系统」段落 | 路径 `/system/notifications`，`order: 210`（**读自** `application.yml`） |
+
+⚠️ **一处如实登记**：`formatDateTime` 在每个模块各有一份（M06/M07/M11/M20）——
+它确实是重复，但本模块**不顺手提到共享层**（那会变成一次跨模块重构，
+`AGENTS.md`：不做无关重构、不污染 diff）。将来若要统一，应作为**独立任务**。
+
+---
+
+## 八、下一步（**历史记录**）
+
+1. ~~本稿待确认~~ → 已确认并实现（见 §七）；
+2. ~~写 `08-reference-projects.md`~~ → 已完成；
+3. ~~写 `09-test-plan.md`~~ → 已完成。

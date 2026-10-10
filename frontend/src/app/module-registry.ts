@@ -2,6 +2,7 @@ import type { ComponentType, ReactElement } from "react";
 
 import { auditModule } from "@/modules/audit/module";
 import { iamModule } from "@/modules/iam/module";
+import { notificationModule } from "@/modules/notification/module";
 import { organizationModule } from "@/modules/organization/module";
 import { projectModule } from "@/modules/project/module";
 import { requirementModule } from "@/modules/requirement/module";
@@ -119,6 +120,7 @@ export const REGISTERED_MODULES: FrontendModule[] = [
   testcaseModule,
   serverModule,
   resourceModule,
+  notificationModule,
 ];
 
 /** 后端模块描述符，对应 NexoraModule 的 JSON 形状。 */

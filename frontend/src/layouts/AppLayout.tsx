@@ -8,6 +8,7 @@ import { NavLink, Outlet } from "react-router-dom";
 
 import { useModules } from "@/app/use-modules";
 import { cn } from "@/lib/utils";
+import { InboxBell } from "@/modules/notification";
 import { TenantSwitcher } from "@/modules/tenant/components/TenantSwitcher";
 
 export function AppLayout() {
@@ -45,6 +46,8 @@ export function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center justify-end gap-3 border-b px-4">
+          {/* ⚠️ 收件箱挂在**全局布局**上 —— 否则用户在别的页面收不到消息 */}
+          <InboxBell />
           <TenantSwitcher />
         </header>
         <main className="min-h-0 flex-1 overflow-auto p-6">
