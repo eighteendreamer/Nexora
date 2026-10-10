@@ -48,8 +48,8 @@ import { notificationApi } from "../api";
 import { notificationKeys } from "../lib/notification-keys";
 import {
   channelLabel,
+  describeNotificationError,
   formatDateTime,
-  NOTIFICATION_VERSION_CONFLICT,
 } from "../lib/notification-format";
 import { NOTIFICATION_PERMISSIONS } from "../permissions";
 import type { NotificationChannel, NotificationWorkflowView } from "../types";
@@ -203,8 +203,6 @@ function WorkflowFormDialog({
     },
   });
 
-  const errorCode = (save.error as { code?: string } | null)?.code ?? null;
-
   const toggleChannel = (channel: NotificationChannel, checked: boolean) => {
     setChannels((previous) =>
       checked ? [...previous, channel] : previous.filter((item) => item !== channel),
@@ -269,9 +267,9 @@ function WorkflowFormDialog({
             ) : null}
           </div>
 
-          {errorCode === NOTIFICATION_VERSION_CONFLICT ? (
+          {save.error ? (
             <Alert variant="destructive">
-              <AlertDescription>已被他人修改，请刷新后重试。</AlertDescription>
+              <AlertDescription>{describeNotificationError(save.error)}</AlertDescription>
             </Alert>
           ) : null}
         </div>

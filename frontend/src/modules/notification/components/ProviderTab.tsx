@@ -51,11 +51,7 @@ import {
 
 import { notificationApi } from "../api";
 import { notificationKeys } from "../lib/notification-keys";
-import {
-  channelLabel,
-  NOTIFICATION_PROVIDER_CREDENTIAL_REJECTED,
-  NOTIFICATION_WEBHOOK_URL_INVALID,
-} from "../lib/notification-format";
+import { channelLabel, describeNotificationError } from "../lib/notification-format";
 import { NOTIFICATION_PERMISSIONS } from "../permissions";
 import type { NotificationProviderView, SaveProviderBody } from "../types";
 
@@ -100,8 +96,6 @@ export function ProviderTab() {
   });
 
   const rows = query.data?.records ?? [];
-  const providerErrorCode = (save.error as { code?: string } | null)?.code ?? null;
-
   return (
     <div className="space-y-3">
       <Can permission={NOTIFICATION_PERMISSIONS.PROVIDER_MANAGE}>
@@ -162,19 +156,10 @@ export function ProviderTab() {
         </Table>
       )}
 
-      {/* ⚠️ 两个 400 各自有可操作的提示 —— 它们都是「用户能改对」的错 */}
-      {providerErrorCode === NOTIFICATION_WEBHOOK_URL_INVALID ? (
+      {/* ⚠️ 文案来自 NOTIFICATION_ERROR_MESSAGES —— 每个 400 都带「然后我该做什么」 */}
+      {save.error ? (
         <Alert variant="destructive">
-          <AlertDescription>
-            Webhook 地址非法 —— 必须是 <code className="font-mono">https://</code>、不含用户名密码。
-          </AlertDescription>
-        </Alert>
-      ) : null}
-      {providerErrorCode === NOTIFICATION_PROVIDER_CREDENTIAL_REJECTED ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            请求里出现了凭据字段 —— 本接口只接受「键名」（credentialRef），不接受密码 / 密钥。
-          </AlertDescription>
+          <AlertDescription>{describeNotificationError(save.error)}</AlertDescription>
         </Alert>
       ) : null}
 

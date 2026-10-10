@@ -36,11 +36,7 @@ import { Switch } from "@/components/ui/switch";
 
 import { notificationApi } from "../api";
 import { notificationKeys } from "../lib/notification-keys";
-import {
-  channelLabel,
-  errorCodeOf,
-  NOTIFICATION_CATEGORY_INVALID,
-} from "../lib/notification-format";
+import { channelLabel, describeNotificationError } from "../lib/notification-format";
 import type { NotificationChannel, PreferenceItem } from "../types";
 
 /** 参与偏好的渠道（⚠️ **不含 `IN_APP`** —— 站内信是收件箱本身，不该被关掉）。 */
@@ -150,8 +146,6 @@ export function PreferencesDialog({
     save.mutate(items);
   };
 
-  const errorCode = errorCodeOf(save.error);
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
@@ -214,9 +208,9 @@ export function PreferencesDialog({
           </div>
         )}
 
-        {errorCode === NOTIFICATION_CATEGORY_INVALID ? (
+        {save.error ? (
           <Alert variant="destructive">
-            <AlertDescription>分类格式非法 —— 它必须是模板码的第一段。</AlertDescription>
+            <AlertDescription>{describeNotificationError(save.error)}</AlertDescription>
           </Alert>
         ) : null}
 

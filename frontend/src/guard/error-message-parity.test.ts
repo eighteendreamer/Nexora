@@ -50,16 +50,18 @@ import { describe, expect, it } from "vitest";
 
 import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
 import { REQUIREMENT_ERROR_MESSAGES } from "@/modules/requirement/types";
+import { NOTIFICATION_ERROR_MESSAGES } from "@/modules/notification/lib/notification-format";
 import { TASK_ERROR_MESSAGES } from "@/modules/task/types";
 
 /** 参与比对的模块错误码前缀。平台级码（`FORBIDDEN` 等）不在内。 */
-const MODULE_PREFIXES = ["PROJECT_", "REQUIREMENT_", "TASK_"];
+const MODULE_PREFIXES = ["PROJECT_", "REQUIREMENT_", "TASK_", "NOTIFICATION_"];
 
 /** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
 const BACKEND_ENUMS = [
   "backend/modules/Nexora_Project/src/main/java/com/nexora/project/domain/ProjectErrorCode.java",
   "backend/modules/Nexora_Requirement/src/main/java/com/nexora/requirement/domain/RequirementErrorCode.java",
   "backend/modules/Nexora_Task/src/main/java/com/nexora/task/domain/TaskErrorCode.java",
+  "backend/modules/Nexora_Notification/src/main/java/com/nexora/notification/domain/NotificationErrorCode.java",
 ];
 
 /**
@@ -109,6 +111,7 @@ function collectFrontendMessages(): Map<string, string> {
     PROJECT_ERROR_MESSAGES,
     REQUIREMENT_ERROR_MESSAGES,
     TASK_ERROR_MESSAGES,
+    NOTIFICATION_ERROR_MESSAGES,
   ];
   for (const source of sources) {
     for (const [code, message] of Object.entries(source)) {
@@ -408,6 +411,33 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
     "你在该项目里的角色不足（需要项目成员及以上）。请联系项目负责人添加你为成员。",
     "没有执行该操作的权限",
   ],
+  // ── M20 Nexora_Notification（2026-10-10 加入守卫）──────────────────
+  // ⚠️ 前端文案在「后端事实」之外补「**然后我该做什么**」——
+  //    例如后端只说「模板码已存在」，而用户需要知道「它是工作流引用的键，不能重复」。
+  NOTIFICATION_TEMPLATE_CODE_DUPLICATE: [
+    "模板码已存在。换一个码，或直接编辑已有模板 —— 模板码是工作流引用的键，不能重复。",
+    "模板码已存在",
+  ],
+  NOTIFICATION_VERSION_CONFLICT: [
+    "这条记录已被他人修改，你的操作尚未生效。请刷新后重试。",
+    "记录已被他人修改，请刷新后重试",
+  ],
+  NOTIFICATION_WEBHOOK_URL_INVALID: [
+    "Webhook 地址非法 —— 必须是 https://，且不能带用户名密码（凭据请填「凭据引用」）。",
+    "Webhook 地址非法（必须为 https 且不含凭据）",
+  ],
+  NOTIFICATION_PROVIDER_CREDENTIAL_REJECTED: [
+    "本接口只接受「凭据引用」（键名），不接受密码 / 密钥本身 —— 请把凭据存进密钥管理，这里只填它的名字。",
+    "本接口不接受凭据字段，请使用 credentialRef",
+  ],
+  NOTIFICATION_CATEGORY_INVALID: [
+    "分类格式非法 —— 它必须是模板码的第一段（小写字母开头，只含小写字母、数字与连字符）。",
+    "偏好分类格式非法",
+  ],
+  NOTIFICATION_PROVIDER_NOT_CONFIGURED: [
+    "这个渠道还没有可用的 Provider。请先在「Provider」页配一个（启用 + 填凭据引用）。",
+    "该渠道尚未配置可用的 Provider",
+  ],
 };
 
 /**
@@ -425,11 +455,15 @@ describe("前端错误文案与后端错误码默认文案的守卫（O-33）", 
 
   it("后端错误码解析有效（防止解析失效导致的假绿）", () => {
     // 解析失效（正则不匹配 / 路径变了）会让下面的比对「无差异可报」而假绿。
-    // 这里钉住一个下限：三个枚举合计远超 100 条。
+    // 这里钉住一个下限：各枚举合计远超 100 条。
     expect(backendMessages.size).toBeGreaterThan(100);
     for (const prefix of MODULE_PREFIXES) {
       const count = [...backendMessages.keys()].filter((code) => code.startsWith(prefix)).length;
-      expect(count, `${prefix} 前缀的后端错误码解析数量异常`).toBeGreaterThan(20);
+      // ⚠️ 每个模块的错误码**数量本来就不同** —— 用一个统一的高阈值会在
+      //    **新模块加入时**误报（M20 加入时：它只有 18 个，而阈值是 20）。
+      //    这个断言的目的是「区分『解析成功』与『解析失效（=0）』」，
+      //    因此下限取 10 就够 —— **不要把它当成「模块至少该有多少个错误码」的规范**。
+      expect(count, `${prefix} 前缀的后端错误码解析数量异常`).toBeGreaterThan(10);
     }
     expect(frontendMessages.size).toBeGreaterThan(50);
   });

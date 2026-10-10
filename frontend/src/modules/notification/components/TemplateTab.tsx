@@ -45,11 +45,7 @@ import {
 
 import { notificationApi } from "../api";
 import { notificationKeys } from "../lib/notification-keys";
-import {
-  formatDateTime,
-  NOTIFICATION_TEMPLATE_CODE_DUPLICATE,
-  NOTIFICATION_VERSION_CONFLICT,
-} from "../lib/notification-format";
+import { describeNotificationError, formatDateTime } from "../lib/notification-format";
 import { NOTIFICATION_PERMISSIONS } from "../permissions";
 import type { NotificationTemplateView } from "../types";
 import { NotificationTextarea } from "./NotificationTextarea";
@@ -203,8 +199,6 @@ function TemplateFormDialog({
     },
   });
 
-  const errorCode = (save.error as { code?: string } | null)?.code ?? null;
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
@@ -253,14 +247,11 @@ function TemplateFormDialog({
             />
           </div>
 
-          {errorCode === NOTIFICATION_TEMPLATE_CODE_DUPLICATE ? (
+          {/* ⚠️ 文案来自 NOTIFICATION_ERROR_MESSAGES（不是内联副本）——
+              两侧快照由 error-message-parity.test.ts 钉住 */}
+          {save.error ? (
             <Alert variant="destructive">
-              <AlertDescription>模板码已存在。</AlertDescription>
-            </Alert>
-          ) : null}
-          {errorCode === NOTIFICATION_VERSION_CONFLICT ? (
-            <Alert variant="destructive">
-              <AlertDescription>已被他人修改，请刷新后重试。</AlertDescription>
+              <AlertDescription>{describeNotificationError(save.error)}</AlertDescription>
             </Alert>
           ) : null}
         </div>

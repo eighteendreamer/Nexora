@@ -164,6 +164,60 @@ export function pollIntervalMs(): number {
 }
 
 /**
+ * 展示层文案（**只覆盖「后端 message 不够可操作」的那些**）。
+ *
+ * ## ⚠️⚠️ 它不是后端文案的副本 —— 它在后端事实之外补「**然后我该做什么**」
+ *
+ * 与 M06/M07/M08 同一纪律（`ROADMAP` §5.2 自检第 4 条）：
+ * 后端 `NotificationErrorCode` 的 `message` 已经是一句可读中文，而**它回答不了「我该改哪里」**。
+ * 例如「模板码已存在」—— 用户需要知道「**模板码是工作流引用的键，不能重复**」。
+ *
+ * ⚠️ **没有映射的码回落到后端 `message`**（这是**设计内行为**，不是缺口）——
+ * 见 {@link describeNotificationError}。
+ *
+ * ⚠️ **每一条与后端默认文案不同的差异都登记在
+ * `frontend/src/guard/error-message-parity.test.ts` 的 `KNOWN_DIFFERENCES`** ——
+ * 两侧的快照都被钉住：任一侧改动（后端改文案 / 前端改副本）都会让守卫失败。
+ * **这正是 O-33 要防的「后端改了、界面没改」。**
+ */
+export const NOTIFICATION_ERROR_MESSAGES: Record<string, string> = {
+  [NOTIFICATION_TEMPLATE_CODE_DUPLICATE]:
+    "模板码已存在。换一个码，或直接编辑已有模板 —— 模板码是工作流引用的键，不能重复。",
+  [NOTIFICATION_VERSION_CONFLICT]: "这条记录已被他人修改，你的操作尚未生效。请刷新后重试。",
+  [NOTIFICATION_WEBHOOK_URL_INVALID]:
+    "Webhook 地址非法 —— 必须是 https://，且不能带用户名密码（凭据请填「凭据引用」）。",
+  [NOTIFICATION_PROVIDER_CREDENTIAL_REJECTED]:
+    "本接口只接受「凭据引用」（键名），不接受密码 / 密钥本身 —— 请把凭据存进密钥管理，这里只填它的名字。",
+  [NOTIFICATION_CATEGORY_INVALID]:
+    "分类格式非法 —— 它必须是模板码的第一段（小写字母开头，只含小写字母、数字与连字符）。",
+  [NOTIFICATION_PROVIDER_NOT_CONFIGURED]:
+    "这个渠道还没有可用的 Provider。请先在「Provider」页配一个（启用 + 填凭据引用）。",
+};
+
+/**
+ * 把错误转成可展示的文案。
+ *
+ * ⚠️ 优先用本模块维护的文案（{@link NOTIFICATION_ERROR_MESSAGES}），
+ * 没有映射时**回落到后端 `message`** —— 后端是事实来源，前端只补「怎么办」。
+ *
+ * @param error 错误
+ * @returns 展示文案
+ */
+export function describeNotificationError(error: unknown): string {
+  const code = errorCodeOf(error);
+  if (code !== null) {
+    const mapped = NOTIFICATION_ERROR_MESSAGES[code];
+    if (mapped !== undefined) {
+      return mapped;
+    }
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return "请求未能完成，请稍后重试。";
+}
+
+/**
  * 从错误对象里取业务码（`ApiError` 的形状）。
  *
  * @param error 错误
