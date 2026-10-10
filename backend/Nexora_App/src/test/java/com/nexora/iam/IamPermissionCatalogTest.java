@@ -258,6 +258,53 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️ 用例 156：notification:* 的权限点<u>恰好</u>是那 5 个")
+    void 通知权限点恰好五个() {
+        // ⚠️ 「恰好」而不是「至少」：多一个就是**死配置**（注册了却没人用），
+        //    而少一个会让某个端点变成「谁都调不到」—— 两者都不会报错。
+        Set<String> notification =
+                registeredCodes().stream()
+                        .filter(code -> code.startsWith("notification:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(notification)
+                .containsExactlyInAnyOrder(
+                        "notification:view",
+                        "notification:send",
+                        "notification:template:manage",
+                        "notification:provider:manage",
+                        "notification:preference");
+    }
+
+    @Test
+    @DisplayName("⚠️⚠️ 用例 161：TENANT_MEMBER <u>不</u>持有 notification:view（与 M06–M19 惯例不同）")
+    void 普通成员不持有通知只读权限() {
+        // ⚠️⚠️ 本模块**刻意**与 M06–M19 不同：那里 `TENANT_MEMBER` 通常持有 `xxx:view`，
+        //    而这里**不给** —— 05-permission-matrix §二 的理由是
+        //    「模板 / 工作流 / Provider 清单是**租户级配置**，普通成员没有看它的业务场景，
+        //      而多看一份配置就多一份泄露面（Provider 的 host / config 会暴露内网拓扑）」。
+        //
+        // ⚠️ 这条断言的作用是**防后人顺手补齐** ——
+        //    加 `notification:view` 会让上面那条「恰好只有 preference」变红，
+        //    但那条断言的措辞是「不能多给」，而本条把**为什么**写清楚了。
+        Set<String> registered = registeredCodes();
+        IamPermissionCatalog.BuiltInRoleDefinition member =
+                IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                        .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                        .findFirst()
+                        .orElseThrow();
+
+        Set<String> memberPermissions =
+                BuiltInRoleProvisioner.resolvePermissions(member, registered).stream()
+                        .map(PermissionCode::value)
+                        .collect(Collectors.toSet());
+
+        assertThat(memberPermissions)
+                .as("⚠️ 普通成员不该能读模板 / 工作流 / Provider 清单")
+                .doesNotContain("notification:view");
+    }
+
+    @Test
     @DisplayName("企业级角色不持有任何系统管理权限")
     void 企业级角色不持有系统权限() {
         Set<String> registered = registeredCodes();

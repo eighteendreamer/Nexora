@@ -391,6 +391,32 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 149 | `*Service.java` ≤ 500 行 | Checkstyle（已有） |
 | 150–155 | 与 M10/M11/M19 同形的 6 条通用规则 | ArchUnit |
 
+> ✅ **2026-10-10：本组已落成代码** ——
+> `Nexora_App/src/test/java/com/nexora/architecture/NotificationArchitectureTest.java`
+> （**12 条**，含 1 条非空守卫）。
+>
+> | 用例 | 落点 |
+> |---|---|
+> | 141（只依赖别人的 api） | `不得依赖其它模块的非api包`（**排除法**：新增模块自动生效） |
+> | 142（domain 不依赖外层） | `领域层不得依赖外层` |
+> | 143（domain 不知道邮件/HTTP） | `领域层不得依赖邮件与HTTP客户端` |
+> | 144（端口是接口、实现在 adapter） | `端口实现必须在适配器层` + `NotificationSender.class.isInterface()` |
+> | 145（port 与 repository 分离） | `端口包不得依赖仓储包` |
+> | 148（api 不依赖 service/repository） | `api包不得依赖领域服务与仓储` |
+> | 150–155 | `领域层不得依赖Spring框架` / `应用层不得依赖适配器层` / `控制器不得互相调用` / `控制器不得直接依赖数据访问层` / `控制器不得直接暴露实体` |
+>
+> ⚠️⚠️ **一条<u>非空守卫</u>是必须的**：ArchUnit 的包名写错时是**空匹配**，
+> 而**「空匹配」与「规则成立」的输出完全一样**（`MEMORY.md` 2.1）。
+> `分析范围非空` 断言「本模块的类 > 50 个且端口类型在范围内」。
+>
+> ⚠️⚠️ **已验证守卫<u>真的会红</u>**（`MEMORY.md` 2.1）：
+> 临时给领域层加一个 `java.net.http.HttpClient` 依赖 → `领域层不得依赖邮件与HTTP客户端`
+> **报 2 处违规**；还原后全绿。⚠️ 这一步不能省 —— 不验证的话，
+> 「规则全绿」与「规则在空匹配」看起来一模一样。
+>
+> ⚠️ **一处 API 细节**：ArchUnit 的 `dependOnClassesThat()` **返回的是另一个构建器**，
+> 之后不能再对「目标类」链式加条件（编译不过）→ 两个条件要用 `DescribedPredicate` 合并。
+
 ---
 
 ## 六、守卫测试（**用例 156–180，回报最高的一组**）
@@ -414,6 +440,30 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 170 | ⚠️ **投递日志的保留期常量与文档一致** | 断言常量值 | 保留期写错会让清理任务删错数据 |
 | 171 | ⚠️ **`config` 的 CHECK 关键词清单含 `password` / `secret` / `token` / `apiKey`** | 读迁移文件断言 | ⚠️ 与用例 164 是**两层**：164 管**代码**，这条管**库**。缺一层有盲区（`MEMORY.md` 2.3） |
 | 172–180 | 9 条与既有模块同形的守卫 | — | — |
+
+> ✅ **2026-10-10：本组已落成代码** ——
+>
+> | 用例 | 落点 |
+> |---|---|
+> | 146/147（`@NamedInterface`） | `modules/.../api/ApiExportGuardTest`（3 条）—— ⚠️ **先剥掉注释行**再断言 |
+> | 156（权限点恰好 5 个） | `Nexora_App/.../iam/IamPermissionCatalogTest.通知权限点恰好五个` |
+> | 157（不存在四段） | 同上 `.不存在四段的通知权限点` |
+> | 158（事件恰好 2 个） | `NotificationContractGuardTest.事件恰好两个` |
+> | 159（路由恰好 16 个） | `RouteRegistrationTest`（模块内，5 条） |
+> | 160/161（`TENANT_MEMBER`） | `IamPermissionCatalogTest` 两条 |
+> | 162（ORG 排除清单） | `IamPermissionCatalogTest.企业级角色不持有系统权限` |
+> | 164（`ProviderConfig` 无凭据字段） | `NotificationValueObjectsTest`（反射扫字段名） |
+> | 165（占位符正则） | `NotificationContractGuardTest.占位符`（3 条）—— ⚠️ **逐字钉住正则** |
+> | 166（没有 `setStatus`） | `NotificationAggregateTest.没有setStatus` |
+> | 167（`@Scheduled` 恰好 1 个） | `NotificationDispatchJobTest.恰好一个调度方法` |
+> | 168（`V1` 未被改动） | `NotificationContractGuardTest.schema归属未被改动` |
+> | 169（约束名恰好 34 个） | `NotificationContractGuardTest.约束名恰好三十四个`（**扫 V2000+V2001**） |
+> | 170（保留期） | `NotificationDispatchJobTest.保留期与文档一致` |
+> | 171（库层禁词清单） | `NotificationContractGuardTest.配置的禁词清单` |
+>
+> ⚠️⚠️ **`ApiExportGuardTest` 比 M19 的同名守卫强一点**：M19 对**全文**做 `contains` ——
+> 而 `package-info.java` 的 javadoc 里**很容易提到** `@NamedInterface("api")`（本模块两份都提到了），
+> 于是「删掉真注解、注释还在」**照样绿**。本模块**先滤掉注释行**再断言（`MEMORY.md` 5.1）。
 
 ---
 
