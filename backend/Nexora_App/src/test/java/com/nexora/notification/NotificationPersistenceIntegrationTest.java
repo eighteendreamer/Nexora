@@ -927,6 +927,38 @@ class NotificationPersistenceIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        @DisplayName("⚠️⚠️ 「可用」的两条<u>反例</u>：停用 / 没有凭据引用 → 都<u>不</u>可用")
+        void 不可用的两条分支() {
+            // ⚠️⚠️ 这条规则（`enabled = true` **且** `credential_ref IS NOT NULL`）
+            //    在**生产里只有一份实现** —— `findUsableByChannel` 的 SQL 条件。
+            //    因此它的**两条反例**必须在这里覆盖：
+            //    否则「有人把 SQL 里的 `enabled = eq(true)` 删掉」**不会有任何测试变红**。
+            //
+            // ⚠️ 早先只覆盖了正例（`⑯`），而正例**证明不了**条件真的在生效 ——
+            //    去掉任何一个条件，正例仍然通过（`MEMORY.md` 2.18：
+            //    「两条路径产生同一可观察结果时，绿测试无法证明是哪条在生效」）。
+            jdbcTemplate.update(
+                    "INSERT INTO platform.notification_provider "
+                            + "(tenant_id, channel, code, credential_ref, config, enabled, created_by,"
+                            + " created_at, updated_at, version)"
+                            + " VALUES (?, 'EMAIL', 'smtp-disabled', 'notification/smtp/main',"
+                            + " '{\"host\":\"h\"}'::jsonb, false, 'it', ?, ?, 0)",
+                    TENANT, ts(AT), ts(AT));
+            jdbcTemplate.update(
+                    "INSERT INTO platform.notification_provider "
+                            + "(tenant_id, channel, code, credential_ref, config, created_by,"
+                            + " created_at, updated_at, version)"
+                            + " VALUES (?, 'EMAIL', 'smtp-no-cred', NULL,"
+                            + " '{\"host\":\"h\"}'::jsonb, 'it', ?, ?, 0)",
+                    TENANT, ts(AT), ts(AT));
+
+            assertThat(
+                            providerRepository.findUsableByChannel(TENANT, NotificationChannel.EMAIL))
+                    .as("⚠️ 停用的（enabled = false）与没有凭据引用的都不算「可用」")
+                    .isEmpty();
+        }
+
+        @Test
         @DisplayName("⑰ 空白 credential_ref → 被 ck_..._credential_ref_shape 拒")
         void 空白凭据引用被拒() {
             assertThatThrownBy(

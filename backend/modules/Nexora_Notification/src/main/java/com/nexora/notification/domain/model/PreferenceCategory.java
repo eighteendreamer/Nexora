@@ -48,13 +48,4 @@ public record PreferenceCategory(String value) {
         }
     }
 
-    /**
-     * 从可空值构造。
-     *
-     * @param value 分类，可为 {@code null}
-     * @return 值对象，或 {@code null}
-     */
-    public static PreferenceCategory orNull(String value) {
-        return value == null ? null : new PreferenceCategory(value);
-    }
 }

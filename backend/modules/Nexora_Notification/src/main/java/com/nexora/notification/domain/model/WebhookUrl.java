@@ -84,16 +84,6 @@ public record WebhookUrl(String value) {
     }
 
     /**
-     * 从可空值构造。
-     *
-     * @param value 地址，可为 {@code null}
-     * @return 值对象，或 {@code null}
-     */
-    public static WebhookUrl orNull(String value) {
-        return value == null ? null : new WebhookUrl(value);
-    }
-
-    /**
      * 主机名（供日志与审计使用）。
      *
      * <p>⚠️ 审计里<strong>只记主机名</strong>，不记完整 URL ——

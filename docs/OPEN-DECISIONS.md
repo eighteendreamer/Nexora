@@ -2135,6 +2135,7 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 | **O-48** | ⚠️ **§54 说 Novu 是 AGPL-3.0，而 Novu 仓库的一手文件是 MIT** —— 两份**互相矛盾**，我无法判定哪个描述「当前社区版」 | **§54 原文**：「注意：**当前社区版为 AGPL-3.0**，主要参考产品和架构，不直接复制代码」（逐字读取）。**我核实到的**（2026-10-09）：① `novuhq/novu` 的 `LICENSE` 文件正文 = **MIT License**（`Copyright (c) 2019 Dima Grossman`）；② README 的许可徽章 `alt="MIT"` 指向同一个 `LICENSE`。⚠️ **两个一手来源互相印证都是 MIT**。⚠️ 但**未能排除**「open-core：根 `LICENSE` 是 MIT，子目录/企业版另有许可」（GitHub API 当时限流，**没能枚举子目录**） | **请你裁决 §54 那句是否要更正**。⚠️ **不阻塞 M20** —— 因为**两种许可导出同一个行动**（§53 的项目规则是「无论 License 一律不抄代码」，且 Novu 是 Node/TS 产品、**不可能**成为 Java 模块的依赖）。⚠️ 我**没有**擅自改实施文档：我判定不了「哪一边对」（`MEMORY.md` 1.16：只写核实到的结论，不写不确定的理由） |
 | **O-49** | ⚠️⚠️ **`notification_provider.credential_ref` 指向一个<u>不存在</u>的「密钥管理」** —— 它**阻塞 M20 的真实渠道投递** | `02` §四 第 4 条把 `credential_ref` 定义成「**密钥管理里的键名**」（不是凭据本身），而**平台没有这个存储**：`Nexora_Core` 只有 `SecretCipher`（一个**加解密器**），而 **M10 的既有约定**是「**加密后存在实体自己的列里**」（`ServerCredential.encryptedSecret`）。⚠️ 于是**两个条件互相锁死**：`SmtpChannelTransport` 见到 `credentialRef` 就 **fail-closed**（无法解析凭据），而 `findUsableByChannel` 又要求 `credential_ref IS NOT NULL` 才算「可用」 | **需要你定**（见下）。⚠️ **不阻塞 M20 的其余部分** —— 编排/持久化/前端/定时任务全部已验证；⚠️ 也**没有在测试里偷偷绕过**（用桩发送器验编排 + 把冲突登记在 `09-test-plan` §八 第 12 条） |
 | **O-50** | ⚠️ **「被偏好拦掉的渠道」要不要建投递行** —— `09-test-plan` §九 第 4 条**本稿未定** | 设计**未定**，但给了判据与倾向：「**投递日志要回答「为什么没发」** → 倾向**建**，否则「用户没收到」在数据里查不到原因」。⚠️ 而**实现不建**（只在 `notification.suppressed_count` 上计一个数） | **需要你定**（见下）。⚠️ 与 O-49 不同：**这一条不需要新增平台能力**，只是补几行代码 + 一条不变式 |
+| **O-51** | ⚠️⚠️ **`enabled = false`「停用」<u>没有入口</u>** —— 设计说「用停用代替删除」，而**没有任何端点能设它** | `04` §六 第 2/4 条：`DELETE /notification-providers/{id}` 与 `DELETE /notification-templates/{id}` **不存在**，理由是「**用 `enabled = false` 停用**」（删除会让历史行的 `provider_code` / `template_code` 悬空）。⚠️ 而 §2.3/§2.5 的 `PATCH` 请求体**都不含 `enabled`**（模板是 `{title, body, version}`、Provider 是 `{channel, code, config, credentialRef, confirmed, version}`），§2.4 的 `PUT` 也不含 | **需要你定**（见下）。⚠️ 后果：管理员**无法停用一个模板 / Provider**，只能删（而设计说不要删）；`NOTIFICATION_TEMPLATE_DISABLED` 这个错误码在生产里**不可达** |
 | O-8 | 前后端联调 | 按你的要求一直没做。所有交付都只跑了单元/集成测试与静态检查 | 建议在 M05 前端完成后统一联调一轮 |
 > ## ⚠️ O-48：§54 的 Novu License 与仓库现状不一致（**不阻塞 M20**）
 >
@@ -2281,6 +2282,43 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 >
 > ⚠️ **与 O-49 不同：这一条不需要新增平台能力** —— 只是补几行代码 + 一条不变式。
 > 但**必须选一个并回写文档**：现在「设计的倾向」与「实现」不一致，而**两者都不报错**。
+
+> ## ⚠️ O-51：`enabled = false`「停用」没有入口（**设计与实现之间的缺口**）
+>
+> ### 事实（2026-10-10 逐条核实）
+>
+> | 来源 | 说法 |
+> |---|---|
+> | `04-api-contract` §六 第 2 条 | `DELETE /notification-providers/{id}` **不存在** —— 「用 `enabled = false` 停用」 |
+> | `04-api-contract` §六 第 4 条 | `DELETE /notification-templates/{id}` **不存在** —— 「用 `enabled = false`」 |
+> | `04-api-contract` §2.3（模板） | **3 个端点**：列表 / 新建 / `PATCH`。请求体 `{title, body, version}` —— ⚠️ **没有 `enabled`** |
+> | `04-api-contract` §2.5（Provider） | **3 个端点**：列表 / 新建 / `PATCH`。请求体 `{channel, code, config, credentialRef, confirmed, version}` —— ⚠️ **没有 `enabled`** |
+> | `04-api-contract` §2.4（工作流） | `PUT` upsert。请求体 `{templateCode, channels, version}` —— ⚠️ **没有 `enabled`** |
+>
+> ### 后果（逐条）
+>
+> 1. **管理员无法停用一个模板 / Provider** —— 只能删，而 §六 明确说不要删；
+> 2. `NotificationTemplate.enable()` / `disable()`、`NotificationWorkflow.enable()` / `disable()`、
+>    `NotificationProvider.enable()` / `disable()` —— **生产代码里零调用点**（只有测试调用）；
+> 3. `NOTIFICATION_TEMPLATE_DISABLED` 这个错误码在生产里**不可达**
+>    （模板永远是 `enabled = true`）；
+> 4. `NotificationWorkflow.requireEnabled()` 同理。
+>
+> ⚠️ 这与 **O-45**（`storageKey` 由「确认动作」产生，而**那个动作没有定义**）
+> 和 **O-37**（快照刷新方法零调用方）是**同一族**：
+> **设计描述了一个能力，而没有给它入口。**
+>
+> ### 建议（**两条路，需要你选**）
+>
+> | 选项 | 内容 | 代价 |
+> |---|---|---|
+> | **A. 给现有的 `PATCH`/`PUT` 请求体加 `enabled`**（**推荐**） | 模板 / Provider 的 `PATCH` 与工作流的 `PUT` 各加一个可选 `enabled` 字段 —— **不新增端点**（§2.3/§2.5 的「3 个端点」不变），实现里 `enable()`/`disable()` 立刻有调用点 | 要改 `04` §3.x 的三处请求体（**改正文**） |
+> | **B. 登记为「本模块不做停用」** | 承认停用不可用，并把 §六 第 2/4 条的措辞从「用 `enabled = false` 停用」改为「**本模块不提供停用**」；同时**删掉** `enable()`/`disable()` 与 `NOTIFICATION_TEMPLATE_DISABLED` | ⚠️ 功能缺失：管理员**没有任何办法**停用一个模板（只能删，而删会让历史行悬空） |
+>
+> ⚠️ **我倾向 A** —— 因为 §六 的措辞**明确表达了「要有停用能力」**，
+> 而 A 是**规则的交集**：既满足「要能停用」，又不破坏「3 个端点」这条约束
+> （`MEMORY.md` 1.17：读规则的**正文**而不是标题，找交集）。
+> ⚠️ 但这要改三处**写明的**请求体，因此**没有替你定**。
 
 ## 三、需要你确认的既有取舍（已实现，但值得回看）
 

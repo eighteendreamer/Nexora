@@ -57,13 +57,4 @@ public record EventCode(String value) {
         }
     }
 
-    /**
-     * 从可空值构造。
-     *
-     * @param value 事件码，可为 {@code null}
-     * @return 值对象，或 {@code null}
-     */
-    public static EventCode orNull(String value) {
-        return value == null ? null : new EventCode(value);
-    }
 }

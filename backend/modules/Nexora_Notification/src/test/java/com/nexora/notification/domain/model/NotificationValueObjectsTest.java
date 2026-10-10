@@ -83,12 +83,6 @@ class NotificationValueObjectsTest {
                     .isEqualTo(new PreferenceCategory("task"));
         }
 
-        @Test
-        @DisplayName("orNull：null 进 null 出")
-        void orNull() {
-            assertThat(TemplateCode.orNull(null)).isNull();
-            assertThat(TemplateCode.orNull("task.assigned")).isNotNull();
-        }
     }
 
     @Nested
@@ -127,11 +121,6 @@ class NotificationValueObjectsTest {
                     .isInstanceOf(NexoraException.class);
         }
 
-        @Test
-        @DisplayName("orNull：null 进 null 出")
-        void orNull() {
-            assertThat(EventCode.orNull(null)).isNull();
-        }
     }
 
     @Nested
@@ -216,11 +205,6 @@ class NotificationValueObjectsTest {
                     .isEqualTo("h.example.com");
         }
 
-        @Test
-        @DisplayName("orNull：null 进 null 出")
-        void orNull() {
-            assertThat(WebhookUrl.orNull(null)).isNull();
-        }
     }
 
     @Nested

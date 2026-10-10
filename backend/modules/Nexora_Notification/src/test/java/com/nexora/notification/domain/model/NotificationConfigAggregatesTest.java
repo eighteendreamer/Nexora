@@ -344,18 +344,24 @@ class NotificationConfigAggregatesTest {
         }
 
         @Test
-        @DisplayName("⚠️ usable()：停用 → false；没有凭据引用 → false（配了也发不出去）")
-        void 可用性() {
+        @DisplayName("⚠️ 停用 / 启用 / 改配置（「可用」的规则在仓储的 SQL 里，见集成测试）")
+        void 停用启用与改配置() {
+            // ⚠️ 规则（`enabled = true` **且** `credential_ref IS NOT NULL`）在**生产里只有一份实现**
+            //    —— `NotificationProviderRepositoryImpl.findUsableByChannel` 的 SQL 条件。
+            //    它的**两条反例**由 `NotificationPersistenceIntegrationTest.不可用的两条分支` 覆盖。
+            //    ⚠️ 这里只测「三个领域方法各自做了什么」——**不重复表达那条规则**
+            //    （同一规则两个实现会漂移，MEMORY.md 1.8）。
             NotificationProvider p = provider(NotificationChannel.EMAIL);
-            assertThat(p.usable()).isTrue();
+            assertThat(p.enabled()).isTrue();
+            assertThat(p.config().hasCredentialRef()).isTrue();
 
             p.disable("u2", NOW);
-            assertThat(p.usable()).isFalse();
+            assertThat(p.enabled()).isFalse();
             p.enable("u2", NOW);
+            assertThat(p.enabled()).isTrue();
 
-            // 没有凭据引用 = 会在投递时才失败，因此「不可用」
             p.update(new ProviderConfig(Map.of("host", "h"), null), "u2", NOW);
-            assertThat(p.usable()).isFalse();
+            assertThat(p.config().hasCredentialRef()).isFalse();
         }
 
         @Test

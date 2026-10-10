@@ -196,19 +196,6 @@ public class NotificationProvider {
         return true;
     }
 
-    /**
-     * 是否可直接用于投递（启用，且需要凭据时必须已配引用）。
-     *
-     * @return 可用返回 {@code true}
-     */
-    public boolean usable() {
-        if (!enabled) {
-            return false;
-        }
-        // ⚠️ 外部渠道没有凭据引用 = 配了也发不出去（会在投递时才失败）
-        return config.hasCredentialRef();
-    }
-
     // ── 访问器 ───────────────────────────────────────────────────
 
     /**

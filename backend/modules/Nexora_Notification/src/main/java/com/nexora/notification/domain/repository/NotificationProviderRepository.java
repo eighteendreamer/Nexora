@@ -26,9 +26,14 @@ public interface NotificationProviderRepository {
     /**
      * 找出某个渠道上<strong>可直接使用</strong>的 Provider。
      *
-     * <p>⚠️ 「可用」= {@code enabled} 且 {@code credentialRef} 已配
-     * （{@link NotificationProvider#usable()}）—— 否则会选出一个
-     * <strong>注定失败</strong>的 Provider，而失败要到投递时才暴露。
+     * <p>⚠️ 「可用」= {@code enabled} <strong>且</strong> {@code credential_ref IS NOT NULL}
+     * —— 否则会选出一个<strong>注定失败</strong>的 Provider，
+     * 而失败要到投递时才暴露。
+     *
+     * <p>⚠️⚠️ <strong>这条规则在本模块<u>只有这一份实现</u></strong>（就写在本方法的 SQL 条件里）——
+     * 因此它的<strong>两条反例</strong>（停用 / 无凭据引用）必须由集成测试覆盖
+     * （{@code NotificationPersistenceIntegrationTest.不可用的两条分支}），
+     * 否则「有人删掉其中任一条件」不会有任何测试变红。
      *
      * <p>⚠️ 返回 {@code Optional} 而不是列表：投递时<strong>只用一个</strong> Provider
      * （多 Provider 的负载均衡不在本模块范围内，{@code 00-scope}）。

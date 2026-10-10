@@ -57,16 +57,6 @@ public record TemplateCode(String value) {
     }
 
     /**
-     * 从可空值构造。
-     *
-     * @param value 模板码，可为 {@code null}
-     * @return 值对象，或 {@code null}
-     */
-    public static TemplateCode orNull(String value) {
-        return value == null ? null : new TemplateCode(value);
-    }
-
-    /**
      * 分类（模板码的第一段）。
      *
      * <p>⚠️ 它<strong>必然合法</strong> —— 构造器的正则已经要求每段匹配 {@link #SEGMENT}，

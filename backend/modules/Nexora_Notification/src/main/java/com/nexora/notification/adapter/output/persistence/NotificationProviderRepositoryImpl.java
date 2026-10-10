@@ -33,8 +33,11 @@ import org.springframework.stereotype.Repository;
  * {@link ProviderConfig} 构造器的职责（同一规则只能有一个实现）。
  *
  * <h2>⚠️ {@code findUsableByChannel} 的「可用」是<u>库层条件</u></h2>
- * <p>{@code enabled = true} <strong>且</strong> {@code credential_ref IS NOT NULL} ——
- * 与 {@code NotificationProvider#usable()} <strong>同一条判据</strong>。
+ * <p>{@code enabled = true} <strong>且</strong> {@code credential_ref IS NOT NULL}。
+ * ⚠️ <strong>这条规则在本模块<u>只有这一份实现</u></strong> —— 因此它的
+ * <strong>两条反例</strong>（停用 / 无凭据引用）必须由集成测试覆盖
+ * （{@code NotificationPersistenceIntegrationTest.不可用的两条分支}），
+ * 否则「有人删掉其中任一条件」不会有任何测试变红。
  * ⚠️ 在这里用 SQL 表达而不是「查出来再在 Java 里过滤」：后者会把
  * 「可能有多条」变成调用方的负担（它只要一个）。
  */
