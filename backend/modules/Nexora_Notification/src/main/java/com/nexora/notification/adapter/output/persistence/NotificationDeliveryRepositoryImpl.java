@@ -134,7 +134,10 @@ public class NotificationDeliveryRepositoryImpl implements NotificationDeliveryR
                 notificationDeliveryMapper.selectListByQuery(
                         QueryWrapper.create()
                                 .select(NOTIFICATION_DELIVERY_ENTITY.ID)
-                                .where(NOTIFICATION_DELIVERY_ENTITY.CREATED_AT.lt(before))
+                                // ⚠️ 用 UPDATED_AT 而不是 CREATED_AT —— 重试会刷新它，
+                                //    而**一条一直在重试的行不该因为「创建得早」被删掉**
+                                //    （03-database-design §4.3 论证了这条）。
+                                .where(NOTIFICATION_DELIVERY_ENTITY.UPDATED_AT.lt(before))
                                 .orderBy(NOTIFICATION_DELIVERY_ENTITY.ID.asc())
                                 .limit(limit));
         if (candidates.isEmpty()) {

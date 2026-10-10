@@ -430,13 +430,27 @@ public class Notification {
                     ? NotificationStatus.DELIVERED
                     : NotificationStatus.PENDING;
         }
-        // ⚠️⚠️ **投递行都还是 PENDING = 一条都还没开始投** ——
-        //    而 §3.1 的 `DELIVERING` 的判据是「**有投递开始**」。
+        // ⚠️⚠️ **一条都还没开始投** → 保持 PENDING（§3.1 的 `DELIVERING` 判据是「**有投递开始**」）。
         //    刚建好投递行、尚未开投时返回 DELIVERING 是**提前**的：
         //    界面会显示「投递中」，而实际一次尝试都没发生。
         //    ⚠️ 这一条还决定了 `suppressedCount` 能不能在发送时被写进去
         //    （见 NotificationDispatchService：它必须在「不推动状态」的前提下重算一次）。
-        if (deliveries.stream().noneMatch(delivery -> delivery.status() != DeliveryStatus.PENDING)) {
+        //
+        // ⚠️⚠️ **「是否已开始」不能只看当前状态！**
+        //    失败后会**回退到 PENDING**（`DeliveryStatus.nextAfterFailure`），
+        //    于是「所有行都是 PENDING」在**重试期间**同样成立 ——
+        //    只按状态判定会让通知从 `DELIVERING` **回退**到 `PENDING`，
+        //    而那是一次非法转换（`DELIVERING → PENDING` 不在 §3.3 的合法边里）→
+        //    **每一次重试都抛异常**。
+        //    ⭐ 判据：**「曾经离开过 PENDING」无法从当前状态看出来，
+        //    而 `attemptCount > 0` 才是它的<u>持久证据</u>**。
+        boolean started =
+                deliveries.stream()
+                        .anyMatch(
+                                delivery ->
+                                        delivery.status() != DeliveryStatus.PENDING
+                                                || delivery.attemptCount() > 0);
+        if (!started) {
             return NotificationStatus.PENDING;
         }
         boolean allTerminal = deliveries.stream().allMatch(delivery -> delivery.status().isTerminal());

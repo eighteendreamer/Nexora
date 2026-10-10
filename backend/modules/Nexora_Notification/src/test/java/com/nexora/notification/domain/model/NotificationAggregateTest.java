@@ -215,6 +215,30 @@ class NotificationAggregateTest {
         }
 
         @Test
+        @DisplayName("⚠️⚠️ 重试期间（失败回退到 PENDING 但 attemptCount=1）→ 仍是 DELIVERING，**不回退**")
+        void 重试期间不回退() {
+            Notification n = notification();
+            // 先进入 DELIVERING
+            NotificationDelivery sending = pending(NotificationChannel.EMAIL);
+            sending.claim(NOW);
+            n.recomputeStatus(List.of(sending), 0);
+            assertThat(n.status()).isEqualTo(NotificationStatus.DELIVERING);
+
+            // ⚠️ 投递失败 → 回到 PENDING（attemptCount = 1）
+            NotificationDelivery retrying = pending(NotificationChannel.EMAIL);
+            retrying.claim(NOW);
+            retrying.fail(DeliveryOutcome.of("500", "boom"), NOW);
+
+            boolean terminal = n.recomputeStatus(List.of(retrying), 0);
+
+            // ⚠️ 只看状态会得到「所有行都是 PENDING」→ 目标 PENDING →
+            //    `DELIVERING → PENDING` 是**非法转换** → 每一次重试都抛异常。
+            //    ⭐ 判据：attemptCount > 0 才是「曾经离开过 PENDING」的持久证据。
+            assertThat(terminal).isFalse();
+            assertThat(n.status()).isEqualTo(NotificationStatus.DELIVERING);
+        }
+
+        @Test
         @DisplayName("⚠️⚠️ 尚未开始投递时重算，**不会推动状态** —— 这正是发送时能安全重算 suppressedCount 的原因")
         void 未开始时不推动状态() {
             Notification n = notification();

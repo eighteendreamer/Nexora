@@ -99,6 +99,10 @@ public interface NotificationDeliveryRepository {
     /**
      * 清理超过保留期的投递日志（定时任务用，<strong>跨租户</strong>）。
      *
+     * <p>⚠️ 判据是 <strong>{@code updated_at < before}</strong>，不是 {@code created_at} ——
+     * 重试会刷新 {@code updated_at}，而<strong>一条一直在重试的行不该因为「创建得早」被删掉</strong>
+     * （{@code 03-database-design} §4.3）。
+     *
      * @param before 截止时刻
      * @param limit  单批上限
      * @return 删除的行数

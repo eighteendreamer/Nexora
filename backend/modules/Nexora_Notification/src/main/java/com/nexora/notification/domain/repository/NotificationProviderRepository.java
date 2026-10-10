@@ -48,6 +48,25 @@ public interface NotificationProviderRepository {
      * @param pageSize 每页条数
      * @return 分页结果
      */
+    /**
+     * 按<strong>编码</strong>查（租户 + 渠道内唯一，{@code uk_notification_provider_code}）。
+     *
+     * <h2>⚠️⚠️ 为什么必须有这个方法</h2>
+     * <p>{@code notification_delivery.provider_code} 存的是<strong>投递那一刻选中的 Provider 编码</strong>
+     * （{@code 02} §2.2：投递行是快照）—— 定时任务要按它取回<strong>当时那份配置</strong>。
+     *
+     * <p>⚠️ 用 {@link #findUsableByChannel} 代替是<strong>错的</strong>：它会返回「当前可用的那一条」，
+     * 而那可能与投递行里记的<strong>不是同一个</strong> ——
+     * 症状是「换了 Provider 之后，历史待重试的投递发到了新的目标上」，而**不报错**。
+     *
+     * @param tenantId 租户标识
+     * @param channel  渠道
+     * @param code     Provider 编码
+     * @return Provider（⚠️ 不过滤 {@code enabled} —— 投递行是历史快照，见上）
+     */
+    Optional<NotificationProvider> findByCode(
+            long tenantId, NotificationChannel channel, String code);
+
     PageSlice<NotificationProvider> list(long tenantId, NotificationChannel channel, int page, int pageSize);
 
     /**

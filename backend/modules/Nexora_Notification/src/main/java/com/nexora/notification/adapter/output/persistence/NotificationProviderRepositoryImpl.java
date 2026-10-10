@@ -90,6 +90,20 @@ public class NotificationProviderRepositoryImpl implements NotificationProviderR
     }
 
     @Override
+    public Optional<NotificationProvider> findByCode(
+            long tenantId, NotificationChannel channel, String code) {
+        // ⚠️ 刻意**不加** enabled / credential_ref 条件 ——
+        //    投递行里记的是**当时**选中的 Provider（快照），重试要按它取回**那份配置**
+        NotificationProviderEntity entity =
+                notificationProviderMapper.selectOneByQuery(
+                        QueryWrapper.create()
+                                .where(NOTIFICATION_PROVIDER_ENTITY.TENANT_ID.eq(tenantId))
+                                .and(NOTIFICATION_PROVIDER_ENTITY.CHANNEL.eq(channel.name()))
+                                .and(NOTIFICATION_PROVIDER_ENTITY.CODE.eq(code)));
+        return Optional.ofNullable(entity).map(NotificationProviderRepositoryImpl::toDomain);
+    }
+
+    @Override
     public PageSlice<NotificationProvider> list(
             long tenantId, NotificationChannel channel, int page, int pageSize) {
         // ⚠️ 计数与列表用**同一组条件**

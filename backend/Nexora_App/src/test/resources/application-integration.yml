@@ -43,3 +43,20 @@ nexora:
     # 值 = Base64("nexora-integration-test-only-key")，32 字节（AES-256）。
     master-key: bmV4b3JhLWludGVncmF0aW9uLXRlc3Qtb25seS1rZXk=
     key-version: v1
+
+  notification:
+    dispatch:
+      # ⚠️ **集成测试里把派发任务推迟到「实际上不会跑」**（M20 交付时新增）。
+      #
+      # 为什么必须这么做（不是图省事）：
+      #   派发任务会**主动改动数据** —— 把卡住的 SENDING 回收成 PENDING、
+      #   把 PENDING 投递真的发出去、还会**删除**超过保留期的投递日志。
+      #   而集成测试会造出大量「很久以前」的投递行（用固定时刻，
+      #   例如 2026-10-09），它们对任务来说**就是**「卡住的」——
+      #   于是任务会在用例中途把它们改掉，表现为**随机失败**（flaky）。
+      #
+      # ⚠️ 这里**不是**关掉任务（那会让「任务本身能不能跑」失去覆盖）——
+      #   它的正确性由专门的用例验证（NotificationDispatchJobTest 直接调 run()）。
+      #   这里只是把**自动触发**推迟 1 小时。
+      initial-delay-ms: 3600000
+      interval-ms: 3600000

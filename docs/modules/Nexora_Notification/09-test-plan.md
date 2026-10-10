@@ -138,6 +138,35 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 43 | ⚠️ **IAM 不可用时投递失败**（不是发错人） | 桩 IAM 抛异常 → 投递 `FAILED`，`errorCode` 是「收件人不可解析」（`02` §2.2 的**刻意代价**） |
 | 44 | ⚠️ **`notification_delivery` 的收件人快照** | 断言历史投递行**不随用户改邮箱而变**（因为存的是 `userId`） |
 
+> ✅ **2026-10-10：本组已落成代码（单元部分）** ——
+> `NotificationDeliveryProcessorTest`（**15 条**）、`NotificationDeliverySenderTest`（**12 条**）、
+> `NotificationDispatchJobTest`（**9 条**）。
+>
+> | 用例 | 落点 |
+> |---|---|
+> | 33（超时回收） | `NotificationDeliveryProcessorTest.回收` |
+> | 36/37/38（重算与事件次数） | `NotificationDeliveryProcessorTest.记账` |
+> | 41（In-App 不经过端口） | `NotificationDeliverySenderTest.inApp不经过端口` |
+> | 42（收件人从 IAM 取） | `NotificationDeliverySenderTest.收件人` |
+> | 43（IAM 不可用 → 失败） | `NotificationDeliverySenderTest.IAM不可用时失败` |
+> | 167（`@Scheduled` 恰好 1 个） | `NotificationDispatchJobTest.恰好一个调度方法` |
+> | 170（保留期） | `NotificationDispatchJobTest.保留期与文档一致` |
+>
+> ⚠️⚠️ **用例 31/34/35/39/40/44 仍是<u>集成测试</u>的落点**（`§4.3`）——
+> 它们要验「另一个连接看不看得见」「影响行数」「跨用户快照」，
+> 而桩仓储<strong>测不出</strong>这些（`MEMORY.md` 2.2 / 2.4）。
+>
+> ⚠️⚠️ **本组抓到 2 个真 bug**（都只有写测试才暴露）：
+> ① **`Notification.recomputeStatus` 的重试路径会抛异常** ——
+> 「是否已开始投递」原本只看**当前状态**（所有行都是 `PENDING`），
+> 而失败会**回退到 `PENDING`** → 通知从 `DELIVERING` 被判成该回退 `PENDING` →
+> **非法转换** → **每一次重试都炸**。
+> ⭐ 判据：**「曾经离开过 `PENDING`」无法从当前状态看出来，`attemptCount > 0` 才是持久证据**。
+> ② **`NotificationDeliverySender` 的收件人解析写成三元表达式** ——
+> `channel == EMAIL ? email : phone` 让 **`WEBHOOK` 静默走成「取手机号」**，
+> 而错误信息指向「recipient 不为 null」，**根因在选错字段**。
+> ⭐ 判据：**枚举有四个取值时用 `switch` 穷举，不要用「不是 A 就是 B」**。
+
 ### 3.4 SSRF 四道闸（用例 45–60）⚠️ 本模块最重的安全面
 
 | # | 用例 | 断言 |

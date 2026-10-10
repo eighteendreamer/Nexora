@@ -23,6 +23,21 @@
     </dependency>
 
     <!--
+      M03 Nexora_IAM 的 Public API（IamQueryFacade）：**只用于在投递那一刻解析收件人地址**
+      （02 §2.2：收件人存 userId，邮箱/手机号投递时从 IAM 取 —— 本模块不成为 PII 的第二份存储）。
+
+      ⚠️ **依赖方向**：M03 是核心模块，**不反向依赖** M20，无循环（与 M06→M03 同一形状）。
+
+      ⚠️ 注入用 `ObjectProvider<IamQueryFacade>`（与 M06 的 ProjectAccessGuard 同一约定）——
+      模块可热插拔（实施文档 §4.3）：IAM 被禁用时本模块**仍能启动**，
+      只是投递会**失败**（02 §2.2 的刻意代价：宁可失败也不发错人）。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_IAM</artifactId>
+    </dependency>
+
+    <!--
       Email 渠道的发送栈（Apache-2.0，由 Spring Boot 的 BOM 托管）。
       ⚠️ 它封装的是 Jakarta Mail，而 Jakarta Mail 本身是 **EPL-2.0 / GPL-2.0+CE 双许可** ——
       EPL-2.0 是弱 copyleft，本项目可用；**已记录进 08-reference-projects**（§53 要求记 License）。
