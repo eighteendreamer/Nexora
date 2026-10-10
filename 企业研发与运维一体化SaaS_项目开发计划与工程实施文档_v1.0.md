@@ -2571,6 +2571,11 @@ https://github.com/ToolJet/ToolJet
 GitHub：
 https://github.com/novuhq/novu
 
+License：MIT（**open-core**）—— 仓库根为 `LICENSE-MIT`；
+`enterprise/packages` 走 `LICENSE-ENTERPRISE` / `EE-PACKAGES-LICENSE`（**Novu Proprietary Software License**）。
+⚠️ GitHub 的 SPDX 标识为 `NOASSERTION`（双许可导致无法识别单一许可）。
+⚠️ 无论许可如何，**一律不复制其代码**（§53）。
+
 ---
 
 ## Spring Modulith

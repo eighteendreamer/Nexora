@@ -2132,12 +2132,45 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 | O-6 | M04 的主题读缓存未做 | 主题变更会发 `ThemeChangedEvent`，但**没有订阅者**，读的仍是数据库 | 按「平台默认变更要影响未覆盖租户」那条设计补缓存与失效 |
 | O-7 | 部门移动/停用事件订阅未接线 | M03 的 `EffectivePermissionResolver` **尚无缓存**，订阅了是空转 | 先做缓存，再接订阅；否则是假接线 |
 | **O-47** | ⚠️⚠️ **三个消费方对「附件响应要不要暴露 `storageKey`」给了<u>三个不同答案</u>** —— 而它现在有**功能后果** | **M07 ✅ 返回**（理由：「返回 `storageKey` 而不是下载 URL」）→ 下载**能**接通；**M08 ❌ 不返回**（理由：「`storageKey` 是**可推断存储布局的**内部标识，暴露它会让**存储实现渗进本模块的契约**」，改用 `downloadable`）；**M09 ❌ 不返回**（理由：「**敏感值**」）。⚠️ 于是**同一件事在三个模块里有三个答案** —— 而 M08/M09 的**前端拿不到 key，因此下载接不上**（M08 的设计说「用 `downloadable` 决定是否显示下载按钮」，却**没说那个按钮做什么**） | **需要你定**（见下）。⚠️ 本轮我已把 **M07 的下载接通**（它本来就返回 key）；**M08/M09 的改动我撤回了** —— 因为它们要改的是**一条写明的设计决定**，不是「方案被规则排除」 |
-| **O-48** | ⚠️ **§54 说 Novu 是 AGPL-3.0，而 Novu 仓库的一手文件是 MIT** —— 两份**互相矛盾**，我无法判定哪个描述「当前社区版」 | **§54 原文**：「注意：**当前社区版为 AGPL-3.0**，主要参考产品和架构，不直接复制代码」（逐字读取）。**我核实到的**（2026-10-09）：① `novuhq/novu` 的 `LICENSE` 文件正文 = **MIT License**（`Copyright (c) 2019 Dima Grossman`）；② README 的许可徽章 `alt="MIT"` 指向同一个 `LICENSE`。⚠️ **两个一手来源互相印证都是 MIT**。⚠️ 但**未能排除**「open-core：根 `LICENSE` 是 MIT，子目录/企业版另有许可」（GitHub API 当时限流，**没能枚举子目录**） | **请你裁决 §54 那句是否要更正**。⚠️ **不阻塞 M20** —— 因为**两种许可导出同一个行动**（§53 的项目规则是「无论 License 一律不抄代码」，且 Novu 是 Node/TS 产品、**不可能**成为 Java 模块的依赖）。⚠️ 我**没有**擅自改实施文档：我判定不了「哪一边对」（`MEMORY.md` 1.16：只写核实到的结论，不写不确定的理由） |
+| **O-48** | ✅ **已结案（2026-10-10）：<u>不是「两份文档矛盾」，而是我的引用有误</u>** —— 见下行 |
 | **O-49** | ⚠️⚠️ **`notification_provider.credential_ref` 指向一个<u>不存在</u>的「密钥管理」** —— 它**阻塞 M20 的真实渠道投递** | `02` §四 第 4 条把 `credential_ref` 定义成「**密钥管理里的键名**」（不是凭据本身），而**平台没有这个存储**：`Nexora_Core` 只有 `SecretCipher`（一个**加解密器**），而 **M10 的既有约定**是「**加密后存在实体自己的列里**」（`ServerCredential.encryptedSecret`）。⚠️ 于是**两个条件互相锁死**：`SmtpChannelTransport` 见到 `credentialRef` 就 **fail-closed**（无法解析凭据），而 `findUsableByChannel` 又要求 `credential_ref IS NOT NULL` 才算「可用」 | **需要你定**（见下）。⚠️ **不阻塞 M20 的其余部分** —— 编排/持久化/前端/定时任务全部已验证；⚠️ 也**没有在测试里偷偷绕过**（用桩发送器验编排 + 把冲突登记在 `09-test-plan` §八 第 12 条） |
 | **O-50** | ⚠️ **「被偏好拦掉的渠道」要不要建投递行** —— `09-test-plan` §九 第 4 条**本稿未定** | 设计**未定**，但给了判据与倾向：「**投递日志要回答「为什么没发」** → 倾向**建**，否则「用户没收到」在数据里查不到原因」。⚠️ 而**实现不建**（只在 `notification.suppressed_count` 上计一个数） | **需要你定**（见下）。⚠️ 与 O-49 不同：**这一条不需要新增平台能力**，只是补几行代码 + 一条不变式 |
 | **O-51** | ✅ **已定（2026-10-10）：给三个写端点的请求体加了可选 `enabled`** —— 见下行 | —— 设计说「用停用代替删除」，而**没有任何端点能设它** | `04` §六 第 2/4 条：`DELETE /notification-providers/{id}` 与 `DELETE /notification-templates/{id}` **不存在**，理由是「**用 `enabled = false` 停用**」（删除会让历史行的 `provider_code` / `template_code` 悬空）。⚠️ 而 §2.3/§2.5 的 `PATCH` 请求体**都不含 `enabled`**（模板是 `{title, body, version}`、Provider 是 `{channel, code, config, credentialRef, confirmed, version}`），§2.4 的 `PUT` 也不含 | ✅ **已定**：按**方案 A**（给现有的 `PATCH`/`PUT` 请求体加可选 `enabled`）—— ⚠️ 判定依据：`NotificationTemplate.disable(operator, now)` 的**签名与注释都在** → 这是「**没接线**」而不是设计缺口（`MEMORY.md` 2.22），可以按既有形状直接补 |
 | O-8 | 前后端联调 | 按你的要求一直没做。所有交付都只跑了单元/集成测试与静态检查 | 建议在 M05 前端完成后统一联调一轮 |
-> ## ⚠️ O-48：§54 的 Novu License 与仓库现状不一致（**不阻塞 M20**）
+> ## ✅ O-48（**已结案 2026-10-10**）：**我的引用有误** —— §54 从未说 Novu 是 AGPL-3.0
+>
+> ### ⚠️⚠️ 根因
+>
+> 实施文档第 **2556** 行的
+> 「注意：**当前社区版为 AGPL-3.0**，主要参考产品和架构，不直接复制代码。」
+> 属于 **`## ToolJet`**（第 **2541** 行开始的段），**不是 Novu**。
+> 而 `## Novu` 在**第 2560 行** —— 那一段**原本根本没有 License 行**。
+>
+> ⚠️ 我 2026-10-09 读了那句话，却**没确认它出现在哪个小节**。
+> `MEMORY.md` 1.1 的第一条就是「`grep` 命中后**回原文看上下 3 行**确认「出现在什么位置」」。
+> **「两份文档矛盾」这个判断本身就是错的。**
+>
+> ### 核实到的事实（2026-10-10，三个一手来源）
+>
+> | 来源 | 说法 |
+> |---|---|
+> | `LICENSE-MIT`（仓库根） | **MIT License** |
+> | `LICENSE-ENTERPRISE` | 逐字：「Content **outside** of the above mentioned directories … is available under the **"MIT"** license」；`enterprise/packages` 另见 `EE-PACKAGES-LICENSE` |
+> | `EE-PACKAGES-LICENSE` | **「Novu Proprietary Software License」** —— ⚠️ **0 处**提到 AGPL / Affero |
+> | GitHub 的 SPDX | `NOASSERTION`（双许可 → 识别不出单一许可） |
+>
+> → **Novu 是 open-core：仓库根 MIT + `enterprise/packages` 商业许可。没有 AGPL。**
+>
+> ### 处置
+>
+> 1. **回写 §54**：给 `## Novu` 段补了 License 行（原缺 —— 与相邻项目不一致）；
+> 2. `Nexora_Notification/08-reference-projects.md` §2.1 已更正（并写明「是我引用错了」）；
+> 3. ⚠️ **对 M20 无影响**：§53 的规则是「无论 License 一律不抄代码」，
+>    且 Novu 是 Node/TS 产品，**不可能**成为 Java 模块的依赖。
+>
+> ---
+>
+> ### （原记录）当时的疑问
 >
 > | 来源 | 说法 | 怎么得到的（2026-10-09） |
 > |---|---|---|

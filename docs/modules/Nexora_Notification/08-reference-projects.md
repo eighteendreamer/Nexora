@@ -23,20 +23,32 @@
 
 §54 给 M20 的参考项目只有 **一个**：**Novu**。
 
-### 2.1 ⚠️⚠️ Novu：**核实到的是 MIT，而 §54 写的是 AGPL-3.0** —— 两者不一致
+### 2.1 ✅ Novu 的 License —— **已定论（2026-10-10 一手核实）**
 
-| 来源 | 说法 | 核实方式（2026-10-09） |
-|---|---|---|
-| **§54 原文**（实施文档，项目内权威清单） | 「注意：**当前社区版为 AGPL-3.0**，主要参考产品和架构，不直接复制代码」 | 逐字读取 |
-| **Novu 仓库的 `LICENSE` 文件** | ✅ **MIT License**（`Copyright (c) 2019 Dima Grossman`） | `raw.githubusercontent.com/novuhq/novu/main/LICENSE` 取回正文，**逐字**读到头 |
-| **Novu 仓库 README 的许可徽章** | ✅ `alt="MIT"`，链接指向同一个 `LICENSE` | README 源码里的 `<img ... alt="MIT">` |
+> ## ⚠️⚠️ **更正：2026-10-09 的「§54 说 Novu 是 AGPL-3.0」<u>是我引用错了</u>**
+>
+> 实施文档第 **2556** 行的「注意：**当前社区版为 AGPL-3.0**，主要参考产品和架构，不直接复制代码。」
+> 属于 **`## ToolJet`**（第 **2541** 行开始的段），**不是** Novu。
+> `## Novu` 在**第 2560 行**，那一段**原本根本没有 License 行**。
+>
+> ⚠️ 我读了那句话，却**没确认它出现在哪个小节** ——
+> `MEMORY.md` 1.1 的第一条就是「`grep` 命中后**回原文看上下 3 行**确认「出现在什么位置」」。
+> **因此 O-48 不是「两份文档矛盾」，而是「我的引用有误」。**
 
-⚠️ **两个一手来源（`LICENSE` 正文 + README 徽章）互相印证，都是 MIT** ——
-而 §54 说的是 AGPL-3.0。**我无法判定哪一个描述的是「当前社区版」**：
+**核实到的事实**（2026-10-10，三个一手来源）：
 
-- 一种可能是 **§54 写于 Novu 换许可之前**（开源项目换许可是常事）；
-- 另一种可能是 **Novu 是 open-core** —— 仓库根 `LICENSE` 是 MIT，
-  而某些子目录/企业版另有许可。⚠️ **我没能枚举它的子目录许可**
+| 来源 | 说法 |
+|---|---|
+| `LICENSE-MIT`（仓库根） | **MIT License** |
+| `LICENSE-ENTERPRISE` | 逐字：「All content that resides under `.../enterprise/packages` is licensed under the license defined in `EE-PACKAGES-LICENSE`.」+「Content **outside** of the above mentioned directories … is available under the **"MIT"** license」 |
+| `EE-PACKAGES-LICENSE` | **「Novu Proprietary Software License」** —— ⚠️ **0 处**提到 AGPL / Affero |
+| GitHub 的 SPDX 标识 | `NOASSERTION`（双许可 → 无法识别单一许可，**因此靠 SPDX 判断会得出「无法判断」**） |
+
+→ **结论：Novu 是 open-core —— 仓库根 MIT + `enterprise/packages` 商业许可。没有 AGPL。**
+
+⚠️ **对 M20 的影响：无**（§53 的项目规则是「无论 License 一律不抄代码」；
+且 Novu 是 Node/TS 产品，**不可能**成为 Java 模块的依赖）。
+⚠️ **已回写 §54**：给 `## Novu` 段补了 License 行（该段原先缺失，与相邻项目不一致）。
   （GitHub API 当时限流），因此**这一支无法排除**。
 
 > ⚠️ **本稿只写「我核实到了什么」，不写「§54 错了」** —— 那是**未核实**的判断
