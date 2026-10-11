@@ -62,21 +62,22 @@ export type RequirementPermission =
  * 调的是 M06 的 `ProjectQueryFacade.projectRoleOf`），因此等级顺序必须一致：
  * 后端顺序：`VIEWER(1) < MEMBER(2) < OWNER(3)`。
  *
- * **决策 D102 的落地取舍**：`07-ui-pages.md` §5.3 建议把 `roleAtLeast` /
- * `PROJECT_ROLE_LEVELS` **上提到 `@/app/permissions/role-levels.ts`**（平台级），
- * 但上提必须改 M06 的 `permissions.ts`（改为 re-export），而本次交付的硬约束是
- * **不改其它模块的文件**。因此这里采用 §5.3 登记的**备选方案 ①**：
- * 从 `@/modules/project/permissions` 导入。
+ * ✅ **已按 `07-ui-pages.md` §5.3 的<u>首选方案</u>上提**（2026-10-11，
+ * `ROADMAP.md` §5.5 的 **TD-3**）—— 来源是
+ * `@/app/permissions/role-levels.ts`（平台级），**不再**依赖 M06 的前端目录。
  *
- * 代价是 M07 依赖 M06 的前端目录；收益是**等级映射只有一份实现**
- * （复制一份到 M07 会立刻产生「两处各写一份、后端加角色时必然分叉」的问题）。
- * **登记为跨模块待办**：M08/M09 也需要同一套等级比较，届时一并上提。
+ * ⚠️ 交付 M07 时这里写的是「备选方案 ①：从 `@/modules/project/permissions` 导入」，
+ * 因为当时的硬约束是「不改其它模块的文件」。该约束在 P1 交付后已解除，
+ * 四次登记（M07 / M08 / M09 / `ROADMAP` §5.5）到此结清。
+ *
+ * 改名成 `REQUIREMENT_ROLE_LEVELS` 只是**本模块的别名**，值仍是同一套
+ * （调用方按模块语境读更清楚），⚠️ **不是**第二份实现。
  */
 export {
   PROJECT_ROLE_LEVELS as REQUIREMENT_ROLE_LEVELS,
   roleAtLeast,
   roleAtLeastOrGovernor,
-} from "../project/permissions";
+} from "@/app/permissions/role-levels";
 
 /**
  * 「需项目成员」的提示文案（`≥ MEMBER` 不足时**不渲染**按钮，此文案用于

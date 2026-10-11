@@ -638,6 +638,15 @@ export const REQUIREMENT_TABS: ProjectTab[] = [
 > （M07/M08/M09 都需要），放在 M06 的模块目录下会让 M08/M09 也依赖 M06 的前端目录。
 > **但这是一个对 M06 的改动**（M06 的 `permissions.ts` 改为 re-export），需登记（§8）。
 > 记为决策 D102。
+>
+> ✅ **已交付（2026-10-11，`ROADMAP` §5.5 的 TD-3）**：按本稿选的 **②** 落地 ——
+> `roleAtLeast` / `PROJECT_ROLE_LEVELS` / `roleAtLeastOrGovernor` 现在住在
+> `@/app/permissions/role-levels.ts`；M06 的 `permissions.ts` 改为 re-export；
+> **M07 不再依赖 M06 的前端目录**（`modules/requirement/permissions.ts` 改为从 `@/app/…` 转发）。
+>
+> ⚠️ **与本稿 D103 同一形态**：**设计稿选的方案在交付时被「不改其它模块的文件」这条硬约束挡住**
+> → 先落备选并登记 → 约束解除后补做。**两次都发生了同一件事**，
+> 因此这条约束的代价值得记住：**它会推迟一个已被设计判定为「首选」的方案。**
 
 ---
 
@@ -904,7 +913,7 @@ export const requirementProjectRoutes = (
 | D99 | 详情响应是否加 `canReview` 字段 | **加**（四眼原则的判定需要「当前用户的员工 id」，而前端拿不到）。**必须补进 `04-api-contract.md` §3.3** | 不加（用户看到可点击的「批准」，点了收 403——看起来像 Bug） |
 | D100 | 树视图是否支持拖拽改父子关系 | **不支持**（拖拽的即时反馈与 `move` 的高危确认冲突；且深层树容易误操作） | 支持（交互流畅，但误操作会批量改后代） |
 | D101 | 编辑时能否改 `projectId` | **仅 `DRAFT` 可改**（换项目会改变可见性归属，是比改标题危险得多的操作） | 任何时候都可改（需要独立的高危动作 + 二次确认） |
-| D102 | `roleAtLeast` / `PROJECT_ROLE_LEVELS` 的归属 | **上提到 `@/app/permissions/role-levels.ts`**（M07/M08/M09 都需要）——**需要改 M06 的 `permissions.ts`（改为 re-export）** | 从 `@/modules/project/permissions` 导入（M08/M09 也会依赖 M06 的前端目录） |
+| D102 | `roleAtLeast` / `PROJECT_ROLE_LEVELS` 的归属 | ✅ **已交付（2026-10-11）**：**上提到 `@/app/permissions/role-levels.ts`**（M07/M08/M09 都需要）—— M06 的 `permissions.ts` 已改为 re-export | 从 `@/modules/project/permissions` 导入（M08/M09 也会依赖 M06 的前端目录） |
 | D103 | **项目内需求路由如何贡献** | **引入「路由贡献」机制**（`FrontendModule` 增加 `projectRoutes?: RouteObject[]`）——~~**需要改 Core 前端 + M06**。**阻塞项**~~ **✅ 已交付（2026-09-21，提交 `599ab1c`）**：机制为 `FrontendModule.projectRoutes` + `resolveProjectSubRoutes()`（`frontend/src/app/module-registry.ts`），M06 自己的 6 个子路由也已改为走贡献（`project-routes.tsx`）。**M07 只需在自己的 `module.ts` 里加 `projectRoutes`，不改 M06 任何文件** | 改 M06 的 `routes.tsx`（跨模块改文件，打破边界）／自己重新加载项目详情（丢失 Tab 导航） |
 | D104 | 需求池是否占侧栏项 | **占**（`/requirements`） | 不占（「提需求时可能还不知道属于哪个项目」的语义会丢失） |
 | D105 | 筛选状态是否进 URL | **进**（`useSearchParams`，可分享、可刷新）——~~**但必须与 M06 的 `ProjectFilters` 的做法一致**（需查证 §10 Q1）~~ **✅ 已查证（2026-09-21）：M06 确实进 URL，但状态持有在页面（`ProjectListPage.tsx:59`）而非筛选组件（`ProjectFilters.tsx` 是纯展示组件）——M07 应对齐「页面持有 URL 状态」** | 组件内 state（简单，但刷新丢筛选） |

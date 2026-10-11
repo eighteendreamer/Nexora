@@ -1,8 +1,8 @@
 package com.nexora.organization.domain.model;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.tree.MaterializedPaths;
 import com.nexora.organization.domain.OrganizationErrorCode;
-import java.util.regex.Pattern;
 
 /**
  * 部门物化路径值对象。
@@ -12,18 +12,21 @@ import java.util.regex.Pattern;
  * 两者一旦不一致，「查子树」会静默少数据而不报错，这类问题极难发现
  * （{@code 03-database-design.md} §3.2）。
  *
+ * <p>⚠️ <strong>形状规则（格式正则、尾斜杠、{@code depth} 推导、{@code /0/} 中间态）
+ * 的「家」在 {@link MaterializedPaths}</strong>（{@code ROADMAP.md} §5.5 的 TD-1）——
+ * 本类只保留<strong>领域名与领域错误码</strong>，形状运算一律委托，不再各写一份。
+ *
  * @param value 路径值，必须以 {@code /} 开头结尾，由纯数字段构成
  */
 public record DepartmentPath(String value) {
-
-    /** 路径格式：{@code /数字/数字/.../}，必须以斜杠开头结尾。 */
-    private static final Pattern PATTERN = Pattern.compile("^/(\\d+/)+$");
 
     public DepartmentPath {
         if (value == null || value.isBlank()) {
             throw new NexoraException(OrganizationErrorCode.DEPARTMENT_PATH_INVALID, "部门路径不能为空");
         }
-        if (!PATTERN.matcher(value).matches()) {
+        // ⚠️ 长度上限（512）与库层 department.path varchar(512) 是同一条规则 ——
+        //    放在构造器里才能「新建 / 更新 / 反序列化」三个入口都拦住。
+        if (!MaterializedPaths.isValid(value)) {
             throw new NexoraException(
                     OrganizationErrorCode.DEPARTMENT_PATH_INVALID,
                     "部门路径需匹配 ^/(\\d+/)+$，实际输入：" + value);
@@ -47,7 +50,7 @@ public record DepartmentPath(String value) {
      * @return 根部门路径
      */
     public static DepartmentPath root(long departmentId) {
-        return new DepartmentPath("/" + departmentId + "/");
+        return new DepartmentPath(MaterializedPaths.root(departmentId));
     }
 
     /**
@@ -58,7 +61,7 @@ public record DepartmentPath(String value) {
      * @return 子部门路径，例如 {@code /1/5/12/}
      */
     public static DepartmentPath childOf(DepartmentPath parentPath, long departmentId) {
-        return new DepartmentPath(parentPath.value() + departmentId + "/");
+        return new DepartmentPath(MaterializedPaths.childOf(parentPath.value(), departmentId));
     }
 
     /**
@@ -70,12 +73,15 @@ public record DepartmentPath(String value) {
      * @throws NexoraException 当前路径不以旧前缀开头（说明子树数据已不一致）
      */
     public DepartmentPath replacePrefix(DepartmentPath oldPrefix, DepartmentPath newPrefix) {
-        if (!value.startsWith(oldPrefix.value())) {
+        // ⚠️ 「不以旧前缀开头」是**数据一致性守卫**，不是形状运算 ——
+        //    因此它留在这里并抛本模块的错误码（形状运算在 MaterializedPaths）。
+        if (!MaterializedPaths.isPrefixOf(oldPrefix.value(), value)) {
             throw new NexoraException(
                     OrganizationErrorCode.DEPARTMENT_PATH_INVALID,
                     "路径 " + value + " 不以 " + oldPrefix.value() + " 开头，子树重建已中止");
         }
-        return new DepartmentPath(newPrefix.value() + value.substring(oldPrefix.value().length()));
+        return new DepartmentPath(
+                MaterializedPaths.replacePrefix(value, oldPrefix.value(), newPrefix.value()));
     }
 
     @Override

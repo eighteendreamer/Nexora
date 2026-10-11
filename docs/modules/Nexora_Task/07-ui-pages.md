@@ -635,41 +635,41 @@ const ACTIONS: Array<{ key: string; label: string; variant: string }> = [
 > **③ 层只在详情页需要**：列表 / 看板 / 树**不做状态相关的按钮**
 > （卡片上的动作按钮**不做**——见 §4.3 的「不做拖拽」同一理由）。
 
-### 7.3 角色等级比较的**跨模块待办（第三次登记）**
+### 7.3 ✅ 角色等级比较的归属 —— **已结清（2026-10-11）**
+
+**结论**：`roleAtLeast` / `PROJECT_ROLE_LEVELS` 现在住在
+**`@/app/permissions/role-levels.ts`**（平台级）；M06 / M07 / M08 的
+`permissions.ts` 都改为**转发**（re-export），M09 复用 M06 的 `ProjectRoleGuard`，**没有**第二份。
 
 ```ts
-// frontend/src/modules/task/permissions.ts
-/**
- * 任务页所需的**最低项目角色**。
- *
- * 任务的「项目角色」与 M06 的**是同一套值**（后端 `TaskAccessGuard` 调的是
- * M06 的 `ProjectQueryFacade.projectRoleOf`），因此等级顺序必须一致：
- * 后端顺序：VIEWER(1) < MEMBER(2) < OWNER(3)。
- *
- * **决策的落地取舍**（与 M07 完全一致）：`07-ui-pages.md` §7.3 建议把
- * `roleAtLeast` / `PROJECT_ROLE_LEVELS` 上提到 `@/app/permissions/role-levels.ts`
- * （平台级），但上提必须改 M06 的 `permissions.ts`（改为 re-export），
- * 而本次交付的硬约束是**不改其它模块的文件**。因此这里**从 M06 导入**。
- *
- * 代价是 M08 依赖 M06 的前端目录；收益是**等级映射只有一份实现**。
- *
- * **登记为跨模块待办（第二次）**：
- *   M07 交付时已登记（`modules/requirement/permissions.ts` 第 65–79 行），
- *   M08 再次确认未上提。上提目标：`@/app/permissions/role-levels.ts`。
- *   触发条件：下一次「允许改其它模块文件」的交付（或 M09 交付后一并做）。
- *   继续不上提的代价：M06 的 `permissions.ts` 被 M07/M08 依赖，
- *                     而它一旦重命名导出，两个模块**同时**编译失败。
- */
+// frontend/src/modules/task/permissions.ts（现状）
 export {
   PROJECT_ROLE_LEVELS as TASK_ROLE_LEVELS,
   roleAtLeast,
   roleAtLeastOrGovernor,
-} from "../project/permissions";
+} from "@/app/permissions/role-levels";
 ```
 
-> **★ 这是本模块唯一「依赖另一个模块的前端内部目录」的地方**，
-> 且**它是 M07 已经做过的同一件事**。**M08 的贡献是把待办再挂一轮**，
-> 而不是复制一份实现（复制会立刻产生「两处各写一份、后端加角色时必然分叉」的问题）。
+⚠️ **改名成 `TASK_ROLE_LEVELS` 只是本模块的别名**（调用方按模块语境读更清楚），
+值仍是同一套 —— **不是**第二份实现。
+
+#### ⚠️ 本节的来龙去脉（**保留，因为它是一类反复发生的模式**）
+
+| 次 | 谁 | 做了什么 |
+|---|---|---|
+| 1 | M07 交付 | 设计稿 D102 选「上提」，但硬约束「不改其它模块的文件」→ 落**备选①**（从 M06 导入）并登记 |
+| 2 | **M08 交付** | **同一件事再发生一次**：本模块也只能从 M06 导入 → **再挂一轮待办**（本节原文） |
+| 3 | M09 交付 | 复用 M06 的 `ProjectRoleGuard` → **没有**再加一份（这一步是对的） |
+| 4 | `ROADMAP` §5.5 | 登记为 **TD-3**，建议「**P1 收尾时**上提」 |
+
+> **★ 四次登记是症状，不是解决方案**（`ROADMAP` 原话）。
+> 触发条件（「下一次『允许改其它模块文件』的交付」）在 **2026-10-11** 满足：
+> P1（M01–M11）与 P2 第一批（M19/M20）均已交付。**本次即那次交付。**
+
+> **★ 本模块的贡献原本是「把待办再挂一轮」，而不是复制一份实现**
+> —— 复制会立刻产生「两处各写一份、后端加角色时必然分叉」的问题。
+> 现在的贡献变成了**结清**：本模块的 `permissions.ts` 从「依赖 M06 的目录」变成「依赖平台级 `app/`」，
+> 因此 **M06 的 `permissions.ts` 重命名导出不再会连带本模块编译失败**（那正是 TD-3 登记的代价）。
 
 ### 7.4 菜单与 Tab 的权限
 

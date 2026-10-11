@@ -64,26 +64,23 @@ export type TaskPermission = (typeof TASK_PERMISSIONS)[keyof typeof TASK_PERMISS
  * M06 的 `ProjectQueryFacade.projectRoleOf`），因此等级顺序必须一致：
  * 后端顺序：`VIEWER(1) < MEMBER(2) < OWNER(3)`。
  *
- * **决策的落地取舍**（与 M07 完全一致）：`07-ui-pages.md` §7.3 建议把
- * `roleAtLeast` / `PROJECT_ROLE_LEVELS` 上提到 `@/app/permissions/role-levels.ts`
- * （平台级），但上提必须改 M06 的 `permissions.ts`（改为 re-export），
- * 而本次交付的硬约束是**不改其它模块的文件**。因此这里**从 M06 导入**。
+ * ✅ **已按 `07-ui-pages.md` §7.3 的<u>首选方案</u>上提**（2026-10-11，
+ * `ROADMAP.md` §5.5 的 **TD-3**）—— 来源是
+ * `@/app/permissions/role-levels.ts`（平台级），**不再**依赖 M06 的前端目录。
  *
- * 代价是 M08 依赖 M06 的前端目录；收益是**等级映射只有一份实现**
- * （复制一份到 M08 会立刻产生「两处各写一份、后端加角色时必然分叉」的问题）。
+ * ⚠️ 本文件原来登记的「**跨模块待办（第二次）**」的触发条件就是
+ * 「下一次『允许改其它模块文件』的交付」—— 那次交付就是**本次**
+ * （P1 与 P2 第一批均已交付）。**代价已解除**：
+ * M06 的 `permissions.ts` 重命名导出不再会连带本模块编译失败。
  *
- * **登记为跨模块待办（第二次）**：
- *   M07 交付时已登记（`modules/requirement/permissions.ts` 第 65–79 行），
- *   M08 再次确认未上提。上提目标：`@/app/permissions/role-levels.ts`。
- *   触发条件：下一次「允许改其它模块文件」的交付（或 M09 交付后一并做）。
- *   继续不上提的代价：M06 的 `permissions.ts` 被 M07/M08 依赖，
- *                     而它一旦重命名导出，两个模块**同时**编译失败。
+ * 改名成 `TASK_ROLE_LEVELS` 只是**本模块的别名**，值仍是同一套
+ * （调用方按模块语境读更清楚），⚠️ **不是**第二份实现。
  */
 export {
   PROJECT_ROLE_LEVELS as TASK_ROLE_LEVELS,
   roleAtLeast,
   roleAtLeastOrGovernor,
-} from "../project/permissions";
+} from "@/app/permissions/role-levels";
 
 /**
  * 「需项目成员」的提示文案（`≥ MEMBER` 不足时**渲染禁用**，此文案用于

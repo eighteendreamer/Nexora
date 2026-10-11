@@ -1,45 +1,29 @@
 package com.nexora.task.domain.model;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.tree.MaterializedPaths;
 import com.nexora.task.domain.TaskErrorCode;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
- * 任务物化路径（<strong>本模块最重要的值对象</strong>，照抄 M07 的
- * {@code RequirementPath}）。
+ * 任务物化路径（<strong>本模块最重要的值对象</strong>，与 M07 的
+ * {@code RequirementPath} 同一形状）。
  *
  * <p>格式 {@code ^/(\d+/)+$}：<strong>首尾都有斜杠</strong>，末段是自身 id
  * （例：{@code id = 45} → {@code path = '/12/45/'}）。
  * 与 M02 的 {@code department.path}、M07 的 {@code requirement.path} 同一约定。
  *
- * <p><strong>尾斜杠不是装饰</strong>：前缀匹配与祖先判定都依赖它。
- * 不带尾斜杠时 {@code '/12/45'} 会同时命中 {@code '/12/450/'}——
- * 在 M06 是「匹配数据行」的场景（误判 → <strong>越权</strong>），
- * 在 M07 / M08 是「判定祖先关系」的场景（误判 → <strong>过严</strong>，拒绝合法移动）。
- * <strong>同一条尾斜杠规则，在不同场景下的失败方向相反</strong>，
- * 因此 {@link #contains(TaskPath)} 必须有专门用例锁住
- * （{@code 02-domain-model.md} §2.2.4 的三个用例）。
- *
- * <p><strong>中间态占位值 {@code /0/}</strong>：{@code path} 的末段必须等于自身 id，
- * 而 id 由序列在 {@code INSERT} 时生成，因此创建走<strong>两步插入</strong>
- * （先插入 {@code path = '/0/'}，再在同一事务内回填，{@code 03-database-design.md} §3.5）。
- * {@code '/0/'} 是<strong>格式合法但语义非法</strong>的值（id 不会是 0）：
- * 若第二步漏执行，{@code SELECT ... WHERE path = '/0/'} 能把它查出来；
- * 用 {@code NULL} 则会被索引跳过，漏执行时无迹可寻。
- * 它<strong>能通过库层 CHECK</strong>——这是刻意的：「中间态不能有约束」。
+ * <p>⚠️⚠️ <strong>形状规则（格式正则、尾斜杠、{@code depth} 推导、{@code /0/} 中间态）
+ * 的「家」在 {@link MaterializedPaths}</strong>（{@code ROADMAP.md} §5.5 的 TD-1）——
+ * 本类只保留<strong>领域名与领域错误码</strong>，形状运算一律委托，不再各写一份。
+ * 曾踩过的两个坑（尾斜杠的失败方向、{@code depth} 差 1）的完整说明在那里。
  *
  * @param value 路径字符串
  */
 public record TaskPath(String value) {
 
     /** 路径最大长度，与库层 {@code task.path varchar(512)} 一致。 */
-    public static final int MAX_LENGTH = 512;
-
-    /** 未持久化时的占位路径（中间态，见类注释）。 */
-    private static final String PLACEHOLDER_VALUE = "/0/";
-
-    private static final Pattern FORMAT = Pattern.compile("^/(\\d+/)+$");
+    public static final int MAX_LENGTH = MaterializedPaths.MAX_LENGTH;
 
     /**
      * 构造路径并校验格式。
@@ -49,7 +33,7 @@ public record TaskPath(String value) {
      */
     public TaskPath {
         Objects.requireNonNull(value, "路径不可为空");
-        if (value.length() > MAX_LENGTH || !FORMAT.matcher(value).matches()) {
+        if (!MaterializedPaths.isValid(value)) {
             throw new NexoraException(
                     TaskErrorCode.TASK_PATH_INVALID,
                     "物化路径格式非法：" + value + "（应为 /id/id/…/ 形式，首尾都有斜杠）");
@@ -57,21 +41,24 @@ public record TaskPath(String value) {
     }
 
     /**
-     * 未持久化时的占位路径 {@code /0/}。
+     * 未持久化时的占位路径 {@code /0/}（中间态，见 {@link MaterializedPaths} 的类注释）。
      *
      * @return 占位路径
      */
     public static TaskPath placeholder() {
-        return new TaskPath(PLACEHOLDER_VALUE);
+        return new TaskPath(MaterializedPaths.PLACEHOLDER);
     }
 
     /**
      * 是否为占位路径。
      *
+     * <p>{@link Task} 用它区分「尚未回填」与「已回填」，
+     * 从而只对后者强制「末段 = 自身 id」。
+     *
      * @return 占位返回 {@code true}
      */
     public boolean isPlaceholder() {
-        return PLACEHOLDER_VALUE.equals(value);
+        return MaterializedPaths.PLACEHOLDER.equals(value);
     }
 
     /**
@@ -81,7 +68,7 @@ public record TaskPath(String value) {
      * @return 根路径
      */
     public static TaskPath root(long selfId) {
-        return new TaskPath("/" + selfId + "/");
+        return new TaskPath(MaterializedPaths.root(selfId));
     }
 
     /**
@@ -93,37 +80,18 @@ public record TaskPath(String value) {
      */
     public static TaskPath childOf(TaskPath parentPath, long selfId) {
         Objects.requireNonNull(parentPath, "父路径不可为空");
-        return new TaskPath(parentPath.value + selfId + "/");
+        return new TaskPath(MaterializedPaths.childOf(parentPath.value, selfId));
     }
 
     /**
      * 层级深度（0-based，<strong>根 = 0</strong>）。
      *
-     * <p><strong>深度 = 斜杠数 − 2</strong>（不是 − 1）：路径格式
-     * {@code ^/(\d+/)+$} 强制<strong>首尾都有斜杠</strong>，因此
-     * <strong>斜杠数 = 段数 + 1</strong>，于是「段数 − 1」= 斜杠数 − 2。
-     *
-     * <p><strong>这是 M07 踩过的一个真实缺陷，本类刻意复现其注释</strong>：
-     * 写成 {@code - 1} 等于「段数」而不是「段数 − 1」，后果是
-     * 根任务 {@code /45/} 的 {@code depth()} 返回 1，而聚合构造器要求
-     * 「{@code parentId == null} ⟺ {@code depth == 0}」（库层
-     * {@code ck_task_depth_parent} 同一条规则），于是<strong>任何已持久化的行都无法
-     * 通过构造器重建</strong>——聚合读不回来，表现为「任务保存成功但查询报错」。
-     *
-     * <p>三份文档一致规定 0-based：{@code 02-domain-model.md} §2.2.4 的「根 = 0」、
-     * 「{@code depth = 0} ⟺ {@code parent_id IS NULL}」、{@code V800} 的
-     * {@code ck_task_depth_parent}。
-     *
-     * <p><strong>注意</strong>：{@code 02-domain-model.md} §2.2.4 的示例代码写的是
-     * {@code - 1}，与本节文字描述（「根 = 0」）及库层 CHECK 不一致——
-     * 以文字描述与库层约束为准（见实现报告）。
+     * <p>⚠️ 这里曾写成「斜杠数 − 1」，后果见 {@link MaterializedPaths#depth} 的注释。
      *
      * @return 深度，根为 0
      */
     public int depth() {
-        // 路径格式 ^/(\d+/)+$ 强制首尾都有斜杠 ⇒ 斜杠数 = 段数 + 1
-        // ⇒ 深度 = 段数 − 1 = 斜杠数 − 2
-        return (int) value.chars().filter(c -> c == '/').count() - 2;
+        return MaterializedPaths.depth(value);
     }
 
     /**
@@ -132,8 +100,8 @@ public record TaskPath(String value) {
      * @return 父路径
      */
     public TaskPath parentPath() {
-        int lastSlash = value.lastIndexOf('/', value.length() - 2);
-        return lastSlash <= 0 ? null : new TaskPath(value.substring(0, lastSlash + 1));
+        String parent = MaterializedPaths.parentOf(value);
+        return parent == null ? null : new TaskPath(parent);
     }
 
     /**
@@ -145,26 +113,14 @@ public record TaskPath(String value) {
      * 「合法 ⇔ {@code !parent.path.contains(this.path)}」——把「父是自身」
      * 也当作「包含」而拒绝，与第 4 项（{@code TASK_PARENT_SELF}）互为补充。
      *
-     * <p><strong>三个必须成立的用例</strong>：
-     *
-     * <table border="1">
-     *   <caption>contains 的边界</caption>
-     *   <tr><th>this</th><th>other</th><th>期望</th><th>为什么</th></tr>
-     *   <tr><td>{@code /12/45/}</td><td>{@code /12/45/}</td><td>{@code true}</td>
-     *       <td>自身（含自身语义）</td></tr>
-     *   <tr><td>{@code /12/45/}</td><td>{@code /12/45/67/}</td><td>{@code true}</td>
-     *       <td>真子树</td></tr>
-     *   <tr><td>{@code /12/45/}</td><td>{@code /12/450/}</td><td>{@code false}</td>
-     *       <td><strong>编号相邻，不是祖先</strong>。没有尾斜杠时会被误判为
-     *           {@code true}，从而把一个合法的移动拒绝掉（<strong>静默</strong>）</td></tr>
-     * </table>
+     * <p>⚠️ 两个语义都由 {@link MaterializedPaths} 提供，<strong>本类刻意选「含自身」那个</strong>。
      *
      * @param other 另一条路径
      * @return 包含或等于返回 {@code true}
      */
     public boolean contains(TaskPath other) {
         Objects.requireNonNull(other, "被比较的路径不可为空");
-        return other.value.startsWith(this.value);
+        return MaterializedPaths.isAncestorOrSelf(value, other.value);
     }
 
     /**
@@ -188,10 +144,7 @@ public record TaskPath(String value) {
      */
     public String relativeTo(TaskPath ancestor) {
         Objects.requireNonNull(ancestor, "祖先路径不可为空");
-        if (!value.startsWith(ancestor.value)) {
-            throw new IllegalArgumentException("不是祖先路径：" + ancestor.value + " → " + value);
-        }
-        return value.substring(ancestor.value.length());
+        return MaterializedPaths.relativeTo(ancestor.value, value);
     }
 
     /**
@@ -200,6 +153,6 @@ public record TaskPath(String value) {
      * @return 末段
      */
     public String lastSegment() {
-        return value.substring(value.lastIndexOf('/', value.length() - 2) + 1, value.length() - 1);
+        return MaterializedPaths.lastSegment(value);
     }
 }

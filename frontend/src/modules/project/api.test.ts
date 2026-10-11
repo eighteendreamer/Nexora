@@ -1,12 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { projectApi } from "@/modules/project/api";
-import {
-  PROJECT_PERMISSIONS,
-  PROJECT_ROLE_LEVELS,
-  roleAtLeast,
-  roleAtLeastOrGovernor,
-} from "@/modules/project/permissions";
+import { PROJECT_PERMISSIONS } from "@/modules/project/permissions";
 
 /**
  * 契约层测试：只验证「路径 + HTTP method + 请求体 / 查询参数」是否与后端
@@ -374,7 +369,7 @@ describe("projectApi 子资源契约", () => {
   });
 });
 
-describe("权限点与角色等级（07-ui-pages §8 对齐点 1 / 2）", () => {
+describe("权限点（07-ui-pages §8 对齐点 1）", () => {
   it("11 个权限点的拼写与后端一一对应", () => {
     expect(Object.values(PROJECT_PERMISSIONS).sort()).toEqual(
       [
@@ -392,37 +387,5 @@ describe("权限点与角色等级（07-ui-pages §8 对齐点 1 / 2）", () => 
       ].sort(),
     );
     expect(Object.keys(PROJECT_PERMISSIONS)).toHaveLength(11);
-  });
-
-  it("角色等级与后端枚举同序（VIEWER < MEMBER < OWNER）", () => {
-    expect(PROJECT_ROLE_LEVELS.VIEWER).toBeLessThan(PROJECT_ROLE_LEVELS.MEMBER);
-    expect(PROJECT_ROLE_LEVELS.MEMBER).toBeLessThan(PROJECT_ROLE_LEVELS.OWNER);
-  });
-
-  it("非成员（null / 未知角色）恒判定为不足，不抛错", () => {
-    expect(roleAtLeast(null, "MEMBER")).toBe(false);
-    expect(roleAtLeast(undefined, "MEMBER")).toBe(false);
-    expect(roleAtLeast("GOVERNOR", "MEMBER")).toBe(false);
-  });
-
-  it("等级比较按「达到即通过」，与后端 requireAtLeast 一致", () => {
-    expect(roleAtLeast("VIEWER", "VIEWER")).toBe(true);
-    expect(roleAtLeast("VIEWER", "MEMBER")).toBe(false);
-    expect(roleAtLeast("MEMBER", "MEMBER")).toBe(true);
-    expect(roleAtLeast("MEMBER", "OWNER")).toBe(false);
-    expect(roleAtLeast("OWNER", "OWNER")).toBe(true);
-  });
-
-  it("治理者（数据范围为全部）等同 OWNER，且不改动 roleAtLeast 本身", () => {
-    // 治理者不是成员：roleAtLeast 仍如实为 false，两者不纠缠
-    expect(roleAtLeast(null, "OWNER")).toBe(false);
-    expect(roleAtLeastOrGovernor(null, "OWNER", true)).toBe(true);
-    expect(roleAtLeastOrGovernor(null, "MEMBER", true)).toBe(true);
-    // 非治理者时完全等于 roleAtLeast（逐项比对，防止 helper 悄悄放宽）
-    for (const role of [null, "VIEWER", "MEMBER", "OWNER", "UNKNOWN"]) {
-      for (const required of ["VIEWER", "MEMBER", "OWNER"] as const) {
-        expect(roleAtLeastOrGovernor(role, required, false)).toBe(roleAtLeast(role, required));
-      }
-    }
   });
 });
