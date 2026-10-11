@@ -301,3 +301,57 @@
 - **未按进程名批量杀 java**；**未触碰 9080**（实测期间该端口无监听）。
 - 数据库**只读查询**（`docker exec bigdata-major psql`），未写入。
 - **未改动任何代码 / 测试 / 配置**。
+
+---
+
+## ⚠️⚠️ 新发现（2026-10-11）：**`mvn clean` 之后构建不可复现** —— 注释处理器不跑
+
+> **性质**：构建缺陷（**P0 级：`mvn clean` 之后整个后端构建失败**）。
+> **发现方式**：做 M12 的跨模块改动时对 `Nexora_Server` 跑了 `mvn clean`，此后**再也构建不起来**。
+> **状态**：⚠️ **未修复**（根因已定位，但两种修法都试过且**都没生效** —— 见下）。
+
+### 症状
+
+`mvn clean compile` 报（**任何有实体的模块**）：
+
+```
+找不到符号: 类 ServerEntityTableDef
+  位置: 程序包 com.nexora.server.adapter.output.persistence.entity.table
+```
+
+### 根因（逐条实测）
+
+| # | 事实 | 证据 |
+|---|---|---|
+| 1 | 实体表定义（`*EntityTableDef`）由 **`mybatis-flex-processor`** 生成到 `target/generated-sources/annotations` | 别的模块该目录里有 `*TableDef.java`（全仓 **82 个**） |
+| 2 | ⚠️⚠️ **Maven <u>从不</u>调用该处理器** | `-X` 的命令行里**没有** `-processorpath`；处理器自己的输出（`mybatis flex processor run start...`）在日志里**0 命中** |
+| 3 | ✅ **处理器本身是好的** | **脱离 Maven**（`javac -proc:only` + 正确 processorpath）**立刻生成 8 个 TableDef** |
+| 4 | ⚠️ 处理器**抛过异常**（缺 `org.apache.ibatis.type.JdbcType`） | 最小样本实测：缺 `mybatis` 时输出「**注释处理器抛出未捕获异常**」并**静默不生成**；加上 `mybatis` 后立刻生成 |
+| 5 | ⚠️⚠️ **编译器插件每次编译都<u>清空</u> `generated-sources/annotations`** | 手工生成的 8 个文件，跑一次 `mvn install` 后**剩 0 个** |
+| 6 | `build-helper` 注册该目录**是有效的** | 加了它之后日志出现「Source directory ... added.」—— ⚠️ **但因为第 5 条，目录里已经没有文件** |
+
+### 试过且**没生效**的两种修法
+
+| # | 修法 | 结果 |
+|---|---|---|
+| 1 | `annotationProcessorPaths`（显式声明处理器 + `mybatis`，显式版本） | ❌ 仍不生成 |
+| 2 | `build-helper`（注册目录为源码根） | ✅ 注册成功，⚠️ 但目录被清空 → 仍失败 |
+| 3 | 两者**同时**用 | ❌ 仍不生成 |
+| 4 | `<proc>none</proc>`（指望它别清目录） | ❌ **照清** |
+
+### ⚠️ 影响面
+
+- **`mvn clean` 对任何有实体的模块都是破坏性的**（本次已破坏 `Nexora_Server`）；
+- 由此推出：**从干净仓库克隆后，整个后端构建会失败**（生成物从未被提交，`git ls-files | grep generated-sources` = **0**）；
+- ⚠️ 这也解释了「为什么此前一直没发现」：日常 `mvn install`（不带 `clean`）会**沿用** `target/` 里的旧生成物。
+
+### 建议的下一步（**需要你定**）
+
+| 选项 | 内容 | 代价 |
+|---|---|---|
+| **A. 查清「为什么 Maven 不调用处理器」** | 怀疑与 **Maven 4.0.0-rc-5** 有关（本项目用的是 rc 版）—— 建议用 **Maven 3.9.x** 复现一次 | 需要装/切 Maven 版本 |
+| **B. 把生成物**提交进 git + `build-helper` 注册（+ 一份生成脚本） | 与「不提交生成物」的惯例相悖，但**立刻可复现** | 每次改实体要重跑脚本 |
+| **C. 换掉 MyBatis-Flex 的 APT 用法**（如手写 `TableDef` 或改用字符串列名） | 不依赖 APT | 改动面大 |
+
+⚠️ **本次<u>没有</u>擅自选一个** —— A 是「查清」，B/C 是「绕过」，而它们影响**全仓构建**。
+⚠️ **当前状态**：`Nexora_Server` 的构建**失败**（其余模块未受影响）；本轮的跨模块改动**未提交**。
