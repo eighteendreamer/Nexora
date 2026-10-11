@@ -26,7 +26,6 @@
     <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
     <sa-token.version>1.46.0</sa-token.version>
     <mybatis-flex.version>1.11.8</mybatis-flex.version>
-    <mybatis.version>3.5.19</mybatis.version>
     <springdoc.version>3.0.3</springdoc.version>
     <archunit.version>1.5.0</archunit.version>
     <!--
@@ -370,63 +369,33 @@
             <release>${java.version}</release>
             <parameters>true</parameters>
             <!--
-              ⚠️⚠️ **必须关掉增量编译**（2026-10-11 实测，见 `docs/KNOWN-ISSUES-AUDIT.md`）。
+              ⚠️⚠️ **`<proc>` 必须显式设置**（2026-07 官方文档逐字，2026-10-11 实测）。
 
-              实体的表定义（`*EntityTableDef`）由 `mybatis-flex-processor` 生成到
-              `target/generated-sources/annotations`，而 **Maven 4 的增量编译助手**
-              （日志里的 `incrementalBuildHelper#beforeRebuildExecution`）
-              **会把该目录清空** —— 于是「处理器生成 → 目录被清 → 编译找不到符号」，
-              而**每一次 `mvn install` 都会重演**（`<proc>none</proc>` 也照清）。
+              > `full` is the default. **Starting with JDK 21, this option must be set explicitly.**
+              > —— https://maven.apache.org/plugins/maven-compiler-plugin/compile-mojo.html 的 `<proc>`
 
-              ⚠️ 实测：关掉它之后，手工生成的 8 个文件**在构建后仍在**。
+              ## 症状（本仓库踩过）
+              实体表定义（`*EntityTableDef`）由 `mybatis-flex-processor` 生成，
+              而**不设 `<proc>` 时 JDK 21 下注解处理<u>根本不跑</u>** →
+              `mvn clean compile` 报「找不到 `...entity.table` 包」，**生成物永远不出现**。
+
+              ## 为什么此前没发现
+              日常 `mvn install`（**不带 `clean`**）会**沿用 `target/` 里的旧生成物** ——
+              于是「构建一直成功」，而**可复现性早就坏了**：
+              **从干净仓库克隆后整个后端构建失败**（生成物从未提交，见
+              `docs/KNOWN-ISSUES-AUDIT.md`）。
+
+              ⚠️ 一行修复：`<proc>full</proc>`。⚠️ 实测**不需要** `annotationProcessorPaths`
+              （官方：省略时从 classpath 发现处理器）、也**不需要** `build-helper`
+              （注解处理真的跑过时，插件会自己把 `generated-sources/annotations` 加进源码根）。
             -->
-            <useIncrementalCompilation>false</useIncrementalCompilation>
-            <!-- ⚠️ JDK 21 起「隐式注解处理」被弃用 —— 显式打开（否则处理器根本不跑） -->
             <proc>full</proc>
-            <annotationProcessorPaths>
-              <path>
-                <groupId>com.mybatis-flex</groupId>
-                <artifactId>mybatis-flex-processor</artifactId>
-                <version>${mybatis-flex.version}</version>
-              </path>
-              <path>
-                <groupId>com.mybatis-flex</groupId>
-                <artifactId>mybatis-flex-annotation</artifactId>
-                <version>${mybatis-flex.version}</version>
-              </path>
-              <path>
-                <groupId>org.mybatis</groupId>
-                <artifactId>mybatis</artifactId>
-                <version>${mybatis.version}</version>
-              </path>
-            </annotationProcessorPaths>
           </configuration>
         </plugin>
       </plugins>
     </pluginManagement>
 
     <plugins>
-      <!--
-        ⚠️⚠️ **把注释处理器的生成目录注册为源码根**（2026-10-11 加，**必须**）。
-
-        Maven **只在「注解处理真的跑过」时才把 `generated-sources/annotations`
-        加进源码根**；而本项目的组合下处理器不被调用 → 目录**不是**源码根 →
-        即使生成物就在磁盘上，`mvn compile` 仍报「找不到 `...entity.table` 包」。
-      -->
-      <plugin>
-        <groupId>org.codehaus.mojo</groupId>
-        <artifactId>build-helper-maven-plugin</artifactId>
-        <executions>
-          <execution>
-            <id>add-annotation-generated-sources</id>
-            <phase>generate-sources</phase>
-            <goals><goal>add-source</goal></goals>
-            <configuration>
-              <sources><source>${project.build.directory}/generated-sources/annotations</source></sources>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
       <!--
         代码规范门禁（实施文档 §51「禁止屎山」工程规则）。
 

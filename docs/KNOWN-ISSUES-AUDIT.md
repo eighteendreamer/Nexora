@@ -308,7 +308,8 @@
 
 > **性质**：构建缺陷（**P0 级：`mvn clean` 之后整个后端构建失败**）。
 > **发现方式**：做 M12 的跨模块改动时对 `Nexora_Server` 跑了 `mvn clean`，此后**再也构建不起来**。
-> **状态**：⚠️ **未修复**（根因已定位，但两种修法都试过且**都没生效** —— 见下）。
+> **状态**：✅ **已修复（2026-10-11）—— 一行 pom**：`<proc>full</proc>`。
+> ⚠️ 根因是**官方文档里的一句**：「`full` is the default. **Starting with JDK 21, this option must be set explicitly.**」
 
 ### 症状
 
@@ -354,28 +355,54 @@
 
 ⚠️ 两者合起来 + **预生成的 TableDef 存在** → `mvn install` **BUILD SUCCESS**（全量 25 模块已实测）。
 
-### ⚠️ **仍然存在的缺口**（本次**没能**解决）
+### ⭐⭐ 根因（**官方文档逐字**）
 
-⚠️⚠️ **Maven <u>依然不调用</u> `mybatis-flex-processor`** —— 因此：
+`maven-compiler-plugin` 的 `<proc>` 参数文档写着：
 
-> **`mvn clean` 之后，`target/` 被整个删掉，而生成物<u>不会</u>自己回来 → 构建仍然失败。**
+> `full` is the default. **Starting with JDK 21, this option must be set explicitly.**
 
-**本次绕过它的方式**：**手工预生成**（`javac -proc:only`，见下），且**不跑 `mvn clean`**。
+⚠️ **本项目正是 JDK 21，而 `pom.xml` 从未设过 `<proc>`** ——
+于是 **注解处理<u>根本不跑</u>**（`-X` 的命令行里没有 `-proc`，
+处理器自己的输出 0 命中），而**生成物只可能来自历史遗留**。
 
-```bash
-# ⚠️ 只在「生成物丢了」时跑；它不依赖 Maven（处理器本身是好的）
-javac -proc:only -nowarn \
-  -cp "<mybatis-flex-annotation>;<mybatis>;<Nexora_Core>" \
-  -processorpath "<mybatis-flex-processor>;<mybatis-flex-annotation>;<mybatis>" \
-  -s <模块>/target/generated-sources/annotations \
-  <模块>/src/main/java/**/persistence/entity/*.java
+### ✅ 修复：`backend/pom.xml` 加一行
+
+```xml
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-compiler-plugin</artifactId>
+  <configuration>
+    <release>${java.version}</release>
+    <parameters>true</parameters>
+    <proc>full</proc>   <!-- ⚠️ JDK 21 起必须显式设置 -->
+  </configuration>
+</plugin>
 ```
 
-⚠️ **实测过的「无效」修法**（不要再试）：`annotationProcessorPaths`（显式声明处理器 + `mybatis`）/
-`<proc>full</proc>` / 两者与上面两条的**任意组合** —— 处理器**始终不被调用**
-（`-X` 的命令行里没有 `-processorpath`，处理器自己的输出 0 命中）。
+⚠️ **实测：只需要这一行。** 另外两种「看起来需要」的配置**都不必要**：
 
-### 建议的下一步（**需要你定**）
+| 配置 | 结论 |
+|---|---|
+| `annotationProcessorPaths` | ❌ **不需要** —— 官方：「If omitted, **the default classpath is used to detect annotation processors**」 |
+| `build-helper` 的 `add-source` | ❌ **不需要** —— 注解处理真的跑过时，插件**自己**会把 `generated-sources/annotations` 加进源码根 |
+
+### ✅ 验证（**全量、从零**）
+
+| 命令 | 结果 |
+|---|---|
+| `mvn clean install -DskipTests`（25 模块） | **BUILD SUCCESS**（3:21）—— 且**全仓 90 个 `*TableDef.java` 全部重新生成** |
+| `mvn clean install`（**含全部测试**） | **BUILD SUCCESS**（5:40），**0 失败** |
+
+⚠️ **`mvn clean` 现在安全了** —— 生成物会自己回来。
+
+### ⚠️ 顺带发现（同一根因的第二个后果）
+
+`<proc>` 不设时，**所有**注解处理器都不跑 —— 不只是 MyBatis-Flex：
+`spring-modulith-apt`、`spring-boot-configuration-processor`、
+`spring-boot-autoconfigure-processor` **也一直没跑**。
+→ 修复后它们开始工作，**全量测试仍 0 失败**（已实测）。
+
+### 建议的下一步（**已无阻塞**）
 
 | 选项 | 内容 | 代价 |
 |---|---|---|
