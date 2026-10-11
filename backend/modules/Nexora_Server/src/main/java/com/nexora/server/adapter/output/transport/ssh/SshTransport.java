@@ -80,6 +80,12 @@ public class SshTransport implements ServerTransport {
             "echo '== cpu =='; grep '^cpu ' /proc/stat",
             "echo '== disk =='; df -kP 2>/dev/null | grep -vE '^(tmpfs|devtmpfs|overlay)'",
             "echo '== net =='; cat /proc/net/dev",
+            "echo '== diskstats =='; grep -vE ' (ram|loop)' /proc/diskstats",
+            // ⚠️ 两种工具都缺失时**不输出任何行** → 解析器得到 null（而不是 0）
+            "echo '== tcp =='; if command -v ss >/dev/null 2>&1;"
+                    + " then ss -H -tn 2>/dev/null | grep -c ESTAB;"
+                    + " elif command -v netstat >/dev/null 2>&1;"
+                    + " then netstat -tn 2>/dev/null | grep -c ESTABLISHED; fi",
             "echo '== hostname =='; hostname -f 2>/dev/null || hostname",
             "echo '== ip =='; ip -o -4 addr show 2>/dev/null | awk '{print $2, $4}'",
             "echo '== ports =='; (ss -H -ltn 2>/dev/null || netstat -ltn 2>/dev/null) | head -200");

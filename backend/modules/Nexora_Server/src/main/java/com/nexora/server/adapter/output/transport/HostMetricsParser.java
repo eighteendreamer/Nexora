@@ -37,6 +37,9 @@ public final class HostMetricsParser {
     /** 分节标记的前缀（脚本里用 {@code echo "== name =="}）。 */
     private static final String SECTION_PREFIX = "== ";
 
+    /** {@code /proc/diskstats} 的扇区大小（按惯例 512 字节，与物理扇区无关）。 */
+    private static final long SECTOR_BYTES = 512L;
+
     private HostMetricsParser() {
     }
 
@@ -59,8 +62,12 @@ public final class HostMetricsParser {
                 parseMemInfo(sections.get("meminfo"), "SwapTotal"),
                 parseMemInfo(sections.get("meminfo"), "SwapFree"),
                 parseDisks(sections.get("disk")),
+                parseDiskIo(sections.get("diskstats")),
                 parseNetworks(sections.get("net")),
                 parseUptime(sections.get("uptime")),
+                parseTcpEstablished(sections.get("tcp")),
+                parseProcCount(sections.get("loadavg"), true),
+                parseProcCount(sections.get("loadavg"), false),
                 join(sections.get("os")),
                 firstOf(sections.get("hostname")),
                 parseIps(sections.get("ip")),
@@ -217,7 +224,9 @@ public final class HostMetricsParser {
     /**
      * 解析 {@code /proc/net/dev} 的输出。
      *
-     * <p>格式：{@code iface: rx_bytes rx_packets ... tx_bytes ...}（累计）
+     * <p>格式：{@code iface: rx_bytes rx_packets ... tx_bytes tx_packets ...}（累计）
+     *
+     * <p>⚠️ <strong>包数与字节在同一行</strong> —— 它俩一起解析，不需要额外的采集命令。
      *
      * @param lines 行（**前两行是表头，跳过**）
      * @return 网卡列表
@@ -240,12 +249,113 @@ public final class HostMetricsParser {
             }
             try {
                 networks.add(new HostMetrics.NetworkUsage(
-                        iface, Long.parseLong(parts[0]), Long.parseLong(parts[8])));
+                        iface,
+                        Long.parseLong(parts[0]),
+                        Long.parseLong(parts[8]),
+                        Long.parseLong(parts[1]),
+                        Long.parseLong(parts[9])));
             } catch (NumberFormatException ex) {
                 continue;
             }
         }
         return networks;
+    }
+
+    /**
+     * 解析 {@code /proc/diskstats} 的<strong>累计 IO 计数</strong>。
+     *
+     * <p>格式（<strong>已实测</strong>，20 列）：{@code major minor name reads merged
+     * sectors_read ms_read writes merged sectors_written ...}
+     * —— 即 <strong>设备名在 {@code [2]}、读扇区在 {@code [5]}、写扇区在 {@code [9]}</strong>。
+     *
+     * <p>⚠️ <strong>扇区 × 512 = 字节</strong>：{@code /proc/diskstats} 的扇区单位
+     * 按惯例是 512 字节（与设备的物理扇区大小无关）。
+     *
+     * <p>⚠️ 过滤掉 {@code ram*} / {@code loop*} —— 它们不是真实磁盘
+     * （脚本里已用 {@code grep -vE ' (ram|loop)'} 过滤，这里是第二道）。
+     *
+     * @param lines 行
+     * @return 设备 IO 列表
+     */
+    private static List<HostMetrics.DiskIo> parseDiskIo(List<String> lines) {
+        List<HostMetrics.DiskIo> devices = new ArrayList<>();
+        if (lines == null) {
+            return devices;
+        }
+        for (String line : lines) {
+            String[] parts = line.split("\\s+");
+            if (parts.length < 10) {
+                continue;
+            }
+            String device = parts[2];
+            if (device.startsWith("ram") || device.startsWith("loop")) {
+                continue;
+            }
+            try {
+                devices.add(new HostMetrics.DiskIo(
+                        device,
+                        Long.parseLong(parts[5]) * SECTOR_BYTES,
+                        Long.parseLong(parts[9]) * SECTOR_BYTES));
+            } catch (NumberFormatException ex) {
+                // 单行解析失败不影响其它行
+                continue;
+            }
+        }
+        return devices;
+    }
+
+    /**
+     * 解析「已建立的 TCP 连接数」（脚本用 {@code ss -H -tn | grep -c ESTAB}
+     * 或 {@code netstat -tn | grep -c ESTABLISHED} 得到的一个数）。
+     *
+     * <p>⚠️⚠️ <strong>脚本在两种工具都缺失时<u>不输出任何行</u></strong> ——
+     * 于是这里返回 {@code null}（「采不到」），而<strong>不是 0</strong>。
+     * 见 {@link HostMetrics} 的类注释：写 0 会让「没采到」与「真的没有连接」不可区分。
+     *
+     * @param lines 行
+     * @return 连接数，解析不了时为 {@code null}
+     */
+    private static Integer parseTcpEstablished(List<String> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(lines.get(0).split("\\s+")[0]);
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * 解析 {@code /proc/loadavg} 第 4 字段的「{@code running/total}」。
+     *
+     * <p>格式（<strong>已实测</strong>）：{@code 0.16 0.27 0.22 1/1420 23341}
+     * —— 第 4 字段 {@code 1/1420} 是「<strong>运行中 / 总数</strong>」。
+     * ⚠️ <strong>它已经在采集了</strong>（前三个字段是 load1/5/15），
+     * 因此进程数<strong>不需要额外的采集命令</strong>。
+     *
+     * @param lines 行
+     * @param running {@code true} 取分子（运行中），{@code false} 取分母（总数）
+     * @return 进程数，解析不了时为 {@code null}
+     */
+    private static Integer parseProcCount(List<String> lines, boolean running) {
+        if (lines == null || lines.isEmpty()) {
+            return null;
+        }
+        String[] parts = lines.get(0).split("\\s+");
+        if (parts.length < 4) {
+            return null;
+        }
+        int slash = parts[3].indexOf('/');
+        if (slash <= 0) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(
+                    running ? parts[3].substring(0, slash) : parts[3].substring(slash + 1));
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     /**

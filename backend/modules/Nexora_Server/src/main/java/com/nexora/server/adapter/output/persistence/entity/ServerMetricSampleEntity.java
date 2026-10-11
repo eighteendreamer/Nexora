@@ -63,12 +63,97 @@ public class ServerMetricSampleEntity {
     @Column(typeHandler = JsonbStringTypeHandler.class)
     private String diskJson;
 
+    /** 磁盘 <strong>IO 计数</strong>（每设备一条）的 jsonb —— ⚠️ 与 {@code diskJson} 不是一回事 */
+    @Column(typeHandler = JsonbStringTypeHandler.class)
+    private String diskIoJson;
+
     /** 网卡（每网卡一条）的 jsonb */
     @Column(typeHandler = JsonbStringTypeHandler.class)
     private String netJson;
 
     /** 运行时长（秒），可为 null */
     private Long uptimeSeconds;
+
+    /** 已建立的 TCP 连接数，可为 null */
+    private Integer tcpEstablished;
+
+    /** 运行中的进程数，可为 null */
+    private Integer procRunning;
+
+    /** 进程总数，可为 null */
+    private Integer procTotal;
+
+    /**
+     * 取磁盘 IO（jsonb 字符串）。
+     *
+     * @return jsonb 字符串，可为 {@code null}
+     */
+    public String getDiskIoJson() {
+        return diskIoJson;
+    }
+
+    /**
+     * 设磁盘 IO（jsonb 字符串）。
+     *
+     * @param diskIoJson jsonb 字符串
+     */
+    public void setDiskIoJson(String diskIoJson) {
+        this.diskIoJson = diskIoJson;
+    }
+
+    /**
+     * 取已建立的 TCP 连接数。
+     *
+     * @return 连接数，可为 {@code null}
+     */
+    public Integer getTcpEstablished() {
+        return tcpEstablished;
+    }
+
+    /**
+     * 设已建立的 TCP 连接数。
+     *
+     * @param tcpEstablished 连接数
+     */
+    public void setTcpEstablished(Integer tcpEstablished) {
+        this.tcpEstablished = tcpEstablished;
+    }
+
+    /**
+     * 取运行中的进程数。
+     *
+     * @return 进程数，可为 {@code null}
+     */
+    public Integer getProcRunning() {
+        return procRunning;
+    }
+
+    /**
+     * 设运行中的进程数。
+     *
+     * @param procRunning 进程数
+     */
+    public void setProcRunning(Integer procRunning) {
+        this.procRunning = procRunning;
+    }
+
+    /**
+     * 取进程总数。
+     *
+     * @return 进程数，可为 {@code null}
+     */
+    public Integer getProcTotal() {
+        return procTotal;
+    }
+
+    /**
+     * 设进程总数。
+     *
+     * @param procTotal 进程数
+     */
+    public void setProcTotal(Integer procTotal) {
+        this.procTotal = procTotal;
+    }
 
     /**
      * 取标识。

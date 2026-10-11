@@ -349,9 +349,14 @@ CREATE TABLE infra.server_metric_sample (
     mem_available_kb  bigint,
     swap_total_kb     bigint,
     swap_free_kb      bigint,
-    disk_json         jsonb,     -- 每个挂载点一条
-    net_json          jsonb,     -- 每个网卡一条（累计计数，M12 算速率）
+    disk_json         jsonb,     -- 每个挂载点一条（**用量**）
+    net_json          jsonb,     -- 每个网卡一条（累计计数 + 累计包数，M12 算速率）
     uptime_seconds    bigint,
+    -- ⚠️ V1004 新增（§22 的 IO / TCP / Process 三项；Packet 落在上面的 net_json 里）
+    disk_io_json      jsonb,     -- 每个**设备**一条（/proc/diskstats 的累计扇区 × 512）
+    tcp_established   integer,   -- 已建立（ESTAB）的 TCP 连接数
+    proc_running      integer,   -- /proc/loadavg 第 4 字段的分子
+    proc_total        integer,   -- 同字段的分母
 
     CONSTRAINT fk_metric_server FOREIGN KEY (server_id)
         REFERENCES infra.server (id) ON DELETE CASCADE,
@@ -374,6 +379,35 @@ CREATE INDEX idx_metric_tenant_time
 > 若采集失败写 `0`，那么「CPU 0%」与「没采到」在库里**不可区分** ——
 > 而 M12 画出来的曲线会把「没采到」画成「CPU 空闲」。
 > **这正是 `02-domain-model` 里「未知 ≠ 否」的同一判据，落到库层。**
+
+> ### ⚠️ V1004（2026-10-11）：补齐 §22 要求而本模块**未采**的四项
+>
+> §22 的「服务器监控」列了 **12 项**，而 §3.6 原本只覆盖 **8 项**。缺的四项与它们的来源：
+>
+> | §22 项 | 来源 | 代价 |
+> |---|---|---|
+> | **IO** | `disk_io_json`（`/proc/diskstats`，**每设备**一条累计扇区 × 512） | 脚本 +1 行 |
+> | **Packet** | **落在既有的 `net_json` 里**（`/proc/net/dev` 同一行就有包数） | **0 行** —— 白捡的 |
+> | **TCP**（连接数） | `tcp_established`（`ss -H -tn \| grep -c ESTAB`，无 `ss` 则退 `netstat`） | 脚本 +1 行 |
+> | **Process** | `proc_running` / `proc_total`（`/proc/loadavg` **第 4 字段** `running/total`） | **0 行** —— 白捡的 |
+>
+> ⚠️ **四列的格式都是「实测」过的**（本机 Linux 容器）：`/proc/diskstats` 20 列、
+> 设备名在 `[2]`、读扇区在 `[5]`、写扇区在 `[9]`；`/proc/loadavg` 第 4 字段是 `running/total`。
+>
+> ⚠️⚠️ **`disk_io_json` 与 `disk_json` 不是一回事**：前者是「设备的 IO 计数」，
+> 后者是「挂载点的**用量**」。两者**无法一一对应**（挂载点 → 设备需要 `/proc/mounts`，
+> 而它的格式随发行版变 —— 本模块刻意避开它），因此**各存一份**。
+>
+> #### 本次新增的四条约束（**都有反例用例**）
+>
+> | 约束 | 防什么 |
+> |---|---|
+> | `ck_metric_tcp_non_negative` / `ck_metric_proc_non_negative` | 负值（解析出错） |
+> | ⚠️ `ck_metric_proc_running_le_total` | **「运行中 > 总数」** —— 它防的是「解析器把分子分母取反了」，而那种错误**不报错**，只会让 M12 画出一条**倒置**的曲线 |
+> | ⚠️⚠️ `ck_metric_{disk,io,net}_is_array` | **三个 jsonb 列的<u>形状</u>** —— 它们是**跨模块契约**（M12 要 `jsonb_array_elements` 展开），而在此之前**一个断言都没有**（`Nexora_Monitor/00-scope.md` §八 第 6 条登记的缺口）。写成对象不会报错，只会让 M12 **静默返回空数组** |
+>
+> ⚠️ **全部约束都写成「NULL 时放行」** —— 因为 NULL 表示「采不到」，
+> 而「采不到」不该被约束拦下（那会让整个样本插不进去）。
 
 > ⚠️ **`uk_metric_server_time` 防的是心跳重试**：
 > 采集任务重试时，同一 `sampled_at` 会插两次。

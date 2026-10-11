@@ -49,7 +49,11 @@ public class ServerMetricSampleRepositoryImpl implements ServerMetricSampleRepos
         entity.setSwapTotalKb(sample.swapTotalKb());
         entity.setSwapFreeKb(sample.swapFreeKb());
         entity.setDiskJson(sample.diskJson());
+        entity.setDiskIoJson(sample.diskIoJson());
         entity.setNetJson(sample.netJson());
+        entity.setTcpEstablished(sample.tcpEstablished());
+        entity.setProcRunning(sample.procRunning());
+        entity.setProcTotal(sample.procTotal());
         entity.setUptimeSeconds(sample.uptimeSeconds());
         serverMetricSampleMapper.insert(entity);
     }
@@ -99,6 +103,12 @@ public class ServerMetricSampleRepositoryImpl implements ServerMetricSampleRepos
                 entity.getLoad1(), entity.getLoad5(), entity.getLoad15(),
                 entity.getMemTotalKb(), entity.getMemAvailableKb(),
                 entity.getSwapTotalKb(), entity.getSwapFreeKb(),
-                entity.getDiskJson(), entity.getNetJson(), entity.getUptimeSeconds());
+                entity.getDiskJson(),
+                entity.getDiskIoJson(),
+                entity.getNetJson(),
+                entity.getUptimeSeconds(),
+                entity.getTcpEstablished(),
+                entity.getProcRunning(),
+                entity.getProcTotal());
     }
 }

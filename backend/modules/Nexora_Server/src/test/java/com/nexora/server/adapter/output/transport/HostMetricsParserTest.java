@@ -41,6 +41,13 @@ class HostMetricsParserTest {
             "Inter-|   Receive                                                |  Transmit",
             " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed",
             "  eth0: 123456789  100000    0    0    0     0          0         0 98765432   90000    0    0    0     0       0          0",
+            // ⚠️ 下面两节是本次（V1004）新增采集的 —— 样本同样取自**实测的真实输出**
+            "== diskstats ==",
+            "   8       0 sda 1291 447 424490 813 0 0 0 0 0 312 813 0 0 0 0 0 0",
+            "   8      16 sdb 229 97 25842 124 0 0 0 0 0 64 124 0 0 0 0 0 0",
+            "   1       0 ram0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "== tcp ==",
+            "37",
             "== hostname ==",
             "prod-web-01",
             "== ip ==",
@@ -80,11 +87,61 @@ class HostMetricsParserTest {
         assertThat(metrics.networks().get(0).iface()).isEqualTo("eth0");
         assertThat(metrics.networks().get(0).rxBytes()).isEqualTo(123456789L);
         assertThat(metrics.networks().get(0).txBytes()).isEqualTo(98765432L);
+        // ⚠️ 包数与字节在**同一行** —— 因此它不需要额外的采集命令（V1004）
+        assertThat(metrics.networks().get(0).rxPackets()).isEqualTo(100000L);
+        assertThat(metrics.networks().get(0).txPackets()).isEqualTo(90000L);
+
+        // ── V1004 新增的四项（§22 的 IO / TCP / Process）────────────────
+        // ⚠️ 扇区 × 512 = 字节；ram* 被过滤掉（它不是真实磁盘）
+        assertThat(metrics.diskIo()).hasSize(2);
+        assertThat(metrics.diskIo().get(0).device()).isEqualTo("sda");
+        assertThat(metrics.diskIo().get(0).readBytes()).isEqualTo(424490L * 512);
+        assertThat(metrics.diskIo().get(0).writeBytes()).isEqualTo(0L);
+        assertThat(metrics.diskIo().get(1).device()).isEqualTo("sdb");
+        assertThat(metrics.diskIo().get(1).readBytes()).isEqualTo(25842L * 512);
+
+        assertThat(metrics.tcpEstablished()).isEqualTo(37);
+        // ⚠️ 进程数取自 /proc/loadavg 的**第 4 字段** `1/234`（分子 / 分母）
+        assertThat(metrics.procRunning()).isEqualTo(1);
+        assertThat(metrics.procTotal()).isEqualTo(234);
 
         assertThat(metrics.ports()).hasSize(2);
         assertThat(metrics.ports().get(0).port()).isEqualTo(22);
         assertThat(metrics.ports().get(0).protocol()).isEqualTo("tcp");
         assertThat(metrics.ports().get(1).port()).isEqualTo(443);
+    }
+
+    @Test
+    @DisplayName("⚠️⚠️ TCP 工具（ss / netstat）都缺失 → <u>null</u>，不是 0")
+    void tcp工具缺失时是null() {
+        // ⚠️⚠️ 脚本在两种工具都缺失时**不输出任何行** —— 于是这里必须是 null。
+        //    若退化成 0，那么「这台机器没有 TCP 工具」与「一个连接都没有」
+        //    在库里**不可区分**，而 M12 会把前者画成「连接数 0」。
+        String withoutTcp = String.join("\n",
+                "== loadavg ==",
+                "0.42 0.38 0.31 1/234 5678");
+
+        HostMetrics metrics = HostMetricsParser.parse(withoutTcp);
+
+        assertThat(metrics.tcpEstablished()).isNull();
+        // ⚠️ 反例：同一份样本里**有** loadavg → 进程数照常解析出来
+        //    （证明「null」只影响缺的那个分节）
+        assertThat(metrics.procTotal()).isEqualTo(234);
+    }
+
+    @Test
+    @DisplayName("⚠️ diskstats 里的 ram* / loop* 被过滤（它们不是真实磁盘）")
+    void 非真实设备被过滤() {
+        String sample = String.join("\n",
+                "== diskstats ==",
+                "   1       0 ram0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+                "   7       0 loop0 1 0 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+                "   8       0 sda 1 0 8 0 0 0 0 0 0 0 0 0 0 0 0 0 0");
+
+        HostMetrics metrics = HostMetricsParser.parse(sample);
+
+        assertThat(metrics.diskIo()).hasSize(1);
+        assertThat(metrics.diskIo().get(0).device()).isEqualTo("sda");
     }
 
     @Test

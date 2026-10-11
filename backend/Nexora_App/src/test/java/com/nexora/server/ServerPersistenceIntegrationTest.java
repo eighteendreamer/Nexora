@@ -336,11 +336,48 @@ class ServerPersistenceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️⚠️ V1004 的四列：写一行 → <u>读回来</u>（IO / TCP / Process）")
+    void 新四列往返() {
+        Server server = serverRepository.insert(newServer(TENANT, "metrics-v1004", null));
+        metricRepository.append(TENANT, server.id(), sample(Instant.now(), new BigDecimal("12.34")));
+
+        // ⚠️ 「写一行再读回来」—— 只断言「插入成功」证明不了那四列真的落了库
+        ServerMetricSampleRepository.MetricSampleView loaded =
+                metricRepository.findLatest(TENANT, server.id()).orElseThrow();
+
+        assertThat(loaded.diskIoJson()).as("磁盘 IO").contains("sda").contains("readBytes");
+        assertThat(loaded.tcpEstablished()).as("TCP 连接数").isEqualTo(37);
+        assertThat(loaded.procRunning()).as("运行中的进程数").isEqualTo(1);
+        assertThat(loaded.procTotal()).as("进程总数").isEqualTo(234);
+        // ⚠️ 反例：旧列不受影响（证明新列是**追加**而不是替换了别的东西）
+        assertThat(loaded.diskJson()).contains("mount");
+        assertThat(loaded.netJson()).as("包数落在 net_json 里，不另开一列").contains("rxPackets");
+    }
+
+    @Test
+    @DisplayName("⚠️⚠️ 反例：运行中的进程数 > 总数 → 被 ck_metric_proc_running_le_total 拒")
+    void 进程数倒置被拒() {
+        Server server = serverRepository.insert(newServer(TENANT, "metrics-proc-bad", null));
+
+        // ⚠️ 这条约束防的是「解析器把分子分母取反了」—— 那种错误**不报错**，
+        //    只会让 M12 画出一条倒置的曲线（运行中 1420 / 总数 1）。
+        assertThatThrownBy(() -> metricRepository.append(
+                        TENANT,
+                        server.id(),
+                        new ServerMetricSampleRepository.MetricSampleView(
+                                Instant.now(), null, null, null, null, null, null, null, null,
+                                null, null, null, null, null, 1420, 1)))
+                .as("运行中(1420) > 总数(1) 必须被库层拒")
+                .isInstanceOf(Exception.class);
+    }
+
+    @Test
     @DisplayName("指标样本的数值字段可以为 null（采不到 ≠ 0）")
     void 指标样本允许null() {
         Server server = serverRepository.insert(newServer(TENANT, "metrics-null", null));
         metricRepository.append(TENANT, server.id(), new ServerMetricSampleRepository.MetricSampleView(
-                Instant.now(), null, null, null, null, null, null, null, null, null, null, null));
+                Instant.now(), null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null));
 
         ServerMetricSampleRepository.MetricSampleView loaded =
                 metricRepository.findLatest(TENANT, server.id()).orElseThrow();
@@ -457,8 +494,10 @@ class ServerPersistenceIntegrationTest extends AbstractIntegrationTest {
                 sampledAt, cpu, new BigDecimal("0.42"), new BigDecimal("0.38"), new BigDecimal("0.31"),
                 8192000L, 5242880L, null, null,
                 "[{\"mount\":\"/\",\"totalKb\":41943040,\"usedKb\":12582912}]",
-                "[{\"iface\":\"eth0\",\"rxBytes\":123,\"txBytes\":456}]",
-                1234567L);
+                "[{\"device\":\"sda\",\"readBytes\":217338880,\"writeBytes\":0}]",
+                "[{\"iface\":\"eth0\",\"rxBytes\":123,\"txBytes\":456,"
+                        + "\"rxPackets\":7,\"txPackets\":8}]",
+                1234567L, 37, 1, 234);
     }
 
     private static com.nexora.server.application.query.ServerQuery listQuery(long tenantId) {

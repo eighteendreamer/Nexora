@@ -269,8 +269,14 @@ public class ServerHeartbeatTask {
                 metrics.memTotalKb(), metrics.memAvailableKb(),
                 metrics.swapTotalKb(), metrics.swapFreeKb(),
                 metrics.disks() == null ? null : jsonMapper.writeValueAsString(metrics.disks()),
+                metrics.diskIo() == null
+                        ? null
+                        : jsonMapper.writeValueAsString(metrics.diskIo()),
                 metrics.networks() == null ? null : jsonMapper.writeValueAsString(metrics.networks()),
-                metrics.uptimeSeconds());
+                metrics.uptimeSeconds(),
+                metrics.tcpEstablished(),
+                metrics.procRunning(),
+                metrics.procTotal());
     }
 
     /**

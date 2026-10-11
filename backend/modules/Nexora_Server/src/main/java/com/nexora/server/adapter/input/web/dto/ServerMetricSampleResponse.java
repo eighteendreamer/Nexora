@@ -21,9 +21,13 @@ import java.time.Instant;
  * @param memAvailableKb 可用内存（KB），可为 {@code null}
  * @param swapTotalKb    交换区总量（KB），可为 {@code null}
  * @param swapFreeKb     可用交换区（KB），可为 {@code null}
- * @param diskJson       磁盘（jsonb 字符串），可为 {@code null}
+ * @param diskJson       磁盘<strong>用量</strong>（jsonb 字符串），可为 {@code null}
+ * @param diskIoJson     磁盘 <strong>IO 计数</strong>（jsonb 字符串），可为 {@code null}
  * @param netJson        网卡（jsonb 字符串），可为 {@code null}
  * @param uptimeSeconds  运行时长（秒），可为 {@code null}
+ * @param tcpEstablished 已建立的 TCP 连接数，可为 {@code null}
+ * @param procRunning    运行中的进程数，可为 {@code null}
+ * @param procTotal      进程总数，可为 {@code null}
  */
 public record ServerMetricSampleResponse(
         Instant sampledAt,
@@ -36,8 +40,12 @@ public record ServerMetricSampleResponse(
         Long swapTotalKb,
         Long swapFreeKb,
         String diskJson,
+        String diskIoJson,
         String netJson,
-        Long uptimeSeconds) {
+        Long uptimeSeconds,
+        Integer tcpEstablished,
+        Integer procRunning,
+        Integer procTotal) {
 
     /**
      * 从读模型转换。
@@ -50,6 +58,7 @@ public record ServerMetricSampleResponse(
         return new ServerMetricSampleResponse(
                 view.sampledAt(), view.cpuUsagePct(), view.load1(), view.load5(), view.load15(),
                 view.memTotalKb(), view.memAvailableKb(), view.swapTotalKb(), view.swapFreeKb(),
-                view.diskJson(), view.netJson(), view.uptimeSeconds());
+                view.diskJson(), view.diskIoJson(), view.netJson(), view.uptimeSeconds(),
+                view.tcpEstablished(), view.procRunning(), view.procTotal());
     }
 }

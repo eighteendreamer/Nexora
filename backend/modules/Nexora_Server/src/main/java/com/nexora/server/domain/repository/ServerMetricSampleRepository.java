@@ -92,7 +92,11 @@ public interface ServerMetricSampleRepository {
             Long swapTotalKb,
             Long swapFreeKb,
             String diskJson,
+            String diskIoJson,
             String netJson,
-            Long uptimeSeconds) {
+            Long uptimeSeconds,
+            Integer tcpEstablished,
+            Integer procRunning,
+            Integer procTotal) {
     }
 }
