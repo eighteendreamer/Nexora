@@ -1,6 +1,8 @@
 package com.nexora.notification.adapter.output.sender;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.net.HostResolver;
+import com.nexora.core.common.net.OutboundAddressPolicy;
 import com.nexora.notification.domain.model.DeliveryOutcome;
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.NotificationProvider;

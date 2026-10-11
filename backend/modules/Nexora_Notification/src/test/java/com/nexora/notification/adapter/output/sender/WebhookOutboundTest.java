@@ -2,6 +2,7 @@ package com.nexora.notification.adapter.output.sender;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.nexora.core.common.net.HostResolver;
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.ProviderConfig;
 import com.nexora.notification.domain.port.DeliveryResult;
@@ -30,7 +31,7 @@ import org.junit.jupiter.api.Test;
  * <h2>⚠️⚠️ 本类的测试策略：按「被测的那一层」选测法</h2>
  * <table>
  *   <tr><th>层</th><th>怎么测</th><th>为什么不混在一起</th></tr>
- *   <tr><td>IP 判定（纯函数）</td><td>{@link OutboundAddressPolicy} 直接调</td>
+ *   <tr><td>IP 判定（纯函数）</td><td>{@link com.nexora.core.common.net.OutboundAddressPolicy} 直接调</td>
  *       <td>⚠️ 它<strong>不需要网络</strong>；用真实网络测它既慢又不稳，
  *           而且<strong>测不出「检查发生在哪一层」</strong>（{@code MEMORY.md} 2.7 ③）</td></tr>
  *   <tr><td>目标校验（第 1、2 道闸）</td><td>注入<strong>桩 resolver</strong>，给什么 IP 就判什么</td>
@@ -49,68 +50,6 @@ import org.junit.jupiter.api.Test;
 @DisplayName("Webhook 出站四道闸（09-test-plan §3.4 用例 45–60）")
 class WebhookOutboundTest {
 
-    // ═════════════════════════════════════════════════════════════
-    // 地址策略（纯函数）—— 用例 48–53、60
-    // ═════════════════════════════════════════════════════════════
-
-    @Nested
-    @DisplayName("第 2 道闸的核心判定（纯函数，不碰网络）")
-    class 地址策略 {
-
-        @Test
-        @DisplayName("⚠️⚠️ 用例 48–51、60：内网 / 回环 / 链路本地 / IPv6 ULA / 保留段全部被拒")
-        void 危险段全部被拒() throws Exception {
-            for (String ip :
-                    List.of(
-                            // 私网（用例 48）
-                            "10.1.2.3",
-                            "172.16.0.1",
-                            "192.168.1.1",
-                            // 回环（用例 49）
-                            "127.0.0.1",
-                            "127.255.255.254",
-                            // 链路本地 —— 云元数据端点（用例 50）
-                            "169.254.169.254",
-                            // IPv6 回环与 ULA（用例 51）
-                            "::1",
-                            "fc00::1",
-                            "fd12:3456::1",
-                            // 未指定 / 组播 / 广播 / 保留（用例 60）
-                            "0.0.0.0",
-                            "224.0.0.1",
-                            "255.255.255.255",
-                            "240.0.0.1",
-                            // CGNAT 与保留段
-                            "100.64.0.1",
-                            "192.0.0.1",
-                            "198.18.0.1")) {
-                assertThat(OutboundAddressPolicy.isBlocked(InetAddress.getByName(ip)))
-                        .as("%s 必须被拒", ip)
-                        .isTrue();
-            }
-        }
-
-        @Test
-        @DisplayName("⚠️ 用例 52：公网地址必须<u>放行</u>（不能把合法地址也拦了）")
-        void 公网放行() throws Exception {
-            for (String ip : List.of("93.184.216.34", "8.8.8.8", "1.1.1.1", "2606:2800::1")) {
-                assertThat(OutboundAddressPolicy.isBlocked(InetAddress.getByName(ip)))
-                        .as("%s 不该被拒", ip)
-                        .isFalse();
-            }
-        }
-
-        @Test
-        @DisplayName("⚠️⚠️ IPv4-mapped 是一条绕过路径：::ffff:127.0.0.1 必须被拒")
-        void IPv4映射地址被拒() throws Exception {
-            // ⚠️ 只判「是不是 IPv6」会放过它 —— 必须取出内嵌的 IPv4 再判
-            for (String ip : List.of("::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:169.254.169.254")) {
-                assertThat(OutboundAddressPolicy.isBlocked(InetAddress.getByName(ip)))
-                        .as("%s 必须被拒", ip)
-                        .isTrue();
-            }
-        }
-    }
 
     // ═════════════════════════════════════════════════════════════
     // 第 1、2 道闸（经 transport，用桩 resolver）

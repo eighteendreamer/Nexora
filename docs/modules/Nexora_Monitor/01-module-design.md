@@ -99,7 +99,16 @@ public interface MetricQueryPort {
 ⚠️ **第 3 条还有个副作用**：若两个相邻样本的时间差**过大**（比如中间漏了 10 分钟），
 那个速率**在统计上没意义** → 超过阈值时同样置 `null`。
 
-### 2.5 D105　⚠️⚠️ **出站地址策略必须<u>上提到 Core</u>**（否则 M12 会造出第二份）
+### 2.5 D105　✅ **出站地址策略已上提到 Core**（**2026-10-11 已执行**，`ROADMAP` TD-12）
+
+> ✅ **结论**：`OutboundAddressPolicy` + `HostResolver` + `SystemHostResolver`
+> 已在 **`com.nexora.core.common.net`**；M20 的 Webhook 出站改为直接依赖 Core。
+> **本模块的探测直接复用，不再自建。**
+> ⚠️ 上提时**连 `HostResolver` 一起** —— 它的 javadoc 里带着一条安全要求
+> （「域名**只解析一次**，且连接用**已校验的那个 IP**」），各写一份会让第二份**丢掉它**。
+> ⚠️ **探针已验证**：改坏 Core 的策略 → **M20 的 transport 用例红**（证明真的在委托）。
+>
+> **以下是当时的论证（保留，因为它解释了「为什么当时 package-private 是对的」）。**
 
 **已核实的事实**：
 

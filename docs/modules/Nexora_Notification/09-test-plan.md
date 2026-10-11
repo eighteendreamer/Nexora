@@ -193,6 +193,13 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 > 的 `WebhookOutboundTest`（**19 条**）与 `NotificationSenderAdapterTest`（**9 条**）。
 >
 > ⚠️⚠️ **三处刻意的测法与一处如实登记**：
+> ⚠️ **2026-10-11 迁移**：用例 48–53、60 的**纯函数**部分（`OutboundAddressPolicy.isBlocked`）
+> **已随实现搬到 `Nexora_Core`**（`OutboundAddressPolicyTest`）—— `ROADMAP` §5.5 的 **TD-12**：
+> 这条规则**不再是 M20 独有的**（M12 的探测也要打用户给的 URL），
+> 因此**规则的家与它的用例一起上提**（与 TD-1 的同一手法）。
+> ⚠️ **本模块保留**「**经 transport 注入桩 resolver**」的那几条 ——
+> 它们测的是「**transport 有没有真的调用策略**」，不是策略本身（两者都要有，`MEMORY.md` 2.15）。
+>
 > - **用例 48–53、60 用<u>纯函数</u>测**（`OutboundAddressPolicy.isBlocked`）——
 >   它**不需要网络**；用真实网络测它既慢又不稳，而且**测不出「检查发生在哪一层」**
 >   （`MEMORY.md` 2.7 ③）。用例 52（公网放行）也在这里测 ——

@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * <h2>⚠️⚠️ 它<u>不做</u> IP 校验 —— 那是 {@link WebhookChannelTransport} 的职责</h2>
  * <p>分开的理由有两条，都很实际：
  * <ol>
- *   <li><strong>可测性</strong>：IP 校验是<strong>纯函数</strong>（{@link OutboundAddressPolicy}），
+ *   <li><strong>可测性</strong>：IP 校验是<strong>纯函数</strong>（{@link com.nexora.core.common.net.OutboundAddressPolicy}），
  *       而 HTTP 机制（超时 / 不跟随重定向 / 响应体上限）必须打一个<strong>真实的 HTTP 服务</strong>。
  *       混在一起会让「测 HTTP 机制」被迫先绕开 IP 校验（那正是最不该被绕开的一层）；</li>
  *   <li><strong>职责</strong>：「能不能连」与「怎么连」是两件事。</li>

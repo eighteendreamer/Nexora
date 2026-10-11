@@ -1,27 +1,38 @@
-package com.nexora.notification.adapter.output.sender;
+package com.nexora.core.common.net;
 
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 
 /**
- * 出站地址策略 —— {@code 01-module-design} D105 的<strong>第 2 道闸</strong>的核心判定。
+ * 出站地址策略 —— <strong>「这个已解析的 IP 能不能连」的唯一实现</strong>。
  *
- * <h2>⚠️⚠️ 它为什么是<u>纯函数</u>且是 package-private</h2>
+ * <h2>⚠️⚠️ 它为什么在 Core（而不是各模块各写一份）</h2>
+ * <p>这条规则最初只服务 M20 的 Webhook 出站，因此当时**刻意写成 package-private**
+ * （{@code MEMORY.md} 1.8：只在<strong>一个模块内</strong>用的形状应当 package-private，
+ * 暴露会让调用方以为它是值对象）—— <strong>在那个时点是对的</strong>。
+ *
+ * <p>⚠️ 而 <strong>M12 的「探测」也要打<u>用户给的</u> URL / 主机</strong>
+ * （实施文档 §22 的应用监控：HTTP / TCP / Port / Response Time）→
+ * 同一条规则会有<strong>两份实现</strong>（违反 {@code AGENTS.md} 硬约束 2）。
+ * 因此按 <strong>{@code ROADMAP.md} §5.5 的 TD-12</strong> 上提到 Core。
+ *
+ * <p>⚠️ <strong>趁第 2 份还没写出来时上提，成本最低</strong> ——
+ * 与 TD-1（物化路径，已有 4 份）不同，本条是「第 2 份即将诞生」。
+ *
+ * <h2>⚠️⚠️ 它为什么是<u>纯函数</u></h2>
  * <p>它<strong>不查 DNS</strong>（那是 {@link HostResolver} 的事）—— 只回答
  * 「<strong>这个已经解析出来的 IP 能不能连</strong>」。因此它可以<strong>完全脱离网络</strong>测试
  * （{@code MEMORY.md} 2.7 第 ③ 条：能做成纯函数的检查就不要用网络测 ——
  * 网络测慢、不稳，且<strong>测不出「检查发生在哪一层」</strong>）。
  *
- * <p>⚠️ package-private：它<strong>不是</strong>领域概念，暴露它会让调用方以为它是值对象
- * （与 M20 的 {@code CodePatterns} 同一条理由，{@code MEMORY.md} 1.8）。
- *
  * <h2>⚠️⚠️ 为什么必须校验「解析后的 IP」而不是主机名</h2>
  * <p>{@code evil.example.com} 可以解析到 {@code 127.0.0.1}（<strong>DNS rebinding</strong> 是同一族）。
  * 只查域名等于没查。
  *
- * <h2>⚠️ 被拒的段（逐条对应 {@code 09-test-plan} §3.4 的用例）</h2>
- * <table>
+ * <h2>⚠️ 被拒的段</h2>
+ * <table border="1">
+ *   <caption>被拒的地址段</caption>
  *   <tr><th>段</th><th>为什么危险</th></tr>
  *   <tr><td>{@code 127.0.0.0/8}、{@code ::1}</td><td>回环 —— 打本机上的其它服务</td></tr>
  *   <tr><td>{@code 10/8}、{@code 172.16/12}、{@code 192.168/16}、{@code fc00::/7}</td>
@@ -38,8 +49,13 @@ import java.net.InetAddress;
  *
  * <p>⚠️ <strong>判据：白名单式的「未知族一律拒绝」比黑名单式更安全</strong> ——
  * 将来出现新地址族时，默认是拒绝而不是放行。
+ *
+ * <h2>⚠️ 用法</h2>
+ * <p>调用方<strong>必须</strong>先经 {@link HostResolver} 解析，再<strong>逐条</strong>校验
+ * <strong>全部</strong>解析结果（只查第一条会让「第一条公网、第二条内网」漏过去），
+ * 且<strong>连接时用已校验的那个 IP</strong>（否则是「校验 A、连 B」）。
  */
-final class OutboundAddressPolicy {
+public final class OutboundAddressPolicy {
 
     private OutboundAddressPolicy() {
     }
@@ -48,9 +64,9 @@ final class OutboundAddressPolicy {
      * 判定一个已解析的地址是否<strong>必须被拒绝</strong>。
      *
      * @param address 已解析的地址
-     * @return {@code true} 表示落在禁止段（应拒绝投递）
+     * @return {@code true} 表示落在禁止段（应拒绝投递 / 探测）
      */
-    static boolean isBlocked(InetAddress address) {
+    public static boolean isBlocked(InetAddress address) {
         if (address.isAnyLocalAddress()
                 || address.isLoopbackAddress()
                 || address.isLinkLocalAddress()
