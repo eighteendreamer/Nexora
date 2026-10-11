@@ -86,6 +86,25 @@ public class ServerMetricSampleRepositoryImpl implements ServerMetricSampleRepos
     }
 
     @Override
+    public List<Long> findServerIdsWithSamples(long tenantId, Instant from, Instant to) {
+        // ⚠️ 只 `select(server_id)` 并 `groupBy(server_id)` ——
+        //    它等价于 `SELECT DISTINCT server_id`，**不把样本本身读回来**：
+        //    100 台 × 7 天的样本是**百万行**，而「有哪些服务器」只有 100 行。
+        //    ⚠️ 不用 `distinct()`：MyBatis-Flex 的 `QueryWrapper` **没有这个方法**（实测）。
+        return serverMetricSampleMapper
+                .selectListByQuery(QueryWrapper.create()
+                        .select(SERVER_METRIC_SAMPLE_ENTITY.SERVER_ID)
+                        .from(SERVER_METRIC_SAMPLE_ENTITY)
+                        .where(SERVER_METRIC_SAMPLE_ENTITY.TENANT_ID.eq(tenantId))
+                        .and(SERVER_METRIC_SAMPLE_ENTITY.SAMPLED_AT.ge(from))
+                        .and(SERVER_METRIC_SAMPLE_ENTITY.SAMPLED_AT.le(to))
+                        .groupBy(SERVER_METRIC_SAMPLE_ENTITY.SERVER_ID))
+                .stream()
+                .map(ServerMetricSampleEntity::getServerId)
+                .toList();
+    }
+
+    @Override
     public int deleteOlderThan(Instant before) {
         return serverMetricSampleMapper.deleteByQuery(QueryWrapper.create()
                 .where(SERVER_METRIC_SAMPLE_ENTITY.SAMPLED_AT.lt(before)));

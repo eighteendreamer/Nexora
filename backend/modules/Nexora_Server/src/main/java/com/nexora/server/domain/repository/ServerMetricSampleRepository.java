@@ -54,6 +54,19 @@ public interface ServerMetricSampleRepository {
     Optional<MetricSampleView> findLatest(long tenantId, long serverId);
 
     /**
+     * 列出在 {@code [from, to]} 内<strong>有样本</strong>的服务器标识（去重）。
+     *
+     * <p>⚠️ 它<strong>不读样本本身</strong> —— 只走 {@code (tenant_id, sampled_at)} 索引。
+     * 存在的理由是「消费方要按服务器逐个取样本，但**不知道有哪些服务器**」。
+     *
+     * @param tenantId 租户标识
+     * @param from     起始时间（含）
+     * @param to       结束时间（含）
+     * @return 服务器标识列表（可能为空）
+     */
+    List<Long> findServerIdsWithSamples(long tenantId, Instant from, Instant to);
+
+    /**
      * 删除早于某时刻的样本（滚动清理）。
      *
      * @param before 时间界限

@@ -1,9 +1,12 @@
 package com.nexora.server.infrastructure;
 
+import com.nexora.server.api.MetricSampleSnapshot;
 import com.nexora.server.api.ServerQueryFacade;
 import com.nexora.server.api.ServerSnapshot;
 import com.nexora.server.domain.model.Server;
+import com.nexora.server.domain.repository.ServerMetricSampleRepository;
 import com.nexora.server.domain.repository.ServerRepository;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -30,14 +33,19 @@ import org.springframework.stereotype.Component;
 public class ServerQueryFacadeImpl implements ServerQueryFacade {
 
     private final ServerRepository serverRepository;
+    private final ServerMetricSampleRepository metricSampleRepository;
 
     /**
      * 构造。
      *
-     * @param serverRepository 服务器仓储
+     * @param serverRepository       服务器仓储
+     * @param metricSampleRepository 指标样本仓储（**只读**：本门面不提供任何写入）
      */
-    public ServerQueryFacadeImpl(ServerRepository serverRepository) {
+    public ServerQueryFacadeImpl(
+            ServerRepository serverRepository,
+            ServerMetricSampleRepository metricSampleRepository) {
         this.serverRepository = serverRepository;
+        this.metricSampleRepository = metricSampleRepository;
     }
 
     @Override
@@ -55,6 +63,49 @@ public class ServerQueryFacadeImpl implements ServerQueryFacade {
     @Override
     public long countByTenant(long tenantId) {
         return serverRepository.countByTenant(tenantId);
+    }
+
+    @Override
+    public List<Long> serverIdsWithSamples(long tenantId, Instant from, Instant to) {
+        return metricSampleRepository.findServerIdsWithSamples(tenantId, from, to);
+    }
+
+    @Override
+    public List<MetricSampleSnapshot> metricSamples(
+            long tenantId, long serverId, Instant from, Instant to, int limit) {
+        return metricSampleRepository.findRange(tenantId, serverId, from, to, limit).stream()
+                .map(ServerQueryFacadeImpl::toApiSnapshot)
+                .toList();
+    }
+
+    /**
+     * 内部读模型 → 对外快照。
+     *
+     * <p>⚠️ <strong>逐字段搬运，不做任何「默认值」转换</strong> ——
+     * {@code null} 必须原样传出去（{@code MetricSampleSnapshot} 的类注释）。
+     *
+     * @param view 内部读模型
+     * @return 对外快照
+     */
+    private static MetricSampleSnapshot toApiSnapshot(
+            ServerMetricSampleRepository.MetricSampleView view) {
+        return new MetricSampleSnapshot(
+                view.sampledAt(),
+                view.cpuUsagePct(),
+                view.load1(),
+                view.load5(),
+                view.load15(),
+                view.memTotalKb(),
+                view.memAvailableKb(),
+                view.swapTotalKb(),
+                view.swapFreeKb(),
+                view.diskJson(),
+                view.diskIoJson(),
+                view.netJson(),
+                view.uptimeSeconds(),
+                view.tcpEstablished(),
+                view.procRunning(),
+                view.procTotal());
     }
 
     @Override

@@ -345,6 +345,36 @@
 - 由此推出：**从干净仓库克隆后，整个后端构建会失败**（生成物从未被提交，`git ls-files | grep generated-sources` = **0**）；
 - ⚠️ 这也解释了「为什么此前一直没发现」：日常 `mvn install`（不带 `clean`）会**沿用** `target/` 里的旧生成物。
 
+### ✅ 已验证有效的修复（2026-10-11，`backend/pom.xml`）
+
+| # | 改动 | 为什么有效（实测） |
+|---|---|---|
+| 1 | `<useIncrementalCompilation>false</useIncrementalCompilation>` | **Maven 4 的增量编译助手**（`incrementalBuildHelper#beforeRebuildExecution`）会在**全量重建**时**清空** `generated-sources/annotations` —— 关掉它之后，手工生成的 8 个文件**构建后仍在** ✅ |
+| 2 | `build-helper-maven-plugin` 的 `add-source`（注册 `target/generated-sources/annotations`） | Maven **只在「注解处理真的跑过」时才把该目录加进源码根**；不注册的话，**即使生成物就在磁盘上也不被编译** ✅ |
+
+⚠️ 两者合起来 + **预生成的 TableDef 存在** → `mvn install` **BUILD SUCCESS**（全量 25 模块已实测）。
+
+### ⚠️ **仍然存在的缺口**（本次**没能**解决）
+
+⚠️⚠️ **Maven <u>依然不调用</u> `mybatis-flex-processor`** —— 因此：
+
+> **`mvn clean` 之后，`target/` 被整个删掉，而生成物<u>不会</u>自己回来 → 构建仍然失败。**
+
+**本次绕过它的方式**：**手工预生成**（`javac -proc:only`，见下），且**不跑 `mvn clean`**。
+
+```bash
+# ⚠️ 只在「生成物丢了」时跑；它不依赖 Maven（处理器本身是好的）
+javac -proc:only -nowarn \
+  -cp "<mybatis-flex-annotation>;<mybatis>;<Nexora_Core>" \
+  -processorpath "<mybatis-flex-processor>;<mybatis-flex-annotation>;<mybatis>" \
+  -s <模块>/target/generated-sources/annotations \
+  <模块>/src/main/java/**/persistence/entity/*.java
+```
+
+⚠️ **实测过的「无效」修法**（不要再试）：`annotationProcessorPaths`（显式声明处理器 + `mybatis`）/
+`<proc>full</proc>` / 两者与上面两条的**任意组合** —— 处理器**始终不被调用**
+（`-X` 的命令行里没有 `-processorpath`，处理器自己的输出 0 命中）。
+
 ### 建议的下一步（**需要你定**）
 
 | 选项 | 内容 | 代价 |
@@ -354,4 +384,5 @@
 | **C. 换掉 MyBatis-Flex 的 APT 用法**（如手写 `TableDef` 或改用字符串列名） | 不依赖 APT | 改动面大 |
 
 ⚠️ **本次<u>没有</u>擅自选一个** —— A 是「查清」，B/C 是「绕过」，而它们影响**全仓构建**。
-⚠️ **当前状态**：`Nexora_Server` 的构建**失败**（其余模块未受影响）；本轮的跨模块改动**未提交**。
+⚠️ **当前状态（2026-10-11 更新）**：**构建已恢复**（`Nexora_Server` 与全量 25 模块均 BUILD SUCCESS）——
+但**靠的是「预生成 + 不跑 clean」**，⚠️ **根因（处理器不被调用）仍在**。

@@ -1,5 +1,6 @@
 package com.nexora.server.api;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -8,8 +9,11 @@ import java.util.Optional;
  * 服务器查询门面（<strong>M10 对外唯一的读契约</strong>）。
  *
  * <p>消费方：M11 Resource、M12 Monitor、M13 Log、M15 Deployment。
- * <strong>当前调用方为零</strong>（那四个模块都未交付）——
- * 因此契约测试是主要的替代质量保证。
+ * ⚠️ <strong>M12 Monitor 交付时补了两个方法</strong>（见
+ * {@link #serverIdsWithSamples} 与 {@link #metricSamples}）——
+ * 因为它的聚合任务<strong>必须读样本</strong>，而当时本门面<strong>没有</strong>读样本的方法。
+ * ⚠️ <strong>这正是「没有消费者的对外契约无法被验证」的实例</strong>：
+ * 本包从交付起就没有调用方，因此「缺了读样本的方法」<strong>不会让任何测试变红</strong>。
  *
  * <h2>⚠️ 本门面<u>不提供</u>任何「取凭据」的方法</h2>
  * <p>见 {@link ServerSnapshot} 的说明：
@@ -46,6 +50,41 @@ public interface ServerQueryFacade {
      * @return 服务器数
      */
     long countByTenant(long tenantId);
+
+    /**
+     * 列出在 {@code [from, to]} 内<strong>有指标样本</strong>的服务器标识。
+     *
+     * <p>⚠️ <strong>它刻意只返回 id，不返回样本</strong> ——
+     * 消费方（M12 的聚合任务）要按服务器逐个取样本（每台一次查询），
+     * 而「一次取回全租户的样本」在 100 台 × 7 天的量级下是<strong>百万行</strong>。
+     *
+     * <p>⚠️ 它走 {@code (tenant_id, sampled_at)} 索引，**不扫样本本身**。
+     *
+     * @param tenantId 租户标识
+     * @param from     起始时间（含）
+     * @param to       结束时间（含）
+     * @return 服务器标识列表（可能为空）
+     */
+    List<Long> serverIdsWithSamples(long tenantId, Instant from, Instant to);
+
+    /**
+     * 取某台服务器在 {@code [from, to]} 内的指标样本（<strong>按时间升序</strong>）。
+     *
+     * <p>⚠️ <strong>必须给 {@code limit}</strong> —— 没有它，一次误传「过去 7 天」
+     * 会返回 10 080 条 × 16 列。消费方（M12）的稳态只取最近几分钟。
+     *
+     * <p>⚠️ 返回值里的数值字段可为 {@code null}（「采不到」）——
+     * 见 {@link MetricSampleSnapshot}。
+     *
+     * @param tenantId 租户标识
+     * @param serverId 服务器标识
+     * @param from     起始时间（含）
+     * @param to       结束时间（含）
+     * @param limit    最多返回多少条（**必须为正**）
+     * @return 样本列表（按时间升序，可能为空）
+     */
+    List<MetricSampleSnapshot> metricSamples(
+            long tenantId, long serverId, Instant from, Instant to, int limit);
 
     /**
      * 判断某台服务器是否在线。

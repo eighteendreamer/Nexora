@@ -26,6 +26,7 @@
     <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
     <sa-token.version>1.46.0</sa-token.version>
     <mybatis-flex.version>1.11.8</mybatis-flex.version>
+    <mybatis.version>3.5.19</mybatis.version>
     <springdoc.version>3.0.3</springdoc.version>
     <archunit.version>1.5.0</archunit.version>
     <!--
@@ -368,12 +369,64 @@
           <configuration>
             <release>${java.version}</release>
             <parameters>true</parameters>
+            <!--
+              ⚠️⚠️ **必须关掉增量编译**（2026-10-11 实测，见 `docs/KNOWN-ISSUES-AUDIT.md`）。
+
+              实体的表定义（`*EntityTableDef`）由 `mybatis-flex-processor` 生成到
+              `target/generated-sources/annotations`，而 **Maven 4 的增量编译助手**
+              （日志里的 `incrementalBuildHelper#beforeRebuildExecution`）
+              **会把该目录清空** —— 于是「处理器生成 → 目录被清 → 编译找不到符号」，
+              而**每一次 `mvn install` 都会重演**（`<proc>none</proc>` 也照清）。
+
+              ⚠️ 实测：关掉它之后，手工生成的 8 个文件**在构建后仍在**。
+            -->
+            <useIncrementalCompilation>false</useIncrementalCompilation>
+            <!-- ⚠️ JDK 21 起「隐式注解处理」被弃用 —— 显式打开（否则处理器根本不跑） -->
+            <proc>full</proc>
+            <annotationProcessorPaths>
+              <path>
+                <groupId>com.mybatis-flex</groupId>
+                <artifactId>mybatis-flex-processor</artifactId>
+                <version>${mybatis-flex.version}</version>
+              </path>
+              <path>
+                <groupId>com.mybatis-flex</groupId>
+                <artifactId>mybatis-flex-annotation</artifactId>
+                <version>${mybatis-flex.version}</version>
+              </path>
+              <path>
+                <groupId>org.mybatis</groupId>
+                <artifactId>mybatis</artifactId>
+                <version>${mybatis.version}</version>
+              </path>
+            </annotationProcessorPaths>
           </configuration>
         </plugin>
       </plugins>
     </pluginManagement>
 
     <plugins>
+      <!--
+        ⚠️⚠️ **把注释处理器的生成目录注册为源码根**（2026-10-11 加，**必须**）。
+
+        Maven **只在「注解处理真的跑过」时才把 `generated-sources/annotations`
+        加进源码根**；而本项目的组合下处理器不被调用 → 目录**不是**源码根 →
+        即使生成物就在磁盘上，`mvn compile` 仍报「找不到 `...entity.table` 包」。
+      -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>add-annotation-generated-sources</id>
+            <phase>generate-sources</phase>
+            <goals><goal>add-source</goal></goals>
+            <configuration>
+              <sources><source>${project.build.directory}/generated-sources/annotations</source></sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <!--
         代码规范门禁（实施文档 §51「禁止屎山」工程规则）。
 
