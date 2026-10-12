@@ -319,7 +319,17 @@ public final class IamPermissionCatalog {
                             "租户成员",
                             RoleScope.TENANT,
                             "租户普通成员，仅只读",
-                            List.of(),
+                            // ⚠️⚠️ 2026-10-13 修复（槽位放错的真实事故）：
+                            //   本槽是 **iamPermissions（精确编码）**；下面的 11 个编码原先放在
+                            //   **crossModulePrefixes（前缀语义）**槽位 —— 而 M06 起的十份设计都写
+                            //   「只给 `xxx:view` **完整编码**（不是前缀）」。
+                            //   `resolvePermissions` 对前缀槽做 `startsWith` —— 于是
+                            //   `"project:view"` 前缀**吞掉了** `project:view-config:manage`
+                            //   （M06 矩阵 §4.2 明确 TENANT_MEMBER ❌）→ 普通成员静默获得
+                            //   「项目视图（筛选配置）的增删改」；而没有任何守卫会红。
+                            //   修法：编码移入本槽（精确编码），前缀槽清空。
+                            //   防回归：`IamPermissionCatalogTest`《普通成员持有恰好那 11 个权限》。
+                            //
                             // M06：默认值方向指向更严——只给两个只读点（决策 D73）。
                             // 放宽是租户可以自己做的（自定义角色），收紧会让已用起来的租户突然失去能力。
                             // M07：普通成员默认能看到需求（只读），
@@ -374,7 +384,16 @@ public final class IamPermissionCatalog {
                                     //   ⚠️ 与 M20 **刻意不同**：M20 的 view 不给普通成员
                                     //   （通知管理是管理面），而**监控数据是「租户的服务器状态」**，
                                     //   普通成员看得见是合理的（`server:view` 也给了他们）。
-                                    // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
+                                    // ⚠️⚠️ 原注释写「`IamPermissionCatalogTest` 有一条守卫测试断言这一处」——
+                                    //   **该守卫当时并不存在**（成员级「恰好」守卫到 M11 才成惯例，
+                                    //   M06–M10、M12 的老前缀都没补）。后果：2026-10-13 M13 的提交
+                                    //   `b70931d` 改本清单时把本行**顶替**成了 `log:view`
+                                    //   （注释还在、授予项没了）而全部守卫全绿；
+                                    //   抓到它的是集成测试 `MonitorApiIntegrationTest.普通成员可读`（403）。
+                                    // ⚠️ 修复的同时已补守卫：`IamPermissionCatalogTest`
+                                    //   《普通成员持有恰好那 11 个权限（全集守卫）》——
+                                    //   以后改清单丢 / 换任何一行都会红。
+                                    "monitor:view",
                                     // M13 Nexora_Log 交付时新增（Nexora_Log/05-permission-matrix.md §2.2）：
                                     // ⚠️⚠️ **只给 log:view** —— **绝不能给 "log:" 前缀**：
                                     //   给前缀会让普通成员默认获得 log:source:manage
@@ -384,7 +403,8 @@ public final class IamPermissionCatalog {
                                     //   租户若要收紧，自定义角色去掉 log:view 即可（权限点已就位，
                                     //   这是「按用户角色能否被区分」的判据，见 `05` §2.2）。
                                     // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
-                                    "log:view")),
+                                    "log:view"),
+                            List.of()),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
                             "企业所有者",

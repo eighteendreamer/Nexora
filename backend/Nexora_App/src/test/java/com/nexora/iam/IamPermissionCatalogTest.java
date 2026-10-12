@@ -375,6 +375,46 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 11 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
+    void 普通成员持有恰好那11个权限() {
+        IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                .findFirst()
+                .orElseThrow();
+
+        Set<String> held = BuiltInRoleProvisioner.resolvePermissions(member, registeredCodes()).stream()
+                .map(PermissionCode::value)
+                .collect(Collectors.toSet());
+
+        // ⚠️⚠️ 为什么需要这条「全集」守卫（2026-10-13 新增）：
+        //   逐前缀守卫（resource/storage/notification/log 各一条）只保护**自己那个前缀** ——
+        //   而 2026-10-13 的真实事故是「**换行**」：M13 的 `b70931d` 改本清单时把
+        //   `"monitor:view"` 顶替成了 `"log:view"`（注释还在、授予项没了）。
+        //   丢的是 monitor —— 而 monitor 当时**没有自己的守卫** → 全部守卫全绿，
+        //   一直没人发现；抓到它的是集成测试 `MonitorApiIntegrationTest.普通成员可读`（403）。
+        //   （前车之鉴：M12 的 `1a7a194` 同样「按过期视图重构清单」，误删了
+        //   `notification:preference`。）
+        //
+        // 断言**集合相等**：多一个（前缀放大）与少一个（静默丢行）都红。
+        // ⚠️ 以后新模块给 TENANT_MEMBER 加权限时，这里的清单**也要同一提交里更新** ——
+        //   这正是目的：让「改成员默认权限」成为刻意动作，而不是顺手一行。
+        assertThat(held)
+                .as("TENANT_MEMBER 的默认权限集恰好是这 11 个")
+                .containsExactlyInAnyOrder(
+                        "project:view",
+                        "project:member:view",
+                        "requirement:view",
+                        "task:view",
+                        "testcase:view",
+                        "server:view",
+                        "resource:view",
+                        "storage:view",
+                        "notification:preference",
+                        "monitor:view",
+                        "log:view");
+    }
+
+    @Test
     @DisplayName("企业级角色不持有任何系统管理权限")
     void 企业级角色不持有系统权限() {
         Set<String> registered = registeredCodes();
