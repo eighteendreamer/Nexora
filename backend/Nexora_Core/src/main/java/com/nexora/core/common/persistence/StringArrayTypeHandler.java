@@ -1,4 +1,4 @@
-package com.nexora.notification.adapter.output.persistence;
+package com.nexora.core.common.persistence;
 
 import java.sql.Array;
 import java.sql.CallableStatement;
@@ -12,14 +12,12 @@ import org.apache.ibatis.type.JdbcType;
  * {@code varchar[]} 列 ↔ {@code String[]} 字段的类型处理器。
  *
  * <h2>⚠️⚠️ 为什么必须自己写一个</h2>
- * <p>{@code notification_workflow.channels} 是 <strong>PostgreSQL 原生数组列</strong>
- * （{@code varchar(16)[]}）。而 MyBatis 默认的 {@code StringTypeHandler} 用
- * {@code setString} 绑定参数 → PG 把它声明成 {@code varchar} →
- * <strong>{@code varchar} 不能隐式转 {@code varchar[]}</strong> →
- * 保存工作流直接失败：{@code column "channels" is of type character varying[]
- * but expression is of type character varying}。
+ * <p>PostgreSQL 的<strong>原生数组列</strong>（{@code varchar[]}）用 MyBatis 默认的
+ * {@code StringTypeHandler} 会失败：它用 {@code setString} 绑定参数 →
+ * PG 把它声明成 {@code varchar} → <strong>{@code varchar} 不能隐式转 {@code varchar[]}</strong> →
+ * 报 {@code column "..." is of type character varying[] but expression is of type character varying}。
  * ⚠️ 这类错误<strong>只在真实数据库上出现</strong>，内存桩与单测都发现不了
- * （与 {@code JsonbStringTypeHandler} 是同一族问题）。
+ * （与 {@link JsonbStringTypeHandler} 是同一族问题）。
  *
  * <h2>⚠️ 为什么不用现成的两个</h2>
  * <table border="1">
@@ -27,7 +25,7 @@ import org.apache.ibatis.type.JdbcType;
  *   <tr><th>候选</th><th>为什么不用</th></tr>
  *   <tr><td>{@code com.mybatisflex.core.handler.CommaSplitTypeHandler}</td>
  *       <td>⚠️ 它把 {@code List<String>} 用 {@code ps.setString} 绑成
- *           <strong>逗号分隔的字符串</strong> —— 对 <strong>真数组列</strong>同样会失败。
+ *           <strong>逗号分隔的字符串</strong> —— 对<strong>真数组列</strong>同样会失败。
  *           它面向的是「用 {@code varchar} 存逗号串」的表</td></tr>
  *   <tr><td>{@code org.apache.ibatis.type.ArrayTypeHandler}</td>
  *       <td>它的读取返回 <strong>{@code Object[]}</strong>，与实体的
@@ -42,10 +40,29 @@ import org.apache.ibatis.type.JdbcType;
  * ⚠️ PG 的 {@code varchar[]} 与 {@code varchar(16)[]} <strong>是同一个数组类型</strong>
  * （长度是列上的 typmod），因此绑定不需要带长度。
  *
- * <h2>⚠️ 本类目前只在 M20 使用</h2>
- * <p>放在本模块的 {@code adapter/output/persistence} 下，<strong>不放进 Core</strong> ——
- * 现在只有一张表需要它。⚠️ 若第二个模块也需要数组列，那时再提升到
- * {@code Nexora_Core}（与 {@code JsonbStringTypeHandler} 的处境相同）。
+ * <h2>⚠️⚠️ 为什么它在 Core 而不是在某个模块里（2026-10-12 上提）</h2>
+ * <p>它最初写在 <strong>M20 Nexora_Notification</strong> 的
+ * {@code adapter/output/persistence} 下，且那个文件的 javadoc 逐字写着：
+ * 「⚠️ 若第二个模块也需要数组列，那时再提升到 {@code Nexora_Core}
+ * （与 {@code JsonbStringTypeHandler} 的处境相同）」。
+ *
+ * <p>→ <strong>M12 Nexora_Monitor 就是那个「第二个模块」</strong>
+ * （{@code observability.alert_rule.channels} 也是 {@code varchar(16)[]}）。
+ * 按 {@code MEMORY.md} 1.8「<strong>同一「形状」出现在多处 → 抽出一个「形状的家」</strong>」
+ * 与 {@code AGENTS.md}「<strong>同一规则只能有一个可信实现</strong>」，
+ * <strong>趁第二份还没写出来时上提，成本最低</strong>
+ * （TD-1 是「4 份已存在」才上提，TD-12 是「第 2 份即将诞生」时上提 —— 本次属后者）。
+ *
+ * <p>⚠️ 上提<strong>没有改动任何公开 API</strong>：M20 的
+ * {@code @Column(typeHandler = ...)} 只是换了 import，行为一字不变
+ * （{@code MEMORY.md} 1.8：公开 API 一字不改 ⇒ 调用方零改动）。
+ *
+ * <h2>⚠️ 现在有两个模块用它</h2>
+ * <ul>
+ *   <li>M20 {@code platform.notification_workflow.channels}；</li>
+ *   <li>M12 {@code observability.alert_rule.channels}。</li>
+ * </ul>
+ * ⚠️ 第三个模块要用数组列时<strong>直接 import 本类</strong>，不要再写一份。
  */
 public class StringArrayTypeHandler extends BaseTypeHandler<String[]> {
 

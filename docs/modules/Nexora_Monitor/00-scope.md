@@ -410,7 +410,33 @@ License：Spug = AGPL-3.0；1Panel = GPL-3.0（⚠️ 两者都是**传染性**�
 | 10 | ⚠️ **`MetricValue` / `MetricPoint` 的落点与设计稿不同** | 实现：**序列**用 `MetricBucket`（`04` §3.1 的 `points` 形状就是桶），**单点读数**用 `MetricValue`；**没有**建 `MetricPoint` | `01` D101 的签名草图用了 `List<MetricPoint>`，`02` §六 列了 `MetricValue`。⚠️ 建 `MetricPoint` 会是 `MetricBucket` 的**第二份实现**（同一个「nullable 读数」规则）。→ 按 `MEMORY.md` 1.8 收敛掉。 |
 | 11 | ⚠️ **`sample_count` 作为加权权重有<u>偏差</u>** | 加权时**只用「有值的子桶」**（`avg` 为 null 的子桶不进分母），但结果的 `sample_count` 仍是**全部子桶之和** | `02` §7.2 的公式 `Σ(avg × count) / Σ(count)` 隐含「`count` = 参与聚合的值个数」。⚠️ 当窗口内有 `null` 行时，**「行数」≠「值的个数」** → 严格加权会有偏差。⚠️ 我取的是「**不把空桶的计数放进分母**」这个更保守的版本（实测用例 316 结果不变：19.00）。**需要你确认这个取舍。** |
 
-### 9.2 ✅ 实现阶段推翻/更正的设计结论（**1 条**）
+### 9.2 ✅ 实现阶段**已执行**的跨模块改动（**1 条**）
+
+| # | 改什么 | 状态 |
+|---|---|---|
+| 1 | ⭐ **`StringArrayTypeHandler` 从 M20 上提到 `Nexora_Core`** | ✅ **2026-10-12 已执行** —— 见 `ROADMAP` §5.5 的 **TD-13** |
+
+> ⚠️ **为什么它必须现在做**：`observability.alert_rule.channels` 是 `varchar(16)[]`，
+> 而 **M20 已经有一份** `StringArrayTypeHandler`（写在 M20 的
+> `adapter/output/persistence/` 下）。**M12 是那个「第二个模块」** ——
+> 不处理就会写出**第二份**（违反 `AGENTS.md`「同一规则只能有一个可信实现」）。
+>
+> ⚠️ **M20 自己的 javadoc 早就写明了这条路**：逐字是
+> 「⚠️ 若第二个模块也需要数组列，那时再提升到 `Nexora_Core`
+> （与 `JsonbStringTypeHandler` 的处境相同）」。
+> ⚠️ 而 `Nexora_Core` **已经有** `com.nexora.core.common.persistence` 这个包
+> （`JsonbStringTypeHandler` 就在里面）→ **「形状的家」是现成的**。
+>
+> ✅ **上提没有改动任何公开 API**：M20 只换了 import，行为一字不变
+> （`MEMORY.md` 1.8：公开 API 一字不改 ⇒ 调用方零改动）。
+> ✅ **验证**：`mvn -pl Nexora_Core,modules/Nexora_Notification,modules/Nexora_Monitor install`
+> → 三个模块全部 SUCCESS；**M20 的单测全绿**（上提没有破坏它）。
+>
+> ⚠️ **这是本模块对已交付模块的<u>第 4 处</u>改动**（前三处见 §三.3：M10 扩采集、
+> M11 容器、Core 的出站策略）。与 TD-1 / TD-12 同一手法 ——
+> **趁第 2 份还没写出来时上提，成本最低**。
+
+### 9.3 ✅ 实现阶段推翻/更正的设计结论（**1 条**）
 
 | # | 原结论 | 更正 | 依据 |
 |---|---|---|---|
