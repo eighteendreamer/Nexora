@@ -206,7 +206,7 @@ M13 的命令带**用户提供的参数**（unit 名 / 文件路径 / 容器名�
 
 | 依赖 | 方式 | 用途 | 状态 |
 |---|---|---|---|
-| **M10 Server** | `api` 的 `ServerExecutionFacade`（**+ D101 的 `origin` 重载**） | 在目标机执行采集命令 | ⚠️ 需 M10 按 D101 改（唯一的代码级改动） |
+| **M10 Server** | `api` 的 `ServerExecutionFacade`（**+ D101 的 `origin` 重载**）+ `ServerQueryFacade.findByIds`（⚠️ `07` 增补：源列表补**服务器名**） | 在目标机执行采集命令 / 服务器名批量查询 | ⚠️ 需 M10 按 D101 改（唯一的代码级**改动**）；`ServerQueryFacade` 是**既有门面**，直接使用 |
 | **M01 Tenant** | `api` 的 `TenantQueryFacade.listActiveTenantIds` | 后台任务枚举租户 | ✅ 已有（M12 加的） |
 | **M04 System** | `api` 的 `SystemConfigFacade` | 保留期等只读配置 | ✅ 已有 |
 | **M03 IAM** | 平台机制 | 权限点 + 租户上下文 | ✅ 已有 |

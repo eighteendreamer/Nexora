@@ -1652,6 +1652,17 @@ Enable
 - Alerts
 - Rules
 
+## 日志
+
+- Search
+- Sources
+- Rules
+
+> ⚠️ **M13 补充（2026-10-12）**：本段为 **M13 Log 首次定义** —— §34 原先**没有日志段**
+> （缺口由 M13 `00-scope` §1.4 逐行核出；**用户已确认 3 页**）。
+> 路由：`/logs`（日志检索）/ `/logs/sources`（日志源）/ `/logs/rules`（日志规则）。
+> ⚠️ CI/CD 段里那个 `Logs` 是 **pipeline 运行日志（归 M14）**，与 M13 **不是一回事**。
+
 ## 数据
 
 - Database Connections
@@ -1789,6 +1800,13 @@ Redis 只负责：
 业务主数据仍然：
 
 > PostgreSQL
+
+> ⚠️ **第一阶段口径回写（M13，2026-10-12；权威在 `docs/modules/Nexora_Log/00-scope.md` 的 D1）**：
+> 「日志优先用 ES」是**量级触发后的选项**，不是第一阶段取舍 ——
+> **第一阶段日志走 Loki**（§23 原文：Loki → 结构化搜索量很大时再考虑 Elasticsearch 9）。
+> 本节的各场景在本平台当前阶段的归属：**日志 = Loki（M13）**；大规模审计检索 = **M05 的 PG 分区表**（已在用）；
+> 全文搜索 / 高维事件搜索 = **未上线**（等量级触发后单独评估）。⚠️ **两处口径必须写在一处** ——
+> 否则下一个人会照本节直接上 ES（这正是 `00-scope` §1.2 登记的回写原因）。
 
 ---
 
@@ -2616,6 +2634,40 @@ GitHub：
 https://github.com/pf4j/pf4j
 
 License：Apache-2.0
+
+---
+
+## Grafana Loki（**M13 补充，2026-10-12**）
+
+用途：
+
+- Log（日志的**存储与查询 API**——M13 第一阶段的存储，**只做网络调用**）
+
+GitHub：
+https://github.com/grafana/loki
+
+License：AGPL-3.0（**一手核实**：`v3.7.8` 的 `LICENSE` 正文第 1–2 行）
+
+注意：只参考 **HTTP API 能力**与「**标签即索引**」的设计取舍；
+**不抄代码、不引 SDK**；平台与它是**网络边界**的两侧（原样镜像运行 + 自写 HTTP 调用）。
+详见 `docs/modules/Nexora_Log/08-reference-projects.md` §四。
+
+---
+
+## Grafana 的 Explore（**M13 补充，2026-10-12**）
+
+用途：
+
+- Log UI（「时间轴 + 流选择 + 行展开 + 上下文 + 实时跟随」的**交互参考**）
+
+GitHub：
+https://github.com/grafana/grafana
+
+License：AGPL-3.0（**一手核实**：`v12.2.0` 的 `LICENSE` 正文第 1–2 行）
+
+注意：**不引入 Grafana**（页面是平台自己的——M13 D2）——只参考**交互信息架构**；
+⚠️ **不暴露查询语言编辑器**（本平台**相反**：前端永远传不了 LogQL——M13 D106）。
+详见 `docs/modules/Nexora_Log/08-reference-projects.md` §五。
 
 ---
 
