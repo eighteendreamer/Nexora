@@ -283,6 +283,32 @@ class MonitorDomainInvariantsTest {
         }
 
         @Test
+        @DisplayName("⚠️⚠️ 需要维度的指标**不能**用在规则上（否则规则永远求不出结果，且不报错）")
+        void dimensionKindCannotBeUsedInRule() {
+            // ⚠️ 告警的对象键只有 `server:<id>` / `probe:<id>` —— **装不下「哪一条维度」**。
+            //    不拦的话规则会被正常创建，然后**永远停在「未知」**，而**不报错**。
+            assertThatThrownBy(
+                            () ->
+                                    restore(
+                                            AlertSource.METRIC, MetricKind.DISK_USED, Comparator.GT,
+                                            new BigDecimal("90"), null, List.of("EMAIL")))
+                    .isInstanceOf(NexoraException.class);
+            assertThatThrownBy(
+                            () ->
+                                    restore(
+                                            AlertSource.METRIC, MetricKind.NETWORK_RX, Comparator.GT,
+                                            new BigDecimal("1000"), null, List.of("EMAIL")))
+                    .isInstanceOf(NexoraException.class);
+            // 标量指标不受影响。
+            assertThatCode(
+                            () ->
+                                    restore(
+                                            AlertSource.METRIC, MetricKind.CPU_USAGE, Comparator.GT,
+                                            new BigDecimal("90"), null, List.of("EMAIL")))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
         @DisplayName("343 「比较符与指标相容」由**类型系统**保证：Comparator 恰好 {GT, LT}")
         void comparatorClosedSet() {
             // ⚠️ 02 §4.2 第 2 条的理由逐字是「阈值型告警只有 > / < 两种有意义」——

@@ -423,6 +423,23 @@ public class AlertRule {
             throw new NexoraException(
                     MonitorErrorCode.MONITOR_RULE_SOURCE_MISMATCH, "探测项必须为正数：" + probeId);
         }
+        // ⚠️⚠️ **需要维度的指标不能用在告警规则上**（2026-10-12 补，堵一个**静默失效**）
+        //
+        // 告警的**对象键**只有两种形态（`02` §5.3）：`server:<id>` / `probe:<id>` ——
+        // ⚠️ **它<u>装不下</u>「哪一条维度」**（挂载点 / 网卡 / 设备）。
+        //
+        // 于是「磁盘 /data 用量 > 90%」这样的规则**根本表达不出来**：
+        // 求值时只能拿到「这台服务器的磁盘用量」，而它有**多条**（每个挂载点一条）。
+        //
+        // ⚠️ 若**不拦**，这条规则会被正常创建，然后**永远求不出结果**（停在「未知」）——
+        // 而**不报错**。运维会以为「它在盯着磁盘」，直到磁盘满了才发现。
+        // **判据：一个「永远不会触发」的规则必须在<u>创建时</u>就被拒，而不是静默地存在。**
+        if (metricKind != null && metricKind.needsDimension()) {
+            throw new NexoraException(
+                    MonitorErrorCode.MONITOR_RULE_SOURCE_MISMATCH,
+                    metricKind + " 是按维度（挂载点 / 网卡 / 设备）细分的指标，"
+                            + "而告警对象只能表达「一台服务器」—— 请改用不按维度细分的指标");
+        }
         if (consecutiveBreaches < MIN_CONSECUTIVE_BREACHES) {
             throw new NexoraException(
                     MonitorErrorCode.MONITOR_RULE_SOURCE_MISMATCH,
