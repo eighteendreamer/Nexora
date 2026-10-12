@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
@@ -62,6 +63,10 @@ class LogApiIntegrationTest extends AuthenticatedApiIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    /** ⚠️ 配置覆盖用例（801）需要**手动失效缓存**——直插 SQL 绕过了 M04 的失效链路。 */
+    @Autowired
+    private StringRedisTemplate redisTemplate;
+
     @BeforeEach
     void 设置租户上下文() {
         TenantContext.set(String.valueOf(TENANT));
@@ -75,6 +80,16 @@ class LogApiIntegrationTest extends AuthenticatedApiIntegrationTest {
             jdbc.update("DELETE FROM observability.log_rule WHERE tenant_id = ?", tenant);
             jdbc.update("DELETE FROM observability.log_source_cursor WHERE tenant_id = ?", tenant);
             jdbc.update("DELETE FROM observability.log_source WHERE tenant_id = ?", tenant);
+        }
+        // ⚠️ 801 的配置覆盖：行与缓存都要清 —— 缓存不清会让下一个用例读到残留覆盖（假红/假绿）
+        for (String key : new String[] {
+            "nexora.log.retention-days", "nexora.log.query.max-span-hours"
+        }) {
+            jdbc.update(
+                    "DELETE FROM core.sys_config WHERE tenant_id IN (?, ?) AND config_key = ?",
+                    TENANT, OTHER_TENANT, key);
+            redisTemplate.delete(配置缓存键(TENANT, key));
+            redisTemplate.delete(配置缓存键(OTHER_TENANT, key));
         }
     }
 
@@ -98,6 +113,32 @@ class LogApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                 null, new LogPath("/var/log/nginx/access.log"), null, 60, "tester",
                 Instant.now());
         return sourceRepository.insert(source);
+    }
+
+    /**
+     * M04 配置缓存键 —— 与 {@code SysCacheKeys.config} 的
+     * 「{@code nexora:sys:config:<tenant>:<key>}」一致。
+     *
+     * <p>⚠️ 若这个格式变了，801 会因「读到旧值」而红 —— 那正是我们想要的信号。
+     */
+    private static String 配置缓存键(long tenant, String key) {
+        return "nexora:sys:config:" + tenant + ":" + key;
+    }
+
+    /**
+     * 写一条租户配置覆盖：**直插 SQL + 手动失效缓存**。
+     *
+     * <p>⚠️ 与 M12 {@code MonitorApiIntegrationTest} 同款手法：真实写路径由
+     * {@code SysCacheInvalidationListener} 失效，直插**绕过了它**——不手动删缓存，
+     * 读到的是「缺」（{@code putAbsent} 连缺都缓存）或旧值。
+     */
+    private void 写日志配置(String key, String value) {
+        jdbc.update("INSERT INTO core.sys_config (tenant_id, config_key, config_value, value_type) "
+                        + "VALUES (?, ?, ?, 'NUMBER') "
+                        + "ON CONFLICT (tenant_id, config_key) "
+                        + "DO UPDATE SET config_value = EXCLUDED.config_value",
+                TENANT, key, value);
+        redisTemplate.delete(配置缓存键(TENANT, key));
     }
 
     @Nested
@@ -399,6 +440,30 @@ class LogApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                     .andExpect(jsonPath("$.data.retentionDays").value(30))
                     .andExpect(jsonPath("$.data.maxSpanHours").value(168))
                     .andExpect(jsonPath("$.data.maxLimit").value(1000));
+        }
+
+        @Test
+        @DisplayName("⚠️ 801（实现期补）：M04 租户配置覆盖 → limits 读到（「M13 真的读 M04」的回归守卫）")
+        void 配置覆盖生效() throws Exception {
+            // ⚠️⚠️ 顺序是被实测钉住的（2026-10-13 踩坑，P0 级）：**写入必须发生在【任何请求】之前**，
+            //    即「写 → 登录 → 请求」——与 M12 的 cAdvisor 用例（Nexora_Monitor/
+            //    MonitorApiIntegrationTest §2.6）完全同款。
+            //    先发一次请求（哪怕只是读默认值）再直插写入的版本，最终的请求会读不到覆盖
+            //    （`facade.findInt` 返回空；同 JVM 对照实验：M12 的类过、本类的失败版本不过）。
+            //    机制未完全查明（疑与 MockMvc 请求路径对测试事务连接的影响有关），
+            //    但有效顺序已两次复现。缺省值（30/168）由 731 单独覆盖，此处不再前置断言。
+            //
+            // ① 写两条租户覆盖（直插 + 手动失效缓存，见 写日志配置 的注释）—— 先于一切请求
+            写日志配置("nexora.log.retention-days", "10");
+            写日志配置("nexora.log.query.max-span-hours", "48");
+            // ② 登录（真实登录接口）
+            以所有者登录();
+            // ③ 覆盖生效 —— 2026-10-13 先以手工 HTTP 全链实测（PUT → limits → DELETE 回落），
+            //    本用例把它固定成永久守卫：LogSettings 若不再走 M04（或缓存失效断了）→ 红
+            perform(get(BASE + "/limits"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.retentionDays").value(10))
+                    .andExpect(jsonPath("$.data.maxSpanHours").value(48));
         }
 
         @Test

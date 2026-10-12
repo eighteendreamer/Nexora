@@ -2279,6 +2279,7 @@ M03 / M06 / M07 / M08 的契约**逐字写 201**（多数约定）→ 已补 `@R
 | Loki 集成 | **4**：push→query 闭环 / **org 隔离**（真多租户）/ **同纳秒 `\|k` 翻页不丢不重** / 死端口降级 |
 | API 集成 | **~20**：9 端点状态码（201/428/400/409/404）+ 跨租户 `performAs` + 真 Loki 检索 + `SERVER_GONE` |
 | 采集轮桩闭环 | **5**（桩 `@Primary` 门面 + 真 Loki）：SCHEDULER origin 整链 / 复合命令构造 / 推真 Loki 可检索 / 空批不推 / rc=1→`READ_FAILED` / 空返回→`SERVER_GONE` / 失败后退避不发起调用 |
+| 配置覆盖（801，实现期补） | **1**：M04 租户覆盖写入（直插 + 手动失效缓存）→ `/log/limits` 读到 —— 「M13 真的读 M04」的回归守卫；⚠️ 写入必须发生在**任何请求之前**（实测钉住的顺序） |
 | 架构 + 声明守卫 | **7 + 6**：分层 / 无 `events` 包 / **14 错误码恰好** / api `@NamedInterface` 自检 / 标签恰好 3 |
 | 前端门禁 | typecheck 0 / lint 0 error / format ✓ / **52 文件 477 用例全绿** |
 
@@ -2297,7 +2298,9 @@ M10（`CommandOrigin` + 命令日志清理）/ M03（四处注册 + 两处静默
 - ✅ **采集编排的桩通道闭环**已补（`e205b80`：桩 M10 通道 + 真 Loki，5 例 —— 见 §二）；
 - ⚠️ `SYSTEMD` 端到端（E3 已知不可验）/ `DOCKER` 经 SSH 端到端 —— 与设计稿同款的未覆盖；
 - ⚠️ `07` §4 的「采集后刷新列表」已由 mutation 失效保证，但**页面级 vitest 未补**（由 e2e 覆盖）；
-- ⚠️ M04 配置键清单（`nexora.log.retention-days` / `query.max-span-hours`）待与 M04 的键注册表对账。
+- ✅ **M04 配置键已对账（2026-10-13）**：M04 **无强制键注册表**（`PLATFORM_CONFIGS` 只放平台默认值；M12 的键同样未种植）；
+  `PUT /system/configs/{key}` 为 **upsert**（新键声明 `valueType` 即可），键格式三层一致（值对象 / V404 CHECK）。
+  实测（手工 HTTP 全链 + 永久用例 801）：PUT 租户覆盖 → `/log/limits` 变 10/48 → DELETE 回落 30/168。**不种植**（与 M12 同款：代码内缺省 + 租户覆盖）。
 
 #### 六、✅ 真实浏览器 e2e（2026-10-13，`.workbuddy-ai/e2e-m13.mjs`，**17 项全绿**）
 
@@ -2311,3 +2314,25 @@ M10（`CommandOrigin` + 命令日志清理）/ M03（四处注册 + 两处静默
   表单的服务器下拉从「有源的服务器」派生 → 全新环境无源 → 下拉空 → 第一个源建不出来。
   → 修法：创建表单改取 **M10 的服务器清单**（`useServers`）；检索页保持派生口径（刻意）。
   教训与判据已回写 `07` §4.2（「**表单要的是世界的事实，列表要的是页面的口径**」——两者别混用）。
+
+#### 七、⚠️ 收尾期抓到并修复的三处 IAM 静默缺口（2026-10-13）
+
+> 由「M04 配置键对账」顺手跑的**非本模块集成测试**牵出 —— 三处都**无守卫会红**，全部如实回写。
+
+1. **`monitor:view` 被顶替的回归（M13 前置引入）**：`b70931d` 改 `TENANT_MEMBER` 清单时把 `"monitor:view"`
+   **顶替**成 `"log:view"`（注释还在、授予项没了）——与 M12 的 `1a7a194` 误删 `notification:preference` **完全同型**。
+   当时全部守卫全绿（monitor 没有成员级守卫），**抓到它的是集成测试**
+   `MonitorApiIntegrationTest.普通成员可读`（403）。→ 恢复 `monitor:view`，注释里记下事故。
+2. **`project:view` 前缀吞掉 `project:view-config:manage`（长期存在，本次发现）**：
+   `TENANT_MEMBER` 的「只读点清单」一直放在 **`crossModulePrefixes`（前缀语义）槽位**，而 M06 起的
+   十份设计都写「**完整编码**（不是前缀）」；`resolvePermissions` 对前缀槽做 `startsWith` ——
+   于是每个普通成员**实际持有「项目视图（筛选配置）的增删改」**（M06 矩阵 §4.2 明确 ❌）。
+   → 修法：11 个编码移入 **`iamPermissions`（精确槽）**，前缀槽清空——**文档对、实现漂移，按文档修实现**。
+   ⚠️ 残余如实登记：已存在的租户角色副本不会被自动刷新（`ensureForTenant` 已存在则跳过）——
+   本次修复对**新租户 / 平台模板**生效；测试库每轮重建不受影响。
+3. **新守卫（防整类「改清单静默丢 / 换行」）**：`IamPermissionCatalogTest` 新增
+   《普通成员持有<u>恰好</u>那 11 个权限（全集守卫）》——「换行」「丢行」「前缀放大」三类一次覆盖，
+   上面两个事故都会被它抓住（逐前缀守卫只保护自己那个前缀，抓不到「换行」）。
+
+**验证**：`IamPermissionCatalogTest` + `PermissionEnforcementIntegrationTest` + `MonitorApiIntegrationTest`
++ `LogApiIntegrationTest`（含 801）= **63 例全绿**。

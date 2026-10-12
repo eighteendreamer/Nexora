@@ -360,6 +360,7 @@ M12 的重心是「计数器差分 + 时间桶 + 出站探测 + 去抖」。本�
 | 730 | ⚠️ **`collect` 失败仍 200** + `success:false` + `failureKind` | 五种 `failureKind` 逐条 |
 | 731 | 端点 9（`/log/limits`）→ 200 + 三字段 | |
 | 732 | ⚠️ **异常路径断言「<u>不是</u> 500」** | `MEMORY.md` 4.6：`@ExceptionHandler(Exception.class)` 会吃掉本该专属处理的异常 |
+| 801 | ⚠️ **实现期补**（2026-10-13）：M04 租户配置覆盖 → `/log/limits` 读到（直插 + 手动失效缓存，M12 手法）——「M13 真的读 M04」的回归守卫；⚠️ 写入必须发生在**任何请求之前**（实测钉住的顺序，见用例内注释） | `LogApiIntegrationTest.配置覆盖生效` |
 
 ---
 
