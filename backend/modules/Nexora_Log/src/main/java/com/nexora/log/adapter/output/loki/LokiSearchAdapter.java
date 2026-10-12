@@ -63,7 +63,11 @@ public class LokiSearchAdapter implements LogSearchPort {
             Map<String, String> params = new HashMap<>();
             params.put("query", LogQueryTranslator.searchExpression(query));
             params.put("start", LokiPushAdapter.nanoseconds(query.window().from()));
-            params.put("end", LokiPushAdapter.nanoseconds(query.window().to()));
+            // ⚠️⚠️ end 要用 **+1ns** 补偿 Loki 的【排他】语义
+            // （2026-10-13 实测：{@code end=t} 不含 ts==t 的行，{@code end=t+1ns} 才含）——
+            // 平台对外的契约是「区间含两端」；不补偿会让「翻页游标那一纳秒」的行
+            // 在下一页**整组消失**（|k 机制也就无从谈起）。
+            params.put("end", LokiPushAdapter.nanoseconds(query.window().to().plusNanos(1)));
             params.put("limit", String.valueOf(query.limit() + 1 + query.boundarySkip()));
             params.put("direction", query.direction() == SearchDirection.BACKWARD
                     ? "backward" : "forward");

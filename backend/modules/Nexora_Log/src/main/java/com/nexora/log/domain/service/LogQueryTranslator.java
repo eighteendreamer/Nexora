@@ -37,8 +37,16 @@ public final class LogQueryTranslator {
     /**
      * 把检索参数翻译成 LogQL 表达式（选择器 + 行过滤）。
      *
+     * <h2>⚠️⚠️ 大小写不敏感只能走 {@code |~}（2026-10-13 对真 Loki 的实测修正）</h2>
+     * <p>实测（nexora-loki 3.7.8）：{@code |= "(?i)hello"} <strong>匹配不到</strong>
+     * 任何含「hello」的行，而 {@code |= "hello"} 与 {@code |~ "(?i)hello"} 都能 ——
+     * <strong>{@code |=} 把 {@code (?i)} 当字面文本</strong>（它是纯子串包含）。
+     * <p>→ 不敏感时（默认）走 <strong>{@code |~}</strong>，并把关键词先经
+     * {@link #quoteRe2Meta} 转义成 RE2 字面量（否则关键词里的 {@code .} {@code (} 等
+     * 会被当正则元字符）。
+     *
      * @param query 参数
-     * @return LogQL 表达式（如 {@code {source_id="7"} |= "(?i)timeout"}）
+     * @return LogQL 表达式（如 {@code {source_id="7"} |~ "(?i)timeout\.log"}）
      */
     public static String searchExpression(LogQuery query) {
         List<String> matchers = new ArrayList<>(2);
@@ -55,36 +63,78 @@ public final class LogQueryTranslator {
                 .append("}");
         String keyword = query.keyword() == null ? "" : query.keyword();
         if (!keyword.isBlank()) {
-            String escaped = escapeLogQlString(keyword);
-            if (!query.caseSensitive()) {
-                escaped = "(?i)" + escaped;
-            }
-            expression.append(query.regex() ? " |~ \"" : " |= \"").append(escaped).append('"');
+            expression.append(lineFilter(keyword, query.regex(), query.caseSensitive()));
         }
         return expression.toString();
     }
 
     /**
-     * 规则的「窗口内命中数」表达式（{@code count_over_time}）—— 评估轮用。
+     * 行过滤片段（三种形态 —— 见 {@link #searchExpression} 的实测注释）。
      *
-     * <p>⚠️ {@code KEYWORD} 加 {@code (?i)}（与检索页默认一致，见 {@code LogRule} 的类注释）；
-     * {@code REGEX} 不加（用户自控）；{@code VOLUME} 即窗口内的总条数。
+     * @param keyword       关键词
+     * @param regex         {@code true} = 用户正则（原样，仅字符串层转义）
+     * @param caseSensitive 是否大小写敏感
+     * @return 形如 {@code " |= \"x\""} 的片段
+     */
+    private static String lineFilter(String keyword, boolean regex, boolean caseSensitive) {
+        if (regex) {
+            String escaped = escapeLogQlString(keyword);
+            if (!caseSensitive) {
+                escaped = "(?i)" + escaped;
+            }
+            return " |~ \"" + escaped + "\"";
+        }
+        if (caseSensitive) {
+            // ⚠️ 敏感时用 |=(字面包含)：不需要 RE2 转义
+            return " |= \"" + escapeLogQlString(keyword) + "\"";
+        }
+        // ⚠️ 不敏感：RE2 字面量转义 + (?i)（|= 不支持 (?i)）
+        return " |~ \"(?i)" + escapeLogQlString(quoteRe2Meta(keyword)) + "\"";
+    }
+
+    /**
+     * 规则命中数表达式（{@code count_over_time}）—— 评估轮用。
      *
-     * <p>⚠️ 单源（v1 规则盯一个源）—— 选择器就是 {@code {source_id="X"}}。
+     * <p>⚠️ {@code KEYWORD} 走 {@code |~ "(?i)…"}（与检索默认同源 —— 见
+     * {@link #searchExpression} 的实测修正）；{@code REGEX} 原样；{@code VOLUME} 即总条数。
      *
      * @param rule 规则
-     * @return LogQL 聚合表达式（如 {@code count_over_time({source_id="7"} |= "(?i)oom"[300s])}）
+     * @return LogQL 聚合表达式（如 {@code count_over_time({source_id="7"} |~ "(?i)oom"[300s])}）
      */
     public static String ruleCountExpression(LogRule rule) {
         StringBuilder expression = new StringBuilder();
         expression.append('{').append(LabelPolicy.LABEL_SOURCE_ID)
                 .append("=\"").append(rule.sourceId()).append("\"}");
         if (rule.conditionKind() == ConditionKind.KEYWORD) {
-            expression.append(" |= \"(?i)").append(escapeLogQlString(rule.pattern())).append('"');
+            expression.append(" |~ \"(?i)")
+                    .append(escapeLogQlString(quoteRe2Meta(rule.pattern()))).append('"');
         } else if (rule.conditionKind() == ConditionKind.REGEX) {
             expression.append(" |~ \"").append(escapeLogQlString(rule.pattern())).append('"');
         }
         return "count_over_time(" + expression + "[" + rule.windowSeconds() + "s])";
+    }
+
+    /**
+     * RE2 元字符转义（把关键词变成「字面量」的 regex 形式）。
+     *
+     * <p>⚠️ <strong>不是</strong> {@code Pattern.quote}：那产出 {@code \Q…\E}，
+     * 而 <strong>RE2 不支持 {@code \Q…\E}</strong>（Loki 端会直接拒绝）——
+     * 因此手工逐字符转义。
+     *
+     * @param value 原值
+     * @return RE2 字面量
+     */
+    static String quoteRe2Meta(String value) {
+        StringBuilder quoted = new StringBuilder(value.length() + 8);
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            switch (ch) {
+                case '\\', '.', '+', '*', '?', '(', ')', '|', '[', ']', '{', '}', '^', '$' ->
+                        quoted.append('\\').append(ch);
+                default -> quoted.append(ch);
+            }
+        }
+        return quoted.toString();
     }
 
     /**

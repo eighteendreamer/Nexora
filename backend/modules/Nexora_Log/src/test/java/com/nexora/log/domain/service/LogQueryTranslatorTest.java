@@ -40,19 +40,28 @@ class LogQueryTranslatorTest {
     }
 
     @Test
-    @DisplayName("592/594：关键字（包含）+ 默认大小写不敏感（(?i) 由服务端加）")
+    @DisplayName("592/594：关键字（包含）+ 默认大小写不敏感 → 走 |~（|= 不支持 (?i)，实测）")
     void 关键字不敏感() {
         assertThat(LogQueryTranslator.searchExpression(
                 query(11L, null, "OutOfMemory", false, false)))
-                .isEqualTo("{server_id=\"11\"} |= \"(?i)OutOfMemory\"");
+                .isEqualTo("{server_id=\"11\"} |~ \"(?i)OutOfMemory\"");
     }
 
     @Test
-    @DisplayName("594：caseSensitive=true 不加 (?i)")
+    @DisplayName("594：caseSensitive=true → 回到 |= 字面包含（不需要 RE2 转义）")
     void 大小写敏感() {
         assertThat(LogQueryTranslator.searchExpression(
                 query(11L, null, "OOM", false, true)))
                 .isEqualTo("{server_id=\"11\"} |= \"OOM\"");
+    }
+
+    @Test
+    @DisplayName("⚠️ 不敏感的字面量关键词要先做 RE2 元字符转义（Pattern.quote 不可用 —— RE2 无 \\Q\\E）")
+    void 元字符转义() {
+        // "version 1.2 (beta)" 里的 . 与 ( ) 都是 RE2 元字符 → 必须转义成字面量
+        assertThat(LogQueryTranslator.searchExpression(
+                query(null, 7L, "version 1.2 (beta)", false, false)))
+                .isEqualTo("{source_id=\"7\"} |~ \"(?i)version 1\\\\.2 \\\\(beta\\\\)\"");
     }
 
     @Test
@@ -88,7 +97,7 @@ class LogQueryTranslatorTest {
                 60, 1, com.nexora.log.domain.model.AlertSeverity.CRITICAL, 30,
                 java.util.List.of("email"), true, 0L, "t", NOW, "t", NOW);
         assertThat(LogQueryTranslator.ruleCountExpression(keyword))
-                .isEqualTo("count_over_time({source_id=\"7\"} |= \"(?i)OOM\"[60s])");
+                .isEqualTo("count_over_time({source_id=\"7\"} |~ \"(?i)OOM\"[60s])");
 
         var regex = com.nexora.log.domain.model.LogRule.restore(
                 3L, 1L, "r", 7L, com.nexora.log.domain.model.ConditionKind.REGEX, "5\\d\\d",
