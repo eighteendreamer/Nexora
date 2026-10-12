@@ -47,4 +47,45 @@ public interface NotificationFacade {
      * @return 通知标识（调用方据此关联，也可用来查投递日志）
      */
     long send(long tenantId, NotificationRequest request);
+
+    /**
+     * ⭐ <strong>按事件码发送</strong>：收件人、模板、渠道<strong>全部由工作流决定</strong>。
+     *
+     * <h2>⚠️⚠️ 它与 {@link #send} 的分工</h2>
+     * <table border="1">
+     *   <caption>两个方法各自回答什么</caption>
+     *   <tr><th>方法</th><th>收件人从哪来</th><th>失败怎么表达</th></tr>
+     *   <tr><td>{@link #send}</td>
+     *       <td><strong>调用方指定</strong>（{@code NotificationRequest.recipientUserId}）</td>
+     *       <td>抛异常（交互式调用，用户要看见）</td></tr>
+     *   <tr><td>{@code sendByEvent}</td>
+     *       <td>⚠️ <strong>工作流配置</strong>（{@code V2002} 的 {@code recipient_user_ids}）</td>
+     *       <td>✅ <strong>返回值</strong>（后台任务没有人接异常）</td></tr>
+     * </table>
+     *
+     * <h2>⚠️ 为什么必须有它（而不是让调用方自己查工作流）</h2>
+     * <p>{@link NotificationRequest#recipientUserId} 是<strong>必填</strong>的，
+     * 而收件人现在<strong>由本模块自己解析</strong> ——
+     * 调用方（例如 M12 的告警投递）<strong>给不出那个字段</strong>。
+     * ⚠️ 这不是「加一个字段」能解决的：它是<strong>接口形状</strong>的变化。
+     *
+     * <h2>⚠️ 一次事件 → <u>N 个收件人</u>（扇出）</h2>
+     * <p>每个收件人<strong>各一条通知</strong>（各自走偏好过滤、各自的投递行）——
+     * 合成一条会让「谁收到了」不可追溯。
+     *
+     * <h2>⚠️⚠️ 三种「没发出去」必须分得开</h2>
+     * <p>见 {@link EventSendResult.Status}：<strong>没有工作流</strong> /
+     * <strong>有意停用</strong> / ⚠️ <strong>启用着但没配收件人（配置错误）</strong>。
+     * <strong>合成一个「没发」会让最后一行彻底消失</strong> —— 而它正是唯一要人去修的。
+     *
+     * <h2>⚠️ 它<u>不</u>抛异常</h2>
+     * <p>单个收件人失败（例如模板渲染不出）<strong>不会中止其余收件人</strong> ——
+     * 失败条数进 {@link EventSendResult#failedCount()}。
+     *
+     * @param tenantId  租户标识（⚠️ 必须 &gt; 0）
+     * @param eventCode 事件码（工作流按它查）
+     * @param variables 模板变量
+     * @return 结果（⚠️ <strong>永远非空</strong>）
+     */
+    EventSendResult sendByEvent(long tenantId, String eventCode, java.util.Map<String, String> variables);
 }

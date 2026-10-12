@@ -235,7 +235,49 @@ No value provided for placeholder: ${name}
 
 ---
 
-## 七、下一步
+## 八、⭐ 2026-10-12 追加：`V2002` 工作流加「收件人」
+
+> **依据**：M12 的 `00-scope` §9.4（**用户拍板**「让 M20 的工作流支持收件人」）。
+> ⚠️ **新增迁移而不是改 `V2000`** —— `V2000` 已应用，改它会破坏 Flyway 校验和，
+> **应用直接起不来**（`MEMORY.md` 3.1）。
+
+```sql
+ALTER TABLE platform.notification_workflow
+    ADD COLUMN IF NOT EXISTS recipient_user_ids bigint[] NOT NULL DEFAULT '{}';
+```
+
+- ✅ **实测**（本机 `nexora` 库）：列已建，`recipient_user_ids | ARRAY | NO | '{}'::bigint[]`；
+- ⚠️ `NOT NULL DEFAULT '{}'`（**不是可空**）—— 可空会让「没有值」有**两种表示法**，
+  而两种在任何比较里都**互不相等**（`MEMORY.md` 3.1）；
+- ⚠️ 用 `bigint[]` 而不是 `jsonb`：它是一列**标识**，不是结构 ——
+  数组让「查某个收件人在哪些工作流里」可以用 `@>`；
+- ⚠️ 类型处理器是 Core 的 `LongArrayTypeHandler`，它与 `StringArrayTypeHandler`
+  **共用骨架 `PgArrayTypeHandler`**（`MEMORY.md` 1.8 的「形状的家」）。
+
+### 8.1 ⚠️⚠️ 为什么**不加**「收件人非空」的 CHECK（如实登记，不是遗漏）
+
+看似该加（「启用着但发给零个人」是静默失效），但**不能加**，理由有两条，缺一不可：
+
+1. ⚠️ **`enabled = true` + 收件人为空在<u>旧路径</u>下是合法的** ——
+   `NotificationFacade.send(...)` 的收件人**由调用方显式给出**，
+   工作流的 `enabled` 只管「这个事件要不要发」，**从不表示「发给谁」** →
+   加一条无条件的 CHECK 会让**既有部署的迁移直接失败**（启动不了）；
+2. ⚠️⚠️ **加一条「条件于 `enabled`」的 CHECK 也不行**：那要求本迁移去**停用**
+   那些「启用着但收件人为空」的工作流 —— 而**停用会改变已交付功能的行为**
+   （M08/M09 等调用方原本能发出去的会突然发不出去），且**不报错**。
+   → 一个「为了更严」的约束，代价是**让另一个已交付的能力静默失效**。
+
+→ **由新路径的领域层拦**（`domain` 比库层严 —— 那是**安全**的方向，`MEMORY.md` 3.6 ②）：
+`NotificationFacade.sendByEvent(...)` 在收件人为空时**明确返回 `RECIPIENTS_MISSING`**，
+**不静默跳过**（见 `04-api-contract.md` §八）。
+
+⚠️ **判据：库层约束只能在「它对<u>所有</u>写入路径都成立」时才加。**
+
+⚠️ 本迁移**不改任何既有数据**（实测两个库的 `notification_workflow` 都是 **0 行**）。
+
+---
+
+## 九、下一步
 
 1. 本稿待确认 —— 特别是 **§三 的分工**（库层不管转换）；
 2. 写 `04-api-contract.md`；

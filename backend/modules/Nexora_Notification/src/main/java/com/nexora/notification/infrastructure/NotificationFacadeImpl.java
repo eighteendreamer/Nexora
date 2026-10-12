@@ -1,10 +1,21 @@
 package com.nexora.notification.infrastructure;
 
+import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.security.CurrentOperatorResolver;
+import com.nexora.notification.api.EventSendResult;
 import com.nexora.notification.api.NotificationFacade;
 import com.nexora.notification.api.NotificationRequest;
 import com.nexora.notification.application.NotificationDispatchService;
+import com.nexora.notification.domain.model.EventCode;
 import com.nexora.notification.domain.model.Notification;
+import com.nexora.notification.domain.model.NotificationChannel;
+import com.nexora.notification.domain.model.NotificationWorkflow;
+import com.nexora.notification.domain.repository.NotificationWorkflowRepository;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,18 +40,25 @@ import org.springframework.stereotype.Component;
 @Component
 public class NotificationFacadeImpl implements NotificationFacade {
 
+    private static final Logger LOG = LoggerFactory.getLogger(NotificationFacadeImpl.class);
+
     private final NotificationDispatchService dispatchService;
+    private final NotificationWorkflowRepository workflowRepository;
     private final CurrentOperatorResolver operatorResolver;
 
     /**
      * 构造。
      *
-     * @param dispatchService  编排服务
-     * @param operatorResolver 操作人解析器（Core）
+     * @param dispatchService    编排服务
+     * @param workflowRepository 工作流仓储（{@code sendByEvent} 要靠它解析收件人）
+     * @param operatorResolver   操作人解析器（Core）
      */
     public NotificationFacadeImpl(
-            NotificationDispatchService dispatchService, CurrentOperatorResolver operatorResolver) {
+            NotificationDispatchService dispatchService,
+            NotificationWorkflowRepository workflowRepository,
+            CurrentOperatorResolver operatorResolver) {
         this.dispatchService = dispatchService;
+        this.workflowRepository = workflowRepository;
         this.operatorResolver = operatorResolver;
     }
 
@@ -49,5 +67,67 @@ public class NotificationFacadeImpl implements NotificationFacade {
         String operator = operatorResolver.resolve();
         Notification notification = dispatchService.send(tenantId, operator, request);
         return notification.id();
+    }
+
+    @Override
+    public EventSendResult sendByEvent(
+            long tenantId, String eventCode, Map<String, String> variables) {
+        // ── ① 工作流（三种「根本没试」的结果在这一段全部返回）────────────
+        NotificationWorkflow workflow = workflowRepository
+                .findByEventCode(tenantId, new EventCode(eventCode))
+                .orElse(null);
+        if (workflow == null) {
+            return EventSendResult.noWorkflow();
+        }
+        if (!workflow.enabled()) {
+            // ⚠️ 「有意停用」不是错误 —— 调用方**不该**把它当故障告警。
+            return EventSendResult.disabled();
+        }
+        if (workflow.recipientUserIds().isEmpty()) {
+            // ⚠️⚠️ **配置错误**：启用着但没配收件人 = 通知静默地没人收到。
+            //    **不静默跳过**，也不当成「成功发了 0 条」。
+            LOG.warn("M20 按事件码发送：工作流启用着但没有收件人（eventCode={}）", eventCode);
+            return EventSendResult.recipientsMissing();
+        }
+
+        // ── ② 扇出（⚠️ 一个收件人失败**不中止**其余）────────────────────
+        String operator = operatorResolver.resolve();
+        List<String> channels =
+                workflow.channels().stream().map(NotificationChannel::name).toList();
+        List<Long> notificationIds = new ArrayList<>(workflow.recipientUserIds().size());
+        int failed = 0;
+        for (Long recipientUserId : workflow.recipientUserIds()) {
+            try {
+                Notification notification = dispatchService.send(
+                        tenantId,
+                        operator,
+                        new NotificationRequest(
+                                recipientUserId,
+                                workflow.templateCode().value(),
+                                variables,
+                                channels));
+                notificationIds.add(notification.id());
+            } catch (NexoraException ex) {
+                failed++;
+                // ⚠️ 只记收件人 id 与事件码 —— **不记模板正文**（02 §2.2）。
+                LOG.warn(
+                        "M20 按事件码发送：收件人 {} 失败（eventCode={}）：{}",
+                        recipientUserId,
+                        eventCode,
+                        ex.getMessage());
+            }
+        }
+        EventSendResult.Status status;
+        if (failed == 0) {
+            status = EventSendResult.Status.SENT;
+        } else if (notificationIds.isEmpty()) {
+            // ⚠️ 「试了，全挂了」与「根本没试」是两件事。
+            status = EventSendResult.Status.FAILED;
+        } else {
+            status = EventSendResult.Status.PARTIALLY_SENT;
+        }
+        return new EventSendResult(
+                status, workflow.recipientUserIds().size(), notificationIds.size(), failed,
+                List.copyOf(notificationIds));
     }
 }
