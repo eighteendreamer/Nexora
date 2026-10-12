@@ -1,6 +1,7 @@
 package com.nexora.server.infrastructure;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.server.api.CommandOrigin;
 import com.nexora.server.api.CommandOutcome;
 import com.nexora.server.api.ServerExecutionFacade;
 import com.nexora.server.application.CommandExecutionView;
@@ -48,10 +49,10 @@ public class ServerExecutionFacadeImpl implements ServerExecutionFacade {
     @Override
     public Optional<CommandOutcome> execute(
             long tenantId, long serverId, String command,
-            Duration timeout, int maxOutputBytes, String operator) {
+            Duration timeout, int maxOutputBytes, String operator, CommandOrigin origin) {
         try {
             CommandExecutionView view = connectionService.executeInternal(
-                    tenantId, serverId, command, timeout, maxOutputBytes, operator);
+                    tenantId, serverId, command, timeout, maxOutputBytes, operator, origin);
             return Optional.of(new CommandOutcome(
                     // ⚠️ 走 runAndRecord 的路径退出码**恒非空**（只有「被拒绝」才是 null，
                     //    而那条路径会抛异常）。这里的兜底只是为了不引入一个装箱的 NPE 风险

@@ -6,6 +6,7 @@ import com.nexora.server.adapter.output.transport.CommandRequest;
 import com.nexora.server.adapter.output.transport.CommandResult;
 import com.nexora.server.adapter.output.transport.ConnectionProbeResult;
 import com.nexora.server.adapter.output.transport.ServerTransport;
+import com.nexora.server.api.CommandOrigin;
 import com.nexora.server.domain.ServerErrorCode;
 import com.nexora.server.domain.event.ServerCommandDeniedEvent;
 import com.nexora.server.domain.event.ServerCommandExecutedEvent;
@@ -198,7 +199,8 @@ public class ServerConnectionService {
         Duration timeout = timeoutSeconds == null ? null : Duration.ofSeconds(timeoutSeconds);
         int maxOutput = maxOutputBytes == null
                 ? CommandRequest.DEFAULT_MAX_OUTPUT : maxOutputBytes;
-        return runAndRecord(server, command, timeout, maxOutput, ACTION_EXECUTE, guard.operator());
+        return runAndRecord(server, command, timeout, maxOutput, ACTION_EXECUTE,
+                guard.operator(), CommandOrigin.USER);
     }
 
     /**
@@ -223,12 +225,15 @@ public class ServerConnectionService {
      * @param timeout        超时
      * @param maxOutputBytes 输出上限
      * @param operator       操作人（进审计与命令日志）
+     * @param origin         触发来源（**决定留痕级别**，见 {@link #runAndRecord}）——
+     *                       M13 的定时采集传 {@code SCHEDULER}（不写审计）；
+     *                       M11 经 6 参门面进来的调用恒为 {@code USER}
      * @return 执行结果
      * @throws NexoraException 服务器不存在 / 未配凭据 / 命令被拒（403）
      */
     public CommandExecutionView executeInternal(
             long tenantId, long serverId, String command, Duration timeout,
-            int maxOutputBytes, String operator) {
+            int maxOutputBytes, String operator, CommandOrigin origin) {
         // ⚠️ 用显式 tenantId 查，**不走 ServerAccessGuard**（它要 TenantContext）
         Server server = serverRepository.findById(tenantId, serverId)
                 .orElseThrow(() -> new NexoraException(
@@ -246,7 +251,7 @@ public class ServerConnectionService {
         }
         // ⚠️ CONFIRM 不在这里拦 —— 调用方是平台，按钮本身就是确认
         return runAndRecord(
-                server, text, timeout, maxOutputBytes, ACTION_EXECUTE, operator);
+                server, text, timeout, maxOutputBytes, ACTION_EXECUTE, operator, origin);
     }
 
     /**
@@ -279,7 +284,8 @@ public class ServerConnectionService {
                 Boolean.FALSE.equals(graceful) ? "reboot -f" : "systemctl reboot");
         rejectIfNotAllowed(server, command, commandPolicy.decide(command.value()), Boolean.TRUE);
         return runAndRecord(
-                server, command, Duration.ofSeconds(30), 64 * 1024, ACTION_RESTART, guard.operator());
+                server, command, Duration.ofSeconds(30), 64 * 1024, ACTION_RESTART,
+                guard.operator(), CommandOrigin.USER);
     }
 
     // ────────────────────────────────────────────────────────────
@@ -377,6 +383,11 @@ public class ServerConnectionService {
     /**
      * 记录一次「被拒绝」并抛 403。
      *
+     * <p>⚠️ <strong>它<u>不</u>按 {@link CommandOrigin} 分级</strong>（与 {@link #runAndRecord} 刻意不同）：
+     * 被拒绝的命令是<strong>安全事件</strong>（低频、高价值）——
+     * 即便来源是定时任务（{@code SCHEDULER}），也必须留下「有人在目标机上试了一条危险命令」
+     * 的审计记录。分级的对象是「<strong>成功的例行执行</strong>」，不是「被拦下的可疑动作」。
+     *
      * @param server   服务器
      * @param command  命令
      * @param decision 判定
@@ -401,6 +412,19 @@ public class ServerConnectionService {
     /**
      * 真正执行并落库（<strong>顺序：执行 → 日志 → 事件 → 审计</strong>）。
      *
+     * <h2>⚠️⚠️ 留痕分级：由 {@code origin} 决定，<u>穷举 switch</u> 在下面</h2>
+     * <p>它只影响<strong>审计</strong>一项：{@code SCHEDULER}（M13 的定时采集）
+     * <strong>不写审计</strong> —— 高频、无用户动作（判据与 M12 的定时任务逐字相同：
+     * 每分钟一条审计，一年就是 52 万行，而它们不回答任何「谁做了什么」）。
+     * 命令日志与 {@code ServerCommandExecutedEvent} <strong>两条路径都写</strong>
+     * （前者可查、可轮转；后者订阅方需要）。
+     *
+     * <p>⚠️ <strong>为什么用穷举 switch 而不是 {@code if (origin != SCHEDULER)}</strong>：
+     * 将来给 {@link CommandOrigin} 加第三个值时，穷举 switch 会让本方法
+     * <strong>编不过</strong>，从而强制新来者<strong>显式决定</strong>它的留痕级别；
+     * 而「非 SCHEDULER 就写」的写法会让新值<strong>静默继承</strong>某一边
+     * （不管继承哪边，都可能不是它想要的）。
+     *
      * @param server    服务器
      * @param command   命令
      * @param timeout   超时，可为 {@code null}
@@ -408,11 +432,12 @@ public class ServerConnectionService {
      * @param action    审计动作名
      * @param operator  操作人（**显式传入**，不在这里读 {@code TenantContext}）——
      *                  ⚠️ 因为 {@link #executeInternal} 可能跑在**没有请求上下文的线程**上
+     * @param origin    触发来源（决定是否写审计）
      * @return 执行结果
      */
     private CommandExecutionView runAndRecord(
             Server server, CommandText command, Duration timeout, int maxOutput, String action,
-            String operator) {
+            String operator, CommandOrigin origin) {
         CommandResult result = transport.execute(
                 connectionFactory.forServer(server),
                 new CommandRequest(command.value(), timeout, maxOutput));
@@ -425,8 +450,15 @@ public class ServerConnectionService {
         writeSupport.publish(List.of(ServerCommandExecutedEvent.of(
                 server.tenantId(), server.id(), logged.id(), command.sha256(), command.digest(),
                 result.exitCode(), durationMs, result.outputBytes(), result.truncated(), operator)));
-        writeSupport.audit(server.id(), action, true,
-                "退出码 " + result.exitCode() + "，耗时 " + durationMs + "ms，摘要 " + command.digest());
+        boolean auditWorthy = switch (origin) {
+            case USER -> true;
+            case SCHEDULER -> false;
+        };
+        if (auditWorthy) {
+            writeSupport.audit(server.id(), action, true,
+                    "退出码 " + result.exitCode() + "，耗时 " + durationMs + "ms，摘要 "
+                            + command.digest());
+        }
         return new CommandExecutionView(
                 logged.id(), result.exitCode(), result.stdout(), result.stderr(),
                 durationMs, result.outputBytes(), result.truncated(), false);
