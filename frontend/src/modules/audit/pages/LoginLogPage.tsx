@@ -32,6 +32,7 @@ import {
   formatTimestamp,
   presetRange,
   statisticsAvailable,
+  TIME_RANGE_PRESETS,
   type TimeRangePreset,
 } from "../lib/audit-query";
 import {
@@ -50,7 +51,9 @@ function actionCount(statistics: AuditStatistics | undefined, action: string): n
 
 export function LoginLogPage() {
   const [preset, setPreset] = useState<TimeRangePreset>(DEFAULT_TIME_RANGE_PRESET);
-  const [range, setRange] = useState(() => presetRange(DEFAULT_TIME_RANGE_PRESET));
+  const [range, setRange] = useState(() =>
+    presetRange(DEFAULT_TIME_RANGE_PRESET, TIME_RANGE_PRESETS),
+  );
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AuditLogRecord | null>(null);
 
@@ -195,7 +198,7 @@ export function LoginLogPage() {
         onReset={() => {
           setPage(1);
           setPreset(DEFAULT_TIME_RANGE_PRESET);
-          setRange(presetRange(DEFAULT_TIME_RANGE_PRESET));
+          setRange(presetRange(DEFAULT_TIME_RANGE_PRESET, TIME_RANGE_PRESETS));
         }}
       />
 

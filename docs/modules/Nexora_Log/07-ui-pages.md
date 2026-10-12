@@ -304,12 +304,20 @@ GET /log/limits       权限 log:view
   是「展示档位」不是「查询窗口」——强行合并会给查询窗口塞一个它不认识的参数。
 
 ⚠️ **守卫**（防第三份再长出来）：**源码扫描守卫**（照 `jsx-text-hygiene.test.ts` 的形状）——
-扫 `frontend/src/modules/` 断言 `TIME_RANGE_PRESETS` / `validateTimeRange` / `rangeSpanDays`
-**只允许在 `@/components/time-range/` 被定义**（⚠️ 匹配的是**这几个符号的定义**，
-不是「任何预设数组」——否则会误报 monitor 的档位型，误报的守卫会被删掉）。
+扫**全仓源码**（除共享层外）断言 `validateTimeRange` / `rangeSpanDays` / `presetRange` /
+`toLocalInputValue` / `fromLocalInputValue` **五个函数**只允许在 `@/components/time-range/`
+被**定义**（⚠️ 匹配的是**函数的定义**，不是「任何预设数组」——否则会误报 monitor 的档位型，
+误报的守卫会被删掉；⚠️ `TIME_RANGE_PRESETS` 是**各模块自己的数据**，**不在扫描范围**）。
+⚠️ 另加一条**同一性**断言（TD-3 的 `role-levels.test.ts` 手法）：audit 转发的必须是共享层的
+**同一批函数对象**（`toBe`）——防「转发被换成包装/副本」。
 
-⚠️ **登记为 `TD-14`**（ROADMAP 技术债表）：与 TD-3 / TD-12 / TD-13 同一手法——
-**M13 实现时结清**（上提 + audit 转发 + 守卫 + 两侧门禁）。
+✅ **已执行（2026-10-12，commit 见 `ROADMAP` TD-14）**：`frontend/src/components/time-range/`
+（`time-range.ts` / `time-range-picker.tsx` / `time-range.test.ts`）+ audit 转发 +
+`frontend/src/guard/time-range-single-home.test.ts`；audit 的 `AuditTimeRangePicker.tsx` 已删除、
+5 个页面改为显式传 `TIME_RANGE_PRESETS`（行为一字不变）。
+⚠️ **实现期的一处修正**：audit 的 `TimeRangePreset`（**键**联合）与共享层的 `TimeRangePreset`
+（**选项对象**）**刻意不同名同用**——键类型留在 audit（原名），共享对象类型在 audit 里用别名隔离
+（「共享形状不共享名字」，`MEMORY.md` 1.8②）。
 
 ### 7.4 ⚠️ 其余两处对齐 M12 的既有纪律
 

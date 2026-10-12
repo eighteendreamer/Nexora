@@ -26,6 +26,7 @@ import {
   formatResource,
   formatTimestamp,
   presetRange,
+  TIME_RANGE_PRESETS,
   type TimeRangePreset,
 } from "../lib/audit-query";
 import {
@@ -37,7 +38,9 @@ import {
 
 export function PlatformAuditPage() {
   const [preset, setPreset] = useState<TimeRangePreset>(DEFAULT_TIME_RANGE_PRESET);
-  const [range, setRange] = useState(() => presetRange(DEFAULT_TIME_RANGE_PRESET));
+  const [range, setRange] = useState(() =>
+    presetRange(DEFAULT_TIME_RANGE_PRESET, TIME_RANGE_PRESETS),
+  );
   const [draft, setDraft] = useState<AuditFilters>({});
   const [applied, setApplied] = useState<AuditFilters>({});
   const [page, setPage] = useState(1);
@@ -151,7 +154,7 @@ export function PlatformAuditPage() {
           setApplied({});
           setPage(1);
           setPreset(DEFAULT_TIME_RANGE_PRESET);
-          setRange(presetRange(DEFAULT_TIME_RANGE_PRESET));
+          setRange(presetRange(DEFAULT_TIME_RANGE_PRESET, TIME_RANGE_PRESETS));
         }}
       />
 

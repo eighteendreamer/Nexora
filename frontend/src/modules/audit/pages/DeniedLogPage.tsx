@@ -28,6 +28,7 @@ import {
   DEFAULT_TIME_RANGE_PRESET,
   formatTimestamp,
   presetRange,
+  TIME_RANGE_PRESETS,
   type TimeRangePreset,
 } from "../lib/audit-query";
 import { AUDIT_PAGE_SIZE, AUDIT_QUERY_MAX_DAYS, type AuditLogRecord } from "../types";
@@ -73,7 +74,9 @@ function aggregateByOperator(records: AuditLogRecord[]): DeniedAggregate[] {
 
 export function DeniedLogPage() {
   const [preset, setPreset] = useState<TimeRangePreset>(DEFAULT_TIME_RANGE_PRESET);
-  const [range, setRange] = useState(() => presetRange(DEFAULT_TIME_RANGE_PRESET));
+  const [range, setRange] = useState(() =>
+    presetRange(DEFAULT_TIME_RANGE_PRESET, TIME_RANGE_PRESETS),
+  );
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AuditLogRecord | null>(null);
 
@@ -193,7 +196,7 @@ export function DeniedLogPage() {
         onReset={() => {
           setPage(1);
           setPreset(DEFAULT_TIME_RANGE_PRESET);
-          setRange(presetRange(DEFAULT_TIME_RANGE_PRESET));
+          setRange(presetRange(DEFAULT_TIME_RANGE_PRESET, TIME_RANGE_PRESETS));
         }}
       />
 

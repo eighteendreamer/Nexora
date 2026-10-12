@@ -1,5 +1,6 @@
 import { Eraser, Search } from "lucide-react";
 
+import { TimeRangePicker } from "@/components/time-range/time-range-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,8 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import type { TimeRangePreset } from "../lib/audit-query";
-import { validateTimeRange } from "../lib/audit-query";
+import { TIME_RANGE_PRESETS, validateTimeRange, type TimeRangePreset } from "../lib/audit-query";
 import {
   ACTOR_TYPES,
   ACTOR_TYPE_LABELS,
@@ -21,7 +21,6 @@ import {
   type AuditFilters,
   type AuditTimeRange,
 } from "../types";
-import { AuditTimeRangePicker } from "./AuditTimeRangePicker";
 
 /** 下拉里的「全部」哨兵值。空字符串会被 `api-client` 丢弃，因此不能用空串。 */
 const ALL = "ALL";
@@ -78,11 +77,20 @@ export function AuditFilterBar({
 
   return (
     <div className="space-y-3 rounded-lg border p-3">
-      <AuditTimeRangePicker
+      <TimeRangePicker
         preset={preset}
         range={range}
+        presets={TIME_RANGE_PRESETS}
         maxDays={maxDays}
-        onChange={onRangeChange}
+        label="时间范围（必选）"
+        // ⚠️ id 保持 `audit-range-preset` 不变（既有 e2e / 手测引用它）
+        id="audit-range-preset"
+        // ⚠️ 共享组件的键是 `string`（它对「键的取值集合」一无所知——那是各模块的事）；
+        //    audit 的键是**自己的联合类型**。这里的收窄是**安全的**：
+        //    下拉选项只来自 `TIME_RANGE_PRESETS`，传回来的值只可能是那几个键。
+        onChange={(next) =>
+          onRangeChange({ preset: next.preset as TimeRangePreset, range: next.range })
+        }
       />
 
       {variant === "full" ? (

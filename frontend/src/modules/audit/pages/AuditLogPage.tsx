@@ -39,6 +39,7 @@ import {
   formatTimestampWithMillis,
   presetRange,
   splitActionFilter,
+  TIME_RANGE_PRESETS,
   writeLatencyMs,
   type TimeRangePreset,
 } from "../lib/audit-query";
@@ -58,7 +59,9 @@ function toApplied(draft: AuditFilters): AuditFilters {
 
 export function AuditLogPage() {
   const [preset, setPreset] = useState<TimeRangePreset>(DEFAULT_TIME_RANGE_PRESET);
-  const [range, setRange] = useState(() => presetRange(DEFAULT_TIME_RANGE_PRESET));
+  const [range, setRange] = useState(() =>
+    presetRange(DEFAULT_TIME_RANGE_PRESET, TIME_RANGE_PRESETS),
+  );
   const [draft, setDraft] = useState<AuditFilters>({});
   const [applied, setApplied] = useState<AuditFilters>({});
   const [page, setPage] = useState(1);
@@ -165,7 +168,7 @@ export function AuditLogPage() {
           setApplied({});
           setPage(1);
           setPreset(DEFAULT_TIME_RANGE_PRESET);
-          setRange(presetRange(DEFAULT_TIME_RANGE_PRESET));
+          setRange(presetRange(DEFAULT_TIME_RANGE_PRESET, TIME_RANGE_PRESETS));
         }}
       />
 
