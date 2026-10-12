@@ -4,6 +4,7 @@ import com.mybatisflex.annotation.Column;
 import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
+import com.nexora.core.common.persistence.LongArrayTypeHandler;
 import com.nexora.core.common.persistence.StringArrayTypeHandler;
 import java.time.Instant;
 
@@ -41,6 +42,19 @@ public class NotificationWorkflowEntity {
     /** 渠道列表（PG 数组列，见类注释） */
     @Column(typeHandler = StringArrayTypeHandler.class)
     private String[] channels;
+
+    /**
+     * 收件人账号 id（{@code V2002}，⚠️ 原生 {@code bigint[]} 数组列）。
+     *
+     * <p>⚠️ 处理器来自 Core（{@code LongArrayTypeHandler}）—— 它与
+     * {@code StringArrayTypeHandler} <strong>共用同一个骨架</strong>
+     * （{@code PgArrayTypeHandler}），不要在这里另写一份。
+     *
+     * <p>⚠️ 它是<strong>账号 id</strong>，不是邮箱/手机号 ——
+     * 地址在<strong>投递那一刻</strong>从 IAM 取（{@code 02} §2.2）。
+     */
+    @Column(typeHandler = LongArrayTypeHandler.class)
+    private Long[] recipientUserIds;
 
     /** 是否启用 */
     private Boolean enabled;
@@ -98,6 +112,14 @@ public class NotificationWorkflowEntity {
 
     public void setChannels(String[] channels) {
         this.channels = channels;
+    }
+
+    public Long[] getRecipientUserIds() {
+        return recipientUserIds == null ? null : recipientUserIds.clone();
+    }
+
+    public void setRecipientUserIds(Long[] recipientUserIds) {
+        this.recipientUserIds = recipientUserIds == null ? null : recipientUserIds.clone();
     }
 
     public Boolean getEnabled() {

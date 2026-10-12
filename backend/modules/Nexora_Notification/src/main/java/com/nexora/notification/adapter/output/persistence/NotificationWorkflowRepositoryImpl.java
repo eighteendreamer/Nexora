@@ -133,6 +133,11 @@ public class NotificationWorkflowRepositoryImpl implements NotificationWorkflowR
                 new EventCode(entity.getEventCode()),
                 new TemplateCode(entity.getTemplateCode()),
                 channels,
+                // ⚠️ null → 空列表（列是 NOT NULL DEFAULT '{}'，但**旧 jar 写的行**或
+                //    手工 SQL 可能留 null）—— 让「没有收件人」只有一种表示法。
+                entity.getRecipientUserIds() == null
+                        ? List.of()
+                        : Arrays.asList(entity.getRecipientUserIds()),
                 Boolean.TRUE.equals(entity.getEnabled()),
                 entity.getCreatedBy(),
                 entity.getCreatedAt(),
@@ -156,6 +161,9 @@ public class NotificationWorkflowRepositoryImpl implements NotificationWorkflowR
         // ⚠️ 落库用枚举名（与库层 ck_..._channels_valid 的取值清单一致）
         entity.setChannels(
                 workflow.channels().stream().map(NotificationChannel::name).toArray(String[]::new));
+        // ⚠️ 空列表也要写空数组（`{}`）—— 不写会让这一列在 UPDATE 里被**跳过**
+        //    （ignoreNulls）→ 收件人被**静默清不掉**。
+        entity.setRecipientUserIds(workflow.recipientUserIds().toArray(Long[]::new));
         entity.setEnabled(workflow.enabled());
         entity.setVersion(workflow.version());
         entity.setCreatedBy(workflow.createdBy());
