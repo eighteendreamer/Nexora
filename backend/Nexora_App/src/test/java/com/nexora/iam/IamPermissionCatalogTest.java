@@ -471,7 +471,42 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                             //    M13 的 05-permission-matrix.md §四 第 3 条：
                             //    「企业级角色不持有系统管理权限」——日志是运维域能力，
                             //    企业级角色（HR/行政）一概不给。
-                            || code.startsWith("log:"));
+                            || code.startsWith("log:")
+                            // ⚠️ 2026-10-13（M17 交付时）补上 **`database:`** ——
+                            //    M17 的 05-permission-matrix.md §2.2：
+                            //    数据库是租户的运维资产，企业级角色一条都不给。
+                            //    ⚠️ 这已是**第五次**（M11/M12/M19/M13 之后的同一坑）。
+                            || code.startsWith("database:"));
         }
+    }
+
+    @Test
+    @DisplayName("⚠️⚠️ 普通成员对 database 恰好 0 个（全平台第一例「全不给」——正向断言空集）")
+    void 普通成员不持有任何数据库权限() {
+        Set<String> registered = registeredCodes();
+        IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                .findFirst()
+                .orElseThrow();
+
+        Set<String> databasePermissions =
+                BuiltInRoleProvisioner.resolvePermissions(member, registered).stream()
+                        .map(PermissionCode::value)
+                        .filter(code -> code.startsWith("database:"))
+                        .collect(Collectors.toSet());
+
+        // ⚠️⚠️ 本模块是**全平台第一例「成员默认 0 权限」**（此前每个模块都至少给一个只读点——
+        //    M06–M13 的惯例、M20 的「notification:view 刻意不给」是最近的先例）。
+        //    论证（Nexora_Database/05-permission-matrix.md §2.1）：
+        //    表数据 = **业务事实**（客户名单/订单/金额），是比日志正文更敏感的数据本体；
+        //    给 `"database:"` 前缀会让成员默认获得 `query:execute`（**把库全量拖走**）——
+        //    本项目权限放大后果最重的一处。
+        //
+        // ⚠️ 写法：**正向断言空集**（`isEmpty`）——不是「恰好若干」。
+        //    「不加任何一条」本身**不会报错**：若没有这条守卫，将来某次清单编辑
+        //    顺手加了 `database:view`（哪怕出于好意），全体测试依然全绿。
+        assertThat(databasePermissions)
+                .as("TENANT_MEMBER 对 database 必须恰好 0 个（第一例「全不给」）")
+                .isEmpty();
     }
 }

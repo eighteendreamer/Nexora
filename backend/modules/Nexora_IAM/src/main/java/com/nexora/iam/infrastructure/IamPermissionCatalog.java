@@ -163,7 +163,25 @@ public final class IamPermissionCatalog {
                     new PermissionPoint("log:view", "查看日志（检索）与源 / 规则列表", false),
                     new PermissionPoint(
                             "log:source:manage", "日志源的增改 + 立即采集（决定平台去目标机读什么）", true),
-                    new PermissionPoint("log:rule:manage", "日志规则的增改（会静默改变告警行为）", true));
+                    new PermissionPoint("log:rule:manage", "日志规则的增改（会静默改变告警行为）", true),
+                    // ── M17 Nexora_Database（数据库连接与只读查询）─────────────────
+                    //
+                    // ⚠️ 与 monitor:/log: **刻意不同**：多一张「执行」牌 ——
+                    //   看连接（view）≠ 配连接（manage）≠ **对目标库执行只读查询**（execute）。
+                    // ⚠️ 两个 highRisk（Nexora_Database/05-permission-matrix.md §1.2/§1.3）：
+                    //   ① `database:connection:manage` —— 决定**平台拿什么凭据连哪儿**
+                    //      （新出站面 + 凭据的托管者）；
+                    //   ② `database:query:execute` —— §15 直接命中：能读该连接可达的**任意数据**
+                    //      （表数据=业务事实，本平台敏感度最高的只读能力）。
+                    // ⚠️ 与 monitor:/log: 不重叠：看指标 ≠ 看日志正文 ≠ **读数据本体**。
+                    new PermissionPoint(
+                            "database:connection:view", "查看数据库连接、结构（Schema）与查询历史", false),
+                    new PermissionPoint(
+                            "database:connection:manage",
+                            "数据库连接与凭据的增改删（决定平台拿什么凭据连哪儿）",
+                            true),
+                    new PermissionPoint(
+                            "database:query:execute", "对目标库执行只读查询（能读该连接可达的任意数据）", true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -223,7 +241,12 @@ public final class IamPermissionCatalog {
                     //   只表现为「租户所有者/管理员进不去日志页、所有接口 403」，且无从排查。
                     // ⚠️ 日志是**运维域**，与监控（monitor:）并列而**不重叠** ——
                     //   两者是独立权限点（看指标 ≠ 看日志正文）。
-                    "log:");
+                    "log:",
+                    // M17 Nexora_Database 交付时新增（Nexora_Database/05-permission-matrix.md §三 第 2 处）：
+                    // ⚠️ 与 storage:/notification:/monitor:/log: 同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去数据库页、所有接口 403」，且无从排查。
+                    // ⚠️ 这是**第五次**（清单类改动逐行核对差集——`b70931d` 顶替 monitor:view 的事故是同型）。
+                    "database:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -289,7 +312,10 @@ public final class IamPermissionCatalog {
                                     //    的「平台管理员持有全部已注册权限点」直接红
                                     // M13 Nexora_Log 交付时新增：
                                     // ⚠️ 漏掉这一处**会主动报错**（同上——这是四处里唯一会主动报错的一处）
-                                    "log:")),
+                                    "log:",
+                                    // M17 Nexora_Database 交付时新增：
+                                    // ⚠️ 漏掉这一处**会主动报错**（同上——唯一会主动报错的一处）
+                                    "database:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",
@@ -403,6 +429,12 @@ public final class IamPermissionCatalog {
                                     //   租户若要收紧，自定义角色去掉 log:view 即可（权限点已就位，
                                     //   这是「按用户角色能否被区分」的判据，见 `05` §2.2）。
                                     // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
+                                    // ⚠️⚠️ 下一模块（M17 Nexora_Database，2026-10-13）**刻意打破本清单的
+                                    //   「均给只读」模式**：一个都不加（**第一例「全不给」**）——
+                                    //   表数据 = 业务事实（客户名单/订单/金额），比日志正文更敏感；
+                                    //   给 "database:" 前缀 = 成员默认能把库**全量拖走**。
+                                    //   论证见 Nexora_Database/05-permission-matrix.md §2.1；
+                                    //   守卫：《普通成员对 database 恰好 0 个》（正向断言空集）。
                                     "log:view"),
                             List.of()),
                     new BuiltInRoleDefinition(
