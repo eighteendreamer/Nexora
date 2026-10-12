@@ -21,5 +21,25 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+    <!-- M10：采集通道（ServerExecutionFacade）与服务器名（ServerQueryFacade，07 §九 回写） -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Server</artifactId>
+    </dependency>
+    <!-- M04：保留期等只读配置（SystemConfigFacade） -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <!-- M20：告警投递（sendByEvent；log.alert.fired / log.alert.resolved） -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Notification</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>
