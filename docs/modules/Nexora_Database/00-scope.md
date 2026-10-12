@@ -399,7 +399,9 @@ Navicat/DBeaver 类的 SSH 隧道形态（第二阶段参考，仅形态）。
 | **E1** | 检查器选型与绕过面 | JSqlParser **5.4** vs 4.9 对拍；57 例矩阵 **0 例与预期不符**；5 类绕过面（多语句/DML-CTE/FOR/SELECT INTO+OUTFILE/可执行注释）全部拦下；`parse()` 静默截断 = 必须 `parseStatements` | `.wb-tmp-m17/`：`ReadOnlyProbe*.java` + `e1/e2-*.txt`（临时物，结论已入本文与后续文档） |
 | **E2** | 真库语义（全链） | ⚠️ **PG `setReadOnly` 不发任何语句**（写账号下 DELETE 真的执行——**这条是本模块最重要的一条实测**）；显式会话只读**两库都硬拒**（DELETE/CTE-DML/nextval/多语句）；只读账号拦 OUTFILE 等；PG 服务端超时 / MySQL 四机制超时全实测；双库元数据（库/表/列）可用；MySQL 8 明文需 `allowPublicKeyRetrieval` | 同上：`E2*Probe.java` + `e2*-db.txt` |
 
-### 10.3 后续 8 份文档的开工顺序（本文定稿后）
+### 10.3 ✅ 后续 8 份文档（**2026-10-13 已全部定稿**）
 
-`01-module-design`（D 号独立）→ `02-domain-model` → `03-database-design`（**V1700 三表「真插一条」预实测**）
-→ `04-api-contract` → `05-permission-matrix` → `06-event-contract` → `07-ui-pages` → `08-reference-projects` → `09-test-plan`。
+`01-module-design`（D101–D113）→ `02-domain-model`（D201–D207）→ `03-database-design`（D301+，**V1700 三表「真插一条」39 项预实测**）
+→ `04-api-contract`（D401+，**12 端点 / 16 错误码**）→ `05-permission-matrix` → `06-event-contract`（**0 事件**）
+→ `07-ui-pages`（4 页 + 文案映射）→ `08-reference-projects`（§53 格式，许可一手核验）→ `09-test-plan`（用例 **802–1050**）。
+⚠️ 开工前：**§九 的 6 项待拍板需确认**；**M03 四处注册是开工前置**（§八 第 1 条）。

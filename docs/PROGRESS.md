@@ -2336,3 +2336,42 @@ M10（`CommandOrigin` + 命令日志清理）/ M03（四处注册 + 两处静默
 
 **验证**：`IamPermissionCatalogTest` + `PermissionEnforcementIntegrationTest` + `MonitorApiIntegrationTest`
 + `LogApiIntegrationTest`（含 801）= **63 例全绿**。
+
+---
+
+### M17 设计记录（2026-10-13）
+
+> **M17 = Nexora_Database**（数据库连接与只读查询），§47 开发顺序的第二批（M12/M13/M17）**收官模块**。
+> 设计 9 份齐：`docs/modules/Nexora_Database/`（`00`–`09`，共 ~2900 行）。
+
+#### 一、定稿要点（与既有模块**刻意不同**处）
+
+| # | 决策 | 说明 |
+|---|---|---|
+| 1 | **三层只读防线**（检查器 / **显式会话只读** / 只读账号） | ⚠️ **不把 JDBC `setReadOnly` 当防线**——E2 实测：PG 驱动**一个字节都不发**（写账号下 DELETE 真的执行）；MySQL 驱动反而会发（两库相反）→ 平台两方言都**显式发** |
+| 2 | 检查器 = **JSqlParser 5.4**（对拍 4.9 后选定） | `parse()` 静默截断 → 必须 `parseStatements==1`；DML-CTE 靠特性位 `MODIFIES_DATA`；`INTO OUTFILE` 显式查；`/*!` 原文预检 |
+| 3 | **TENANT_MEMBER 默认 0 个 `database:*`**（**本项目第一例「全不给」**） | 表数据=业务事实（比日志更敏感）；D73「指向更严」= 0；守卫写法：**正向断言空集** |
+| 4 | 执行查询**不要 `confirmed`**（高危标记保留） | M13 `collect` 先例 + 高频只读动作；治理在权限点 + 审计 + 限额 |
+| 5 | 连接**不池化**；每查询建连 + 初始化包 | 只读与超时与连接同生共死；第二阶段评估 |
+| 6 | 元数据**实时**（四层懒加载），不落库 | 「快照是会撒谎的副本」；落库只有 3 表 |
+
+#### 二、判定实验（**写实现之前**）
+
+- **E1**：JSqlParser 5.4 vs 4.9 对拍，**57 例矩阵 0 与预期不符**；5 类绕过面（多语句 / DML-CTE / FOR 锁 / SELECT INTO+OUTFILE / 可执行注释）全拦；
+- **E2**：真库语义（PG 18.6 + MySQL 8.0.45）——会话只读硬拒（DELETE / DML-CTE / nextval / 多语句）、
+  超时四机制、双库 `DatabaseMetaData`、`allowPublicKeyRetrieval` 必需性、pgjdbc 无 `setLargeMaxRows`；
+- **V1700**：三表「真插一条」**39 项 = 14 合法 / 25 被拒，0 与预期不符**（含**明文密码入库被拒**的核心防线）。
+
+#### 三、提交
+
+| 提交 | 内容 |
+|---|---|
+| `13facfd` | `00-scope`（逐条归位 + D1–D13 + 6 待拍板）+ `01-module-design`（D101–D113 包布局与机制） |
+| `4f208c2` | `02-domain-model`（两聚合 + append-only 历史 + 16 错误码）+ `03-database-design`（V1700 + 39 项预实测） |
+| 本提交 | `04`–`09`（12 端点 / 权限矩阵 / 0 事件 / 4 页 / 参考项目 / 用例 802–1050） |
+
+#### 四、⚠️ 开工前（如实登记）
+
+- **6 项待拍板**（`00` §九：页面数 / 成员 0 权限 / MySQL 进 v1 / 历史存 SQL 原文与 30 天 / 不池化 / 测试不做写探测）；
+- **M03 四处注册是跨模块前置**（照 M13 先例）；
+- **M05 预判表回写（B→A）**随实现提交；`Nexora_Database/pom.xml` 依赖新增（JSqlParser 5.4 + MariaDB Connector/J 3.5.10）。
