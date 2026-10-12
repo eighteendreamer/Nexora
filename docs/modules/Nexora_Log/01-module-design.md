@@ -124,7 +124,7 @@ M13 的命令带**用户提供的参数**（unit 名 / 文件路径 / 容器名�
 |---|---|---|---|
 | `SYSTEMD` | `journalctl -u <unit> -o json --after-cursor '<c>' --lines=<n> --no-pager` | journalctl 的 `__CURSOR`（取**最后一行**的） | ⚠️ E3：本机**无法端到端**（无 journald 在写）——字段形状靠文档核实 + 夹具 |
 | `FILE` | `tail -c +<offset+1> '<path>' \| head -c <maxBytes>` + `stat -c '%s %i'` | **`字节 offset : inode`** | ✅ E4/E5：`tail -c +N` 语义、inode 变化=轮转、**`size < offset`=收缩** |
-| `DOCKER` | `docker logs --timestamps --since <ts> --until <ts> <name>` | 最后一行的时间戳（⚠️ 秒级精度 —— 同秒重复靠**内容去重**，如实登记） | 命令形状按 `docker logs --help` 的稳定选项；E3 同族限制 |
+| `DOCKER` | `docker logs --timestamps --since <ts> --until <ts> <name>` | 最后一行的时间戳（⚠️ **E6 实测**：`--since` **纳秒**过滤含边界 → 下一轮**丢弃 `ts ≤ 游标`** 的行） | 命令形状按 `docker logs --help` 的稳定选项；⚠️ 原写「秒级精度」已按 E6 实测修正 |
 
 ⚠️ **游标只在「推送 Loki 成功后」推进**（at-least-once）：推失败 → 游标不动 → 下一轮重读
 → **可能重复**（Loki 不承诺跨批次去重）——**选择重复而不是丢失**（`MEMORY.md` 5.14 的同族判据）。

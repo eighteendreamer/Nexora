@@ -169,7 +169,7 @@ QA Studio / Appsmith / ToolJet / Novu / Spring Modulith / PF4J —— **没有 L
 |---|---|---|
 | `SYSTEMD` | `journalctl -u <unit> -o json --since <cursor>` | journalctl 的 **`__CURSOR`** 字段（`--after-cursor`） |
 | `FILE` | `tail -c +<offset>` / 读末 N 字节 | **字节 offset + 身份指纹**（inode 或首行哈希——⚠️ 检测轮转：变了就从 0 重新读） |
-| `DOCKER` | `docker logs --since <RFC3339>`（或 `--timestamps`） | 时间戳（⚠️ 精度到秒，**同秒重复靠内容去重**——登记局限） |
+| `DOCKER` | `docker logs --since <RFC3339>`（或 `--timestamps`） | 时间戳（✅ **E6 实测（2026-10-12）**：`--since` 按**纳秒**过滤且含边界 → 去重规则 = **丢弃 `ts ≤ 游标`**；⚠️ 原写「精度到秒」是未实测的推断，已修正） |
 
 **⚠️ 游标落哪**：M13 自己的表（`log_source_cursor`，`03` 定稿）——
 「拉到哪里了」是**本模块的持久状态**，不是 M10 的（M10 只管「执行一次读取」）。
