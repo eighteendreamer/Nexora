@@ -37,6 +37,9 @@ public final class MonitorConfigKeys {
     /** D1 档（1 天桶）的保留天数。 */
     public static final String RETENTION_D1_DAYS = "nexora.monitor.retention.d1-days";
 
+    /** cAdvisor 在目标服务器上的监听端口（{@code 00-scope} D5）。 */
+    public static final String CADVISOR_PORT = "nexora.monitor.cadvisor.port";
+
     /** M5 默认保留天数（{@code §59}：30 天）。 */
     public static final int DEFAULT_RETENTION_M5_DAYS = 30;
 
@@ -45,6 +48,9 @@ public final class MonitorConfigKeys {
 
     /** D1 默认保留天数（{@code §59}：2 年）。 */
     public static final int DEFAULT_RETENTION_D1_DAYS = 730;
+
+    /** cAdvisor 默认端口（其官方文档与 Prometheus 官方指南均用 8080）。 */
+    public static final int DEFAULT_CADVISOR_PORT = 8080;
 
     private MonitorConfigKeys() {
     }

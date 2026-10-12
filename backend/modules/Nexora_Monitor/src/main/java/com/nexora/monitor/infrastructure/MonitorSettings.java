@@ -72,6 +72,36 @@ public class MonitorSettings {
     }
 
     /**
+     * cAdvisor 的监听端口（租户级；非法值回落默认 8080）。
+     *
+     * <p>⚠️ 它是<strong>租户级</strong>而不是「每台服务器可不同」：M10 的服务器记录
+     * 没有「cAdvisor 端口」这个字段 —— 加它要改一个已交付模块的模型
+     * （{@code 00-scope} §9.5 已登记为「将来若确有需要」的改动）。
+     *
+     * @param tenantId 租户标识
+     * @return 端口（1–65535）
+     */
+    public int cadvisorPort(long tenantId) {
+        SystemConfigFacade facade = configFacadeProvider.getIfAvailable();
+        if (facade == null) {
+            log.warn("系统配置模块不可用，cAdvisor 端口回落默认值 {}（租户 {}）",
+                    MonitorConfigKeys.DEFAULT_CADVISOR_PORT, tenantId);
+            return MonitorConfigKeys.DEFAULT_CADVISOR_PORT;
+        }
+        int port = facade.findInt(tenantId, MonitorConfigKeys.CADVISOR_PORT)
+                .map(ResolvedConfig::value)
+                .orElse(MonitorConfigKeys.DEFAULT_CADVISOR_PORT);
+        if (port < 1 || port > 65535) {
+            // ⚠️ 非法端口会让每次抓取都失败，而症状只是「容器页永远采不到」——
+            //    留一行 WARN 指出真正的原因（配置写错了）。
+            log.warn("cAdvisor 端口配置非法（{}，必须 1–65535），已回落默认值 {}（租户 {}）",
+                    port, MonitorConfigKeys.DEFAULT_CADVISOR_PORT, tenantId);
+            return MonitorConfigKeys.DEFAULT_CADVISOR_PORT;
+        }
+        return port;
+    }
+
+    /**
      * 读一个保留期天数并<strong>夹取到安全侧</strong>。
      *
      * <h2>⚠️⚠️ 为什么必须夹：{@code ≤ 0} 是「全删」</h2>

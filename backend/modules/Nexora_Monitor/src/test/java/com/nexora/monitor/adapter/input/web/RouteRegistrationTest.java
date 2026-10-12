@@ -24,13 +24,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * <p>「至少」会让「实现悄悄少了一条」也通过；而「恰好」在<strong>加端点时必须回来改这里</strong> ——
  * 那次修改会提醒人「契约里的清单变了没有」。
  *
- * <h2>⚠️⚠️ 本类目前只覆盖契约 14 条里的 <u>9</u> 条（如实登记，不冒充已覆盖）</h2>
- * <p>{@code 04-api-contract} §二 列了 <strong>14 条路径</strong>，而目前实现了
- * <strong>9 条</strong>（指标 4 + 探测项 5）。⚠️ 因此 {@link #EXPECTED_ROUTES} 只列已实现的那些 ——
- * <strong>每加一条都要回来改它</strong>（这正是「恰好」断言的价值）。
- * <p>⚠️ <strong>未实现的 5 条</strong>：告警 3（列表 / 确认 / 静默）+ 规则 2（列表 / 新建，含 PATCH）。
- * 其中「确认 / 静默」需要<strong>告警状态机推进</strong>，
- * 而「规则增改」需要<strong>规则命令服务</strong> —— 见 {@code 00-scope} §9.1。
+ * <h2>⚠️ 本类覆盖<u>全部已实现</u>的端点（16 条路由）</h2>
+ * <p>{@code 04-api-contract} §二 的 15 条路径（含 PATCH）+ §2.6 的容器端点
+ * （{@code 00-scope} D5，2026-10-12 补）—— ⚠️ {@link #EXPECTED_ROUTES} 列的是
+ * <strong>恰好</strong>这一组，<strong>每加一条都要回来改它</strong>
+ * （这正是「恰好」断言的价值：那次修改会提醒人「契约里的清单变了没有」）。
  *
  * <h2>⚠️ 权限点必须<u>恰好</u>是已注册的那四个</h2>
  * <p>写错一个（例如 {@code monitor:probes:manage} 多了一个 {@code s}）会得到一个
@@ -50,15 +48,18 @@ class RouteRegistrationTest {
             MonitorMetricController.class,
             MonitorProbeController.class,
             MonitorAlertController.class,
-            MonitorRuleController.class);
+            MonitorRuleController.class,
+            MonitorContainerController.class);
 
-    /** ⚠️ 已实现的端点（{@code 04} §二 的全部）—— <strong>「恰好」</strong>。 */
+    /** ⚠️ 已实现的端点（{@code 04} §二 + §2.6）—— <strong>「恰好」</strong>。 */
     private static final Set<String> EXPECTED_ROUTES = new TreeSet<>(Set.of(
             // 指标（4）
             "GET /api/v1/monitor/overview",
             "GET /api/v1/monitor/servers/{serverId}/metrics",
             "GET /api/v1/monitor/servers/{serverId}/latest",
             "GET /api/v1/monitor/metric-kinds",
+            // 容器（1，D5 落地）
+            "GET /api/v1/monitor/servers/{serverId}/containers",
             // 探测项（5）
             "GET /api/v1/monitor/probes",
             "POST /api/v1/monitor/probes",
@@ -100,7 +101,7 @@ class RouteRegistrationTest {
             "POST /api/v1/monitor/rules", "PATCH /api/v1/monitor/rules/{id}");
 
     @Test
-    @DisplayName("⚠️ 路由**恰好**是已实现的那 15 条（加端点时必须回来改这里）")
+    @DisplayName("⚠️ 路由**恰好**是已实现的那 16 条（加端点时必须回来改这里）")
     void routesAreExactlyAsImplemented() {
         assertThat(collectRoutes()).isEqualTo(EXPECTED_ROUTES);
     }
@@ -155,7 +156,7 @@ class RouteRegistrationTest {
     void scanIsNotEmpty() {
         // ⚠️ `MEMORY.md` 2.1：包名/类名写错时 `noClasses()` 式空匹配与「规则成立」
         //    输出**完全一样** → 每条守卫都要配一条非空断言。
-        assertThat(collectRoutes()).as("扫不到路由说明本类的 CONTROLLERS 写错了").hasSize(15);
+        assertThat(collectRoutes()).as("扫不到路由说明本类的 CONTROLLERS 写错了").hasSize(16);
     }
 
     @Test

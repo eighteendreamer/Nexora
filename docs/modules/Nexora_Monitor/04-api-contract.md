@@ -36,7 +36,7 @@
 
 ---
 
-## 二、端点清单（**14 个**）
+## 二、端点清单（**15 个**）
 
 ### 2.1 指标（读，**4 个**）
 
@@ -102,9 +102,61 @@
 | 14 | `POST` | `/monitor/rules` | `monitor:rule:manage` | **是** | 新建 |
 | — | `PATCH` | `/monitor/rules/{id}` | `monitor:rule:manage` | **是** | 更新（含 `enabled`） |
 
-⚠️ **上表把 14 与 PATCH 合并计数**（§二 的「14 个」= 14 个路径）；
+⚠️ **上表把 14 与 PATCH 合并计数**（§二 的「15 个」= 15 个路径）；
 ⚠️ **`rule:manage` 是高危**：改一条规则会**静默改变告警行为** ——
 「以为它在盯着」而实际没有，是**最坏的一类错误**。
+
+### 2.6 容器（**1 个**，2026-10-12 随 `00-scope` D5 补）
+
+| # | 方法 | 路径 | 权限点 | 说明 |
+|---|---|---|---|---|
+| 15 | `GET` | `/monitor/servers/{serverId}/containers` | `monitor:view` | 该服务器上容器的**实时**指标（cAdvisor；**不落库**） |
+
+⚠️ **它是本模块<u>唯一</u>「实时抓取」的读端点**：每次调用实时去目标机的
+cAdvisor 抓**两次**（CPU / 网络 / IO 是累计计数器，算速率要两个抓取点）——
+一次调用约 2 秒；目标不可达时等待到超时。
+
+⚠️⚠️ **「采不到」是 200 + `degradations`，不是 4xx/5xx** ——
+没人部署 cAdvisor 是**完全正常的状态**；报错误码会让页面上
+「未部署 cAdvisor」与「接口坏了」**无法区分**。降级记录的
+`impact = MONITOR_CADVISOR_UNAVAILABLE`（**稳定标识**，前端按它决定提示形态；
+`dependency = cadvisor`，`hint` 里含服务器名与失败原因码）。
+
+⚠️ **服务器不存在 = 404 `MONITOR_SERVER_NOT_FOUND`** —— 与指标 / 最新样本端点**刻意不同**：
+那两个对未知 `serverId` 返回「空」（把问题转给 M10 的样本表，「没有样本」是合法结果）；
+而容器指标**必须先取到服务器的 `host`** 才能去抓 cAdvisor ——
+服务器不存在时**连尝试都无法开始**（请求的问题 → 404）。
+
+⚠️ **速率字段为 `null` = 「不可得」，不是 0**（第二个抓取点缺样本 / **计数器重置** /
+第二次抓取失败）—— 前端**必须**渲染成「—」，**不许补 0**
+（补 0 = 把「采不到」说成「容器空闲」）。
+
+⚠️ **`cpuPercent` 是单核百分比**（与 `docker stats` 同口径）——多核容器可超 100%。
+
+响应（`data` 部分；空列表 + 降级 或 有容器 + 无降级）：
+
+```json
+{
+  "containers": [
+    {
+      "containerId": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "name": "web-1",
+      "image": "nginx:1.27",
+      "cpuPercent": 12.5,
+      "memoryUsedBytes": 52428800,
+      "memoryLimitBytes": null,
+      "networkRxBytesPerSecond": 330.0,
+      "networkTxBytesPerSecond": 120.0,
+      "diskReadBytesPerSecond": 0.0,
+      "diskWriteBytesPerSecond": null,
+      "restartCount": 0
+    }
+  ]
+}
+```
+
+⚠️ `memoryLimitBytes: null` 可能是「未设上限」或「不得而知」（cAdvisor 用 int64 哨兵表示无上限）；
+`restartCount: 0` 是**真实值**（cAdvisor 仅 > 0 时输出 `restartcount` 标签，缺标签 = 0 次）。
 
 ---
 
@@ -218,7 +270,7 @@ POST /api/v1/monitor/alerts/99/ack
 
 ---
 
-## 四、错误码清单（**`MonitorErrorCode`，19 个**）
+## 四、错误码清单（**`MonitorErrorCode`，20 个**）
 
 > ⚠️ 与 M20 同一条纪律：**不复用平台错误码去表达「方向不对」的语义**
 > （`MEMORY.md` 4.5）。⚠️ 也**不新造**平台已有的（`CONFIRMATION_REQUIRED` 走平台）。
@@ -244,16 +296,18 @@ POST /api/v1/monitor/alerts/99/ack
 | 17 | `MONITOR_METRIC_QUERY_INVALID` | 400 | `kind` 未知 / `dimension` 不适用 / `maxPoints` 与 `granularity` **同时给** / 时间范围非法 |
 | 18 | `MONITOR_VERSION_CONFLICT` | 409 | 乐观锁 |
 | 19 | `MONITOR_PROBE_KIND_IMMUTABLE` | 400 | ⚠️ 修改探测类型（`kind` 不可变 —— **显式拒绝**；2026-10-12 联调补） |
+| 20 | `MONITOR_SERVER_NOT_FOUND` | 404 | ⚠️ 服务器不存在或不属于本租户（容器端点的前置；**与指标端点刻意不同** —— 见 §2.6） |
 
 ⚠️ **HTTP 状态的选取原则**（与 M20 一致）：400 = 请求本身不合法；
 404 = 不存在**或不属于本租户**（**刻意不区分**）；409 = 状态冲突。
 
-### 4.1 ⚠️ **不做成错误码的两件事**（容易想当然）
+### 4.1 ⚠️ **不做成错误码的三件事**（容易想当然）
 
 | 情形 | 处置 | 为什么 |
 |---|---|---|
 | **探测连不上 / 超时 / DNS 失败** | ✅ **不是错误码**，是 `probe_result` 的 `failureReason` | 「连不上」是**被测的事实**，不是「请求不合法」 |
 | **查询的窗口内没有数据** | ✅ **不是错误码**，返回 `points: []` 或 `avg: null` | 「没有数据」是**正常结果** —— 报 404 会让前端把它当异常 |
+| **cAdvisor 不可达 / 未部署** | ✅ **不是错误码**，是 `degradations`（`impact = MONITOR_CADVISOR_UNAVAILABLE`） | 没人部署 cAdvisor 是**正常状态** —— 报错误码会让「没部署」与「接口坏了」不可区分（§2.6） |
 
 ---
 
@@ -266,7 +320,7 @@ POST /api/v1/monitor/alerts/99/ack
 | Network（**标签**） | 2（`kind` = `NETWORK_*`） | ⚠️ 不新增页面（`00-scope` §1.5） |
 | Traffic（**标签**） | 2（`kind` = `NETWORK_*` / `TCP_CONNECTIONS`） | ⚠️ §42 的展示档位挂在**这里** |
 | Applications | 5–9 | 探测项 + 记录 |
-| **Containers** | ⚠️ **无** | **D5 待定**（`00-scope` D5）—— 来源未定则页面暂缓 |
+| **Containers** | **15**（§2.6） | ✅ 来源已定（cAdvisor，D5）；**后端已就绪**，⚠️ **前端页面待做**（`00-scope` §9.5） |
 | Alerts | 10–12 | |
 | Rules | 13–14 | |
 
@@ -274,6 +328,6 @@ POST /api/v1/monitor/alerts/99/ack
 
 ## 六、下一步
 
-1. **D5（容器监控的来源）仍待你定**；
-2. 写 `05-permission-matrix.md`（权限点 × 角色 × **M03 的四处注册**）；
-3. 写 `06`–`09`。
+1. ⚠️ **前端 `/monitor/containers` 页面**（后端已就绪 —— `00-scope` §9.5 第 1 条）；
+2. ⚠️ 容器监控的其余登记项（housekeeping 调大时的速率偏差 / 每服务器端口 / 与 M11 清单合并）——
+   逐条见 `00-scope` §9.5。

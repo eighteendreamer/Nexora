@@ -16,7 +16,7 @@
 | 3 | **Network** | ⚠️ **标签**（不是页面） | `/monitor/servers/:id` 的标签 | 见 §三 |
 | 4 | **Traffic** | ⚠️ **标签**（不是页面） | 同上（§42 的展示档位挂这里） | 见 §三 |
 | 5 | Applications | ✅ **页面**（列表 + 详情） | `/monitor/applications` / `:id` | 探测项与探测记录 |
-| 6 | **Containers** | ⚠️ **页面，但暂缓** | `/monitor/containers` | ⚠️ **D5 待定** —— 数据来源未定则页面暂缓（`00-scope` D5） |
+| 6 | **Containers** | ⚠️ **页面待做**（后端已就绪） | `/monitor/containers` | ✅ 来源已定（cAdvisor，`00-scope` D5 / §9.4）—— ⚠️ **前端未实现**（§9.5 第 1 条）；接口是 `GET /monitor/servers/{id}/containers`（契约 §2.6） |
 | 7 | Alerts | ✅ **页面** | `/monitor/alerts` | |
 | 8 | Rules | ✅ **页面** | `/monitor/rules` | |
 
@@ -39,7 +39,7 @@
 | 4 | `/monitor/applications/:id` | 探测详情 | `monitor:view` | 探测记录 + 可用率 |
 | 5 | `/monitor/alerts` | Alerts | `monitor:view` | 按状态 / 级别过滤；**确认**与**静默**两个动作 |
 | 6 | `/monitor/rules` | Rules | `monitor:view` | 规则增改（高危 → 二次确认） |
-| — | `/monitor/containers` | Containers | — | ⚠️ **暂缓**（D5） |
+| — | `/monitor/containers` | Containers | — | ⚠️ **待做**（后端已就绪；接口见契约 §2.6） |
 
 ⚠️ **菜单归属**：`/monitor` 归**侧栏的「运维」段落**（与 M10 的 `/servers`、M11 的 `/resources` 同段），
 `order: 130`（**读自** `application.yml` 的 `nexora.modules.monitor.order`）。
@@ -177,6 +177,9 @@ M20 把「偏好设置」做成**对话框**（而不是页面），也是「**�
 
 ## 七、下一步
 
-1. **D5（容器监控的来源）仍待你定** —— 它决定 `/monitor/containers` 是否落地；
+1. ⚠️ **`/monitor/containers` 页面**（后端已就绪 —— 见契约 §2.6 与 `00-scope` §9.4/§9.5）；
+   ⚠️ 页面必须处理**两种空**：`degradations` 非空 = 「未部署 cAdvisor」（提示 + 说明），
+   `degradations` 为空且列表空 = 「这台服务器没有容器」——**两者不能显示同一句话**；
+   ⚠️ 速率字段 `null` 渲染成「—」（**不许补 0**）；CPU% 是**单核百分比**（可超 100，说明口径）；
 2. **§三（Network / Traffic 定为标签）待你确认**；
 3. 写 `08-reference-projects.md` / `09-test-plan.md`。

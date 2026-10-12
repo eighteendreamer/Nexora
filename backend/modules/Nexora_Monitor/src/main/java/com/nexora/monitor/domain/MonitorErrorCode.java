@@ -4,7 +4,7 @@ import com.nexora.core.common.exception.NexoraError;
 import org.springframework.http.HttpStatus;
 
 /**
- * Nexora_Monitor 的错误码（{@code 04-api-contract.md} §四，**19 个**）。
+ * Nexora_Monitor 的错误码（{@code 04-api-contract.md} §四，**20 个**）。
  *
  * <p>实现 {@link NexoraError} 而不是往 Core 的 {@code ErrorCode} 里堆 ——
  * 后者是<strong>平台级通用错误码</strong>，24 个模块的错误码堆进去会让 Core
@@ -72,6 +72,20 @@ public enum MonitorErrorCode implements NexoraError {
      */
     MONITOR_PROBE_KIND_IMMUTABLE(
             "MONITOR_PROBE_KIND_IMMUTABLE", "探测类型不可修改", HttpStatus.BAD_REQUEST),
+
+    // ── 服务器（容器监控的前置）────────────────────────────────
+    /**
+     * 服务器不存在（或不属于本租户）—— 容器指标端点的前置
+     * （{@code 04-api-contract} §2.6，2026-10-12 随 D5 落地）。
+     *
+     * <p>⚠️ 与「指标」端点<strong>刻意不同</strong>（如实登记这处不一致）：
+     * {@code metrics} / {@code latest} 对未知 {@code serverId} 返回<strong>空</strong>
+     * （它们把问题转给 M10 的样本表，「没有样本」是合法结果）；
+     * 而容器指标<strong>必须先取到服务器的 host</strong> 才能去抓 cAdvisor ——
+     * 服务器不存在时<strong>连尝试都无法开始</strong>，因此是 404 而不是空列表。
+     */
+    MONITOR_SERVER_NOT_FOUND(
+            "MONITOR_SERVER_NOT_FOUND", "服务器不存在或不属于本租户", HttpStatus.NOT_FOUND),
 
     // ── 告警规则 ──────────────────────────────────────────────
     /** 规则不存在（或不属于本租户）。 */

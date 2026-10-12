@@ -55,4 +55,13 @@ public class ServerDirectoryAdapter implements ServerDirectoryPort {
                         serverQueryFacade.isOnline(tenantId, server.id())))
                 .toList();
     }
+
+    @Override
+    public java.util.Optional<ServerAddress> find(long tenantId, long serverId) {
+        // ⚠️ 用 M10 的 `findById`（带租户）—— 跨租户与「不存在」都得到空，
+        //    由应用层统一转成 404。
+        return serverQueryFacade
+                .findById(tenantId, serverId)
+                .map(server -> new ServerAddress(server.id(), server.name(), server.host()));
+    }
 }

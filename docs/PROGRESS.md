@@ -2152,9 +2152,33 @@ M03 / M06 / M07 / M08 的契约**逐字写 201**（多数约定）→ 已补 `@R
   它们是逐条规则 / 逐条探测的**数据**（`alert_rule.threshold` / `probe.interval_seconds`），
   不存在「模块级默认值」这个配置位；将来若需要「新建时的默认值」，**那时再登记键**。
 
-#### 八、未完成事项（如实登记）
+#### 八、2026-10-12 续：D5 容器监控**后端**落地（cAdvisor）
 
-- ⚠️ **容器监控**（`/monitor/containers`）：D5 已定为 **cAdvisor** 数据源，**排在最后**；M12 还需一个容器指标的数据源端口（不经 M10）；
+- ✅ **数据源端口** `ContainerMetricPort`（域层）：出口是**领域形状** `ContainerMetric`
+  （CPU% / 内存 / 网络速率 / IO 速率 / 重启次数），**不泄漏** cAdvisor 的指标族与标签；
+- ⚠️⚠️ **抓两次算差分**（本模块**唯一**「实时抓取」的读路径）：cAdvisor 的 CPU / 网络 / IO
+  都是**累计计数器**（官方 `prometheus.md` 类型列逐条核实），官方 `rate(...)` 需要 Prometheus
+  （D2 不引入）→ 适配器抓两个点自己差分（间隔 2 秒 ≥ 默认 housekeeping 1 秒）；
+  差分为负（计数器重置）→ `null`（**不取绝对值**）；
+- ⚠️ **重启次数是「标签」不是指标**（依 cAdvisor **master 源码** + issue #3584 核实）：
+  `container_label_restartcount`，**仅 > 0 时输出** → **缺 = 0 次**（真实值）；
+- ⚠️ **地址安全模型 = 与 M10 心跳同一信任级**（同一份 `server.host`）：
+  **不套** `OutboundAddressPolicy`（那是给「用户当场输入的探测目标」的；服务器是已登记资产
+  且通常在私网）；改做四条收敛：固定 `/metrics` / **不跟随重定向** / 响应体上限 16 MiB / 双超时；
+- ✅ **端点** `GET /monitor/servers/{serverId}/containers`（`monitor:view`，契约 §2.6）：
+  **服务器不存在 = 404**（`MONITOR_SERVER_NOT_FOUND`，与指标端点**刻意不同**）；
+  **cAdvisor 不可达 = 200 + 空列表 + 降级**（`impact = MONITOR_CADVISOR_UNAVAILABLE`）；
+- ✅ **端口配置** `nexora.monitor.cadvisor.port`（M04 租户配置，缺省 8080，非法值夹回）；
+- ✅ **§22 技术清单已回写**（引入 cAdvisor，仍不引入 Prometheus）；
+- ✅ **测试**：解析器 8 + 适配器 6（**真实 HTTP 桩**）+ 服务 3 + API 集成 **24**（21 + 3 新，
+  含真实桩端到端 + Redis 缓存失效方案）；checkstyle **0 violations**；
+- ⚠️ **未做**（逐条登记在 `00-scope` §9.5）：**前端页面** / housekeeping 调大时的速率偏差 /
+  每服务器端口（需 M10 加字段）/ 与 M11 清单合并（需先给 M11 加 `api` 包）。
+
+#### 九、未完成事项（如实登记）
+
+- ⚠️ **容器监控的<u>前端页面</u>未做**（`/monitor/containers`）—— 后端已就绪（§八）；
+  页面必须处理「两种空」与 `null` 速率（不许补 0）；其余登记项见 `00-scope` §9.5；
 - ⚠️⚠️ **新发现（2026-10-12，属 <u>M10</u>）**：**M10 的 raw 样本清理从未被调用** ——
   `ServerMetricSampleRepository.deleteOlderThan`（含 `ServerCommandLogRepository` 的同名方法）
   **没有任何生产调用方**（全仓逐处核对）→ raw「7 天保留」**实际未运行**。

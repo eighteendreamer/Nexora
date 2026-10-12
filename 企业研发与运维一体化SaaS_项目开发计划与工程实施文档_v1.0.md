@@ -1011,6 +1011,14 @@ Domain
 - ECharts
 - Alertmanager
 
+> ⚠️ **第一阶段口径回写（2026-10-12；权威在 `docs/modules/Nexora_Monitor/00-scope.md` 的 D2 / D5）**：
+> - **不引入** Prometheus / Node Exporter / Alertmanager ——
+>   分层保留（§59）与多档展示（§42）由 **PostgreSQL + 应用层**承担，
+>   理由逐条见 M12 `00-scope` §3.2（上表是**技术清单**，不是**第一阶段取舍**）；
+> - ✅ **引入 cAdvisor**（容器监控 5 项的唯一来源，2026-10-12 拍板）：
+>   它是**每台目标机部署一次**的常驻容器；M12 以「**实时抓取**」读它（不落库、不存历史），
+>   实现与限制见 M12 `00-scope` §9.4 / §9.5。
+
 ## 页面
 
 ```text

@@ -1,6 +1,7 @@
 package com.nexora.monitor.domain.port;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 服务器目录端口（{@code 04} §3.2 总览页的「服务器卡片」）。
@@ -35,6 +36,18 @@ public interface ServerDirectoryPort {
     List<ServerCard> page(long tenantId, int pageNumber, int pageSize);
 
     /**
+     * 取一台服务器的地址（容器指标抓取用）。
+     *
+     * <p>⚠️ <strong>「不存在」与「不属于本租户」刻意不区分</strong>（一律空）——
+     * 与平台的跨租户约定一致（{@code MEMORY.md} 4.9：跨租户「不存在」一律 404）。
+     *
+     * @param tenantId 租户标识
+     * @param serverId 服务器标识
+     * @return 地址；不存在或不属于本租户时为空
+     */
+    Optional<ServerAddress> find(long tenantId, long serverId);
+
+    /**
      * 一张服务器卡片。
      *
      * @param serverId 服务器标识
@@ -43,5 +56,15 @@ public interface ServerDirectoryPort {
      *                 本模块<strong>不重复判定</strong>（{@code 00-scope} D10）
      */
     record ServerCard(long serverId, String name, boolean online) {
+    }
+
+    /**
+     * 一台服务器的地址。
+     *
+     * @param serverId 服务器标识
+     * @param name     名称
+     * @param host     主机名或 IP（⚠️ 容器指标抓取拿它拼 {@code http://host:port/metrics}）
+     */
+    record ServerAddress(long serverId, String name, String host) {
     }
 }

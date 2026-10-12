@@ -10,21 +10,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.nexora.AuthenticatedApiIntegrationTest;
 import com.nexora.core.tenant.TenantContext;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * M12 API 层集成测试（{@code 09-test-plan.md} §4.5）。
  *
  * <h2>⚠️⚠️ 本类覆盖的是「契约承诺的<u>状态码</u>」，而那是单测测不到的</h2>
- * <p>{@code 04-api-contract} §四 逐条承诺了 19 个错误码与 HTTP 状态码
+ * <p>{@code 04-api-contract} §四 逐条承诺了 20 个错误码与 HTTP 状态码
  * （400 / 401 / 403 / 404 / 409 / 428），而它们<strong>全都要经过真实的拦截器与异常处理器</strong>
  * 才成立 —— 单测直接调 Service 会<strong>绕过</strong>这两层（{@code MEMORY.md} 2.12）。
  *
@@ -47,7 +55,9 @@ import org.springframework.http.MediaType;
  *   <li><strong>409（乐观锁冲突）</strong>：需要「两个人同时改」的时序，
  *       而 MockMvc 的每个请求是独立的 —— 已由模块内的单测覆盖
  *       （{@code ProbeCommandService} / {@code AlertRuleCommandService} 的版本比较）；</li>
- *   <li><strong>容器监控</strong>：{@code D5} 的来源（cAdvisor）尚未接入。</li>
+ *   <li><strong>真实 cAdvisor 的协议细节</strong>（重定向 / 非 200 / 大响应 / 计数器重置）：
+ *       已由模块内的 {@code HttpContainerMetricAdapterTest} 用真实 HTTP 桩覆盖；
+ *       <strong>本类</strong>覆盖的是「端到端接线」（服务器行 → 配置端口 → 抓取 → 降级信封）。</li>
  * </ul>
  */
 @DisplayName("M12 API 层集成测试（09-test-plan §4.5）")
@@ -329,6 +339,20 @@ class MonitorApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                     .andExpect(status().isNotFound())
                     .andExpect(status().is(not(500)));
         }
+
+        @Test
+        @DisplayName("⚠️ 查**不存在服务器**的容器 → 404（**不是**空列表 —— 与指标端点刻意不同）")
+        void 查不存在服务器的容器为404() throws Exception {
+            建立已登录会话(TENANT, "TENANT_OWNER");
+
+            // ⚠️ 指标 / 最新样本对未知 serverId 返回「空」（它们把问题转给 M10 的样本表）；
+            //    而容器指标必须先拿到服务器的 host 才能去抓 cAdvisor —— 连尝试都无法开始
+            //    → 404（请求的问题）。这处不一致是**刻意**的，契约 §2.6 已写明。
+            perform(get(BASE + "/servers/" + MISSING_ID + "/containers"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("MONITOR_SERVER_NOT_FOUND"))
+                    .andExpect(status().is(not(500)));
+        }
     }
 
     // ═════════════════════════════════════════════════════════════
@@ -388,6 +412,142 @@ class MonitorApiIntegrationTest extends AuthenticatedApiIntegrationTest {
             perform(get(BASE + "/servers/" + MISSING_ID + "/latest"))
                     .andExpect(status().isOk())
                     .andExpect(status().is(not(500)));
+        }
+    }
+
+    // ═════════════════════════════════════════════════════════════
+    // §2.6 容器指标（真实 HTTP 桩 —— 端到端走「服务器行 → 配置端口 → 抓取 → 降级信封」）
+    // ═════════════════════════════════════════════════════════════
+    @Nested
+    @DisplayName("§2.6 容器指标（cAdvisor 桩）")
+    class 容器指标 {
+
+        /**
+         * ⚠️ 租户配置的缓存键：与 M04 {@code SysCacheKeys.config} 的
+         * 「{@code nexora:sys:config:<tenant>:<key>}」一致。
+         * ⚠️ 测试用**直插 SQL** 写配置（模拟真实写路径），因此必须**手动失效缓存** ——
+         * 真实写路径由 {@code SysCacheInvalidationListener} 失效。
+         * 若这个格式变了，本测试会因「读到旧值」而红 —— 那正是我们想要的信号。
+         */
+        private static final String CADVISOR_PORT_CACHE_KEY =
+                "nexora:sys:config:" + TENANT + ":nexora.monitor.cadvisor.port";
+
+        @Autowired
+        private JdbcTemplate jdbc;
+
+        @Autowired
+        private StringRedisTemplate redisTemplate;
+
+        private HttpServer cadvisor;
+
+        private final AtomicInteger cadvisorCalls = new AtomicInteger();
+
+        @AfterEach
+        void 清理桩与数据() {
+            if (cadvisor != null) {
+                cadvisor.stop(0);
+                cadvisor = null;
+            }
+            jdbc.update("DELETE FROM core.sys_config WHERE tenant_id = ? AND config_key = ?",
+                    TENANT, "nexora.monitor.cadvisor.port");
+            redisTemplate.delete(CADVISOR_PORT_CACHE_KEY);
+            jdbc.update("DELETE FROM infra.server WHERE tenant_id = ? AND name LIKE 'e2e-container-%'",
+                    TENANT);
+        }
+
+        @Test
+        @DisplayName("⚠️ 可达：真实 HTTP 桩 → 200 + 计算出的容器指标（**两次**抓取算速率）")
+        void 可达时返回容器指标() throws Exception {
+            long serverId = 建服务器行("e2e-container-01", "127.0.0.1");
+            起cAdvisor桩();
+            写cAdvisor端口(cadvisor.getAddress().getPort());
+            建立已登录会话(TENANT, "TENANT_OWNER");
+
+            String body = perform(get(BASE + "/servers/" + serverId + "/containers"))
+                    .andExpect(status().isOk())
+                    .andExpect(status().is(not(500)))
+                    .andExpect(jsonPath("$.data.containers[0].name").value("web-1"))
+                    .andExpect(jsonPath("$.data.containers[0].image").value("nginx:1.27"))
+                    .andExpect(jsonPath("$.data.containers[0].memoryUsedBytes").value(600))
+                    .andExpect(jsonPath("$.degradations").doesNotExist())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+
+            // ⚠️ CPU% 的分母是真实墙钟（两次抓取之间）→ 只断言「有值且为正」；
+            //    精确的差分数学（比值 / 重置丢弃）由模块内的适配器用例覆盖。
+            Double cpuPercent = com.jayway.jsonpath.JsonPath.read(body, "$.data.containers[0].cpuPercent");
+            assertThat(cpuPercent).isNotNull().isGreaterThan(0.0);
+            assertThat(cadvisorCalls.get()).as("恰好抓了两次").isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("⚠️ 不可达 → **200** + 空列表 + 降级记录（impact 是稳定标识，不是文案）")
+        void 不可达时降级为200() throws Exception {
+            long serverId = 建服务器行("e2e-container-02", "127.0.0.1");
+            写cAdvisor端口(一个没人监听的端口());
+            建立已登录会话(TENANT, "TENANT_OWNER");
+
+            perform(get(BASE + "/servers/" + serverId + "/containers"))
+                    .andExpect(status().isOk())
+                    .andExpect(status().is(not(500)))
+                    .andExpect(jsonPath("$.data.containers").isEmpty())
+                    .andExpect(jsonPath("$.degradations[0].dependency").value("cadvisor"))
+                    .andExpect(jsonPath("$.degradations[0].impact")
+                            .value("MONITOR_CADVISOR_UNAVAILABLE"));
+        }
+
+        /** 建一条服务器行并返回标识（host 是本机 —— 桩就起在本机）。 */
+        private long 建服务器行(String name, String host) {
+            Long id = jdbc.queryForObject(
+                    "INSERT INTO infra.server (tenant_id, name, host, ssh_user) "
+                            + "VALUES (?, ?, ?, 'tester') RETURNING id",
+                    Long.class, TENANT, name, host);
+            assertThat(id).isNotNull();
+            return id;
+        }
+
+        /** 写租户的 cAdvisor 端口配置（直插 + 手动失效缓存，见类注释）。 */
+        private void 写cAdvisor端口(int port) {
+            jdbc.update("INSERT INTO core.sys_config "
+                            + "(tenant_id, config_key, config_value, value_type) "
+                            + "VALUES (?, 'nexora.monitor.cadvisor.port', ?, 'NUMBER') "
+                            + "ON CONFLICT (tenant_id, config_key) "
+                            + "DO UPDATE SET config_value = EXCLUDED.config_value",
+                    TENANT, String.valueOf(port));
+            redisTemplate.delete(CADVISOR_PORT_CACHE_KEY);
+        }
+
+        /** 起一个「两次抓取返回不同样本」的 cAdvisor 桩。 */
+        private void 起cAdvisor桩() throws IOException {
+            String first = 指标行("container_cpu_usage_seconds_total", "10.0")
+                    + 指标行("container_memory_usage_bytes", "500");
+            String second = 指标行("container_cpu_usage_seconds_total", "11.0")
+                    + 指标行("container_memory_usage_bytes", "600");
+            cadvisor = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            cadvisor.createContext("/metrics", exchange -> {
+                int n = cadvisorCalls.getAndIncrement();
+                byte[] bytes = (n == 0 ? first : second).getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, bytes.length);
+                exchange.getResponseBody().write(bytes);
+                exchange.close();
+            });
+            cadvisor.start();
+        }
+
+        /** 造一行 cAdvisor 指标（形状与真实输出一致）。 */
+        private static String 指标行(String family, String value) {
+            String id = "/docker/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            return family + "{id=\"" + id + "\",image=\"nginx:1.27\",name=\"web-1\"} " + value + "\n";
+        }
+
+        /** 占一个端口再放掉 —— 得到一个可以确定「没人监听」的端口号。 */
+        private static int 一个没人监听的端口() throws IOException {
+            HttpServer probe = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            probe.start();
+            int port = probe.getAddress().getPort();
+            probe.stop(0);
+            return port;
         }
     }
 
