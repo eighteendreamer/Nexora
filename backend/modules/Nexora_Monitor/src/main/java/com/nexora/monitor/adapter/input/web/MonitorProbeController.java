@@ -11,6 +11,7 @@ import com.nexora.monitor.application.ProbeQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -83,10 +85,15 @@ public class MonitorProbeController {
     /**
      * 新建探测项（端点 6，<strong>高危，需二次确认</strong>）。
      *
+     * <p>⚠️ <strong>201</strong>（不是 200）—— 平台约定：<strong>新建资源</strong>返回
+     * {@code 201 Created}（M03 / M06 / M07 / M08 的契约逐字如此；
+     * 2026-10-12 由新增的「改类型被拒」用例实测暴露本端点此前返回 200，已对齐）。
+     *
      * @param request 请求
      * @return 新建的探测项
      */
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     @RequiresPermission("monitor:probe:manage")
     @Operation(summary = "新建探测项（⚠️ 高危：会让平台出站请求该地址）")
     public Result<ProbeResponse> create(@Valid @RequestBody SaveProbeRequest request) {

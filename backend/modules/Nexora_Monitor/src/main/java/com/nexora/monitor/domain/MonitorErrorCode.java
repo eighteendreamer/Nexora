@@ -4,7 +4,7 @@ import com.nexora.core.common.exception.NexoraError;
 import org.springframework.http.HttpStatus;
 
 /**
- * Nexora_Monitor 的错误码（{@code 04-api-contract.md} §四，**18 个**）。
+ * Nexora_Monitor 的错误码（{@code 04-api-contract.md} §四，**19 个**）。
  *
  * <p>实现 {@link NexoraError} 而不是往 Core 的 {@code ErrorCode} 里堆 ——
  * 后者是<strong>平台级通用错误码</strong>，24 个模块的错误码堆进去会让 Core
@@ -62,6 +62,16 @@ public enum MonitorErrorCode implements NexoraError {
      */
     MONITOR_PROBE_TARGET_BLOCKED(
             "MONITOR_PROBE_TARGET_BLOCKED", "探测目标解析到内网地址，已拒绝", HttpStatus.BAD_REQUEST),
+    /**
+     * ⚠️⚠️ 请求试图**修改探测类型**（{@code kind}）。
+     *
+     * <p>{@code Probe} 的类注释逐字：「{@code kind} 不可变 —— 要换类型 = 新建探测 + 停用旧的」。
+     * ⚠️ 本码是 **2026-10-12 联调实测**补上的：此前接线层**收下 {@code kind} 但静默忽略**，
+     * 且会用<strong>旧 kind</strong> 校验新 target，报出「探测 URL 语法非法」
+     * 这种<strong>指向错误方向</strong>的消息（实测：HTTP→TCP 的编辑得到的就是它）。
+     */
+    MONITOR_PROBE_KIND_IMMUTABLE(
+            "MONITOR_PROBE_KIND_IMMUTABLE", "探测类型不可修改", HttpStatus.BAD_REQUEST),
 
     // ── 告警规则 ──────────────────────────────────────────────
     /** 规则不存在（或不属于本租户）。 */

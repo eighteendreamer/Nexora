@@ -122,6 +122,18 @@ public class ProbeCommandService {
                     MonitorErrorCode.MONITOR_VERSION_CONFLICT,
                     "探测项已被他人修改，请刷新后重试");
         }
+        // ⚠️⚠️ `kind` **不可变**（`Probe` 类注释逐字：「要换类型 = 新建探测 + 停用旧的」）——
+        //    这里**显式拒绝**，而不是忽略：
+        //    ① 静默丢掉一个「请求里给了」的字段会让调用方以为改成功了；
+        //    ② 更糟的是下面的 `probe.update(...)` 会**用旧 kind 校验新 target**，
+        //       报出「探测 URL 语法非法」这种**指向错误方向**的消息
+        //       —— 2026-10-12 联调实测：HTTP→TCP 的编辑得到的就是它（`00-scope` §9.1）。
+        if (!java.util.Objects.equals(command.kind(), probe.kind())) {
+            throw new NexoraException(
+                    MonitorErrorCode.MONITOR_PROBE_KIND_IMMUTABLE,
+                    "探测类型不可修改（当前 " + probe.kind() + "，请求 " + command.kind()
+                            + "）—— 请新建一条 " + command.kind() + " 探测项并停用旧的");
+        }
         String operator = operatorResolver.resolve();
         Instant now = Instant.now();
         probe.update(

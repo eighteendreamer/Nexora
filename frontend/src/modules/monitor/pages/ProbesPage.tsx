@@ -131,7 +131,14 @@ function ProbeFormDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label htmlFor="probe-kind">类型</Label>
-              <Select value={kind} onValueChange={(value) => setKind(value as ProbeKind)}>
+              {/* ⚠️ 编辑时禁用 —— `kind` 不可变（领域层逐字：换类型 = 新建 + 停用旧的）。
+                  禁用（而不是不渲染）：用户看得见「它现在是什么类型」，但改不了。
+                  后端会显式拒绝（400 MONITOR_PROBE_KIND_IMMUTABLE）—— 前端只是提前告知。 */}
+              <Select
+                value={kind}
+                disabled={probe !== null}
+                onValueChange={(value) => setKind(value as ProbeKind)}
+              >
                 <SelectTrigger id="probe-kind">
                   <SelectValue />
                 </SelectTrigger>
@@ -143,6 +150,9 @@ function ProbeFormDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {probe !== null && (
+                <p className="text-muted-foreground text-xs">类型不可修改，请新建一条并停用旧的</p>
+              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="probe-server">服务器（TCP / 端口探测必填）</Label>

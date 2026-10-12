@@ -287,7 +287,7 @@ $ command -v netstat → /usr/bin/netstat
 | 439 | ⚠️ **三个任务的顺序**：聚合 → 探测 → 求值（`06` §五） | 断言求值读到的是**本轮**的数据 |
 | 440 | ⚠️ **反例：求值在聚合之前跑** | 断言它读到的是**上一轮**的值（证明顺序是必须的） |
 
-### 4.5 API 状态码（用例 441–455）—— 18 个错误码
+### 4.5 API 状态码（用例 441–455）—— 19 个错误码
 
 | # | 用例 | 期望 |
 |---|---|---|
@@ -302,7 +302,7 @@ $ command -v netstat → /usr/bin/netstat
 | 449 | `MONITOR_SEVERITY_INVALID` | 400 |
 | 450 | `MONITOR_ALERT_NOT_FOUND` / `MONITOR_ALERT_STATE_INVALID` | 404 / 409 |
 | 451 | `MONITOR_METRIC_QUERY_INVALID` | 400 |
-| 452 | `MONITOR_VERSION_CONFLICT` | 409 |
+| 452 | `MONITOR_VERSION_CONFLICT` / ⚠️ **改探测类型**（`MONITOR_PROBE_KIND_IMMUTABLE`，2026-10-12 联调补） | 409 / 400 |
 | 453 | ⚠️ **高危缺 `confirmed`** | **428 `CONFIRMATION_REQUIRED`**（平台码，**不新造**） |
 | 454 | ⚠️ **端点 8（立即探测）即使失败也 200** | 200 + `success: false` |
 | 455 | ⚠️ **异常路径断言「<u>不是</u> 500」** | `MEMORY.md` 4.6：`@ExceptionHandler(Exception.class)` 会吃掉本该专属处理的异常 |
@@ -342,7 +342,7 @@ $ command -v netstat → /usr/bin/netstat
 | 475 | ⚠️ `monitor:*` 的权限点**恰好是那 4 个** | 「恰好」 |
 | 476 | ⚠️ `high_risk` **恰好**是 `probe:manage` 与 `rule:manage` | |
 | 477 | 权限点描述不含 markdown 标记 | 已有通用守卫 |
-| 478 | ⚠️ **错误码恰好是那 18 个** | 「恰好」 |
+| 478 | ⚠️ **错误码恰好是那 19 个** | 「恰好」 |
 | 479 | ⚠️ **错误码的 HTTP 状态与 `04` §四 一致** | 逐条 |
 | 480 | ⚠️ **`MetricKind` 恰好 15 个**，且与 `04` 的 `metric-kinds` 响应一致 | |
 | 481 | ⚠️ **`AlertState` 恰好 4 个** | |

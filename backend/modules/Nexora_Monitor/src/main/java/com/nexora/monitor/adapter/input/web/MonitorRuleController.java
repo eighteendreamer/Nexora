@@ -9,6 +9,7 @@ import com.nexora.monitor.application.AlertRuleCommandService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -71,10 +73,14 @@ public class MonitorRuleController {
     /**
      * 新建规则（端点 14，<strong>高危，需二次确认</strong>）。
      *
+     * <p>⚠️ <strong>201</strong>（不是 200）—— 平台约定：<strong>新建资源</strong>返回
+     * {@code 201 Created}（与 M03 / M06 / M07 / M08 一致；2026-10-12 对齐）。
+     *
      * @param request 请求
      * @return 新建的规则
      */
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     @RequiresPermission("monitor:rule:manage")
     @Operation(summary = "新建告警规则（⚠️ 高危：会静默改变告警行为）")
     public Result<AlertRuleResponse> create(@Valid @RequestBody SaveAlertRuleRequest request) {

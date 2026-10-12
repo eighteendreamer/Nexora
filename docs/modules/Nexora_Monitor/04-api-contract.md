@@ -12,6 +12,7 @@
 |---|---|
 | 前缀 | `/api/v1/monitor`（**统一前缀**，不做 `monitor-<资源>` 的散落命名） |
 | 信封 | `Result<T>`（`{code, message, data, traceId}`）—— **平台统一，本模块不另造** |
+| 新建 | **`201 Created`**（端点 6 / 14）—— ⚠️ 平台约定，M03 / M06 / M07 / M08 契约逐字如此。**2026-10-12 实测补**：本模块此前返回 200（漏加 `@ResponseStatus`），与约定不符，已对齐 |
 | 分页 | `PageResult<T>`（`{records, page, pageSize, total}`）—— ⚠️ 不是 `PageSlice`（内部类型） |
 | 租户 | 从**服务端上下文**取，**不接受客户端传 `tenantId`** |
 | 鉴权 | 走平台的权限拦截器（`@RequiresPermission`） |
@@ -70,6 +71,11 @@
 
 ⚠️ **没有 `DELETE`** —— 用 `enabled = false` 停用（`02-domain-model` §3.1；
 与 M20 的 `04` §六 同一条判据：删除会让历史行的引用悬空）。
+
+⚠️ **`kind` 不可修改**（`Probe` 类注释逐字：「要换类型 = 新建探测 + 停用旧的」）——
+请求里改 `kind` 会得到 **400 `MONITOR_PROBE_KIND_IMMUTABLE`**：
+**显式拒绝**，不是静默忽略（⚠️ 2026-10-12 联调实测：此前实现会收下 `kind` 却丢掉它，
+并用**旧 kind** 校验新 target，报出「探测 URL 语法非法」这种**指向错误方向**的消息）。
 
 ### 2.3 探测记录（**1 个**）
 
@@ -212,7 +218,7 @@ POST /api/v1/monitor/alerts/99/ack
 
 ---
 
-## 四、错误码清单（**`MonitorErrorCode`，18 个**）
+## 四、错误码清单（**`MonitorErrorCode`，19 个**）
 
 > ⚠️ 与 M20 同一条纪律：**不复用平台错误码去表达「方向不对」的语义**
 > （`MEMORY.md` 4.5）。⚠️ 也**不新造**平台已有的（`CONFIRMATION_REQUIRED` 走平台）。
@@ -237,6 +243,7 @@ POST /api/v1/monitor/alerts/99/ack
 | 16 | `MONITOR_ALERT_STATE_INVALID` | 409 | 状态机不允许的流转（`02` §5.2 的 4 条非法边） |
 | 17 | `MONITOR_METRIC_QUERY_INVALID` | 400 | `kind` 未知 / `dimension` 不适用 / `maxPoints` 与 `granularity` **同时给** / 时间范围非法 |
 | 18 | `MONITOR_VERSION_CONFLICT` | 409 | 乐观锁 |
+| 19 | `MONITOR_PROBE_KIND_IMMUTABLE` | 400 | ⚠️ 修改探测类型（`kind` 不可变 —— **显式拒绝**；2026-10-12 联调补） |
 
 ⚠️ **HTTP 状态的选取原则**（与 M20 一致）：400 = 请求本身不合法；
 404 = 不存在**或不属于本租户**（**刻意不区分**）；409 = 状态冲突。

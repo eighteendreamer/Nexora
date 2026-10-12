@@ -24,7 +24,7 @@ import org.springframework.http.MediaType;
  * M12 API 层集成测试（{@code 09-test-plan.md} §4.5）。
  *
  * <h2>⚠️⚠️ 本类覆盖的是「契约承诺的<u>状态码</u>」，而那是单测测不到的</h2>
- * <p>{@code 04-api-contract} §四 逐条承诺了 18 个错误码与 HTTP 状态码
+ * <p>{@code 04-api-contract} §四 逐条承诺了 19 个错误码与 HTTP 状态码
  * （400 / 401 / 403 / 404 / 409 / 428），而它们<strong>全都要经过真实的拦截器与异常处理器</strong>
  * 才成立 —— 单测直接调 Service 会<strong>绕过</strong>这两层（{@code MEMORY.md} 2.12）。
  *
@@ -205,6 +205,64 @@ class MonitorApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                             .content(规则请求体("怪规则", "NO_SUCH_SOURCE", null, null, null, null, true)))
                     .andExpect(status().isBadRequest())
                     .andExpect(status().is(not(500)));
+        }
+
+        @Test
+        @DisplayName("⚠️⚠️ 改探测项的**类型** → 400 `MONITOR_PROBE_KIND_IMMUTABLE`（显式拒绝，不是静默忽略）")
+        void 改探测类型被显式拒绝() throws Exception {
+            建立已登录会话(TENANT, "TENANT_OWNER");
+
+            // 带唯一后缀 —— 唯一索引 (租户,类型,服务器,目标) 会跨用例保留
+            String target = "https://example.com/e2e-" + System.nanoTime() + "/";
+
+            String created = perform(post(BASE + "/probes")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(探测请求体("HTTP", target, 60, 5000, true)))
+                    .andExpect(status().isCreated())
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+            long id = ((Number) com.jayway.jsonpath.JsonPath.read(created, "$.data.id")).longValue();
+            long version =
+                    ((Number) com.jayway.jsonpath.JsonPath.read(created, "$.data.version")).longValue();
+
+            // 改类型：HTTP → TCP（目标形态不同，最能暴露「用旧 kind 校验新 target」——
+            // 2026-10-12 联调实测此前得到的是「探测 URL 语法非法：8.8.8.8:53」）。
+            Map<String, Object> 改类型 = new java.util.LinkedHashMap<>();
+            改类型.put("serverId", 7L);
+            改类型.put("kind", "TCP");
+            改类型.put("target", "db.internal:5432");
+            改类型.put("intervalSeconds", 60);
+            改类型.put("timeoutMillis", 5000);
+            改类型.put("failureThreshold", 3);
+            改类型.put("enabled", true);
+            改类型.put("version", version);
+            改类型.put("confirmed", true);
+
+            perform(patch(BASE + "/probes/" + id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(toJson(改类型)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("MONITOR_PROBE_KIND_IMMUTABLE"))
+                    .andExpect(status().is(not(500)));
+
+            // 而**同类型的正常修改**仍然可用（别把正常路径一起挡掉）
+            Map<String, Object> 正常改 = new java.util.LinkedHashMap<>();
+            正常改.put("serverId", 7L);
+            正常改.put("kind", "HTTP");
+            正常改.put("target", target);
+            正常改.put("intervalSeconds", 120);
+            正常改.put("timeoutMillis", 5000);
+            正常改.put("failureThreshold", 5);
+            正常改.put("enabled", true);
+            正常改.put("version", version);
+            正常改.put("confirmed", true);
+
+            perform(patch(BASE + "/probes/" + id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(toJson(正常改)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.failureThreshold").value(5));
         }
     }
 
