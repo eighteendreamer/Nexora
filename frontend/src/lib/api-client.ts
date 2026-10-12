@@ -119,6 +119,28 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * 从错误对象里取业务码。
+ *
+ * ⚠️ 它是「**形状**」而不是某个模块的知识 —— M20 的通知展示与 M12 的监控展示
+ * 都要从 `ApiError`（或任意形状相近的错误）里取 `code`。
+ * 按「同一形状的家放在共享层」的纪律（`MEMORY.md` 1.8），
+ * 它随 `ApiError` 一起留在本文件，**各模块不再各写一份**。
+ *
+ * ⚠️ 不校验 `instanceof ApiError`：跨模块传递的错误、以及测试里的桩对象
+ * 都可能是形状相同但不是同一个类实例的对象。
+ *
+ * @param error 错误
+ * @returns 业务码；取不到时返回 `null`
+ */
+export function errorCodeOf(error: unknown): string | null {
+  if (typeof error !== "object" || error === null) {
+    return null;
+  }
+  const candidate = (error as { code?: unknown }).code;
+  return typeof candidate === "string" ? candidate : null;
+}
+
 /** 请求选项。 */
 export interface RequestOptions {
   /** 请求体，会被序列化为 JSON。 */

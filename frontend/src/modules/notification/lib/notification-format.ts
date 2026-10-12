@@ -8,6 +8,8 @@
  * 那会变成一次跨模块重构（`AGENTS.md`：不做无关重构、不污染 diff）。
  * ⚠️ 如实登记：这一处**存在多份实现**，将来若要统一，应作为独立任务。
  */
+import { errorCodeOf } from "@/lib/api-client";
+
 import type { NotificationChannel, NotificationStatus } from "../types";
 
 /** 乐观锁冲突（409）。 */
@@ -217,16 +219,6 @@ export function describeNotificationError(error: unknown): string {
   return "请求未能完成，请稍后重试。";
 }
 
-/**
- * 从错误对象里取业务码（`ApiError` 的形状）。
- *
- * @param error 错误
- * @returns 业务码；取不到时返回 `null`
- */
-export function errorCodeOf(error: unknown): string | null {
-  if (typeof error !== "object" || error === null) {
-    return null;
-  }
-  const candidate = (error as { code?: unknown }).code;
-  return typeof candidate === "string" ? candidate : null;
-}
+// ⚠️ `errorCodeOf` 已**上提**到 `@/lib/api-client`（`ApiError` 的家）——
+//    M12 的监控展示也需要同一形状，按「趁第 2 份还没写出来时上提」的纪律处理（`MEMORY.md` 1.8）。
+//    这里只保留 `describeNotificationError`（它才是**本模块**的知识）。

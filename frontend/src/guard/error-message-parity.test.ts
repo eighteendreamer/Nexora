@@ -50,11 +50,12 @@ import { describe, expect, it } from "vitest";
 
 import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
 import { REQUIREMENT_ERROR_MESSAGES } from "@/modules/requirement/types";
+import { MONITOR_ERROR_MESSAGES } from "@/modules/monitor/lib/monitor-error-messages";
 import { NOTIFICATION_ERROR_MESSAGES } from "@/modules/notification/lib/notification-format";
 import { TASK_ERROR_MESSAGES } from "@/modules/task/types";
 
 /** 参与比对的模块错误码前缀。平台级码（`FORBIDDEN` 等）不在内。 */
-const MODULE_PREFIXES = ["PROJECT_", "REQUIREMENT_", "TASK_", "NOTIFICATION_"];
+const MODULE_PREFIXES = ["PROJECT_", "REQUIREMENT_", "TASK_", "NOTIFICATION_", "MONITOR_"];
 
 /** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
 const BACKEND_ENUMS = [
@@ -62,6 +63,7 @@ const BACKEND_ENUMS = [
   "backend/modules/Nexora_Requirement/src/main/java/com/nexora/requirement/domain/RequirementErrorCode.java",
   "backend/modules/Nexora_Task/src/main/java/com/nexora/task/domain/TaskErrorCode.java",
   "backend/modules/Nexora_Notification/src/main/java/com/nexora/notification/domain/NotificationErrorCode.java",
+  "backend/modules/Nexora_Monitor/src/main/java/com/nexora/monitor/domain/MonitorErrorCode.java",
 ];
 
 /**
@@ -112,6 +114,7 @@ function collectFrontendMessages(): Map<string, string> {
     REQUIREMENT_ERROR_MESSAGES,
     TASK_ERROR_MESSAGES,
     NOTIFICATION_ERROR_MESSAGES,
+    MONITOR_ERROR_MESSAGES,
   ];
   for (const source of sources) {
     for (const [code, message] of Object.entries(source)) {
@@ -437,6 +440,42 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
   NOTIFICATION_PROVIDER_NOT_CONFIGURED: [
     "这个渠道还没有可用的 Provider。请先在「Provider」页配一个（启用 + 填凭据引用）。",
     "该渠道尚未配置可用的 Provider",
+  ],
+  // ── M12 Nexora_Monitor（2026-10-12 加入守卫）──────────────────────
+  // ⚠️ 前端文案在「后端事实」之外补「**然后我该做什么**」——
+  //    例如后端只说「探测目标解析到内网地址，已拒绝」，而用户需要知道
+  //    「这是 SSRF 防护，换公网地址」。
+  MONITOR_PROBE_TARGET_BLOCKED: [
+    "目标解析到内网 / 回环 / 链路本地地址，平台不会向内网发起探测（SSRF 防护）。请改用公网可达的地址。",
+    "探测目标解析到内网地址，已拒绝",
+  ],
+  MONITOR_PROBE_TARGET_DUPLICATE: [
+    "同一类型、同一目标的探测已存在。到列表里找到它改，而不是新建第二条 —— 重复的探测会让同一目标被探测两次。",
+    "该探测目标已存在",
+  ],
+  MONITOR_PROBE_TIMEOUT_INVALID: [
+    "超时必须短于探测间隔：否则上一轮还没结束，下一轮就开始了。",
+    "超时必须短于探测间隔",
+  ],
+  MONITOR_PROBE_SERVER_REQUIRED: [
+    "TCP / PORT 探测必须指定服务器（HTTP 可以不填 —— 它探的就是那个地址本身）。",
+    "该类型的探测必须指定服务器",
+  ],
+  MONITOR_RULE_SOURCE_MISMATCH: [
+    "规则的「来源」与条件字段对不上：指标规则只填指标 + 比较符 + 阈值，探测规则只填探测项。",
+    "规则类型与它的条件字段不匹配",
+  ],
+  MONITOR_RULE_CHANNEL_INVALID: [
+    "通知渠道不能为空、也不能重复。渠道名以通知模块的 Provider 为准。",
+    "通知渠道非法（不能为空，也不能重复）",
+  ],
+  MONITOR_METRIC_QUERY_INVALID: [
+    "指标查询参数不对：maxPoints 与 granularity 只能给一个；按维度的指标必须给 dimension。",
+    "指标查询参数非法",
+  ],
+  MONITOR_VERSION_CONFLICT: [
+    "这条记录已被他人修改，你的操作尚未生效。请刷新后重试。",
+    "记录已被他人修改，请刷新后重试",
   ],
 };
 
