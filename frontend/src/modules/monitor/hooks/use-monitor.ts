@@ -255,3 +255,32 @@ export function useSaveRule() {
 
 /** 分页查询参数的转发类型（供页面使用，避免直接依赖 `api.ts` 的内部类型）。 */
 export type { MetricSeriesQuery, PageQuery };
+
+/** 容器指标的 `staleTime`：**短** —— 它是实时读数，但一次拉取要 2 秒。 */
+const CONTAINER_LIVE_STALE_MS = 15_000;
+
+/**
+ * 容器实时指标（端点 15）。
+ *
+ * ## ⚠️ 返回的是**完整信封**而不是 `data`
+ *
+ * 后端在 cAdvisor 不可达时返回 **200 + 空列表 + `degradations`** ——
+ * 页面**必须**拿到 `degradations` 才能区分「未部署 cAdvisor」与「这台机器没有容器」。
+ *
+ * ## ⚠️ `staleTime` 取 15 秒（不是聚合周期的 60 秒）
+ *
+ * 它与指标序列**不同**：容器指标是**实时抓取**（不落库、没有聚合周期），
+ * 但一次拉取要 2 秒（后端抓两次算速率）——
+ * `staleTime` 太短会让「切走再切回」都触发一次 2 秒的请求。
+ * 页面提供**手动刷新**按钮，用户要「现在的最新」时点它。
+ *
+ * @param serverId 服务器标识（`null` = 还没选，不发请求）
+ */
+export function useContainerMetrics(serverId: number | null) {
+  return useQuery({
+    queryKey: monitorKeys.containers(serverId ?? 0),
+    queryFn: () => monitorApi.containers(serverId as number),
+    enabled: serverId !== null,
+    staleTime: CONTAINER_LIVE_STALE_MS,
+  });
+}

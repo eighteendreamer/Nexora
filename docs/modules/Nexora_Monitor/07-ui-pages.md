@@ -16,7 +16,7 @@
 | 3 | **Network** | ⚠️ **标签**（不是页面） | `/monitor/servers/:id` 的标签 | 见 §三 |
 | 4 | **Traffic** | ⚠️ **标签**（不是页面） | 同上（§42 的展示档位挂这里） | 见 §三 |
 | 5 | Applications | ✅ **页面**（列表 + 详情） | `/monitor/applications` / `:id` | 探测项与探测记录 |
-| 6 | **Containers** | ⚠️ **页面待做**（后端已就绪） | `/monitor/containers` | ✅ 来源已定（cAdvisor，`00-scope` D5 / §9.4）—— ⚠️ **前端未实现**（§9.5 第 1 条）；接口是 `GET /monitor/servers/{id}/containers`（契约 §2.6） |
+| 6 | **Containers** | ✅ **页面**（已实现，2026-10-12） | `/monitor/containers` | 容器实时指标（cAdvisor，`00-scope` D5）；接口 `GET /monitor/servers/{id}/containers`（契约 §2.6） |
 | 7 | Alerts | ✅ **页面** | `/monitor/alerts` | |
 | 8 | Rules | ✅ **页面** | `/monitor/rules` | |
 
@@ -29,7 +29,7 @@
 
 ---
 
-## 二、页面清单（**6 个**，其中 1 个暂缓）
+## 二、页面清单（**6 个**）
 
 | # | 路由 | 页面 | 权限 | 说明 |
 |---|---|---|---|---|
@@ -39,10 +39,32 @@
 | 4 | `/monitor/applications/:id` | 探测详情 | `monitor:view` | 探测记录 + 可用率 |
 | 5 | `/monitor/alerts` | Alerts | `monitor:view` | 按状态 / 级别过滤；**确认**与**静默**两个动作 |
 | 6 | `/monitor/rules` | Rules | `monitor:view` | 规则增改（高危 → 二次确认） |
-| — | `/monitor/containers` | Containers | — | ⚠️ **待做**（后端已就绪；接口见契约 §2.6） |
+| 7 | `/monitor/containers` | Containers | `monitor:view` | ✅ 已实现（2026-10-12）：服务器下拉 + 实时指标表 + 手动刷新 |
 
 ⚠️ **菜单归属**：`/monitor` 归**侧栏的「运维」段落**（与 M10 的 `/servers`、M11 的 `/resources` 同段），
 `order: 130`（**读自** `application.yml` 的 `nexora.modules.monitor.order`）。
+
+### 2.1 ⚠️⚠️ 侧栏注册 **5** 项（2026-10-12 修掉一个真实缺口）
+
+**发现**：此前 `navItems` 只有 `/monitor` **一项** —— 而
+`/monitor/applications`、`/monitor/alerts`、`/monitor/rules`（及后来的 `/monitor/containers`）
+**没有任何界面入口**（只能手敲 URL）。⚠️ 这是「**交付了但不可用**」的一族
+（`MEMORY.md` 2.19）：页面都在、e2e 也全绿（它用**直接跳转 URL** 掩盖了缺口），
+而**真实用户找不到**。
+
+**修法**：按 M05/M04/M11 的既有机制（`navItems` 可以有多项）逐页注册：
+`监控 / 容器监控 / 应用探测 / 监控告警 / 告警规则`（`module.test.ts` 用「恰好 5 项」钉住）。
+
+⚠️ **判据（写进 `routes.tsx` 的注释）：加页面必须同时加一条 `navItems`** ——
+否则「这个页面**怎么被进入**」在评审里**没有落点**。
+
+### 2.2 ⚠️ 容器页的两条硬要求（实现时逐条落地）
+
+1. ⚠️⚠️ **「两种空」必须分得开**：`degradations` 含 `MONITOR_CADVISOR_UNAVAILABLE` →
+   **降级提示**（文案来自后端 `hint`）+ 列表区「未取得容器列表（见上方说明）」；
+   `degradations` 为空且列表空 → 「这台服务器上没有容器」。**两句不同的话** ——
+   合成一句会让「**没部署 cAdvisor**」被读成「这台机器很干净」；
+2. ⚠️ **速率 `null` → 「—」不许补 0**；**CPU% 是单核百分比**（列头标明口径，可超 100）。
 
 ---
 
@@ -177,9 +199,9 @@ M20 把「偏好设置」做成**对话框**（而不是页面），也是「**�
 
 ## 七、下一步
 
-1. ⚠️ **`/monitor/containers` 页面**（后端已就绪 —— 见契约 §2.6 与 `00-scope` §9.4/§9.5）；
-   ⚠️ 页面必须处理**两种空**：`degradations` 非空 = 「未部署 cAdvisor」（提示 + 说明），
-   `degradations` 为空且列表空 = 「这台服务器没有容器」——**两者不能显示同一句话**；
-   ⚠️ 速率字段 `null` 渲染成「—」（**不许补 0**）；CPU% 是**单核百分比**（可超 100，说明口径）；
-2. **§三（Network / Traffic 定为标签）待你确认**；
-3. 写 `08-reference-projects.md` / `09-test-plan.md`。
+1. ✅ **`/monitor/containers` 页面已交付**（2026-10-12；两条硬要求见 §2.2，
+   浏览器级证据：e2e 的 `containers` 阶段 6/6 —— 真实桩数据 + 降级两种空）；
+2. ⚠️ **页面级测试的其余落点**（`09-test-plan` §七 的 496–515 大多由 e2e 覆盖，
+   未全部落成 vitest —— 已如实登记进 `PROGRESS`）；
+3. **§三（Network / Traffic 定为标签）待你确认**；
+4. 写 `08-reference-projects.md`。

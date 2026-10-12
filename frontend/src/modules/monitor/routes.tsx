@@ -5,23 +5,24 @@
  * |---|---|---|
  * | `/monitor` | `monitor:view` | 总览（服务器卡片 + 告警计数） |
  * | `/monitor/servers/:id` | `monitor:view` | 服务器指标（⚠️ 三标签：Metrics / Network / Traffic） |
+ * | `/monitor/containers` | `monitor:view` | 容器监控（实时 cAdvisor；`00-scope` D5） |
  * | `/monitor/applications` | `monitor:view` | 探测项列表 |
  * | `/monitor/applications/:id` | `monitor:view` | 探测详情（记录 + 可用率） |
  * | `/monitor/alerts` | `monitor:view` | 告警（确认 / 静默） |
  * | `/monitor/rules` | `monitor:view` | 规则 |
  *
- * ## ⚠️ 六条路由**共用同一个权限点**（`monitor:view`）
+ * ## ⚠️ 七条路由**共用同一个权限点**（`monitor:view`）
  *
- * 与 M11 同形 —— 本模块的这 6 页都是「看」，读权限**就是一个**。
+ * 与 M11 同形 —— 本模块的这 7 页都是「看」，读权限**就是一个**。
  * ⚠️ 但**页面内的按钮**各有自己的权限点（探测项是 `monitor:probe:manage`、
  * 规则是 `monitor:rule:manage`、告警动作是 `monitor:alert:handle`），
  * 由 `Can` **逐按钮**判定（`07-ui-pages` §四）。
  *
- * ## ⚠️⚠️ 没有 `/monitor/containers`
+ * ## ⚠️ 每个页面都要在 `module.ts` 的 `navItems` 里**有入口**
  *
- * 容器监控的**数据来源**（`D5`）用户已拍板为 **cAdvisor**，但**尚未接入** ——
- * 因此本文件**不注册**那条路由（注册了会得到一个永远空白的页面，
- * 而用户会以为「容器监控坏了」）。
+ * 2026-10-12 修掉的真实缺口：此前 4 个子页面**没有任何界面入口**（只能手敲 URL）——
+ * 「交付了但不可用」的一族（`MEMORY.md` 2.19），而 e2e 用直接跳转 URL **掩盖**了它。
+ * → 加页面时**同时**加一条 `navItems`。
  *
  * ## ⚠️ Network / Traffic 是**标签**，不是页面
  *
@@ -37,6 +38,7 @@ import { Route } from "react-router-dom";
 import { RequirePermission } from "@/app/permissions/RequirePermission";
 
 import { AlertsPage } from "./pages/AlertsPage";
+import { ContainersPage } from "./pages/ContainersPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ProbeDetailPage } from "./pages/ProbeDetailPage";
 import { ProbesPage } from "./pages/ProbesPage";
@@ -60,6 +62,14 @@ export const monitorRoutes = (
       element={
         <RequirePermission permission={MONITOR_PERMISSIONS.VIEW}>
           <ServerMetricsPage />
+        </RequirePermission>
+      }
+    />
+    <Route
+      path="/monitor/containers"
+      element={
+        <RequirePermission permission={MONITOR_PERMISSIONS.VIEW}>
+          <ContainersPage />
         </RequirePermission>
       }
     />

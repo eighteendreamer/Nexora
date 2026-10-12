@@ -37,4 +37,7 @@ export const monitorKeys = {
 
   /** 规则列表。 */
   rules: (page: number, pageSize: number) => [...monitorKeys.all, "rules", page, pageSize] as const,
+
+  /** 容器指标（⚠️ `serverId` 进 key —— 否则切服务器会拿到上一台的结果）。 */
+  containers: (serverId: number) => [...monitorKeys.all, "containers", serverId] as const,
 };

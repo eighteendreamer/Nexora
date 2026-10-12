@@ -98,3 +98,66 @@ export function formatRelative(iso: string | null | undefined, nowMs: number = D
   }
   return `${Math.floor(seconds / 86400)} 天前`;
 }
+
+/**
+ * 格式化百分比（容器 CPU 使用率等）。
+ *
+ * ⚠️⚠️ `null` / `NaN` → `"—"`（**不是 `0%`**）：容器的速率字段是**两个抓取点的差分**，
+ * 「采不到 / 计数器重置」与「真的是 0%」必须分得开 ——
+ * 补 0 会把「采不到」说成「容器空闲」（与 `formatDateTime` 同一条判据）。
+ *
+ * ⚠️ 容器的 CPU 是**单核百分比**（与 `docker stats` 同口径）——
+ * 多核容器可超 100%，调用方在列头标明口径，本函数不做截断。
+ *
+ * @param value  百分比数值（可为 `null`）
+ * @param digits 小数位（默认 1）
+ * @returns 展示串
+ */
+export function formatPercent(value: number | null | undefined, digits = 1): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return "—";
+  }
+  return `${value.toFixed(digits)}%`;
+}
+
+/**
+ * 格式化字节数。
+ *
+ * ⚠️ 与 M10 的 `server-format.formatBytes` **同一口径**（`B` / `KiB` / … / `TiB`，1 位小数）——
+ * 但**本模块自己一份**：与 `formatDateTime` 同一条「既有约定」（各模块一份，不当场做跨模块重构）。
+ * ⚠️ 如实登记：这一处**存在多份实现**，将来若要统一，应作为独立任务。
+ *
+ * @param bytes 字节数（可为 `null`）
+ * @returns 展示串（`null` / `NaN` → `"—"`）
+ */
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || Number.isNaN(bytes)) {
+    return "—";
+  }
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let value = bytes / 1024;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return `${value.toFixed(1)} ${units[index]}`;
+}
+
+/**
+ * 格式化每秒字节速率（容器的网络 / 磁盘 IO）。
+ *
+ * ⚠️ `null` → `"—"`（不可得）；`0` → `"0 B/s"`（真的是零流量）—— 两者必须分得开。
+ *
+ * @param value 每秒字节数（可为 `null`）
+ * @returns 形如 `1.2 MiB/s`
+ */
+export function formatBytesPerSecond(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) {
+    return "—";
+  }
+  return `${formatBytes(value)}/s`;
+}

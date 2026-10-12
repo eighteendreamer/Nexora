@@ -158,3 +158,37 @@ export interface AlertRule {
   enabled: boolean;
   version: number;
 }
+
+/**
+ * 一个容器的实时指标快照（端点 15，`04-api-contract` §2.6）。
+ *
+ * ## ⚠️⚠️ `null` = 「不可得」，**不是 0**
+ *
+ * 速率类字段来自**两个抓取点的差分**，以下情形为 `null`：
+ * 第二个抓取点缺该容器的该族指标 / **计数器重置**（容器重启）/ 第二次抓取失败。
+ * ⚠️ 渲染时**必须**给「—」—— 补 0 会把「采不到」说成「容器空闲」。
+ */
+export interface ContainerMetric {
+  /** 64 位十六进制容器 id；⚠️ 提取不到时为 `null`。 */
+  containerId: string | null;
+  /** Docker 容器名（显示键）。 */
+  name: string;
+  image: string;
+  /** ⚠️ **单核百分比**（与 `docker stats` 同口径）—— 多核容器可超 100；`null` = 不可得。 */
+  cpuPercent: number | null;
+  memoryUsedBytes: number | null;
+  /** ⚠️ `null` = **未设上限**或不得而知（cAdvisor 用 int64 哨兵表示无上限）。 */
+  memoryLimitBytes: number | null;
+  networkRxBytesPerSecond: number | null;
+  networkTxBytesPerSecond: number | null;
+  diskReadBytesPerSecond: number | null;
+  diskWriteBytesPerSecond: number | null;
+  /** ⚠️ **`0` 是真实值**（cAdvisor 缺 `restartcount` 标签 = 0 次，不是「未知」）。 */
+  restartCount: number;
+}
+
+/** 容器指标响应（端点 15 的 `data`；`degradations` 在信封上）。 */
+export interface ContainerMetrics {
+  /** ⚠️ 空列表有两种含义，**看 `degradations`**：未部署 cAdvisor / 这台机器没有容器。 */
+  containers: ContainerMetric[];
+}

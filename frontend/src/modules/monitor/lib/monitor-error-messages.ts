@@ -16,7 +16,7 @@
  * 两侧的快照都被钉住：任一侧改动（后端改文案 / 前端改副本）都会让守卫失败。
  * **这正是 O-33 要防的「后端改了、界面没改」。**
  */
-import { errorCodeOf } from "@/lib/api-client";
+import { errorCodeOf, type Degradation } from "@/lib/api-client";
 
 /** SSRF 防护拒绝（400）。 */
 export const MONITOR_PROBE_TARGET_BLOCKED = "MONITOR_PROBE_TARGET_BLOCKED";
@@ -38,6 +38,9 @@ export const MONITOR_RULE_CHANNEL_INVALID = "MONITOR_RULE_CHANNEL_INVALID";
 
 /** 指标查询参数非法（400）。 */
 export const MONITOR_METRIC_QUERY_INVALID = "MONITOR_METRIC_QUERY_INVALID";
+
+/** 服务器不存在或不属于本租户（404，容器端点的前置）。 */
+export const MONITOR_SERVER_NOT_FOUND = "MONITOR_SERVER_NOT_FOUND";
 
 /** 乐观锁冲突（409）。 */
 export const MONITOR_VERSION_CONFLICT = "MONITOR_VERSION_CONFLICT";
@@ -63,6 +66,7 @@ export const MONITOR_ERROR_MESSAGES: Record<string, string> = {
   [MONITOR_METRIC_QUERY_INVALID]:
     "指标查询参数不对：maxPoints 与 granularity 只能给一个；按维度的指标必须给 dimension。",
   [MONITOR_VERSION_CONFLICT]: "这条记录已被他人修改，你的操作尚未生效。请刷新后重试。",
+  [MONITOR_SERVER_NOT_FOUND]: "服务器不存在，或它不属于当前租户。请回到总览重新选择一台。",
 };
 
 /**
@@ -86,4 +90,36 @@ export function describeMonitorError(error: unknown): string {
     return error.message;
   }
   return "请求未能完成，请稍后重试。";
+}
+
+/** 容器页用到的降级标识（与后端 `ContainerQueryService` 的 `impact` 一致）。 */
+export const MONITOR_CADVISOR_UNAVAILABLE_IMPACT = "MONITOR_CADVISOR_UNAVAILABLE";
+
+/**
+ * 把「容器页用到的那条降级」转成展示文案。
+ *
+ * ## ⚠️ 只认**本页用到**的 impact（不是「有降级就提示」）
+ *
+ * 与 M06 `DegradationNotice` 的约定一致：**只提示当前页面用到的降级项** ——
+ * 后端将来给别的端点加的降级不该在这个页面上弹出来
+ * （用户会去找一个与本页无关的问题）。不认识的 impact **静默跳过**，
+ * 那属于「别的页面 / 将来的功能」，不是本页的缺口。
+ *
+ * ## ⚠️ 反馈的是**稳定标识**（`impact`），不是文案
+ *
+ * 后端提示词（`hint`）变了不影响本函数是否命中 —— 判据是 `impact === "MONITOR_CADVISOR_UNAVAILABLE"`。
+ *
+ * @param degradations 信封上的降级记录（可能 `undefined` / 空）
+ * @returns 文案；没有相关降级时 `null`
+ */
+export function describeCadvisorDegradation(
+  degradations: readonly Degradation[] | undefined | null,
+): string | null {
+  const found = degradations?.find(
+    (degradation) => degradation.impact === MONITOR_CADVISOR_UNAVAILABLE_IMPACT,
+  );
+  if (!found) {
+    return null;
+  }
+  return found.hint ?? "在这台服务器上读取 cAdvisor 失败 —— 请确认已部署 cAdvisor 且端口可访问。";
 }

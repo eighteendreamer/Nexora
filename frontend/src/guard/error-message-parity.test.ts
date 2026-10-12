@@ -477,6 +477,10 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
     "这条记录已被他人修改，你的操作尚未生效。请刷新后重试。",
     "记录已被他人修改，请刷新后重试",
   ],
+  MONITOR_SERVER_NOT_FOUND: [
+    "服务器不存在，或它不属于当前租户。请回到总览重新选择一台。",
+    "服务器不存在或不属于本租户",
+  ],
 };
 
 /**

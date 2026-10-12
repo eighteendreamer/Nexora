@@ -32,6 +32,7 @@ import type {
   AlertRule,
   AlertSeverity,
   AlertState,
+  ContainerMetrics,
   Granularity,
   LatestSample,
   MetricKindInfo,
@@ -177,4 +178,23 @@ export const monitorApi = {
   /** `PATCH`：修改规则（⚠️ 高危，需 `confirmed`）。 */
   updateRule: (id: number, body: Record<string, unknown>) =>
     api.patch<AlertRule>(`/monitor/rules/${id}`, { body }),
+
+  // ── 容器（1 个）────────────────────────────────────────────────
+
+  /**
+   * 端点 15：容器实时指标（cAdvisor）。
+   *
+   * ## ⚠️ 用 `getEnvelope` 而不是 `get`
+   *
+   * 后端在 **cAdvisor 不可达时返回 200 + 空列表 + `degradations`** ——
+   * 调用方**必须**拿到 `degradations` 才能区分「未部署 cAdvisor」与「这台机器没有容器」。
+   * 用 `get` 会把前者的空列表**伪装成**后者（而那是**静默**的）。
+   *
+   * ⚠️ 它也是本模块**唯一**「实时抓取」的读端点 —— 一次调用约 2 秒（后端抓两次算速率）。
+   *
+   * @param serverId 服务器标识
+   * @returns 完整信封（`data.containers` + `degradations`）
+   */
+  containers: (serverId: number) =>
+    api.getEnvelope<ContainerMetrics>(`/monitor/servers/${serverId}/containers`),
 };
