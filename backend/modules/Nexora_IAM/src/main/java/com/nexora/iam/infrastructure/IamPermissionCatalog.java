@@ -128,7 +128,25 @@ public final class IamPermissionCatalog {
                     new PermissionPoint("notification:send", "手动发一条通知（运维/调试）", false),
                     new PermissionPoint("notification:template:manage", "模板与工作流的增删改", false),
                     new PermissionPoint("notification:provider:manage", "配置投递 Provider（等于改投递目标）", true),
-                    new PermissionPoint("notification:preference", "修改自己的通知偏好", false));
+                    new PermissionPoint("notification:preference", "修改自己的通知偏好", false),
+                    // ── M12 Nexora_Monitor（监控）─────────────────────────
+                    //
+                    // ⚠️ 与 M11/M19/M20 同一坑：这里列一遍是为了让 `high_risk` 准确 ——
+                    //   自动扫描只会给 false 与占位描述。
+                    // ⚠️ **两个 highRisk**：
+                    //   ① `monitor:probe:manage` —— 它让平台**出站请求用户给的地址**
+                    //      （SSRF 面：`OutboundAddressPolicy` 拦的是**地址**，
+                    //       而「谁能发起出站请求」本身也要收紧；且探测是对目标的一次访问，
+                    //       可能被目标方视为扫描）；
+                    //   ② `monitor:rule:manage` —— 改一条规则会**静默改变告警行为**，
+                    //      「以为它在盯着」而实际没有，是**最坏的一类错误**。
+                    // ⚠️ `monitor:alert:handle` **不是** highRisk，但它**要做成权限点**
+                    //    （不是固有能力）—— 见 Nexora_Monitor/05-permission-matrix.md §1.4。
+                    new PermissionPoint("monitor:view", "查看总览 / 指标 / 探测项 / 告警 / 规则", false),
+                    new PermissionPoint(
+                            "monitor:probe:manage", "探测项的增改 + 立即探测一次（会让平台出站请求）", true),
+                    new PermissionPoint("monitor:rule:manage", "告警规则的增改（会静默改变告警行为）", true),
+                    new PermissionPoint("monitor:alert:handle", "确认 / 静默告警", false));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -176,7 +194,13 @@ public final class IamPermissionCatalog {
                     // M20 Nexora_Notification 交付时新增：
                     // ⚠️ 与上面 storage: 同一坑 —— 这一处漏掉**不报错**，
                     //   只表现为「租户所有者/管理员进不去通知管理页、所有管理接口 403」。
-                    "notification:");
+                    "notification:",
+                    // M12 Nexora_Monitor 交付时新增（Nexora_Monitor/05-permission-matrix.md §2.1）：
+                    // ⚠️ 与 storage:/notification: 同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去监控页、所有接口 403」，且无从排查。
+                    // ⚠️ 监控是**运维域**，与研发域（project:/requirement:/task:/testcase:）
+                    //   并列而不重叠。
+                    "monitor:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -237,7 +261,10 @@ public final class IamPermissionCatalog {
                                     // M20 Nexora_Notification 交付时新增：
                                     // ⚠️ 漏掉这一处**会主动报错** —— IamPermissionCatalogTest
                                     //    的「平台管理员持有全部已注册权限点」直接红
-                                    "notification:")),
+                                    // M12 Nexora_Monitor 交付时新增：
+                                    // ⚠️ 漏掉这一处**会主动报错** —— IamPermissionCatalogTest
+                                    //    的「平台管理员持有全部已注册权限点」直接红
+                                    "monitor:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",
@@ -305,7 +332,16 @@ public final class IamPermissionCatalog {
                                     //   改了投递目标之后，**平台上所有邮件都会流到攻击者那里**，
                                     //   而界面上看起来什么都没变。
                                     // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
-                                    "notification:preference")),
+                                    // M12 Nexora_Monitor 交付时新增（Nexora_Monitor/05-permission-matrix.md §2.2）：
+                                    // ⚠️⚠️ **只给 monitor:view** —— **绝不能给 "monitor:" 前缀**：
+                                    //   给前缀会让普通成员默认获得 monitor:probe:manage
+                                    //   （**让平台出站请求任意地址** —— 等于把普通成员变成一个扫描器）
+                                    //   与 monitor:rule:manage（**静默改掉告警行为**）。
+                                    //   ⚠️ 与 M20 **刻意不同**：M20 的 view 不给普通成员
+                                    //   （通知管理是管理面），而**监控数据是「租户的服务器状态」**，
+                                    //   普通成员看得见是合理的（`server:view` 也给了他们）。
+                                    // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
+                                    "monitor:view")),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
                             "企业所有者",
