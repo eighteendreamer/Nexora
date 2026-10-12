@@ -2,6 +2,7 @@ import type { ComponentType, ReactElement } from "react";
 
 import { auditModule } from "@/modules/audit/module";
 import { iamModule } from "@/modules/iam/module";
+import { logModule } from "@/modules/log/module";
 import { monitorModule } from "@/modules/monitor/module";
 import { notificationModule } from "@/modules/notification/module";
 import { organizationModule } from "@/modules/organization/module";
@@ -122,6 +123,7 @@ export const REGISTERED_MODULES: FrontendModule[] = [
   serverModule,
   resourceModule,
   monitorModule,
+  logModule,
   notificationModule,
 ];
 

@@ -15,6 +15,7 @@ import { notificationRoutes } from "@/modules/notification/routes";
 import { invitationRoute, organizationRoutes } from "@/modules/organization/routes";
 import { projectRoutes } from "@/modules/project/routes";
 import { requirementRoutes } from "@/modules/requirement/routes";
+import { logRoutes } from "@/modules/log/routes";
 import { monitorRoutes } from "@/modules/monitor/routes";
 import { resourceRoutes } from "@/modules/resource/routes";
 import { serverRoutes } from "@/modules/server/routes";
@@ -84,6 +85,7 @@ function AuthenticatedApp() {
             {testcaseRoutes}
             {serverRoutes}
             {resourceRoutes}
+            {logRoutes}
             {monitorRoutes}
             {notificationRoutes}
             <Route

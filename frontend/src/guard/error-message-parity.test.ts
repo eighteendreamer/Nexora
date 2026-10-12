@@ -48,6 +48,7 @@ import process from "node:process";
 
 import { describe, expect, it } from "vitest";
 
+import { LOG_ERROR_MESSAGES } from "@/modules/log/lib/log-error-messages";
 import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
 import { REQUIREMENT_ERROR_MESSAGES } from "@/modules/requirement/types";
 import { MONITOR_ERROR_MESSAGES } from "@/modules/monitor/lib/monitor-error-messages";
@@ -55,7 +56,7 @@ import { NOTIFICATION_ERROR_MESSAGES } from "@/modules/notification/lib/notifica
 import { TASK_ERROR_MESSAGES } from "@/modules/task/types";
 
 /** 参与比对的模块错误码前缀。平台级码（`FORBIDDEN` 等）不在内。 */
-const MODULE_PREFIXES = ["PROJECT_", "REQUIREMENT_", "TASK_", "NOTIFICATION_", "MONITOR_"];
+const MODULE_PREFIXES = ["PROJECT_", "REQUIREMENT_", "TASK_", "NOTIFICATION_", "MONITOR_", "LOG_"];
 
 /** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
 const BACKEND_ENUMS = [
@@ -64,6 +65,7 @@ const BACKEND_ENUMS = [
   "backend/modules/Nexora_Task/src/main/java/com/nexora/task/domain/TaskErrorCode.java",
   "backend/modules/Nexora_Notification/src/main/java/com/nexora/notification/domain/NotificationErrorCode.java",
   "backend/modules/Nexora_Monitor/src/main/java/com/nexora/monitor/domain/MonitorErrorCode.java",
+  "backend/modules/Nexora_Log/src/main/java/com/nexora/log/domain/LogErrorCode.java",
 ];
 
 /**
@@ -115,6 +117,7 @@ function collectFrontendMessages(): Map<string, string> {
     TASK_ERROR_MESSAGES,
     NOTIFICATION_ERROR_MESSAGES,
     MONITOR_ERROR_MESSAGES,
+    LOG_ERROR_MESSAGES,
   ];
   for (const source of sources) {
     for (const [code, message] of Object.entries(source)) {
@@ -480,6 +483,54 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
   MONITOR_SERVER_NOT_FOUND: [
     "服务器不存在，或它不属于当前租户。请回到总览重新选择一台。",
     "服务器不存在或不属于本租户",
+  ],
+  // ── M13 Nexora_Log（2026-10-13 加入守卫）────────────────────────
+  // ⚠️ 与 M12 同款：前端文案在「后端事实」之外补「**然后我该做什么**」——
+  //    例如后端只说「日志类型不可修改」，而用户需要知道答案是
+  //    「新建一条并停用旧的」。
+  LOG_SOURCE_KIND_IMMUTABLE: [
+    "日志类型不可修改：换类型 = 新建一条源并停用旧的 —— 请「新建」而不是改这条。",
+    "日志类型不可修改（请新建一条并停用旧的）",
+  ],
+  LOG_SOURCE_KIND_MISMATCH: [
+    "按类型恰好填一个：SYSTEMD 填系统单元名、FILE 填绝对路径、DOCKER 填容器名；其余两个留空。",
+    "日志类型与配置字段不匹配（按类型恰好填一个）",
+  ],
+  LOG_SOURCE_TARGET_INVALID: [
+    "目标参数不合法：单元名只允许字母数字与 @ . _ -；路径必须是绝对路径且不含换行；容器名首字符不能是 -。",
+    "日志源的目标参数非法",
+  ],
+  LOG_SOURCE_NAME_DUPLICATE: [
+    "这台服务器上已经有同名的源了 —— 到列表里找到它改，而不是新建第二条。",
+    "同一服务器内已存在同名日志源",
+  ],
+  LOG_SOURCE_INTERVAL_INVALID: [
+    "采集间隔必须在 30 到 3600 秒之间：更密会造成 SSH 风暴，更疏基本没有意义。",
+    "采集间隔必须在 30 到 3600 秒之间",
+  ],
+  LOG_RULE_CONDITION_MISMATCH: [
+    "条件与模式不匹配：「日志条数」不需要匹配模式；「关键字 / 正则」必须填写。",
+    "条件类型与匹配模式不匹配（VOLUME 不需要模式）",
+  ],
+  LOG_RULE_PATTERN_INVALID: [
+    "正则写错了（编译失败）：存进去会让每一次评估都失败 —— 请先在本地验证正则。",
+    "匹配模式非法（正则编译失败或超长）",
+  ],
+  LOG_RULE_PARAM_INVALID: [
+    "规则参数越界：回看窗口 60–3600 秒、阈值 1–100000、冷却 0–1440 分钟。",
+    "规则参数越界（窗口 60–3600 秒 / 阈值 1–100000 / 冷却 0–1440 分）",
+  ],
+  LOG_RULE_CHANNEL_INVALID: [
+    "通知渠道不能为空、不能重复、单个不超过 16 字符。",
+    "通知渠道非法（不能为空、不能重复、单个不超过 16 字符）",
+  ],
+  LOG_QUERY_INVALID: [
+    "查询参数不对：时间区间跨度超出上限时请缩小范围；起始时间不能晚于结束时间。",
+    "查询参数非法（时间区间或条数上限）",
+  ],
+  LOG_VERSION_CONFLICT: [
+    "这条记录已被他人修改，你的操作尚未生效。请刷新后重试。",
+    "数据已被他人修改，请刷新后重试",
   ],
 };
 
