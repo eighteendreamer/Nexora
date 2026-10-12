@@ -147,7 +147,7 @@ $ command -v netstat → /usr/bin/netstat
 | 342 | `AlertRule`：渠道为空 | ❌ |
 | 343 | `AlertRule`：`comparator` 与 `metricKind` 不相容（`!=`） | ❌ |
 | 344 | `AlertRule`：`severity` 不在 `{WARNING, CRITICAL}` | ❌ |
-| 345 | ⚠️ **`MetricKind` 恰好是那 10 个**（`01`/`02` §7.1） | ⚠️ **「恰好」而不是「包含」** |
+| 345 | ⚠️ **`MetricKind` 恰好是那 15 个**（`01`/`02` §7.1，⚠️ 原文写「10 个」是 **D4 扩采集前的旧数**） | ⚠️ **「恰好」而不是「包含」** |
 
 ### 3.4 ⚠️ 出站探测（用例 346–358）—— **复用 Core 的策略，但要证明「真的调了」**
 
@@ -212,7 +212,7 @@ $ command -v netstat → /usr/bin/netstat
 | 379 | ⚠️⚠️ **反例：把 `dimension` 写成可空** | ❌ 断言**会重复插入成功** → 证明「可空列进唯一索引去重失效」（`03` §3.3） |
 | 380 | `sample_count = 0` 且三个值**全 `null`** | ✅（合法空桶） |
 | 381 | `sample_count = 0` 但 `value_avg = 5` | ❌ `ck_rollup_empty_bucket` |
-| 382 | ⚠️ **`sample_count = 3` 但三个值全 `null`** | ❌ 同上（⚠️ **双向等值**） |
+| 382 | ⚠️ **`sample_count = 3` 但三个值全 `null`** | ✅ **成功**（⚠️ **单向**约束 —— 「采了 3 次但一次也没读到」是**合法**状态；`03` §3.1 已于 2026-10-11 更正） |
 | 383 | `value_min > value_max` | ❌ `ck_rollup_min_le_max` |
 | 384 | `tenant_id = 0` | ❌ |
 | 385 | `granularity = 'RAW'` | ❌ `ck_rollup_granularity` |
@@ -344,7 +344,7 @@ $ command -v netstat → /usr/bin/netstat
 | 477 | 权限点描述不含 markdown 标记 | 已有通用守卫 |
 | 478 | ⚠️ **错误码恰好是那 18 个** | 「恰好」 |
 | 479 | ⚠️ **错误码的 HTTP 状态与 `04` §四 一致** | 逐条 |
-| 480 | ⚠️ **`MetricKind` 恰好 10 个**，且与 `04` 的 `metric-kinds` 响应一致 | |
+| 480 | ⚠️ **`MetricKind` 恰好 15 个**，且与 `04` 的 `metric-kinds` 响应一致 | |
 | 481 | ⚠️ **`AlertState` 恰好 4 个** | |
 | 482 | ⚠️ **`ProbeKind` 恰好 3 个** | |
 | 483 | ⚠️ **`Granularity` 恰好 3 个**（`M5`/`H1`/`D1`，**不含 RAW**） | |

@@ -1,0 +1,124 @@
+package com.nexora.monitor.domain.repository;
+
+import com.nexora.monitor.domain.model.Granularity;
+import com.nexora.monitor.domain.model.MetricBucket;
+import com.nexora.monitor.domain.model.MetricKind;
+import com.nexora.monitor.domain.model.MetricRollup;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * 聚合桶仓储（{@code 01-module-design.md} D103 / D109）。
+ *
+ * <h2>⚠️⚠️ 写入是<u>幂等 upsert</u>，不是 insert</h2>
+ * <p>唯一键 {@code (server_id, metric_kind, granularity, dimension, bucket_start)}
+ * <strong>同时防两件事</strong>：聚合任务重跑、两个实例同时跑。
+ * ⚠️ <strong>判据：幂等靠「唯一约束 + upsert」，不靠「只跑一次」</strong>
+ * （{@code MEMORY.md} 4.15 的同族）。
+ *
+ * <h2>⚠️ 没有单条 upsert</h2>
+ * <p>聚合是<strong>批量</strong>的（一个窗口里有很多桶）——
+ * 逐条 upsert 会让「稳态 10.6 ms」变成 N 次往返。
+ */
+public interface MetricRollupRepository {
+
+    /**
+     * 批量幂等 upsert。
+     *
+     * <p>⚠️ 重复执行<strong>必须</strong>得到同一个结果 ——
+     * 它由「聚合是纯函数」+「upsert 覆盖」共同保证（D103）。
+     *
+     * @param rollups 桶（空集合是合法的空操作）
+     */
+    void upsertAll(Collection<MetricRollup> rollups);
+
+    /**
+     * 查某个（服务器 × 指标 × 维度 × 档位）在时间范围内的序列。
+     *
+     * @param tenantId    租户标识
+     * @param serverId    服务器标识
+     * @param kind        指标
+     * @param dimension   细分（无维度时传 {@code ""}，<strong>不要传 {@code null}</strong>）
+     * @param granularity 档位
+     * @param from        起始（含）
+     * @param to          结束（不含）
+     * @return 按桶起点升序的桶
+     */
+    List<MetricBucket> findSeries(
+            long tenantId,
+            long serverId,
+            MetricKind kind,
+            String dimension,
+            Granularity granularity,
+            Instant from,
+            Instant to);
+
+    /**
+     * 查某个指标在最近一个窗口内的<strong>最新桶</strong>（总览页用）。
+     *
+     * <p>⚠️ 总览要的是「现在多少」，而聚合有延迟（最多一个桶宽）——
+     * 因此它返回的是<strong>最近一个非空桶</strong>，而不是「当前时刻的桶」。
+     *
+     * @param tenantId    租户标识
+     * @param serverId    服务器标识
+     * @param kind        指标
+     * @param granularity 档位
+     * @param since       只看这个时刻之后的桶
+     * @return 最新的非空桶；没有时为空
+     */
+    java.util.Optional<MetricBucket> findLatest(
+            long tenantId, long serverId, MetricKind kind, Granularity granularity, Instant since);
+
+    /**
+     * 某个指标已经出现过的 {@code dimension} 取值（供前端下拉）。
+     *
+     * <p>⚠️ 现有契约（{@code 04} §3.1）<strong>没有</strong>一个「列出维度」的端点 ——
+     * 而 {@code dimension} 是查询参数，前端需要它才能给用户选。
+     * → 本方法先备着，**缺口已登记**（{@code 00-scope} §9.1）。
+     *
+     * @param tenantId 租户标识
+     * @param serverId 服务器标识
+     * @param kind     指标
+     * @return 维度取值（升序）
+     */
+    List<String> findDimensions(long tenantId, long serverId, MetricKind kind);
+
+    /**
+     * 列出某个档位在时间窗口内<strong>存在桶</strong>的所有坐标（跨租户）。
+     *
+     * <p>⚠️ 它是「跨档卷上去」的<strong>枚举入口</strong>（{@code 01} D103）——
+     * 没有它就无法回答「要把哪些格子卷上去」。
+     *
+     * <p>⚠️ 用 {@code limit} 而不是游标分页：坐标的基数是有界的
+     * （服务器数 × 指标数 × 维度数），而<strong>复合游标的分页条件很容易写错，
+     * 写错的表现是「漏掉一批」</strong>（不报错）。截断时由调用方记 WARN。
+     *
+     * @param granularity 档位
+     * @param from        起始（含）
+     * @param to          结束（不含）
+     * @param limit       上限
+     * @return 坐标（按租户 / 服务器 / 指标 / 维度 升序）
+     */
+    List<RollupKey> findKeysInWindow(Granularity granularity, Instant from, Instant to, int limit);
+
+    /**
+     * 一个聚合桶的坐标（{@link #findKeysInWindow} 的返回类型）。
+     *
+     * @param tenantId  租户标识
+     * @param serverId  服务器标识
+     * @param kind      指标
+     * @param dimension 维度（无维度时是<strong>空串</strong>）
+     */
+    record RollupKey(long tenantId, long serverId, MetricKind kind, String dimension) {
+    }
+
+    /**
+     * 按保留期清理（{@code §59}：M5 → 30 天、H1 → 180 天、D1 → 2 年）。
+     *
+     * @param granularity 档位
+     * @param cutoff      早于此时刻的桶被删除
+     * @return 删除的行数
+     */
+    int deleteOlderThan(Granularity granularity, Instant cutoff);
+}

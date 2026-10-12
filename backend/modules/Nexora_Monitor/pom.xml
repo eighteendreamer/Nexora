@@ -21,5 +21,41 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+
+    <!--
+      M10 Nexora_Server 的 Public API（ServerQueryFacade）：读主机指标样本。
+
+      ⚠️ **这是本模块<u>唯一</u>的数据来源**（`00-scope` §二：采集在 M10、解释在 M12）。
+      ⚠️ **不直接查 `infra.server_metric_sample`**（`00-scope` §5.3）——
+      即使同库，跨模块也只能走 `api`。
+
+      ⚠️ 依赖方向：M10 **不**反向依赖 M12，无循环。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Server</artifactId>
+    </dependency>
+
+    <!--
+      M20 Nexora_Notification 的 Public API（NotificationFacade）：投递告警。
+
+      ⚠️ **只依赖它的 `api` 包**（`NotificationFacade` / `NotificationRequest`）——
+      它的 `domain` 包（含 `NotificationChannel`）**不是**对外契约，
+      引用它会被 `NexoraModulithTest` 判为 `depends on non-exposed type`。
+      → 因此本模块的 `AlertRule.channels` 用**裸 `String`**
+      （与 M20 的 `NotificationRequest.channels` 同一形状），
+      **不自造**渠道封闭集（那会是同一规则的**第二份实现**）。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Notification</artifactId>
+    </dependency>
+
+    <!-- 测试：JUnit 5 + AssertJ + Mockito（与 M07–M20 同一份声明） -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

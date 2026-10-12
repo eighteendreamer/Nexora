@@ -68,9 +68,9 @@ CREATE TABLE observability.metric_rollup (
     CONSTRAINT ck_rollup_min_le_max CHECK (
         value_min IS NULL OR value_max IS NULL OR value_min <= value_max),
 
-    -- ⚠️⚠️ 「窗口内没有样本」⇔ 三个值全 NULL（**双向**）
+    -- ⚠️⚠️ 「没有样本」⇒ 三个值全 NULL（**单向**！见 §3.1 的更正）
     CONSTRAINT ck_rollup_empty_bucket CHECK (
-        (sample_count = 0) = (value_avg IS NULL AND value_min IS NULL AND value_max IS NULL)),
+        sample_count > 0 OR (value_avg IS NULL AND value_min IS NULL AND value_max IS NULL)),
 
     -- ⚠️⚠️ 桶必须**对齐**（见 §3.2）
     CONSTRAINT ck_rollup_bucket_aligned CHECK (
@@ -86,20 +86,52 @@ CREATE INDEX idx_rollup_query ON observability.metric_rollup
     (tenant_id, server_id, metric_kind, granularity, bucket_start);
 ```
 
-### 3.1 ⚠️⚠️ `ck_rollup_empty_bucket`：**双向**等值，不是单向
+### 3.1 ⚠️⚠️ `ck_rollup_empty_bucket`：**单向**（**2026-10-11 更正**）
 
-**实测**：
+> ⚠️⚠️ **本节的结论在实现阶段被推翻了** —— 原稿写成<u>双向等值</u>，
+> 而它与 **§3.4 的表**、**`02` §6.1**、**`09` 用例 309/310** <u>直接矛盾</u>。
+> 下面是**更正后的**结论与理由，**原结论保留在末尾**（说明它错在哪）。
+
+**更正后的约束**（`sample_count > 0 OR 三个值全 NULL`，即**单向**）：
 
 | # | 插入 | 结果 |
 |---|---|---|
-| ① | `sample_count=0` 且三个值**全 NULL** | ✅ 成功（合法的「空窗口」） |
-| ② | `sample_count=0` 但 `value_avg=5` | ❌ 被 `ck_rollup_empty_bucket` 拒 |
-| ③ | `sample_count=3` 但三个值**全 NULL** | ❌ 被 `ck_rollup_empty_bucket` 拒 |
+| ① | `sample_count=0` 且三个值**全 NULL** | ✅ 成功（「心跳没跑」） |
+| ② | `sample_count=0` 但 `value_avg=5` | ❌ 被拒（**自相矛盾**：没有样本却有值） |
+| ③ | `sample_count=3` 但三个值**全 NULL** | ✅ **成功** —— 「**采了 3 次但一次也没读到**」 |
 
-⚠️ **第 ③ 条是关键**：只写单向（「count=0 ⇒ 值为 NULL」）会让
-「**有 3 个样本但值全空**」通过 —— 而那是**自相矛盾**的行，
-它会让前端画出「有数据的空点」（既不是断点也不是 0）。
-→ **判据：等值约束要写成双向**（与 M19 的 `ck_..._ready_shape` 同一手法）。
+#### ⚠️⚠️ 为什么第 ③ 条**必须**合法
+
+`03` §3.4 与 `02` §6.1 **逐字**要求区分这两种「没有数据」：
+
+| 情况 | `sample_count` | `value_*` |
+|---|---|---|
+| 窗口内样本**全是 NULL**（**采不到**） | **> 0** | 全 NULL |
+| 窗口内**一个样本都没有**（**心跳没跑**） | **0** | 全 NULL |
+
+⚠️ **两者的区别<u>只</u>体现在 `sample_count` 上** ——
+写成双向等值会让它们**不可区分**，而「**未知 ≠ 否**」是本模块**最重要的一条**
+（`02` §6.1 的原话：三者的区别只体现在「库里存的是 `null` 还是 `0`」）。
+
+#### ⚠️ 原结论的**理由**是错的（`MEMORY.md` 1.11：结论对但理由错，只写结论会让人照错理由去「修」）
+
+原稿说第 ③ 条「会让前端画出『有数据的空点』（**既不是断点也不是 0**）」——
+⚠️ **这是错的**：`value_avg` 为 `null` 时，前端画的就是**断点**（`02` §6.1 逐字如此）。
+因此「前端画错」这个理由<u>不成立</u>，那条约束**过严**。
+
+⚠️ **仍然成立的部分**：`MEMORY.md` 3.5 的「**等值约束要写成双向**」——
+但它的适用范围要收窄为「**两者确实是<u>等价</u>关系时**」：
+
+| 例子 | 是等价关系吗 | 该写 |
+|---|---|---|
+| M19 的 `ck_..._ready_shape`（状态 ⇔ 时间戳） | ✅ 是（`READY` 却带 `deleted_at` 确实自相矛盾） | **双向** |
+| 本表的 `sample_count` ⇔ 值（**不是**等价 —— `count > 0 ∧ 值全 null` 有意义） | ❌ 不是 | **单向** |
+
+> **原结论（保留，说明它错在哪）**：
+> 「第 ③ 条是关键：只写单向（「count=0 ⇒ 值为 NULL」）会让「有 3 个样本但值全空」通过 ——
+> 而那是自相矛盾的行，它会让前端画出「有数据的空点」（既不是断点也不是 0）。」
+> ⚠️ 错在两处：① 「自相矛盾」不成立（它正是「采不到」）；
+> ② 「既不是断点也不是 0」与 `02` §6.1 矛盾（**就是断点**）。
 
 ### 3.2 ⚠️⚠️ 对齐判定必须用 **`epoch` 取模**，不能用 `extract(minute/hour …)`
 
@@ -338,6 +370,11 @@ CREATE TABLE observability.alert (
     resolved_at          timestamptz,
     silenced_until       timestamptz,
     notified_at          timestamptz,
+    -- ⚠️ 「确认」的两列 —— 2026-10-11 补：04 §3.4 的契约要求记 acknowledgedAt/acknowledgedBy，
+    --    而本表原先**没有**这两列（契约 vs DDL 的漂移，MEMORY.md 4.7）。
+    --    确认**不**改变通知行为（与 silence 刻意分开），因此它没有 CHECK 参与状态形状。
+    acknowledged_at      timestamptz,
+    acknowledged_by      varchar(64),
     version              bigint       NOT NULL DEFAULT 0,
     created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,
 
