@@ -1,11 +1,13 @@
 package com.nexora.monitor.infrastructure;
 
+import com.nexora.core.common.exception.NexoraException;
 import com.nexora.monitor.application.MetricRollupService;
 import com.nexora.monitor.domain.model.Granularity;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -60,8 +62,11 @@ public class MonitorAggregationTask {
             if (written > 0) {
                 LOG.debug("M12 聚合完成：写入 {} 个桶（{}）", written, now);
             }
-        } catch (RuntimeException e) {
+        } catch (NexoraException | DataAccessException e) {
             // ⚠️ 不回滚、不重试：下一轮的回看窗口会把这一轮漏掉的桶补上。
+            // ⚠️ 只捕**可预期的两类**（领域拒绝 / 连接抖动）；未预期的异常**不吞** ——
+            //    让它冒到调度器（Spring 记 ERROR 并继续调度），否则真正的问题再也不出现
+            //    （与 M20 `NotificationDispatchJob.guarded()`、M10 `ServerHeartbeatTask` 同款）。
             LOG.warn("M12 聚合失败（下一轮会补算回看窗口内的桶）：{}", e.getMessage(), e);
         }
     }
@@ -99,7 +104,8 @@ public class MonitorAggregationTask {
             if (deleted > 0) {
                 LOG.info("M12 清理 {} 档位的过期桶：{} 行（早于 {}）", granularity, deleted, cutoff);
             }
-        } catch (RuntimeException e) {
+        } catch (NexoraException | DataAccessException e) {
+            // ⚠️ 只捕可预期的两类（同 `aggregate()`）；未预期的让它冒到调度器。
             LOG.warn("M12 清理 {} 档位失败：{}", granularity, e.getMessage(), e);
         }
     }

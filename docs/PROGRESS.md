@@ -2122,7 +2122,23 @@ JVM 的 `Long` 缓存只覆盖 **−128..127**。
 **新建资源返回 `201 Created`** —— 新增集成用例断言 create 状态码时发现本模块两个 create 端点返回 200。
 M03 / M06 / M07 / M08 的契约**逐字写 201**（多数约定）→ 已补 `@ResponseStatus(CREATED)` 并回写 `04` §一。
 
-#### 六、未完成事项（如实登记）
+#### 六、⚠️ 交付后自查：checkstyle 抓到 **6 处 `IllegalCatch`**（已修）
+
+⚠️ **开发期一直带 `-Dcheckstyle.skip=true`，所以这 6 处从未被门禁拦过** ——
+补跑 `checkstyle:check`（三条执行：`checkstyle-base` / `-controller-length` / `-service-length`）后暴露：
+5 个类里 6 处 `catch (RuntimeException)`（聚合任务 ×2、求值任务、探测任务、求值服务的投递段、指标适配器的 jsonb 解析段）。
+
+- ⚠️ **为什么它是真问题**（不只是风格）：它与平台既有纪律**直接冲突** ——
+  M10 `ServerHeartbeatTask` 与 M20 `NotificationDispatchJob.guarded()` 都逐字写着
+  「**只捕可预期的两类**（领域异常 / 数据访问异常），未预期的不吞 ——
+  让它冒到调度器（Spring 记 ERROR 并继续调度），否则真正的问题**再也不出现**」。
+  M12 的 6 处把**所有** RuntimeException 都吞成了 WARN，等于把 bug 藏进日志噪音里。
+- **修复**：逐处收窄为 `NexoraException | DataAccessException`（任务/投递段）
+  与 `JacksonException`（jsonb 解析段，与 M10 `ServerTerminalWebSocketHandler` 同款）；
+  javadoc 里原先「异常必须在这里兜住」的错误理由一并改写。
+- **实测**：`mvn checkstyle:check` → **0 violations**（三条执行全绿）。
+
+#### 七、未完成事项（如实登记）
 
 - ⚠️ **容器监控**（`/monitor/containers`）：D5 已定为 **cAdvisor** 数据源，**排在最后**；M12 还需一个容器指标的数据源端口（不经 M10）；
 - ⚠️ **保留期按租户生效**（走 M04 的租户配置 —— `00-scope` D9）；

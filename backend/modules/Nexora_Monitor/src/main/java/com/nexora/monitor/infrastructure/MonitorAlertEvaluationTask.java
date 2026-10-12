@@ -1,10 +1,12 @@
 package com.nexora.monitor.infrastructure;
 
+import com.nexora.core.common.exception.NexoraException;
 import com.nexora.monitor.application.AlertEvaluationService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -47,10 +49,12 @@ public class MonitorAlertEvaluationTask {
     /**
      * 跑一轮求值。
      *
-     * <p>⚠️ <strong>异常必须在这里兜住</strong>：一个未捕获的异常不会停掉
-     * {@code fixedDelay} 的后续调度，但会污染日志；
-     * 而<strong>下一轮会重新求值</strong>（求值是无状态的 ——
-     * 它读「当前值」与「当前状态」，不依赖「上一轮跑过没有」）。
+     * <p>⚠️ 只捕<strong>可预期的两类</strong>（领域拒绝 / 连接抖动）：它们失败了
+     * <strong>下一轮会重新求值</strong>（求值是无状态的 —— 它读「当前值」与「当前状态」，
+     * 不依赖「上一轮跑过没有」）。
+     * ⚠️ 未预期的异常<strong>不吞</strong> —— 让它冒到调度器（Spring 记 ERROR 并
+     * <strong>继续调度</strong>），否则真正的问题再也不出现
+     * （与 M20 `NotificationDispatchJob.guarded()` 同款；`AGENTS.md`：禁止吞错）。
      */
     @Scheduled(
             fixedDelayString = "${nexora.monitor.evaluation.interval-seconds:60}000",
@@ -62,7 +66,7 @@ public class MonitorAlertEvaluationTask {
             if (transitioned > 0) {
                 LOG.debug("M12 告警求值完成一轮：{} 条发生了状态迁移（{}）", transitioned, now);
             }
-        } catch (RuntimeException e) {
+        } catch (NexoraException | DataAccessException e) {
             LOG.warn("M12 告警求值一轮失败（下一轮会重新求值）：{}", e.getMessage(), e);
         }
     }

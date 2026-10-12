@@ -1,5 +1,6 @@
 package com.nexora.monitor.application;
 
+import com.nexora.core.common.exception.NexoraException;
 import com.nexora.monitor.domain.model.Alert;
 import com.nexora.monitor.domain.model.AlertRule;
 import com.nexora.monitor.domain.model.AlertSource;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -239,8 +241,11 @@ public class AlertEvaluationService {
         AlertNotifier.NotifyOutcome outcome;
         try {
             outcome = notifier.notify(rule, alert, kind, now);
-        } catch (RuntimeException ex) {
+        } catch (NexoraException | DataAccessException ex) {
             // ⚠️ 投递失败**不回滚状态** —— 告警状态是事实，通知是投递。
+            // ⚠️ 只捕**可预期的两类**（领域拒绝 / 连接抖动）；未预期的异常**不吞**，
+            //    让它冒到调度器（Spring 记 ERROR 并继续调度）—— 吞掉它会让真正的问题
+            //    再也不出现（与 M20 `NotificationDispatchJob.guarded()` 同款）。
             LOG.warn("M12 告警投递失败（ruleId={}, kind={}）：{}", rule.id(), kind, ex.getMessage());
             return;
         }

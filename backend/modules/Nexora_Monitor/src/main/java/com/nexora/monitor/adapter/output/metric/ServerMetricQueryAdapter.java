@@ -19,6 +19,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -198,9 +199,12 @@ public class ServerMetricQueryAdapter implements MetricQueryPort {
         JsonNode root;
         try {
             root = jsonMapper.readTree(rawJson);
-        } catch (RuntimeException e) {
+        } catch (JacksonException ex) {
             // ⚠️ 留 WARN：解析失败**不能静默**（否则曲线会静默变成空）。
-            LOG.warn("M12 解析 {} 的 {} 失败：{}", kind, source.column(), e.getMessage());
+            // ⚠️ 只捕 Jackson 解析异常（Jackson 3 里它是**非受检**的基类，
+            //    与 M10 `ServerTerminalWebSocketHandler` 同款）；
+            //    `null` / 空白由调用方在进本方法前挡掉（见 `byDimensionOf`）。
+            LOG.warn("M12 解析 {} 的 {} 失败：{}", kind, source.column(), ex.getMessage());
             return;
         }
         if (root == null || !root.isArray()) {
