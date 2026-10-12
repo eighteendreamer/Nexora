@@ -146,7 +146,24 @@ public final class IamPermissionCatalog {
                     new PermissionPoint(
                             "monitor:probe:manage", "探测项的增改 + 立即探测一次（会让平台出站请求）", true),
                     new PermissionPoint("monitor:rule:manage", "告警规则的增改（会静默改变告警行为）", true),
-                    new PermissionPoint("monitor:alert:handle", "确认 / 静默告警", false));
+                    new PermissionPoint("monitor:alert:handle", "确认 / 静默告警", false),
+                    // ── M13 Nexora_Log（日志）─────────────────────────────
+                    //
+                    // ⚠️ 与 M11/M12/M19/M20 同一坑：这里列一遍是为了让 `high_risk` 准确 ——
+                    //   自动扫描只会给 false 与占位描述。
+                    // ⚠️ **两个 highRisk**（Nexora_Log/05-permission-matrix.md §1.2 / §1.3）：
+                    //   ① `log:source:manage` —— 它决定**平台去目标机读什么**：
+                    //      新的读取面（`/etc/shadow` 也是「合法路径」——路径白名单管形状，
+                    //      不管「这个文件该不该被读」）；
+                    //   ② `log:rule:manage` —— 改日志告警规则会**静默改变告警行为**
+                    //      （与 M12 的 monitor:rule:manage 同一判据）。
+                    // ⚠️ 与 monitor: **刻意分成两个域**：「谁能看指标」与「谁能看日志正文」
+                    //   是两个能力 —— 日志正文的敏感面更大（可能含业务数据），
+                    //   租户可能只想给其一（Nexora_Log/05-permission-matrix.md §3.1）。
+                    new PermissionPoint("log:view", "查看日志（检索）与源 / 规则列表", false),
+                    new PermissionPoint(
+                            "log:source:manage", "日志源的增改 + 立即采集（决定平台去目标机读什么）", true),
+                    new PermissionPoint("log:rule:manage", "日志规则的增改（会静默改变告警行为）", true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -200,7 +217,13 @@ public final class IamPermissionCatalog {
                     //   只表现为「租户所有者/管理员进不去监控页、所有接口 403」，且无从排查。
                     // ⚠️ 监控是**运维域**，与研发域（project:/requirement:/task:/testcase:）
                     //   并列而不重叠。
-                    "monitor:");
+                    "monitor:",
+                    // M13 Nexora_Log 交付时新增（Nexora_Log/05-permission-matrix.md §三 第 2 处）：
+                    // ⚠️ 与 storage:/notification:/monitor: 同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去日志页、所有接口 403」，且无从排查。
+                    // ⚠️ 日志是**运维域**，与监控（monitor:）并列而**不重叠** ——
+                    //   两者是独立权限点（看指标 ≠ 看日志正文）。
+                    "log:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -264,7 +287,9 @@ public final class IamPermissionCatalog {
                                     // M12 Nexora_Monitor 交付时新增：
                                     // ⚠️ 漏掉这一处**会主动报错** —— IamPermissionCatalogTest
                                     //    的「平台管理员持有全部已注册权限点」直接红
-                                    "monitor:")),
+                                    // M13 Nexora_Log 交付时新增：
+                                    // ⚠️ 漏掉这一处**会主动报错**（同上——这是四处里唯一会主动报错的一处）
+                                    "log:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",
@@ -332,6 +357,15 @@ public final class IamPermissionCatalog {
                                     //   改了投递目标之后，**平台上所有邮件都会流到攻击者那里**，
                                     //   而界面上看起来什么都没变。
                                     // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
+                                    // ⚠️⚠️ **2026-10-12 修复（M13 交付时发现）**：本项在
+                                    //   M12 的提交 `1a7a194` 里被**误删**（改本清单时按过期视图
+                                    //   重构，丢了一行——注释还在、授予项没了）。后果：
+                                    //   **普通成员改不了自己的通知偏好**（403），
+                                    //   而默认构建**跑不到**这条断言（它在集成测试里，
+                                    //   `mvn install` 默认不跑 `@Tag("integration")`）→
+                                    //   从 M12 起一直静默。⚠️ 教训：**改清单类代码要逐行核对
+                                    //   前后两份的差集**，不要凭记忆重建。
+                                    "notification:preference",
                                     // M12 Nexora_Monitor 交付时新增（Nexora_Monitor/05-permission-matrix.md §2.2）：
                                     // ⚠️⚠️ **只给 monitor:view** —— **绝不能给 "monitor:" 前缀**：
                                     //   给前缀会让普通成员默认获得 monitor:probe:manage
@@ -341,7 +375,16 @@ public final class IamPermissionCatalog {
                                     //   （通知管理是管理面），而**监控数据是「租户的服务器状态」**，
                                     //   普通成员看得见是合理的（`server:view` 也给了他们）。
                                     // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
-                                    "monitor:view")),
+                                    // M13 Nexora_Log 交付时新增（Nexora_Log/05-permission-matrix.md §2.2）：
+                                    // ⚠️⚠️ **只给 log:view** —— **绝不能给 "log:" 前缀**：
+                                    //   给前缀会让普通成员默认获得 log:source:manage
+                                    //   （**让平台去目标机读任意合法路径** —— `/etc/shadow` 也算）
+                                    //   与 log:rule:manage（**静默改掉日志告警行为**）。
+                                    //   ⚠️ 有一处**必须写明的敏感面**：日志正文可能包含业务数据 ——
+                                    //   租户若要收紧，自定义角色去掉 log:view 即可（权限点已就位，
+                                    //   这是「按用户角色能否被区分」的判据，见 `05` §2.2）。
+                                    // `IamPermissionCatalogTest` 有一条守卫测试断言这一处。
+                                    "log:view")),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
                             "企业所有者",

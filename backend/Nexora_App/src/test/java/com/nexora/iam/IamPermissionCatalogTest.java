@@ -305,6 +305,76 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️ 普通成员对 log <u>恰好</u>只持有 log:view（**不得给前缀**）")
+    void 普通成员只持有日志的只读权限() {
+        Set<String> registered = registeredCodes();
+        IamPermissionCatalog.BuiltInRoleDefinition member =
+                IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                        .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                        .findFirst()
+                        .orElseThrow();
+
+        Set<String> logPermissions =
+                BuiltInRoleProvisioner.resolvePermissions(member, registered).stream()
+                        .map(PermissionCode::value)
+                        .filter(code -> code.startsWith("log:"))
+                        .collect(Collectors.toSet());
+
+        // ⚠️⚠️ Nexora_Log/05-permission-matrix.md §2.2：
+        //    若写成 `"log:"` **前缀**，普通成员会默认获得 `log:source:manage`
+        //    （**让平台去目标机读任意合法路径** —— `/etc/shadow` 也算）
+        //    与 `log:rule:manage`（**静默改掉日志告警行为**），而它**不会报错**。
+        // 判据：断言**集合相等**而不是 `contains` —— 后者放得过「多了一个不该有的」。
+        assertThat(logPermissions)
+                .as("TENANT_MEMBER 对 log 只能有 log:view")
+                .containsExactly("log:view");
+    }
+
+    @Test
+    @DisplayName("⚠️ log:* 的权限点<u>恰好</u>是那 3 个")
+    void 日志权限点恰好三个() {
+        // ⚠️ 「恰好」而不是「至少」：多一个就是**死配置**（注册了却没人用），
+        //    而少一个会让某个端点变成「谁都调不到」—— 两者都不会报错。
+        Set<String> log =
+                registeredCodes().stream()
+                        .filter(code -> code.startsWith("log:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(log)
+                .containsExactlyInAnyOrder(
+                        "log:view",
+                        "log:source:manage",
+                        "log:rule:manage");
+    }
+
+    @Test
+    @DisplayName("⚠️ log 的高危点<u>恰好</u>是 source:manage 与 rule:manage 两个")
+    void 日志高危点恰好两个() {
+        // ⚠️ 高危标记漏了 → **高危不弹二次确认**；多标了 → 骚扰用户。
+        //    两者都不会报错（Nexora_Log/05-permission-matrix.md §1.2 / §1.3 的判据）。
+        Set<String> highRisk =
+                IamPermissionCatalog.PERMISSION_POINTS.stream()
+                        .filter(IamPermissionCatalog.PermissionPoint::highRisk)
+                        .map(IamPermissionCatalog.PermissionPoint::code)
+                        .filter(code -> code.startsWith("log:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(highRisk)
+                .containsExactlyInAnyOrder("log:source:manage", "log:rule:manage");
+    }
+
+    @Test
+    @DisplayName("⚠️ 不存在四段的 log:*（PermissionCode 最多三段）")
+    void 不存在四段的日志权限点() {
+        // ⚠️ `PermissionCode` 的正则**最多三段** —— 四段的
+        //    `log:source:cursor:manage` 之类**注册不了**，
+        //    而报错位置离原因很远（它会表现成「权限点没生效」）。
+        assertThat(registeredCodes())
+                .as("log 权限点最多 3 段")
+                .noneMatch(code -> code.startsWith("log:") && code.split(":").length > 3);
+    }
+
+    @Test
     @DisplayName("企业级角色不持有任何系统管理权限")
     void 企业级角色不持有系统权限() {
         Set<String> registered = registeredCodes();
@@ -349,7 +419,19 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                             //    「通知是租户级能力，企业级角色一概不给」，此处必须同步。
                             //    ⚠️ 这已是**第三次**踩同一坑（M11 漏 server:、M19 漏 storage:）——
                             //    又一次印证上面的注释：**漏列一个与通过看起来一样**。
-                            || code.startsWith("notification:"));
+                            || code.startsWith("notification:")
+                            // ⚠️ 2026-10-12（M13 交付时）补上 **`monitor:`** ——
+                            //    ⚠️⚠️ M12 的 05-permission-matrix.md §四 **计划了**这条守卫
+                            //    （「`ORG_*` 一条 monitor:* 都没有（清单要加 monitor:）」），
+                            //    但**它从未落进代码**——本轮（M13）逐行核对才发现：
+                            //    这是**第四次**踩同一坑，而且是**最隐蔽的一种**
+                            //    （前三次是「计划了但漏列」，这次是「连计划都没执行」）。
+                            || code.startsWith("monitor:")
+                            // ⚠️ 2026-10-12（M13 交付时）补上 **`log:`** ——
+                            //    M13 的 05-permission-matrix.md §四 第 3 条：
+                            //    「企业级角色不持有系统管理权限」——日志是运维域能力，
+                            //    企业级角色（HR/行政）一概不给。
+                            || code.startsWith("log:"));
         }
     }
 }
