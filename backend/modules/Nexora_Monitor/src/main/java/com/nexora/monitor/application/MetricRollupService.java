@@ -6,6 +6,7 @@ import com.nexora.monitor.domain.model.MetricKind;
 import com.nexora.monitor.domain.model.MetricRollup;
 import com.nexora.monitor.domain.model.MetricSample;
 import com.nexora.monitor.domain.port.MetricQueryPort;
+import com.nexora.monitor.domain.port.TenantDirectoryPort;
 import com.nexora.monitor.domain.repository.MetricRollupRepository;
 import com.nexora.monitor.domain.service.MetricAggregator;
 import java.time.Instant;
@@ -35,6 +36,15 @@ import org.springframework.stereotype.Service;
  * ⚠️ 前提是<strong>加权</strong>（{@link MetricAggregator#rollup}）——
  * 不加权时逐档卷会<strong>把误差放大两档</strong>。
  *
+ * <h2>⚠️⚠️ 为什么按<u>租户</u>循环（2026-10-12 实现时确定的形状）</h2>
+ * <p>{@code MetricQueryPort} 的每个方法都带 {@code tenantId}（与 M10 的
+ * {@code ServerQueryFacade} 一致 —— 那是刻意的租户隔离）。
+ * 一个<strong>没有请求上下文的后台任务</strong>因此要先知道「有哪些租户」，
+ * 而它不能去查租户表（{@code AGENTS.md} 模块边界）→ 用 {@link TenantDirectoryPort}。
+ *
+ * <p>⚠️ 这样做的另一个好处：<strong>跨租户读的能力没有被藏进任何端口</strong> ——
+ * {@code MetricQueryPort} 的调用方<strong>不可能</strong>一次读到全部租户的服务器。
+ *
  * <h2>⚠️ 只写「已完成」的桶</h2>
  * <p>不写当前那个<strong>还在累积</strong>的桶 —— 它是半成品，
  * 写进去会让用户看到一条<strong>虚低</strong>的点。
@@ -53,32 +63,40 @@ public class MetricRollupService {
      */
     private static final int LOOKBACK_BUCKETS = 3;
 
-    /** 一轮最多处理多少台服务器（游标分页的批大小）。 */
-    private static final int SERVER_BATCH = 50;
+    /** 一轮最多处理多少台服务器（单租户内）。 */
+    private static final int SERVER_BATCH = 200;
 
-    /** 一轮最多处理多少批（防一轮跑太久与下一轮重叠）。 */
-    private static final int MAX_SERVER_BATCHES = 40;
+    /** 租户分页的每页条数。 */
+    private static final int TENANT_PAGE_SIZE = 200;
 
-    /** 「跨档卷」一次最多枚举多少个坐标。 */
-    private static final int KEY_LIMIT = 20000;
+    /** 租户分页的页数上限（防「租户表异常膨胀」让一轮跑不完）。 */
+    private static final int MAX_TENANT_PAGES = 1000;
+
+    /** 「跨档卷」一次最多枚举多少个坐标（<strong>单租户内</strong>）。 */
+    private static final int KEY_LIMIT = 20_000;
 
     private final MetricQueryPort queryPort;
     private final MetricRollupRepository rollupRepository;
+    private final TenantDirectoryPort tenantDirectory;
 
     /**
      * 构造。
      *
      * @param queryPort        指标读取端口（读 M10 的样本）
      * @param rollupRepository 聚合桶仓储
+     * @param tenantDirectory  平台级租户目录（后台任务没有请求上下文）
      */
     public MetricRollupService(
-            MetricQueryPort queryPort, MetricRollupRepository rollupRepository) {
+            MetricQueryPort queryPort,
+            MetricRollupRepository rollupRepository,
+            TenantDirectoryPort tenantDirectory) {
         this.queryPort = queryPort;
         this.rollupRepository = rollupRepository;
+        this.tenantDirectory = tenantDirectory;
     }
 
     /**
-     * 跑一轮聚合（三档一起算）。
+     * 跑一轮聚合（<strong>三档一起算</strong>，逐租户）。
      *
      * <p>⚠️ <strong>一个任务、三档一起算</strong>，不是三个任务：
      * 三个任务的<strong>启动顺序无法保证</strong> → {@code H1} 可能先于 {@code M5} 跑完，
@@ -89,35 +107,54 @@ public class MetricRollupService {
      */
     public int aggregateOnce(Instant now) {
         int written = 0;
-        written += aggregateRawToM5(now);
-        written += rollUp(Granularity.H1, Granularity.M5, now);
-        written += rollUp(Granularity.D1, Granularity.H1, now);
+        for (int page = 1; page <= MAX_TENANT_PAGES; page++) {
+            List<Long> tenantIds = tenantDirectory.listActiveTenantIds(page, TENANT_PAGE_SIZE);
+            if (tenantIds.isEmpty()) {
+                break;
+            }
+            for (long tenantId : tenantIds) {
+                written += aggregateTenant(tenantId, now);
+            }
+            if (tenantIds.size() < TENANT_PAGE_SIZE) {
+                break;
+            }
+        }
+        return written;
+    }
+
+    /**
+     * 聚合一个租户的三档。
+     *
+     * @param tenantId 租户标识
+     * @param now      本轮时刻
+     * @return 写入行数
+     */
+    private int aggregateTenant(long tenantId, Instant now) {
+        int written = aggregateRawToM5(tenantId, now);
+        written += rollUp(tenantId, Granularity.H1, Granularity.M5, now);
+        written += rollUp(tenantId, Granularity.D1, Granularity.H1, now);
         return written;
     }
 
     /**
      * 从 M10 的原始样本聚出 {@code M5} 桶。
      *
-     * @param now 本轮时刻
+     * @param tenantId 租户标识
+     * @param now      本轮时刻
      * @return 写入行数
      */
-    private int aggregateRawToM5(Instant now) {
+    private int aggregateRawToM5(long tenantId, Instant now) {
         long lastCompleted = Granularity.M5.alignDown(now.getEpochSecond());
         long firstBucket = lastCompleted - (long) LOOKBACK_BUCKETS * Granularity.M5.seconds();
         Instant from = Instant.ofEpochSecond(firstBucket);
 
+        List<Long> serverIds = queryPort.serversWithSamples(tenantId, from, now);
         int written = 0;
-        long cursor = 0L;
-        for (int batch = 0; batch < MAX_SERVER_BATCHES; batch++) {
-            List<MetricQueryPort.ServerRef> servers =
-                    queryPort.serversWithSamplesBatch(cursor, from, now, SERVER_BATCH);
-            if (servers.isEmpty()) {
-                break;
-            }
-            for (MetricQueryPort.ServerRef server : servers) {
-                cursor = Math.max(cursor, server.serverId());
-                written += aggregateServer(server, firstBucket, lastCompleted);
-            }
+        for (long serverId : serverIds) {
+            written += aggregateServer(tenantId, serverId, firstBucket, lastCompleted);
+        }
+        if (serverIds.size() > SERVER_BATCH) {
+            LOG.debug("M12 租户 {} 本轮聚合了 {} 台服务器", tenantId, serverIds.size());
         }
         return written;
     }
@@ -125,25 +162,31 @@ public class MetricRollupService {
     /**
      * 聚合一台服务器的全部指标。
      *
-     * @param server       服务器坐标
-     * @param firstBucket  第一个要写的桶（含）
+     * @param tenantId      租户
+     * @param serverId      服务器
+     * @param firstBucket   第一个要写的桶（含）
      * @param lastCompleted 最后一个已完成桶（<strong>不含</strong>）
      * @return 写入行数
      */
-    private int aggregateServer(
-            MetricQueryPort.ServerRef server, long firstBucket, long lastCompleted) {
+    private int aggregateServer(long tenantId, long serverId, long firstBucket, long lastCompleted) {
         int written = 0;
         for (MetricKind kind : MetricKind.values()) {
             Map<String, List<MetricSample>> byDimension =
                     queryPort.rawSamplesByDimension(
-                            server.tenantId(),
-                            server.serverId(),
+                            tenantId,
+                            serverId,
                             kind,
                             Instant.ofEpochSecond(firstBucket),
                             Instant.ofEpochSecond(lastCompleted));
             for (Map.Entry<String, List<MetricSample>> entry : byDimension.entrySet()) {
                 written += writeBuckets(
-                        server, kind, entry.getKey(), firstBucket, lastCompleted, entry.getValue());
+                        tenantId,
+                        serverId,
+                        kind,
+                        entry.getKey(),
+                        firstBucket,
+                        lastCompleted,
+                        entry.getValue());
             }
         }
         return written;
@@ -157,22 +200,24 @@ public class MetricRollupService {
      * 而它们的区别<strong>只体现在 {@code sampleCount} 上</strong>
      * （{@code 02} §6.1：把 null 渲染成 0 会让「一台死掉的机器看起来 CPU 空闲」）。
      *
-     * @param server       服务器
-     * @param kind         指标
-     * @param dimension    维度
-     * @param firstBucket  第一个桶（含）
+     * @param tenantId      租户
+     * @param serverId      服务器
+     * @param kind          指标
+     * @param dimension     维度
+     * @param firstBucket   第一个桶（含）
      * @param lastCompleted 最后一个已完成桶（不含）
-     * @param samples      窗口内的样本（按时间升序）
+     * @param samples       窗口内的样本（按时间升序）
      * @return 写入行数
      */
     private int writeBuckets(
-            MetricQueryPort.ServerRef server,
+            long tenantId,
+            long serverId,
             MetricKind kind,
             String dimension,
             long firstBucket,
             long lastCompleted,
             List<MetricSample> samples) {
-        // ⚠️ TreeMap：桶必须**按时间升序**写入，便于核对，也让 upsert 的顺序稳定。
+        // ⚠️ TreeMap：桶按时间升序写入，便于核对，也让 upsert 的顺序稳定。
         Map<Long, List<MetricSample>> grouped = new TreeMap<>();
         for (MetricSample sample : samples) {
             long bucketStart = Granularity.M5.alignDown(sample.epochSecond());
@@ -187,8 +232,8 @@ public class MetricRollupService {
             MetricBucket bucket =
                     MetricAggregator.aggregate(
                             kind, bucketStart, grouped.getOrDefault(bucketStart, List.of()));
-            rollups.add(new MetricRollup(
-                    server.tenantId(), server.serverId(), kind, dimension, Granularity.M5, bucket));
+            rollups.add(
+                    new MetricRollup(tenantId, serverId, kind, dimension, Granularity.M5, bucket));
         }
         if (rollups.isEmpty()) {
             return 0;
@@ -204,7 +249,7 @@ public class MetricRollupService {
      * 三档的列完全相同，差别只在 {@code granularity} 与保留期。
      *
      * <p>⚠️ 保留期<strong>将来要走 M04 的租户配置</strong>（{@code 00-scope} D9）——
-     * 本阶段由调用方传入缺省值，**尚未按租户生效**（已登记为缺口）。
+     * 本阶段由调用方传入缺省值，<strong>尚未按租户生效</strong>（已登记为缺口）。
      *
      * @param granularity 档位
      * @param cutoff      早于此时刻的桶被删除
@@ -215,23 +260,25 @@ public class MetricRollupService {
     }
 
     /**
-     * 把低一档的桶<strong>加权卷</strong>成高一档。
+     * 把低一档的桶<strong>加权卷</strong>成高一档（单租户）。
      *
-     * @param target 目标档位
-     * @param source 源档位（低一档）
-     * @param now    本轮时刻
+     * @param tenantId 租户标识
+     * @param target   目标档位
+     * @param source   源档位（低一档）
+     * @param now      本轮时刻
      * @return 写入行数
      */
-    private int rollUp(Granularity target, Granularity source, Instant now) {
+    private int rollUp(long tenantId, Granularity target, Granularity source, Instant now) {
         long lastCompleted = target.alignDown(now.getEpochSecond());
         long firstBucket = lastCompleted - (long) LOOKBACK_BUCKETS * target.seconds();
         Instant from = Instant.ofEpochSecond(firstBucket);
 
         List<MetricRollupRepository.RollupKey> keys =
-                rollupRepository.findKeysInWindow(source, from, now, KEY_LIMIT);
+                rollupRepository.findKeysInWindow(tenantId, source, from, now, KEY_LIMIT);
         if (keys.size() >= KEY_LIMIT) {
             // ⚠️ 截断是**静默**的（结果看起来只是「少了一段」）→ 必须留痕。
-            LOG.warn("跨档卷的坐标数达到上限 {}，本轮的 {} 卷 {} 可能不完整", KEY_LIMIT, target, source);
+            LOG.warn("M12 租户 {} 跨档卷的坐标数达到上限 {}，{} 卷 {} 可能不完整",
+                    tenantId, KEY_LIMIT, target, source);
         }
         int written = 0;
         for (MetricRollupRepository.RollupKey key : keys) {
@@ -240,7 +287,7 @@ public class MetricRollupService {
                     bucketStart += target.seconds()) {
                 List<MetricBucket> children =
                         rollupRepository.findSeries(
-                                key.tenantId(),
+                                tenantId,
                                 key.serverId(),
                                 key.kind(),
                                 key.dimension(),
@@ -254,12 +301,7 @@ public class MetricRollupService {
                 }
                 MetricBucket rolled = MetricAggregator.rollup(bucketStart, children);
                 rollups.add(new MetricRollup(
-                        key.tenantId(),
-                        key.serverId(),
-                        key.kind(),
-                        key.dimension(),
-                        target,
-                        rolled));
+                        tenantId, key.serverId(), key.kind(), key.dimension(), target, rolled));
             }
             if (!rollups.isEmpty()) {
                 rollupRepository.upsertAll(rollups);

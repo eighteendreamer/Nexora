@@ -5,9 +5,11 @@ import com.nexora.tenant.api.TenantSnapshot;
 import com.nexora.tenant.domain.model.FeatureKey;
 import com.nexora.tenant.domain.model.SettingKey;
 import com.nexora.tenant.domain.model.Tenant;
+import com.nexora.tenant.domain.model.TenantStatus;
 import com.nexora.tenant.domain.repository.TenantFeatureRepository;
 import com.nexora.tenant.domain.repository.TenantRepository;
 import com.nexora.tenant.domain.repository.TenantSettingRepository;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,6 +65,19 @@ public class TenantQueryFacadeImpl implements TenantQueryFacade {
                 .findByTenantAndKey(tenantId, key)
                 .map(feature -> feature.isEnabled())
                 .orElseGet(() -> Boolean.TRUE.equals(TenantDefaults.FEATURES.get(key.value())));
+    }
+
+    @Override
+    public List<Long> listActiveTenantIds(int pageNumber, int pageSize) {
+        // ⚠️ 只返回**标识**，不返回 TenantSnapshot —— 见接口上的判据
+        //    （「平台级方法只交钥匙的名字，不交钥匙能开的东西」）。
+        // ⚠️ 复用既有的分页查询（它已经带排序与状态过滤），不新写一份 SQL。
+        return tenantRepository
+                .page(TenantStatus.ACTIVE, null, pageNumber, pageSize)
+                .items()
+                .stream()
+                .map(Tenant::getId)
+                .toList();
     }
 
     private static TenantSnapshot toSnapshot(Tenant tenant) {

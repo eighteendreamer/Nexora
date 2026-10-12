@@ -130,24 +130,22 @@ public class MetricRollupRepositoryImpl implements MetricRollupRepository {
 
     @Override
     public List<RollupKey> findKeysInWindow(
-            Granularity granularity, Instant from, Instant to, int limit) {
+            long tenantId, Granularity granularity, Instant from, Instant to, int limit) {
         QueryWrapper query = QueryWrapper.create()
                 .select(
-                        METRIC_ROLLUP_ENTITY.TENANT_ID,
                         METRIC_ROLLUP_ENTITY.SERVER_ID,
                         METRIC_ROLLUP_ENTITY.METRIC_KIND,
                         METRIC_ROLLUP_ENTITY.DIMENSION)
                 .from(METRIC_ROLLUP_ENTITY)
-                .where(METRIC_ROLLUP_ENTITY.GRANULARITY.eq(granularity.name()))
+                .where(METRIC_ROLLUP_ENTITY.TENANT_ID.eq(tenantId))
+                .and(METRIC_ROLLUP_ENTITY.GRANULARITY.eq(granularity.name()))
                 .and(METRIC_ROLLUP_ENTITY.BUCKET_START.ge(from))
                 .and(METRIC_ROLLUP_ENTITY.BUCKET_START.lt(to))
                 .groupBy(
-                        METRIC_ROLLUP_ENTITY.TENANT_ID,
                         METRIC_ROLLUP_ENTITY.SERVER_ID,
                         METRIC_ROLLUP_ENTITY.METRIC_KIND,
                         METRIC_ROLLUP_ENTITY.DIMENSION)
                 .orderBy(
-                        METRIC_ROLLUP_ENTITY.TENANT_ID.asc(),
                         METRIC_ROLLUP_ENTITY.SERVER_ID.asc(),
                         METRIC_ROLLUP_ENTITY.METRIC_KIND.asc(),
                         METRIC_ROLLUP_ENTITY.DIMENSION.asc())
@@ -155,7 +153,6 @@ public class MetricRollupRepositoryImpl implements MetricRollupRepository {
         List<RollupKey> keys = new ArrayList<>();
         for (MetricRollupEntity row : mapper.selectListByQuery(query)) {
             keys.add(new RollupKey(
-                    row.getTenantId(),
                     row.getServerId(),
                     MetricKind.valueOf(row.getMetricKind()),
                     row.getDimension() == null ? "" : row.getDimension()));

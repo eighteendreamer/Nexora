@@ -87,6 +87,24 @@ public interface ServerQueryFacade {
             long tenantId, long serverId, Instant from, Instant to, int limit);
 
     /**
+     * 取某台服务器<strong>最新一份</strong>样本（总览页要的是「现在多少」）。
+     *
+     * <h2>⚠️ 为什么不能靠 {@link #metricSamples} 加 {@code limit=1} 代替</h2>
+     * <p>它的返回是<strong>按时间升序</strong>的 —— {@code limit=1} 拿到的是窗口里
+     * <strong>最早</strong>的那一条，而不是最新的。而反过来「把窗口开得足够大再取最后一条」
+     * 会让一次总览调用扫过整段保留期（7 天 = 10 080 条 × 16 列）。
+     *
+     * <p>⚠️ 本方法<strong>不是新能力</strong>：M10 的仓储早就有
+     * {@code ServerMetricSampleRepository.findLatest(tenantId, serverId)}，
+     * 只是<strong>没接到 api 上</strong>（{@code MEMORY.md} 2.22：签名与注释都在 ⇒ 只是没接线）。
+     *
+     * @param tenantId 租户标识
+     * @param serverId 服务器标识
+     * @return 最新一份样本，<strong>从未采过时为空</strong>
+     */
+    Optional<MetricSampleSnapshot> latestSample(long tenantId, long serverId);
+
+    /**
      * 判断某台服务器是否在线。
      *
      * <p>⚠️ 单独提供这个方法（而不是让消费方读 {@code onlineStatus} 再比较）

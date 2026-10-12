@@ -37,6 +37,20 @@
     </dependency>
 
     <!--
+      M01 Nexora_Tenant 的 Public API（TenantQueryFacade）：**平台级租户清单**。
+
+      ⚠️ **为什么必须依赖它**：聚合任务是平台级的后台任务，**没有请求上下文** ——
+      它要先知道「有哪些租户」，才能逐租户调 M10 的 api（后者每个方法都要 tenantId）。
+      ⚠️ 而它**不能**自己去查租户表（`AGENTS.md`：禁止跨模块的 Mapper / Entity 访问）。
+
+      ⚠️ 依赖方向：M01 是核心模块，**不反向依赖** M12，无循环。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Tenant</artifactId>
+    </dependency>
+
+    <!--
       M20 Nexora_Notification 的 Public API（NotificationFacade）：投递告警。
 
       ⚠️ **只依赖它的 `api` 包**（`NotificationFacade` / `NotificationRequest`）——

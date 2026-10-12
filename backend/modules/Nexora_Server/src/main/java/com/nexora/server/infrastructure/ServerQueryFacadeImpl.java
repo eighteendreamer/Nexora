@@ -109,6 +109,15 @@ public class ServerQueryFacadeImpl implements ServerQueryFacade {
     }
 
     @Override
+    public Optional<MetricSampleSnapshot> latestSample(long tenantId, long serverId) {
+        // ⚠️ 复用既有的仓储方法，不新写一份「按 sampled_at 倒序取一条」的 SQL ——
+        //    同一规则只能有一个可信实现。
+        return metricSampleRepository
+                .findLatest(tenantId, serverId)
+                .map(ServerQueryFacadeImpl::toApiSnapshot);
+    }
+
+    @Override
     public boolean isOnline(long tenantId, long serverId) {
         // ⚠️ 走 findById 而不是「读 status 再比较」——
         //    让「什么算在线」只有一处实现（ServerSnapshot.isOnline）

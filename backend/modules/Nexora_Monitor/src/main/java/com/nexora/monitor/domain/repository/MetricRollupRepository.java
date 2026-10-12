@@ -85,32 +85,40 @@ public interface MetricRollupRepository {
     List<String> findDimensions(long tenantId, long serverId, MetricKind kind);
 
     /**
-     * 列出某个档位在时间窗口内<strong>存在桶</strong>的所有坐标（跨租户）。
+     * 列出某个档位在时间窗口内<strong>存在桶</strong>的所有坐标（<strong>单租户内</strong>）。
      *
      * <p>⚠️ 它是「跨档卷上去」的<strong>枚举入口</strong>（{@code 01} D103）——
      * 没有它就无法回答「要把哪些格子卷上去」。
+     *
+     * <p>⚠️ <strong>它带 {@code tenantId}</strong>：跨租户的枚举由调用方
+     * （{@code MetricRollupService}）逐租户完成 —— 与 {@code MetricQueryPort} 同一条判据
+     * （「跨租户读的能力不藏进任何仓储/端口」）。
      *
      * <p>⚠️ 用 {@code limit} 而不是游标分页：坐标的基数是有界的
      * （服务器数 × 指标数 × 维度数），而<strong>复合游标的分页条件很容易写错，
      * 写错的表现是「漏掉一批」</strong>（不报错）。截断时由调用方记 WARN。
      *
+     * @param tenantId    租户标识
      * @param granularity 档位
      * @param from        起始（含）
      * @param to          结束（不含）
      * @param limit       上限
-     * @return 坐标（按租户 / 服务器 / 指标 / 维度 升序）
+     * @return 坐标（按服务器 / 指标 / 维度 升序）
      */
-    List<RollupKey> findKeysInWindow(Granularity granularity, Instant from, Instant to, int limit);
+    List<RollupKey> findKeysInWindow(
+            long tenantId, Granularity granularity, Instant from, Instant to, int limit);
 
     /**
      * 一个聚合桶的坐标（{@link #findKeysInWindow} 的返回类型）。
      *
-     * @param tenantId  租户标识
+     * <p>⚠️ <strong>不带 {@code tenantId}</strong> —— 查询本身是单租户的，
+     * 把一个已知常量塞进每一行只会让人误以为结果可能跨租户。
+     *
      * @param serverId  服务器标识
      * @param kind      指标
      * @param dimension 维度（无维度时是<strong>空串</strong>）
      */
-    record RollupKey(long tenantId, long serverId, MetricKind kind, String dimension) {
+    record RollupKey(long serverId, MetricKind kind, String dimension) {
     }
 
     /**

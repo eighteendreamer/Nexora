@@ -1,5 +1,6 @@
 package com.nexora.tenant.api;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -48,4 +49,35 @@ public interface TenantQueryFacade {
      * @return 生效状态，未配置时回退到代码默认值
      */
     boolean isFeatureEnabled(long tenantId, String featureKey);
+
+    /**
+     * ⚠️ <strong>平台级</strong>：分页列出「启用中」的租户标识。
+     *
+     * <h2>⚠️ 为什么必须提供它（2026-10-12 新增，M12 Nexora_Monitor 的需求）</h2>
+     * <p>平台级的<strong>后台任务</strong>没有请求上下文 —— 它<strong>没有 tenantId 可用</strong>，
+     * 因此无法调用本门面任何<strong>其它</strong>方法（它们全都要 {@code tenantId}）。
+     * M12 的聚合任务就是这一类：它要遍历所有租户、再对每个租户调
+     * M10 的 {@code serverIdsWithSamples(tenantId, …)}。
+     *
+     * <p>⚠️ 若不给它，调用方只有两条路，而<strong>两条都更糟</strong>：
+     * <ul>
+     *   <li>自己查租户表 —— <strong>违反模块边界</strong>（{@code AGENTS.md}：禁止跨模块的
+     *       Mapper / Entity 访问）；</li>
+     *   <li>从别处「猜」出租户清单 —— 那会漏租户，而<strong>漏掉的表现是「某个租户的曲线永远不动」</strong>
+     *       （不报错、无测试红）。</li>
+     * </ul>
+     *
+     * <h2>⚠️ 它<u>只</u>返回标识，不返回任何租户数据</h2>
+     * <p>这是刻意的：调用方拿到 id 之后，<strong>仍然只能走各模块<u>带 tenantId</u> 的 api</strong>
+     * 去取数据 —— 因此本方法<strong>不构成一条绕过租户隔离的读路径</strong>。
+     * ⚠️ <strong>判据：平台级方法只交「钥匙的名字」，不交「钥匙能开的东西」。</strong>
+     *
+     * <p>⚠️ 分页而不是「一次全返回」：租户数会增长，而一个后台任务<strong>不该把
+     * 整张租户表读进内存</strong>。调用方按 {@code pageNumber} 递增直到返回空列表。
+     *
+     * @param pageNumber 页码（<strong>从 1 开始</strong>）
+     * @param pageSize   每页条数（&gt; 0）
+     * @return 租户标识（<strong>按标识升序</strong>，便于调用方做稳定分页）
+     */
+    List<Long> listActiveTenantIds(int pageNumber, int pageSize);
 }

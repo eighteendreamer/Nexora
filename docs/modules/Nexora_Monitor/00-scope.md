@@ -410,14 +410,16 @@ License：Spug = AGPL-3.0；1Panel = GPL-3.0（⚠️ 两者都是**传染性**�
 | 10 | ⚠️ **`MetricValue` / `MetricPoint` 的落点与设计稿不同** | 实现：**序列**用 `MetricBucket`（`04` §3.1 的 `points` 形状就是桶），**单点读数**用 `MetricValue`；**没有**建 `MetricPoint` | `01` D101 的签名草图用了 `List<MetricPoint>`，`02` §六 列了 `MetricValue`。⚠️ 建 `MetricPoint` 会是 `MetricBucket` 的**第二份实现**（同一个「nullable 读数」规则）。→ 按 `MEMORY.md` 1.8 收敛掉。 |
 | 11 | ⚠️ **`sample_count` 作为加权权重有<u>偏差</u>** | 加权时**只用「有值的子桶」**（`avg` 为 null 的子桶不进分母），但结果的 `sample_count` 仍是**全部子桶之和** | `02` §7.2 的公式 `Σ(avg × count) / Σ(count)` 隐含「`count` = 参与聚合的值个数」。⚠️ 当窗口内有 `null` 行时，**「行数」≠「值的个数」** → 严格加权会有偏差。⚠️ 我取的是「**不把空桶的计数放进分母**」这个更保守的版本（实测用例 316 结果不变：19.00）。**需要你确认这个取舍。** |
 
-### 9.2 ✅ 实现阶段**已执行**的跨模块改动（**1 条**）
+### 9.2 ✅ 实现阶段**已执行**的跨模块改动（**3 条**）
 
 | # | 改什么 | 状态 |
 |---|---|---|
 | 1 | ⭐ **`StringArrayTypeHandler` 从 M20 上提到 `Nexora_Core`** | ✅ **2026-10-12 已执行** —— 见 `ROADMAP` §5.5 的 **TD-13** |
+| 2 | ⚠️ **M01 `TenantQueryFacade` 新增 `listActiveTenantIds(pageNumber, pageSize)`** | ✅ **2026-10-12 已执行** —— 见下面 §9.2.1 |
+| 3 | ⚠️ **M10 `ServerQueryFacade` 新增 `latestSample(tenantId, serverId)`** | ✅ **2026-10-12 已执行** —— 见下面 §9.2.2 |
 
-> ⚠️ **为什么它必须现在做**：`observability.alert_rule.channels` 是 `varchar(16)[]`，
-> 而 **M20 已经有一份** `StringArrayTypeHandler`（写在 M20 的
+> ⚠️ **为什么 `StringArrayTypeHandler` 必须现在做**：`observability.alert_rule.channels`
+> 是 `varchar(16)[]`，而 **M20 已经有一份** `StringArrayTypeHandler`（写在 M20 的
 > `adapter/output/persistence/` 下）。**M12 是那个「第二个模块」** ——
 > 不处理就会写出**第二份**（违反 `AGENTS.md`「同一规则只能有一个可信实现」）。
 >
@@ -435,6 +437,46 @@ License：Spug = AGPL-3.0；1Panel = GPL-3.0（⚠️ 两者都是**传染性**�
 > ⚠️ **这是本模块对已交付模块的<u>第 4 处</u>改动**（前三处见 §三.3：M10 扩采集、
 > M11 容器、Core 的出站策略）。与 TD-1 / TD-12 同一手法 ——
 > **趁第 2 份还没写出来时上提，成本最低**。
+
+#### 9.2.1 ⚠️ 为什么必须给 M01 加「平台级租户清单」
+
+**问题（实现聚合任务时暴露）**：{@code 01} D102/D103 说聚合任务要「遍历有样本的服务器」，
+而 **`MetricQueryPort` 的每个方法都带 `tenantId`**（与 M10 的 `ServerQueryFacade` 一致 ——
+那是<u>刻意的</u>租户隔离）。
+
+→ 一个**没有请求上下文的后台任务**因此**无法**自己知道「有哪些租户」，而它又
+**不能**去查租户表（`AGENTS.md`：禁止跨模块的 Mapper / Entity 访问）。
+
+**为什么这是「填缺口」而不是「推翻一条写明的决定」**（`MEMORY.md` 1.13 的分界）：
+- **有**写明的决定要求枚举工作集（`01` D103）；
+- **没有**任何写明的决定说「M01 不得列出租户」—— `TenantQueryFacade` 只是**没做**这件事，
+  而它内部的 `TenantRepository.page(status, keyword, pageNumber, pageSize)` **早就有**这个能力。
+
+**处置**：给 M01 的 `api` 加一个**只返回标识、分页**的方法，并**复用**既有的
+`TenantRepository.page(...)`（不新写 SQL）。⚠️ 关键约束写进了 javadoc：
+> **平台级方法只交「钥匙的名字」，不交「钥匙能开的东西」** ——
+> 调用方拿到 id 之后，**仍然只能走各模块带 `tenantId` 的 api** 去取数据，
+> 因此它**不构成一条绕过租户隔离的读路径**。
+
+**⚠️ 这同时改掉了 `MetricQueryPort` 的形状**：原设计里有一个跨租户的
+`serversWithSamplesBatch(...)`，实现时**删掉了** —— 改成
+`serversWithSamples(tenantId, from, to)`（与 M10 的 api 一致），
+跨租户的循环**上移到 `MetricRollupService`**。理由：**跨租户读的能力不该藏在端口里**
+（藏在端口里意味着**任何**调用方都能一次读到全部租户的服务器）。
+
+#### 9.2.2 ⚠️ 为什么必须给 M10 加 `latestSample`
+
+**问题**：总览页要「这台服务器现在多少」，而 `metricSamples(...)` 的返回是
+**按时间升序**的 —— `limit=1` 拿到的是窗口里**最早**的一条，**不是最新的**。
+反过来「把窗口开得足够大再取最后一条」会让**一次总览调用扫过整段保留期**
+（7 天 = 10 080 条 × 16 列）。
+
+**为什么这是「没接线」而不是「新能力」**（`MEMORY.md` 2.22）：
+M10 的仓储**早就有** `ServerMetricSampleRepository.findLatest(tenantId, serverId)`
+（含实现），只是**没接到 `api` 上**。
+
+**处置**：加一个方法，**委托**给既有的仓储方法（不新写「按 sampled_at 倒序取一条」的 SQL ——
+同一规则只能有一个可信实现）。
 
 ### 9.3 ✅ 实现阶段推翻/更正的设计结论（**1 条**）
 

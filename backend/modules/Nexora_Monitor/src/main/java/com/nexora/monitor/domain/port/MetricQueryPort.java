@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * ⭐ 指标读取端口（{@code 01-module-design.md} D101 —— <strong>本模块最重要的一个端口</strong>）。
@@ -24,12 +25,18 @@ import java.util.Map;
  * 不是 M10 的 {@code MetricSampleSnapshot} ——
  * <strong>把 jsonb 解析成「某一条维度的读数」是适配器的职责</strong>，
  * 领域层<strong>不该</strong>看见 {@code disk_json} 这种列名
- * （列名收在 {@code MetricCatalog} 一处，见它的 javadoc）。
+ * （列名收在 {@code MetricCatalog} 一处）。
  *
  * <h2>⚠️ 失败用<u>返回值</u>表达，不让异常穿出</h2>
  * <p>「M10 读不到」不是异常，是<strong>一种状态</strong> ——
  * 它对应「曲线显示数据不可用」，而<strong>不是</strong>让整个请求 500
- * （{@code 01} D110 的降级矩阵；{@code MEMORY.md} 4.17）。
+ * （{@code 01} D110 的降级矩阵）。
+ *
+ * <h2>⚠️ 三个方法<u>全部</u>带 {@code tenantId}</h2>
+ * <p>与 M10 的 {@code ServerQueryFacade} 一致 —— 跨租户的枚举由<strong>调用方</strong>
+ * （{@code MetricRollupService} + {@link TenantDirectoryPort}）完成，
+ * 而不是把「跨租户」这个属性藏进本端口（那会让<strong>任何</strong>调用方都能一次读到
+ * 全部租户的服务器）。
  */
 public interface MetricQueryPort {
 
@@ -58,58 +65,41 @@ public interface MetricQueryPort {
             long tenantId, long serverId, MetricKind kind, Instant from, Instant to);
 
     /**
-     * 取某台服务器<strong>最近一份</strong>样本里的若干指标值。
+     * 取某台服务器<strong>最新一份</strong>样本里的若干指标值。
      *
      * <p>⚠️ 值可能是「<strong>未知</strong>」（{@link MetricValue#unknown()}）——
      * 调用方<strong>不能</strong>把它当成 0（{@code 02} §6.1）。
      *
+     * <p>⚠️ <strong>返回里带 {@code sampledAt}</strong>（而不是另开一个方法）：
+     * 「值」与「这份数据有多新」是<strong>同一次查询的两个侧面</strong>，
+     * 拆成两个方法会让总览页<strong>发两次完全相同的查询</strong>。
+     *
      * @param tenantId 租户标识
      * @param serverId 服务器标识
      * @param kinds    要取的指标
-     * @return 指标 → 读数；<strong>整份样本都不存在时返回空 Map</strong>
+     * @return 最新样本；<strong>从未采过时为空</strong>
      */
-    Map<MetricKind, MetricValue> latest(long tenantId, long serverId, Collection<MetricKind> kinds);
+    Optional<LatestSample> latest(long tenantId, long serverId, Collection<MetricKind> kinds);
 
     /**
-     * 取最近一份样本的采样时刻（总览页要显示「这份数据有多新」）。
-     *
-     * <p>⚠️ 没有它，「曲线不动」与「数据停了」<strong>分不清</strong>
-     * （{@code 04} §3.2 的 {@code sampledAt}）。
-     *
-     * @param tenantId 租户标识
-     * @param serverId 服务器标识
-     * @return 采样时刻；没有样本时为空
-     */
-    java.util.Optional<Instant> latestSampledAt(long tenantId, long serverId);
-
-    /**
-     * ⚠️ <strong>跨租户</strong>取「时间范围内有样本」的服务器（按 {@code serverId} 游标分页）。
+     * 取某租户在时间范围内<strong>有样本</strong>的服务器标识。
      *
      * <p>聚合任务靠它<strong>枚举工作集</strong> —— 而不是「列出所有服务器再逐台查」
      * （那会把没有样本的服务器也扫一遍）。
      *
-     * <p>⚠️ 方法名里带 {@code Batch} <strong>是刻意的</strong>：与 M10 的
-     * {@code findHeartbeatBatch} 同一手法 —— 让「这是唯一一条没有租户上下文的路径」
-     * 在<strong>名字上</strong>就看得见，防止被误用成普通查询。
-     *
-     * <p>⚠️ 游标用 {@code serverId} 而不是「租户 + 服务器」复合键：
-     * {@code serverId} 是 {@code bigserial}，<strong>全局唯一</strong>，
-     * 因此单列游标就够（复合游标的分页条件容易写错，而写错的表现是「漏掉一批」）。
-     *
-     * @param afterServerId 上一批的最大服务器标识（首次传 {@code 0}）
-     * @param from          起始（含）
-     * @param to            结束（不含）
-     * @param limit         本批条数
-     * @return 服务器引用（按 {@code serverId} 升序）
+     * @param tenantId 租户标识
+     * @param from     起始（含）
+     * @param to       结束（不含）
+     * @return 服务器标识
      */
-    List<ServerRef> serversWithSamplesBatch(long afterServerId, Instant from, Instant to, int limit);
+    List<Long> serversWithSamples(long tenantId, Instant from, Instant to);
 
     /**
-     * 一台服务器的坐标（跨租户批量查询的返回类型）。
+     * 一台服务器最新样本的快照。
      *
-     * @param tenantId 租户标识
-     * @param serverId 服务器标识
+     * @param sampledAt 采样时刻（⚠️ 前端必须显示它，否则「曲线不动」与「数据停了」分不清）
+     * @param values    指标 → 读数（<strong>可能整份都是「未知」</strong>）
      */
-    record ServerRef(long tenantId, long serverId) {
+    record LatestSample(Instant sampledAt, Map<MetricKind, MetricValue> values) {
     }
 }
