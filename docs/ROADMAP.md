@@ -164,12 +164,17 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 > **注意**：这是**对开发顺序的细化而非改变** —— AGENTS.md 第 13 步原文就是
 > 「Database / Report / Storage / Notification」**一组**，我在组内按依赖重排。
 
-> **M13 Log（2026-10-12 更新）**：`00-scope` **第一稿已出**（`docs/modules/Nexora_Log/00-scope.md`）——
-> 10 条决策（**存储采用 Loki 3.8**（AGPL，只网络调用）/ **采集扩 M10 的受控只读通道** /
-> 多租户映射 `X-Scope-OrgID`=租户 id / 保留期分阶段）+ **6 条待拍板**
-> （★ **「Loki 从哪来」是硬阻塞**：本机无镜像、无二进制）。
-> ⚠️ 核出**上游两处缺口**（均已登记在 `00-scope`）：**§34 没有日志页面段**、
-> **§54 没有日志类参考项目**（§53 却要求每模块必须有参考项目）。
+> **M13 Log（2026-10-12 更新）**：✅ **设计已完成 —— 9 份文档齐**（`docs/modules/Nexora_Log/`，`00`–`09`）——
+> 六条待拍板**全部拍板**（Loki 起容器 / 采集**复用 `ServerExecutionFacade` + `origin` 枚举**（比原案「新通道」缩很多）/
+> 平台级保留 30 天 / **3 页**（检索 / 源 / 规则）/ §54 补 Loki+Explore / 告警**本模块自评** + M20 投递）。
+> ✅ **六组判定实验**：E1/E2（Loki 闭环 + 租户隔离，**6/6**）、E3（`SYSTEMD` 部分——本机不可验，如实登记）、
+> E4/E5（文件游标原语 + 分节形状，**含 `tail` rc=0 坑**）、**E6（`docker logs --since` 纳秒含边界——修正了「秒级」推断）**；
+> `V1300` 4 张表 **27 项「真插一条」预实测**（9 合法 / 18 被拒）。
+> ⚠️ **开工前提**：M10 改动（`CommandOrigin` 五条 + **命令日志清理——长期缺口，本次一并补**）→
+> **M03 四处注册** → **TD-14**（时间范围选择器上提）→ 回写 §34/§38/§54 + `04` 端点 9 + `04`/`01` 小修正
+> （清单在 `07` §九 与 `09` §十）。
+> ⚠️ 上游两处缺口（§34 无日志段 / §54 无日志条目）**已拍板回写**，尚未执行；
+> ⚠️ 写 `07` 时**新发现两处**（端点 9 `GET /log/limits`、**TD-14**）——均已登记并定处置。
 
 ### 4.3 最后：P3（M21–M23）
 
@@ -255,6 +260,7 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 | ~~**TD-12**~~ | ~~**出站地址策略（SSRF 防护）**~~ | ✅ **已解决（2026-10-11）：1 份** —— `Nexora_Core/common/net/`（`OutboundAddressPolicy` + `HostResolver` + `SystemHostResolver`）；M20 的 Webhook 出站改为**直接依赖 Core** | `backend/Nexora_Core/src/main/java/com/nexora/core/common/net/`（+ `OutboundAddressPolicyTest`） | **已上提到 Core**。⚠️ 原状：M20 有一份 **package-private** 的实现（注释写着「它不是领域概念」——**在那个时点是对的**，只有 M20 用），而 **M12 的探测也要打用户给的 URL** → 即将变成 2 份。✅ 处置：**连 `HostResolver` / `SystemHostResolver` 一起上提** —— 因为 `HostResolver` 的 javadoc 里带着一条**安全要求**（「域名**只解析一次**，且连接用**已校验的那个 IP**」），各写一份会让第二份**丢掉它**（丢掉的后果是静默的）。⚠️ M20 的「经 transport 注入桩 resolver」用例**留在 M20**（它们测的是「transport 有没有真的调用策略」，不是策略本身）。⚠️ **探针已验证**：把 Core 的策略改成恒返回 `false` → **M20 的 transport 用例红 2 条**（证明真的在委托）|
 | ~~**TD-13**~~ | ~~**`varchar[]` 列的类型处理器**（`StringArrayTypeHandler`）~~ | ✅ **已解决（2026-10-12）：1 份** —— `Nexora_Core/common/persistence/StringArrayTypeHandler`；M20 的 `NotificationWorkflowEntity` 改为 import Core 的那一份 | `backend/Nexora_Core/src/main/java/com/nexora/core/common/persistence/StringArrayTypeHandler.java` | **已上提到 Core**（与 `JsonbStringTypeHandler` 同包 —— **「形状的家」是现成的**）。⚠️ 原状：M20 有一份，且**它自己的 javadoc 就写明了这条路**：「⚠️ 若第二个模块也需要数组列，那时再提升到 `Nexora_Core`（与 `JsonbStringTypeHandler` 的处境相同）」。⚠️ **M12 就是那个第二个模块**（`observability.alert_rule.channels` 也是 `varchar(16)[]`）→ 不处理就会写出第二份（违反 `AGENTS.md`「同一规则只能有一个可信实现」）。✅ **没有改动任何公开 API**：M20 只换了 import，行为一字不变（`MEMORY.md` 1.8：公开 API 一字不改 ⇒ 调用方零改动）。✅ **验证**：`mvn -pl Nexora_Core,modules/Nexora_Notification,modules/Nexora_Monitor install` → 三个模块 SUCCESS；**M20 的单测全绿**。⚠️ **与 TD-12 同一手法** —— 都是「趁第 2 份还没写出来时上提，成本最低」|
 
+| **TD-14** | **前端时间范围选择器**（预设 + 自定义 + 上限校验） | **2 份 → 上提后 1 份**（**M13 实现时结清**） | ① `frontend/src/modules/audit/components/AuditTimeRangePicker.tsx` + `lib/audit-query.ts`（**查询窗口型**）② `frontend/src/modules/monitor/pages/ServerMetricsPage.tsx` 内联 `RANGE_PRESETS`（**档位型**——**不合并**） | ⚠️ **2026-10-12 发现（写 M13 `07-ui-pages` 时）**：M12 的 `07` §六 已登记「若 M13 也需要，应上提」——**M13 就是第二份**（与 audit 同形）。✅ **处置（M13 实现时）**：上提到 `frontend/src/components/time-range/`（`time-range.ts` 纯函数 + `time-range-picker.tsx`，组件接受 `presets` / `maxDays`——audit 默认 7 天、日志默认 1 小时）；audit 改为**直接引用**（**行为一字不变**，audit 前端门禁全绿是验收条件）。⚠️ **monitor 的档位型不合并**（**形状相同 ≠ 概念相同**：它的档位**连着 `maxPoints` 与聚合粒度**，是「展示档位」不是「查询窗口」）。⚠️ **守卫**：源码扫描断言 `TIME_RANGE_PRESETS` / `validateTimeRange` / `rangeSpanDays` **只允许在共享层被定义**（⚠️ 匹配**符号的定义**，不是「任何预设数组」——否则会误报 monitor 的档位型，**误报的守卫会被删掉**）——见 `Nexora_Log/09-test-plan.md` 用例 746/771/799 |
 > **★ 为什么建议「P1 收尾」而不是「现在就做」**：
 > P1 的模块（M01–M09）交付完成后，**「不改其它模块的文件」这条硬约束的最自然的解除时点就到了**
 > —— 因为不再有「改了会影响下一个未交付模块」的问题。
