@@ -39,9 +39,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useQuery } from "@tanstack/react-query";
 
-import { logApi } from "../api";
+import { useServers } from "@/modules/server/hooks/use-servers";
+
 import {
   LOG_PAGE_SIZE,
   useCollectLogSource,
@@ -49,7 +49,6 @@ import {
   useLogSources,
   useUpdateLogSource,
 } from "../hooks/use-log";
-import { logKeys } from "../lib/log-keys";
 import {
   describeCollectResult,
   describeCursor,
@@ -116,21 +115,32 @@ export function SourcesPage() {
     result: CollectResult;
   } | null>(null);
 
-  // 服务器下拉（⚠️ 与列表分开取一页 100 —— 配置级规模，够用）。
-  const serverOptions = useQuery({
-    queryKey: logKeys.sources(null, 1, 100),
-    queryFn: () => logApi.sources(null, { page: 1, pageSize: 100 }),
-    staleTime: 60_000,
-  });
-  const servers = useMemo(() => {
-    const seen = new Map<number, string>();
-    for (const source of serverOptions.data?.records ?? []) {
-      if (!seen.has(source.serverId)) {
-        seen.set(source.serverId, source.serverName ?? `#${source.serverId}`);
-      }
-    }
-    return [...seen.entries()].map(([id, name]) => ({ id, name }));
-  }, [serverOptions.data]);
+  /**
+   * 服务器下拉（创建 / 编辑源用）—— ⚠️⚠️ **取 M10 的服务器清单，不是「有源的服务器」**。
+   *
+   * ## 为什么（2026-10-13 e2e 抓到的「鸡生蛋」）
+   *
+   * 本页最初复用了「从 `GET /log/sources` 派生服务器」的口径（那是**检索页**的正确口径：
+   * 没有源就没有日志可查）—— 但在**创建源**的场景里，全新租户没有任何源 →
+   * 下拉为空 → **第一个源永远建不出来**。
+   * → 创建表单要的是「本租户有<u>哪些</u>服务器」（M10 的事实）。
+   *
+   * ## ⚠️ 权限前提（如实登记）
+   *
+   * 它需要 `server:view`（M10 的读权限）。只有 `log:source:manage` 而没有 `server:view` 的
+   * 自定义角色会**加载失败** —— 下拉置空 + 明确提示（不是静默空下拉）。
+   * ⚠️ 跨模块 import `@/modules/server` 是**平台的既有做法**（TD-11 未定约定前的现状），
+   * 与「后端只能走 api」不同 —— 前端跨模块 import **无守卫**（`ROADMAP` TD-11 登记在案）。
+   */
+  const serverList = useServers({ pageNumber: 1, pageSize: 100 });
+  const servers = useMemo(
+    () =>
+      (serverList.data?.records ?? []).map((server) => ({
+        id: server.id,
+        name: server.onlineStatus === "ONLINE" ? server.name : `${server.name}（离线）`,
+      })),
+    [serverList.data],
+  );
 
   const records = sources.data?.records ?? [];
   const total = sources.data?.total ?? 0;
@@ -345,6 +355,11 @@ export function SourcesPage() {
               {editing ? (
                 <p className="text-muted-foreground text-xs">
                   服务器不可更换（游标与历史日志都绑定在原服务器上）——需要换机请新建一条并停用旧的。
+                </p>
+              ) : null}
+              {!editing && serverList.isError ? (
+                <p className="text-destructive text-xs">
+                  无法加载服务器清单（需要「服务器」查看权限）—— 请联系管理员授予后重试。
                 </p>
               ) : null}
             </div>
