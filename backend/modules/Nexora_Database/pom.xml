@@ -21,5 +21,32 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+    <!-- M10：serverId 归属校验 + serverName 补齐（ServerQueryFacade）；
+         ⚠️ 另一个隐含依赖：平台的唯一 SecretCipher bean 由 M10 的 ModuleConfiguration 声明
+         （Nexora_Database/00 §1.7）——本模块注入 Core 的接口，bean 来自 M10 的上下文。 -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Server</artifactId>
+    </dependency>
+    <!-- M04：查询限额/保留期等只读配置（SystemConfigFacade） -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <!-- 只读 SQL 的语义裁判（Nexora_Database/01 D104）——版本在父 pom 统一管理 -->
+    <dependency>
+      <groupId>com.github.jsqlparser</groupId>
+      <artifactId>jsqlparser</artifactId>
+    </dependency>
+    <!-- MySQL 家族驱动（Nexora_Database/00 D2；PG 驱动经 Core 传递——Core 本就声明了它） -->
+    <dependency>
+      <groupId>org.mariadb.jdbc</groupId>
+      <artifactId>mariadb-java-client</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

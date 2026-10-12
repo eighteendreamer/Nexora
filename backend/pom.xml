@@ -29,6 +29,26 @@
     <springdoc.version>3.0.3</springdoc.version>
     <archunit.version>1.5.0</archunit.version>
     <!--
+      JSqlParser（M17 的 SQL 语义裁判，Nexora_Database/01 D104）。
+
+      ⚠️ 许可：LGPL-2.1（未修改、动态使用——与 MariaDB 驱动同族处置）。
+
+      ⚠️ 版本必须 ≥ 5.x：4.9 不支持 PG 的 `EXPLAIN (FORMAT JSON)`（E1 双版本对拍实测）。
+      ⚠️ 5.x 的行为变化（对拍发现）：`CCJSqlParserUtil.parse()` 对多语句**静默截断**
+         （只返回第一条）—— 检查器**只用 `parseStatements` + 恰好 1 条**（09 §九 第 2 条）。
+    -->
+    <jsqlparser.version>5.4</jsqlparser.version>
+    <!--
+      MariaDB Connector/J（M17 的 MySQL 家族驱动）。
+
+      ⚠️ 为什么不用 MySQL Connector/J：官方 pom 的许可字段逐字是
+         「GPLv2 with Universal FOSS Exception」——例外只覆盖开源项目，
+         **闭源产品需 Oracle 商业许可**（Nexora_Database/00 D2）。
+      MariaDB 驱动为 LGPL-2.1-or-later（未修改、动态使用），兼容 MySQL 服务器
+      （E2 实测：连 MySQL 8.0.45 全流程通过）。
+    -->
+    <mariadb.version>3.5.10</mariadb.version>
+    <!--
       Apache MINA SSHD（M10 的 SSH 客户端）。
 
       ⚠️ 为什么不用 JSch（原版 com.jcraft:jsch）：
@@ -177,6 +197,22 @@
         <groupId>org.apache.sshd</groupId>
         <artifactId>sshd-core</artifactId>
         <version>${sshd.version}</version>
+      </dependency>
+      <!--
+        M17 数据库模块：SQL 语义裁判（只读检查器）+ MySQL 家族驱动。
+        选型的两条「为什么」（Nexora_Database/00 D2 / 01 D104）：
+          · JSqlParser 5.4 —— 对拍 4.9 后选定（EXPLAIN (FORMAT JSON) 支持 + 内层语义化拒绝）；
+          · MariaDB Connector/J —— MySQL Connector/J 的许可（GPLv2+FOSS 例外）对闭源不适用。
+      -->
+      <dependency>
+        <groupId>com.github.jsqlparser</groupId>
+        <artifactId>jsqlparser</artifactId>
+        <version>${jsqlparser.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.mariadb.jdbc</groupId>
+        <artifactId>mariadb-java-client</artifactId>
+        <version>${mariadb.version}</version>
       </dependency>
       <!--
         M19 对象存储：客户端（Apache-2.0）+ 集成测试的 mock（Apache-2.0，**不需 Docker**）
