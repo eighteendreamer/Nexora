@@ -421,6 +421,7 @@ License：Spug = AGPL-3.0；1Panel = GPL-3.0（⚠️ 两者都是**传染性**�
 | 1 | ⭐ **`StringArrayTypeHandler` 从 M20 上提到 `Nexora_Core`** | ✅ **2026-10-12 已执行** —— 见 `ROADMAP` §5.5 的 **TD-13** |
 | 2 | ⚠️ **M01 `TenantQueryFacade` 新增 `listActiveTenantIds(pageNumber, pageSize)`** | ✅ **2026-10-12 已执行** —— 见下面 §9.2.1 |
 | 3 | ⚠️ **M10 `ServerQueryFacade` 新增 `latestSample(tenantId, serverId)`** | ✅ **2026-10-12 已执行** —— 见下面 §9.2.2 |
+| 4 | ⚠️ **M10 `ServerQueryFacade` 新增 `findPage(tenantId, pageNumber, pageSize)`** | ✅ **2026-10-12 已执行** —— 见下面 §9.2.3 |
 
 > ⚠️ **为什么 `StringArrayTypeHandler` 必须现在做**：`observability.alert_rule.channels`
 > 是 `varchar(16)[]`，而 **M20 已经有一份** `StringArrayTypeHandler`（写在 M20 的
@@ -481,6 +482,34 @@ M10 的仓储**早就有** `ServerMetricSampleRepository.findLatest(tenantId, se
 
 **处置**：加一个方法，**委托**给既有的仓储方法（不新写「按 sampled_at 倒序取一条」的 SQL ——
 同一规则只能有一个可信实现）。
+
+#### 9.2.3 ⚠️ 为什么必须给 M10 加 `findPage`
+
+**问题**：总览页要「服务器卡片」（`07-ui-pages` §二 逐字），而 M10 的 `api` **没有任何
+「列出本租户服务器」的方法** —— 只有 `findByIds(tenantId, ids)`（要先知道 id）
+与 `serverIdsWithSamples(tenantId, from, to)`。
+
+⚠️ **不能用 `serverIdsWithSamples` 代替**：它只返回<u>时间范围内有样本</u>的服务器 ——
+而 **「一台已经死掉的服务器」恰恰不会出现在那个列表里**。总览页看不到它，
+等于**最需要被看见的故障被藏了起来**，且**不报错**（只表现为「列表短了一点」）。
+
+**为什么这是「没接线」**：M10 的 `ServerRepository.list(ServerQuery)` **早就有**分页查询
+（`MEMORY.md` 2.22：签名与注释都在 ⇒ 只是没接线）。⚠️ 但 `ServerQuery` 是 M10 的
+`application` 包里的类型 —— **不能外泄**（`AGENTS.md` 模块边界），
+因此新方法用**裸参数**（`tenantId` / `pageNumber` / `pageSize`）。
+
+#### 9.2.4 ⚠️ 已知代价：总览的在线状态有 N+1（**已登记，未执行**）
+
+`ServerDirectoryAdapter.page(...)` 逐台调 M10 的 `isOnline(tenantId, serverId)` ——
+而 `page` 已经把那些服务器查出来了，因此每台多一次按主键查询。
+
+⚠️ **为什么不直接用 `ServerSnapshot.onlineStatus` 字符串**：那需要本适配器知道
+「`ONLINE` 这个字面量算在线、且它必须是『探测型』状态」—— 那正是 M10 的 `isOnline` 里
+**已经写过一次**的规则。**「快」与「只有一份规则」在这里冲突，本稿选了后者。**
+
+⚠️ **根治方案（需动 M10）**：给 `ServerSnapshot` 加一个 `online` 分量 ——
+但那会改变一个**已交付 record 的分量**，所有消费方必须强制重编
+（`MEMORY.md` 2.1 的 `NoSuchMethodError` 陷阱）。**第一阶段每页 ≤ 100 台，可接受。**
 
 ### 9.3 ✅ 实现阶段推翻/更正的设计结论（**1 条**）
 

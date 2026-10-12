@@ -105,6 +105,29 @@ public interface ServerQueryFacade {
     Optional<MetricSampleSnapshot> latestSample(long tenantId, long serverId);
 
     /**
+     * 分页列出本租户的服务器（<strong>总览页要「服务器卡片」</strong>）。
+     *
+     * <h2>⚠️ 为什么不能用 {@link #serverIdsWithSamples} 代替</h2>
+     * <p>后者只返回<strong>时间范围内有样本</strong>的服务器 —— 而
+     * <strong>「一台已经死掉的服务器」恰恰不会出现在那个列表里</strong>。
+     * 总览页看不到它，等于<strong>最需要被看见的故障被藏了起来</strong>
+     * （而它不报错，只表现为「列表短了一点」）。
+     *
+     * <p>⚠️ 本方法<strong>不是新能力</strong>：M10 的
+     * {@code ServerRepository.list(ServerQuery)} 早就有分页查询
+     * （{@code MEMORY.md} 2.22：签名与注释都在 ⇒ 只是没接线）。
+     *
+     * <p>⚠️ 不返回 {@code ServerQuery} 那种领域类型 —— 那会让调用方依赖 M10 的
+     * {@code application} 包（{@code AGENTS.md} 模块边界）。
+     *
+     * @param tenantId   租户标识
+     * @param pageNumber 页码（<strong>从 1 开始</strong>）
+     * @param pageSize   每页条数（1–100）
+     * @return 服务器快照（按 M10 既有的排序）
+     */
+    List<ServerSnapshot> findPage(long tenantId, int pageNumber, int pageSize);
+
+    /**
      * 判断某台服务器是否在线。
      *
      * <p>⚠️ 单独提供这个方法（而不是让消费方读 {@code onlineStatus} 再比较）

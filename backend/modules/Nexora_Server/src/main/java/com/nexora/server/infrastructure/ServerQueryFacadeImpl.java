@@ -3,6 +3,7 @@ package com.nexora.server.infrastructure;
 import com.nexora.server.api.MetricSampleSnapshot;
 import com.nexora.server.api.ServerQueryFacade;
 import com.nexora.server.api.ServerSnapshot;
+import com.nexora.server.application.query.ServerQuery;
 import com.nexora.server.domain.model.Server;
 import com.nexora.server.domain.repository.ServerMetricSampleRepository;
 import com.nexora.server.domain.repository.ServerRepository;
@@ -115,6 +116,18 @@ public class ServerQueryFacadeImpl implements ServerQueryFacade {
         return metricSampleRepository
                 .findLatest(tenantId, serverId)
                 .map(ServerQueryFacadeImpl::toApiSnapshot);
+    }
+
+    @Override
+    public List<ServerSnapshot> findPage(long tenantId, int pageNumber, int pageSize) {
+        // ⚠️ 复用既有的分页查询（`ServerQuery` 是 M10 的内部类型，**不外泄**）——
+        //    不新写一份「按租户分页查服务器」的 SQL。
+        return serverRepository
+                .list(new ServerQuery(tenantId, pageNumber, pageSize, null, null, null, null, null))
+                .items()
+                .stream()
+                .map(ServerQueryFacadeImpl::toSnapshot)
+                .toList();
     }
 
     @Override
