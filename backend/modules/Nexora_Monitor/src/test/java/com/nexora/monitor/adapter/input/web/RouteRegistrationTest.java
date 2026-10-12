@@ -24,19 +24,19 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * <p>「至少」会让「实现悄悄少了一条」也通过；而「恰好」在<strong>加端点时必须回来改这里</strong> ——
  * 那次修改会提醒人「契约里的清单变了没有」。
  *
- * <h2>⚠️⚠️ 本类目前只覆盖契约 14 条里的 <u>4</u> 条（如实登记，不冒充已覆盖）</h2>
- * <p>{@code 04-api-contract} §二 列了 <strong>14 条路径</strong>，而本轮只实现了
- * <strong>4 条读端点</strong>。⚠️ 因此 {@link #EXPECTED_ROUTES} 只列已实现的那些 ——
+ * <h2>⚠️⚠️ 本类目前只覆盖契约 14 条里的 <u>9</u> 条（如实登记，不冒充已覆盖）</h2>
+ * <p>{@code 04-api-contract} §二 列了 <strong>14 条路径</strong>，而目前实现了
+ * <strong>9 条</strong>（指标 4 + 探测项 5）。⚠️ 因此 {@link #EXPECTED_ROUTES} 只列已实现的那些 ——
  * <strong>每加一条都要回来改它</strong>（这正是「恰好」断言的价值）。
- * <p>⚠️ <strong>未实现的 10 条</strong>（探测项 4 + 探测记录 1 + 告警 3 + 规则 2）：
- * 其中「新建/修改探测项」与「规则增改」需要<strong>命令服务</strong>，
- * 而「告警的确认 / 静默」需要<strong>告警状态机推进</strong> —— 见 {@code 00-scope} §9.1。
+ * <p>⚠️ <strong>未实现的 5 条</strong>：告警 3（列表 / 确认 / 静默）+ 规则 2（列表 / 新建，含 PATCH）。
+ * 其中「确认 / 静默」需要<strong>告警状态机推进</strong>，
+ * 而「规则增改」需要<strong>规则命令服务</strong> —— 见 {@code 00-scope} §9.1。
  *
- * <h2>⚠️ 本模块的读端点<u>全部</u>要 {@code monitor:view}</h2>
- * <p>与 M20 的收件箱<strong>刻意不同</strong>：收件箱是「我自己的通知」（固有能力），
- * 而监控数据是「租户的服务器状态」—— 租户<strong>有理由</strong>决定谁能看
- * （{@code 04} §1.1）。⚠️ 这条断言与「不能多要权限」是<strong>两个方向</strong>：
- * 只测一个方向，另一个方向的错误会静默通过。
+ * <h2>⚠️ 权限点必须<u>恰好</u>是已注册的那四个</h2>
+ * <p>写错一个（例如 {@code monitor:probes:manage} 多了一个 {@code s}）会得到一个
+ * <strong>没人持有的权限点</strong> → <strong>所有人都 403</strong>，而<strong>不报错</strong>。
+ * ⚠️ 另一条断言钉住「三个探测写端点必须是 {@code probe:manage}」——
+ * 用 {@code view} 会让<strong>只读用户变成一个扫描器</strong>。
  *
  * <h2>⚠️ 为什么用反射而不是 Spring 的映射表</h2>
  * <p>启动一个 Web 上下文只为了读路由，代价远大于收益 ——
@@ -46,24 +46,48 @@ import org.springframework.web.bind.annotation.RequestMapping;
 class RouteRegistrationTest {
 
     /** 本模块已实现的控制器。 */
-    private static final List<Class<?>> CONTROLLERS = List.of(MonitorMetricController.class);
+    private static final List<Class<?>> CONTROLLERS =
+            List.of(MonitorMetricController.class, MonitorProbeController.class);
 
-    /** ⚠️ 已实现的端点（{@code 04} §二 的 1–4）—— <strong>「恰好」</strong>。 */
+    /** ⚠️ 已实现的端点（{@code 04} §二 的 1–9）—— <strong>「恰好」</strong>。 */
     private static final Set<String> EXPECTED_ROUTES = new TreeSet<>(Set.of(
+            // 指标（4）
             "GET /api/v1/monitor/overview",
             "GET /api/v1/monitor/servers/{serverId}/metrics",
             "GET /api/v1/monitor/servers/{serverId}/latest",
-            "GET /api/v1/monitor/metric-kinds"));
+            "GET /api/v1/monitor/metric-kinds",
+            // 探测项（5）
+            "GET /api/v1/monitor/probes",
+            "POST /api/v1/monitor/probes",
+            "PATCH /api/v1/monitor/probes/{id}",
+            "POST /api/v1/monitor/probes/{id}/run",
+            "GET /api/v1/monitor/probes/{id}/results"));
+
+    /**
+     * ⚠️ 本模块**已注册**的四个权限点（{@code 05-permission-matrix} §一）。
+     *
+     * <p>⚠️ 断言「端点用的权限点<strong>恰好</strong>在这四个里」——
+     * 写错一个（例如 `monitor:probes:manage` 多了一个 s）会得到一个
+     * <strong>没人持有的权限点</strong>，于是<strong>所有人都 403</strong>，而<strong>不报错</strong>。
+     */
+    private static final Set<String> DECLARED_PERMISSIONS = Set.of(
+            "monitor:view", "monitor:probe:manage", "monitor:rule:manage", "monitor:alert:handle");
+
+    /** ⚠️ 必须用 {@code probe:manage} 的三个写端点（只读用户不能触发出站请求）。 */
+    private static final Set<String> PROBE_WRITE_ROUTES = Set.of(
+            "POST /api/v1/monitor/probes",
+            "PATCH /api/v1/monitor/probes/{id}",
+            "POST /api/v1/monitor/probes/{id}/run");
 
     @Test
-    @DisplayName("⚠️ 路由**恰好**是已实现的那 4 条（加端点时必须回来改这里）")
+    @DisplayName("⚠️ 路由**恰好**是已实现的那 9 条（加端点时必须回来改这里）")
     void routesAreExactlyAsImplemented() {
         assertThat(collectRoutes()).isEqualTo(EXPECTED_ROUTES);
     }
 
     @Test
-    @DisplayName("⚠️ 每一个端点都要 `monitor:view`（监控数据是租户的，不是「我的」）")
-    void everyEndpointRequiresView() {
+    @DisplayName("⚠️ 每个端点都要一个**已注册**的权限点（写错一个 = 所有人都 403，且不报错）")
+    void everyEndpointDeclaresAKnownPermission() {
         for (Class<?> controller : CONTROLLERS) {
             for (Method method : controller.getDeclaredMethods()) {
                 if (mappingOf(method) == null) {
@@ -78,8 +102,21 @@ class RouteRegistrationTest {
                 //    用 containsExactly 而不是 contains —— 多要一个权限点也要红。
                 assertThat(permission.value())
                         .as("%s.%s", controller.getSimpleName(), method.getName())
-                        .containsExactly("monitor:view");
+                        .hasSize(1)
+                        .allSatisfy(code -> assertThat(DECLARED_PERMISSIONS)
+                                .as("未注册的权限点：%s", code)
+                                .contains(code));
             }
+        }
+    }
+
+    @Test
+    @DisplayName("⚠️ 三个探测写端点必须是 `monitor:probe:manage`（`view` 会让只读用户变成扫描器）")
+    void probeWriteRoutesRequireManage() {
+        for (String route : PROBE_WRITE_ROUTES) {
+            assertThat(permissionOf(route))
+                    .as("%s 的权限点", route)
+                    .containsExactly("monitor:probe:manage");
         }
     }
 
@@ -88,7 +125,7 @@ class RouteRegistrationTest {
     void scanIsNotEmpty() {
         // ⚠️ `MEMORY.md` 2.1：包名/类名写错时 `noClasses()` 式空匹配与「规则成立」
         //    输出**完全一样** → 每条守卫都要配一条非空断言。
-        assertThat(collectRoutes()).as("扫不到路由说明本类的 CONTROLLERS 写错了").hasSize(4);
+        assertThat(collectRoutes()).as("扫不到路由说明本类的 CONTROLLERS 写错了").hasSize(9);
     }
 
     @Test
@@ -97,6 +134,35 @@ class RouteRegistrationTest {
         assertThat(collectRoutes()).allSatisfy(route -> assertThat(route)
                 .as("04 §一 定了统一前缀")
                 .contains(" /api/v1/monitor"));
+    }
+
+    /**
+     * 取某条路由上的权限点。
+     *
+     * @param route 路由（{@code "METHOD /path"}）
+     * @return 权限点
+     */
+    private static Set<String> permissionOf(String route) {
+        String[] parts = route.split(" ", 2);
+        for (Class<?> controller : CONTROLLERS) {
+            String base = controller.getAnnotation(RequestMapping.class) == null
+                    ? ""
+                    : first(controller.getAnnotation(RequestMapping.class).value());
+            for (Method method : controller.getDeclaredMethods()) {
+                String[] paths = mappingOf(method);
+                if (paths == null || !httpMethod(method).equals(parts[0])) {
+                    continue;
+                }
+                for (String path : paths) {
+                    if ((base + path).equals(parts[1])) {
+                        RequiresPermission permission =
+                                method.getAnnotation(RequiresPermission.class);
+                        return permission == null ? Set.of() : Set.of(permission.value());
+                    }
+                }
+            }
+        }
+        return Set.of();
     }
 
     /**
