@@ -427,24 +427,50 @@ CREATE UNIQUE INDEX uk_alert_rule_subject ON observability.alert (tenant_id, rul
 
 ---
 
-## 五、清理策略（§59 的四档**逐条落位**）
+## 五、清理策略（§59 的四档**逐条落位**；2026-10-12 按 `00-scope` D9 改为**逐租户**）
 
 | §59 档位 | 保留 | 由谁清 |
 |---|---|---|
-| Raw Metric | **7 days** | ⚠️ **M10**（`infra.server_metric_sample`，`V1001` 已实现）—— **本模块<u>不</u>重复保留** |
-| 5m Aggregate | **30 days** | ✅ 本模块：`granularity = 'M5'` |
-| 1h Aggregate | **180 days** | ✅ 本模块：`granularity = 'H1'` |
-| 1d Aggregate | **2 years** | ✅ 本模块：`granularity = 'D1'` |
-| 「最终可由租户自定义」 | — | ✅ 保留期**走 M04 的租户配置**（`00-scope` D9） |
+| Raw Metric | **7 days** | ⚠️ **M10**（`infra.server_metric_sample`，`V1001` 已实现）—— **本模块<u>不</u>重复保留**。⚠️ 2026-10-12 实测：M10 的 `deleteOlderThan` **没有任何生产调用方**（raw 清理尚未被任何任务驱动）—— 已登记 |
+| 5m Aggregate | **30 days** | ✅ 本模块：`granularity = 'M5'`（可被 `nexora.monitor.retention.m5-days` 覆盖） |
+| 1h Aggregate | **180 days** | ✅ 本模块：`granularity = 'H1'`（`…h1-days`） |
+| 1d Aggregate | **2 years** | ✅ 本模块：`granularity = 'D1'`（`…d1-days`） |
+| 「最终可由租户自定义」 | — | ✅ **已落地**（2026-10-12）：保留期走 M04 的租户配置（`00-scope` D9） |
+
+**三个配置键**（`MonitorConfigKeys`；缺省值即上表）：
+
+| 键 | 缺省（天） |
+|---|---|
+| `nexora.monitor.retention.m5-days` | 30 |
+| `nexora.monitor.retention.h1-days` | 180 |
+| `nexora.monitor.retention.d1-days` | 730 |
+
+⚠️⚠️ **非法值（≤ 0）夹回默认，绝不按值执行**：`days = 0` 时 cutoff 就是**此刻** →
+`bucket_start < now` 对该租户该档位的**全部行**成立 → **一次删空**，且**不可逆**。
+夹取发生在**读配置那一处**（`MonitorSettings`），不靠调用方记得别传 0。
+⚠️ 只夹**低侧**——偏大（保留更久）是安全方向，代价只是磁盘，那是租户自己的选择。
+
+**清理的形状**（逐租户 —— 各租户保留期可不同，因此**不存在**一个能表达所有租户的 `cutoff`）：
 
 ```sql
--- 一个 DELETE，三次调用（保留期不同）
+-- 每 (租户 × 档位) 一次；cutoff 在应用侧算好（now − days）后作为**绑定参数**传入
 DELETE FROM observability.metric_rollup
- WHERE granularity = 'M5' AND bucket_start < now() - make_interval(days => :m5Days);
+ WHERE tenant_id = :tenantId
+   AND granularity = :granularity
+   AND bucket_start < :cutoff;   -- 严格 <；恰好等于的行保留
 ```
 
-⚠️ **`make_interval(days => :n)` 而不是拼字符串** —— 保留期来自**租户配置**，
-拼接会引入注入面（`AGENTS.md`：默认不信任外部输入）。
+⚠️ **天数不进 SQL、不拼字符串** —— 它来自**租户配置**；本实现把「`now − days`」
+在应用侧算成 `Instant` 再**绑定**（与「不信任外部输入」同一条判据；
+也**不**用 SQL 里的 `make_interval`，那会是同一意图的第二种写法）。
+
+⚠️ **租户清单取自数据本身**（`findTenantIds`），**不是** `TenantDirectoryPort`：
+聚合枚举「**可能产生新数据**的租户」（目录），清理枚举「**已有数据**的租户」——
+**停用租户的历史数据也要按保留期清掉**，否则它们永远占着磁盘且**不报错**。
+
+⚠️ **索引**：`V1200` 的 `idx_rollup_retention (granularity, bucket_start)` 服务的是
+「一次删**所有**租户」的旧形态；逐租户后由 **`V1201`** 替换为
+`(tenant_id, granularity, bucket_start)`（旧索引下每次 DELETE 都会重复扫其它租户的过期行）。
 
 ⚠️ **PG 的 `DELETE` 不支持 `LIMIT`**（`MEMORY.md` 3.1）→ 分批删要
 **先查本批 id 再按 id 删**。⚠️ 而本模块的清理**可以不分批**：
@@ -461,7 +487,7 @@ DELETE FROM observability.metric_rollup
 | `metric_rollup`（M5，30 天） | 100 × 10 × 288 × 30 ≈ **864 万行** | ⚠️ 最大的一张 |
 | `metric_rollup`（H1，180 天） | 100 × 10 × 24 × 180 ≈ **432 万行** | |
 | `metric_rollup`（D1，2 年） | 100 × 10 × 730 ≈ **73 万行** | |
-| `probe_result` | 探测数 × 频率 × 保留期 | 取决于租户配了多少探测 |
+| `probe_result` | 探测数 × 频率 × 时间 | 取决于租户配了多少探测。⚠️ **它的保留期从未被定义**（`§59` 只覆盖指标四档）—— 会无限增长，已登记（2026-10-12 实现 D9 时发现） |
 | `alert` | **一对象一条** | 极小 |
 
 ⚠️ **`metric_rollup` 的写入是「幂等 upsert」** ——

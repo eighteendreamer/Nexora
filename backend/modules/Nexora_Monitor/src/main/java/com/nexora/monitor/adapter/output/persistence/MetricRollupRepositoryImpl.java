@@ -161,10 +161,26 @@ public class MetricRollupRepositoryImpl implements MetricRollupRepository {
     }
 
     @Override
-    public int deleteOlderThan(Granularity granularity, Instant cutoff) {
+    public List<Long> findTenantIds() {
+        // ⚠️ groupBy 而不是 distinct：与本文件其它「取一列」的查询同一写法
+        //    （findDimensions 也是 groupBy），避免同一意图两种 SQL 形状。
+        QueryWrapper query = QueryWrapper.create()
+                .select(METRIC_ROLLUP_ENTITY.TENANT_ID)
+                .from(METRIC_ROLLUP_ENTITY)
+                .groupBy(METRIC_ROLLUP_ENTITY.TENANT_ID)
+                .orderBy(METRIC_ROLLUP_ENTITY.TENANT_ID.asc());
+        return mapper.selectListByQuery(query).stream()
+                .map(MetricRollupEntity::getTenantId)
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    @Override
+    public int deleteOlderThan(long tenantId, Granularity granularity, Instant cutoff) {
         QueryWrapper query = QueryWrapper.create()
                 .from(METRIC_ROLLUP_ENTITY)
-                .where(METRIC_ROLLUP_ENTITY.GRANULARITY.eq(granularity.name()))
+                .where(METRIC_ROLLUP_ENTITY.TENANT_ID.eq(tenantId))
+                .and(METRIC_ROLLUP_ENTITY.GRANULARITY.eq(granularity.name()))
                 .and(METRIC_ROLLUP_ENTITY.BUCKET_START.lt(cutoff));
         return mapper.deleteByQuery(query);
     }

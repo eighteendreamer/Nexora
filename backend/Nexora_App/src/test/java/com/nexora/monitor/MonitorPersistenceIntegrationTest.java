@@ -24,6 +24,7 @@ import com.nexora.monitor.domain.repository.ProbeRepository;
 import com.nexora.monitor.domain.repository.ProbeResultRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -486,6 +487,90 @@ class MonitorPersistenceIntegrationTest extends AbstractIntegrationTest {
             assertThatThrownBy(
                             () -> alertRepository.insert(new Alert(TENANT, rule.id(), subject, AT)))
                     .hasMessageContaining("uk_alert_rule_subject");
+        }
+    }
+
+    @Nested
+    @DisplayName("⭐ 保留期：按租户清理（`00-scope` D9 落地后的形状，用例 522–525）")
+    class RetentionPurge {
+
+        /** 造一个「指定时刻」的 M5 桶（自动向下对齐）。 */
+        private MetricRollup rollupAt(long tenantId, long serverId, Instant at, String avg) {
+            long bucket = Granularity.M5.alignDown(at.getEpochSecond());
+            BigDecimal value = new BigDecimal(avg);
+            return new MetricRollup(
+                    tenantId, serverId, MetricKind.CPU_USAGE, "", Granularity.M5,
+                    new MetricBucket(bucket, value, value, value, 1));
+        }
+
+        /** 某租户在表里的行数。 */
+        private int countFor(long tenantId) {
+            Integer n = jdbc.queryForObject(
+                    "SELECT count(*) FROM observability.metric_rollup WHERE tenant_id = ?",
+                    Integer.class,
+                    tenantId);
+            return n == null ? 0 : n;
+        }
+
+        @Test
+        @DisplayName("⚠️⚠️ 522 只清本租户的过期行 —— 另一个租户的**同类过期行不动**")
+        void purgeIsPerTenant() {
+            Instant old = AT.minus(60, ChronoUnit.DAYS);
+            rollupRepository.upsertAll(List.of(
+                    rollupAt(TENANT, SERVER, old, "1"),
+                    rollupAt(OTHER_TENANT, OTHER_SERVER, old, "2")));
+
+            int deleted = rollupRepository.deleteOlderThan(
+                    TENANT, Granularity.M5, AT.minus(30, ChronoUnit.DAYS));
+
+            // ⚠️ 旧的全删实现（不带租户的 `WHERE granularity/bucket_start`）会返回 2
+            //    并把另一个租户的过期行一起删掉 —— 本用例钉住的正是这个差异
+            //    （`MEMORY.md` 5.10：让两条路径产生不同结果再看观测）。
+            assertThat(deleted).isEqualTo(1);
+            assertThat(countFor(TENANT)).isZero();
+            assertThat(countFor(OTHER_TENANT)).as("另一个租户的同类行不受影响").isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("523 未过期的行保留（cutoff 是「现在 − 保留期」，不是「全删」）")
+        void freshRowsSurvive() {
+            rollupRepository.upsertAll(List.of(
+                    rollupAt(TENANT, SERVER, AT.minus(60, ChronoUnit.DAYS), "1"),
+                    rollupAt(TENANT, SERVER, AT, "2")));
+
+            int deleted = rollupRepository.deleteOlderThan(
+                    TENANT, Granularity.M5, AT.minus(30, ChronoUnit.DAYS));
+
+            assertThat(deleted).isEqualTo(1);
+            assertThat(countFor(TENANT)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("524 ⚠️ 边界：bucket_start 恰好等于 cutoff 的行**不删**（严格 `<`）")
+        void exactlyAtCutoffIsKept() {
+            rollupRepository.upsertAll(List.of(rollupAt(TENANT, SERVER, AT, "1")));
+            Instant cutoff = Instant.ofEpochSecond(Granularity.M5.alignDown(AT.getEpochSecond()));
+
+            int deleted = rollupRepository.deleteOlderThan(TENANT, Granularity.M5, cutoff);
+
+            assertThat(deleted).as("等于不算「早于」").isZero();
+            assertThat(countFor(TENANT)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("525 findTenantIds：去重、升序（同租户多行只出现一次）")
+        void findTenantIdsIsDistinctAndSorted() {
+            rollupRepository.upsertAll(List.of(
+                    rollupAt(OTHER_TENANT, OTHER_SERVER, AT.minus(60, ChronoUnit.DAYS), "2"),
+                    rollupAt(TENANT, SERVER, AT.minus(60, ChronoUnit.DAYS), "1"),
+                    rollupAt(TENANT, SERVER, AT, "3")));
+
+            List<Long> ids = rollupRepository.findTenantIds();
+
+            // ⚠️ 断言「包含 + 不重复 + 升序」而不是「恰好等于两个租户」：
+            //    这是**共享的集成测试库**（可能有别的测试留下的行），
+            //    但在本用例内 TENANT 有两行 → 去重后只应出现一次。
+            assertThat(ids).contains(TENANT, OTHER_TENANT).doesNotHaveDuplicates().isSorted();
         }
     }
 }

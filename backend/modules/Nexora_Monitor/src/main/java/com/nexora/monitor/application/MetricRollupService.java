@@ -9,7 +9,9 @@ import com.nexora.monitor.domain.port.MetricQueryPort;
 import com.nexora.monitor.domain.port.TenantDirectoryPort;
 import com.nexora.monitor.domain.repository.MetricRollupRepository;
 import com.nexora.monitor.domain.service.MetricAggregator;
+import com.nexora.monitor.infrastructure.MonitorSettings;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +80,7 @@ public class MetricRollupService {
     private final MetricQueryPort queryPort;
     private final MetricRollupRepository rollupRepository;
     private final TenantDirectoryPort tenantDirectory;
+    private final MonitorSettings settings;
 
     /**
      * 构造。
@@ -85,14 +88,17 @@ public class MetricRollupService {
      * @param queryPort        指标读取端口（读 M10 的样本）
      * @param rollupRepository 聚合桶仓储
      * @param tenantDirectory  平台级租户目录（后台任务没有请求上下文）
+     * @param settings         配置读取（各租户的保留期，{@code 00-scope} D9）
      */
     public MetricRollupService(
             MetricQueryPort queryPort,
             MetricRollupRepository rollupRepository,
-            TenantDirectoryPort tenantDirectory) {
+            TenantDirectoryPort tenantDirectory,
+            MonitorSettings settings) {
         this.queryPort = queryPort;
         this.rollupRepository = rollupRepository;
         this.tenantDirectory = tenantDirectory;
+        this.settings = settings;
     }
 
     /**
@@ -243,20 +249,42 @@ public class MetricRollupService {
     }
 
     /**
-     * 按保留期清理一个档位（{@code §59}）。
+     * 跑一轮保留期清理（{@code §59} 的三档，<strong>按租户</strong>）。
      *
-     * <p>⚠️ <strong>一个 {@code DELETE}、三次调用</strong>，而不是三份 DDL ——
-     * 三档的列完全相同，差别只在 {@code granularity} 与保留期。
+     * <h2>⚠️ 为什么逐租户循环，而不是一个全局 {@code DELETE}</h2>
+     * <p>保留期来自 M04 的租户配置（{@code 00-scope} D9）—— <strong>每个租户可以不同</strong>，
+     * 因此不存在一个能同时表达所有租户的 {@code cutoff}。
      *
-     * <p>⚠️ 保留期<strong>将来要走 M04 的租户配置</strong>（{@code 00-scope} D9）——
-     * 本阶段由调用方传入缺省值，<strong>尚未按租户生效</strong>（已登记为缺口）。
+     * <h2>⚠️ 租户清单取自<u>数据本身</u>，不是 {@link TenantDirectoryPort}</h2>
+     * <p>聚合枚举的是「<strong>可能产生新数据</strong>的租户」（目录，含停用过滤），
+     * 而清理枚举的是「<strong>已有数据</strong>的租户」——
+     * 停用的租户<strong>也要清</strong>，否则它的历史数据永远占着磁盘且<strong>不报错</strong>。
      *
-     * @param granularity 档位
-     * @param cutoff      早于此时刻的桶被删除
+     * <h2>⚠️ 危险值（{@code ≤ 0}）在配置读取处夹取，这里不需要再判</h2>
+     * <p>见 {@link MonitorSettings#retentionDays} —— 夹取<strong>必须发生在
+     * 「读配置」那一处</strong>，而不是靠每个调用方「记得别传 0」
+     * （本方法是唯一调用方，但规则的家在设置里）。
+     *
+     * <p>⚠️ <strong>一个租户失败不该拖垮整轮</strong>：异常向上抛到调度任务，
+     * 由它按「可预期 / 未预期」分流（{@code MonitorAggregationTask}）。
+     * 下一轮照常跑 —— 清理是幂等的（删已删的行是 0 行）。
+     *
+     * @param now 本轮时刻
      * @return 删除的行数
      */
-    public int purgeOlderThan(Granularity granularity, Instant cutoff) {
-        return rollupRepository.deleteOlderThan(granularity, cutoff);
+    public int purgeExpired(Instant now) {
+        int deleted = 0;
+        for (long tenantId : rollupRepository.findTenantIds()) {
+            // ⚠️ 遍历 `values()` 而不是一张手写清单：Granularity 刻意不含 RAW
+            //    （raw 是 M10 的表，本模块不重复保留）——将来若新增档位，
+            //    `MonitorSettings.retentionDays` 的穷举 switch 会先编译失败。
+            for (Granularity granularity : Granularity.values()) {
+                int days = settings.retentionDays(tenantId, granularity);
+                deleted += rollupRepository.deleteOlderThan(
+                        tenantId, granularity, now.minus(days, ChronoUnit.DAYS));
+            }
+        }
+        return deleted;
     }
 
     /**

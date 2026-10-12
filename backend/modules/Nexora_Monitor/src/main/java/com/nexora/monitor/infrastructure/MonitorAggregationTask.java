@@ -2,7 +2,6 @@ package com.nexora.monitor.infrastructure;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.monitor.application.MetricRollupService;
-import com.nexora.monitor.domain.model.Granularity;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.slf4j.Logger;
@@ -72,11 +71,14 @@ public class MonitorAggregationTask {
     }
 
     /**
-     * 清理过期桶（{@code §59} 的三条保留期）。
+     * 清理过期桶（{@code §59} 的三条保留期，<strong>按租户</strong> —— {@code 00-scope} D9）。
      *
-     * <p>⚠️ 保留期<strong>将来要走 M04 的租户配置</strong>（{@code 00-scope} D9）——
-     * 本阶段用<strong>应用属性</strong>作为缺省值，且<strong>如实登记</strong>
-     * 「尚未按租户生效」（{@code 00-scope} §9.1）。
+     * <p>✅ 保留期已走 M04 的租户配置（{@link MonitorSettings}）：
+     * 各租户可不同（默认 30 / 180 / 730 天），非法值（{@code ≤ 0}）被<strong>夹回默认</strong>——
+     * 0 天保留期会把该租户的全部桶一次删空，且<strong>不可逆</strong>。
+     *
+     * <p>⚠️ 清理的租户清单取自<strong>数据本身</strong>（含已停用租户的数据）——
+     * 与聚合用 {@code TenantDirectoryPort} 是两个问题（见 {@code purgeExpired} 的 javadoc）。
      *
      * <p>⚠️ 每小时一次而不是每分钟：保留期是<strong>天</strong>级的，
      * 每分钟扫一次是纯浪费（而 PG 的 {@code DELETE} <strong>不支持 {@code LIMIT}</strong>，
@@ -86,27 +88,14 @@ public class MonitorAggregationTask {
             fixedDelayString = "${nexora.monitor.retention.interval-seconds:3600}000",
             initialDelayString = "120000")
     public void purgeExpired() {
-        Instant now = Instant.now();
-        purge(Granularity.M5, now.minus(30, ChronoUnit.DAYS));
-        purge(Granularity.H1, now.minus(180, ChronoUnit.DAYS));
-        purge(Granularity.D1, now.minus(730, ChronoUnit.DAYS));
-    }
-
-    /**
-     * 清一个档位。
-     *
-     * @param granularity 档位
-     * @param cutoff      早于此时刻的桶被删
-     */
-    private void purge(Granularity granularity, Instant cutoff) {
         try {
-            int deleted = rollupService.purgeOlderThan(granularity, cutoff);
+            int deleted = rollupService.purgeExpired(Instant.now());
             if (deleted > 0) {
-                LOG.info("M12 清理 {} 档位的过期桶：{} 行（早于 {}）", granularity, deleted, cutoff);
+                LOG.info("M12 清理过期桶：{} 行（按各租户的保留期）", deleted);
             }
         } catch (NexoraException | DataAccessException e) {
             // ⚠️ 只捕可预期的两类（同 `aggregate()`）；未预期的让它冒到调度器。
-            LOG.warn("M12 清理 {} 档位失败：{}", granularity, e.getMessage(), e);
+            LOG.warn("M12 清理过期桶失败（下一轮照常跑；清理是幂等的）：{}", e.getMessage(), e);
         }
     }
 }

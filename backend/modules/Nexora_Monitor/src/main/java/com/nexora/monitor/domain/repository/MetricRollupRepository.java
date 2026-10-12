@@ -122,11 +122,29 @@ public interface MetricRollupRepository {
     }
 
     /**
-     * 按保留期清理（{@code §59}：M5 → 30 天、H1 → 180 天、D1 → 2 年）。
+     * 列出「有聚合数据」的租户标识（去重、升序）—— 保留期清理的驱动源。
      *
+     * <p>⚠️ <strong>它与 {@code TenantDirectoryPort}（「启用中的租户」）是两个问题</strong>
+     * （2026-10-12 实现 D9 时辨析）：聚合枚举「<strong>可能产生新数据</strong>的租户」
+     * （目录），而清理枚举「<strong>已有数据</strong>的租户」——
+     * 后者必须连<strong>已停用租户</strong>的历史数据一起按保留期清掉，
+     * 否则它们<strong>永远占着磁盘</strong>，且<strong>不报错</strong>。
+     *
+     * @return 租户标识（升序）
+     */
+    List<Long> findTenantIds();
+
+    /**
+     * 按保留期清理<strong>某个租户</strong>某档位的旧桶（{@code §59}；
+     * 各租户的保留期可不同，见 {@code 00-scope} D9）。
+     *
+     * <p>⚠️ 这是本表<strong>唯一</strong>的删除入口 —— 没有按 id 删、没有删单个桶：
+     * 观测数据只允许被「保留期」这一条规则删除。
+     *
+     * @param tenantId    租户标识
      * @param granularity 档位
-     * @param cutoff      早于此时刻的桶被删除
+     * @param cutoff      早于此时刻的桶被删除（严格 {@code <}，等于的不删）
      * @return 删除的行数
      */
-    int deleteOlderThan(Granularity granularity, Instant cutoff);
+    int deleteOlderThan(long tenantId, Granularity granularity, Instant cutoff);
 }
