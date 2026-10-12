@@ -56,6 +56,18 @@ public interface AlertRuleRepository {
     boolean existsName(long tenantId, String name, Long excludeId);
 
     /**
+     * 批量按标识查（<strong>避免 N+1</strong>）。
+     *
+     * <p>⚠️ 告警列表要显示规则的<strong>名字与级别</strong>（级别在<strong>规则</strong>表上）——
+     * 逐条查会让「一页 20 条告警」变成 21 次查询。
+     *
+     * @param tenantId 租户标识
+     * @param ids      规则标识集合（<strong>空集合返回空 Map</strong>，不发 {@code IN ()}）
+     * @return 规则标识 → 规则
+     */
+    java.util.Map<Long, AlertRule> findByIds(long tenantId, java.util.Collection<Long> ids);
+
+    /**
      * 插入并回填标识。
      *
      * @param rule 规则

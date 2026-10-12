@@ -18,6 +18,20 @@ import java.util.Optional;
 public interface AlertRepository {
 
     /**
+     * 按标识查（<strong>带租户</strong>）。
+     *
+     * <p>⚠️ 它<strong>必须</strong>存在：确认 / 静默是<strong>按 id 操作</strong>的端点，
+     * 而 {@link #findByRuleAndSubject} 要求先知道「规则 + 对象」——
+     * 让端点用「把整页查出来再筛」是<strong>既慢又容易漏</strong>
+     * （分页一页装不下时就查不到）。
+     *
+     * @param tenantId 租户标识
+     * @param id       告警标识
+     * @return 告警；不存在<strong>或不属于本租户</strong>时为空
+     */
+    Optional<Alert> findById(long tenantId, long id);
+
+    /**
      * 按「规则 + 对象」查（<strong>带租户</strong>）。
      *
      * <p>它是求值链路的<strong>唯一入口</strong> —— 求值前先取当前状态，

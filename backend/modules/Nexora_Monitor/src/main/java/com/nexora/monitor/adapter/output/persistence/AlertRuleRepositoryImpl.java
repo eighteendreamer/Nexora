@@ -94,6 +94,23 @@ public class AlertRuleRepositoryImpl implements AlertRuleRepository {
     }
 
     @Override
+    public java.util.Map<Long, AlertRule> findByIds(long tenantId, java.util.Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            // ⚠️ 空集合必须在这里拦掉：`IN ()` 是**语法错误**（不是「匹配零行」）。
+            return java.util.Map.of();
+        }
+        QueryWrapper query = QueryWrapper.create()
+                .from(ALERT_RULE_ENTITY)
+                .where(ALERT_RULE_ENTITY.TENANT_ID.eq(tenantId))
+                .and(ALERT_RULE_ENTITY.ID.in(ids.toArray()));
+        java.util.Map<Long, AlertRule> result = new java.util.LinkedHashMap<>();
+        for (AlertRuleEntity row : mapper.selectListByQuery(query)) {
+            result.put(row.getId(), toDomain(row));
+        }
+        return result;
+    }
+
+    @Override
     public AlertRule insert(AlertRule rule) {
         AlertRuleEntity entity = toEntity(rule);
         mapper.insert(entity);

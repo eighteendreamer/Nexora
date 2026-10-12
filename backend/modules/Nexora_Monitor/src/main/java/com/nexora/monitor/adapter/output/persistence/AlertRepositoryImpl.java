@@ -60,6 +60,16 @@ public class AlertRepositoryImpl implements AlertRepository {
     }
 
     @Override
+    public Optional<Alert> findById(long tenantId, long id) {
+        QueryWrapper query = QueryWrapper.create()
+                .from(ALERT_ENTITY)
+                .where(ALERT_ENTITY.ID.eq(id))
+                .and(ALERT_ENTITY.TENANT_ID.eq(tenantId));
+        return Optional.ofNullable(mapper.selectOneByQuery(query))
+                .map(AlertRepositoryImpl::toDomain);
+    }
+
+    @Override
     public Optional<Alert> findByRuleAndSubject(long tenantId, long ruleId, String subjectKey) {
         QueryWrapper query = QueryWrapper.create()
                 .from(ALERT_ENTITY)

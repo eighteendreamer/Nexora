@@ -46,10 +46,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 class RouteRegistrationTest {
 
     /** 本模块已实现的控制器。 */
-    private static final List<Class<?>> CONTROLLERS =
-            List.of(MonitorMetricController.class, MonitorProbeController.class);
+    private static final List<Class<?>> CONTROLLERS = List.of(
+            MonitorMetricController.class,
+            MonitorProbeController.class,
+            MonitorAlertController.class,
+            MonitorRuleController.class);
 
-    /** ⚠️ 已实现的端点（{@code 04} §二 的 1–9）—— <strong>「恰好」</strong>。 */
+    /** ⚠️ 已实现的端点（{@code 04} §二 的全部）—— <strong>「恰好」</strong>。 */
     private static final Set<String> EXPECTED_ROUTES = new TreeSet<>(Set.of(
             // 指标（4）
             "GET /api/v1/monitor/overview",
@@ -61,7 +64,15 @@ class RouteRegistrationTest {
             "POST /api/v1/monitor/probes",
             "PATCH /api/v1/monitor/probes/{id}",
             "POST /api/v1/monitor/probes/{id}/run",
-            "GET /api/v1/monitor/probes/{id}/results"));
+            "GET /api/v1/monitor/probes/{id}/results",
+            // 告警（3）
+            "GET /api/v1/monitor/alerts",
+            "POST /api/v1/monitor/alerts/{id}/silence",
+            "POST /api/v1/monitor/alerts/{id}/ack",
+            // 规则（3：§二 把 14 与 PATCH 合并计数）
+            "GET /api/v1/monitor/rules",
+            "POST /api/v1/monitor/rules",
+            "PATCH /api/v1/monitor/rules/{id}"));
 
     /**
      * ⚠️ 本模块**已注册**的四个权限点（{@code 05-permission-matrix} §一）。
@@ -79,8 +90,17 @@ class RouteRegistrationTest {
             "PATCH /api/v1/monitor/probes/{id}",
             "POST /api/v1/monitor/probes/{id}/run");
 
+    /**
+     * ⚠️ 必须用 {@code rule:manage} 的两个写端点。
+     *
+     * <p>用 {@code view} 会让<strong>任何能看的人都能改告警规则</strong> ——
+     * 而那会<strong>静默改变告警行为</strong>。
+     */
+    private static final Set<String> RULE_WRITE_ROUTES = Set.of(
+            "POST /api/v1/monitor/rules", "PATCH /api/v1/monitor/rules/{id}");
+
     @Test
-    @DisplayName("⚠️ 路由**恰好**是已实现的那 9 条（加端点时必须回来改这里）")
+    @DisplayName("⚠️ 路由**恰好**是已实现的那 15 条（加端点时必须回来改这里）")
     void routesAreExactlyAsImplemented() {
         assertThat(collectRoutes()).isEqualTo(EXPECTED_ROUTES);
     }
@@ -121,11 +141,21 @@ class RouteRegistrationTest {
     }
 
     @Test
+    @DisplayName("⚠️ 两个规则写端点必须是 `monitor:rule:manage`（用 view 会让任何能看的人都能改告警）")
+    void ruleWriteRoutesRequireManage() {
+        for (String route : RULE_WRITE_ROUTES) {
+            assertThat(permissionOf(route))
+                    .as("%s 的权限点", route)
+                    .containsExactly("monitor:rule:manage");
+        }
+    }
+
+    @Test
     @DisplayName("⚠️ 非空守卫：本类**真的扫到了**控制器（包名写错会空匹配、静默通过）")
     void scanIsNotEmpty() {
         // ⚠️ `MEMORY.md` 2.1：包名/类名写错时 `noClasses()` 式空匹配与「规则成立」
         //    输出**完全一样** → 每条守卫都要配一条非空断言。
-        assertThat(collectRoutes()).as("扫不到路由说明本类的 CONTROLLERS 写错了").hasSize(9);
+        assertThat(collectRoutes()).as("扫不到路由说明本类的 CONTROLLERS 写错了").hasSize(15);
     }
 
     @Test
