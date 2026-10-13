@@ -174,7 +174,7 @@ CREATE INDEX idx_database_query_history_conn
 |---|---|---|
 | **库层** | 库层拦（应用被绕过也拦得住） | 形状/枚举/范围/唯一/长度/前缀（下表带 ✅） |
 | **应用层** | 组合判定或需要 IO（库层表达不了） | serverId 归属（要问 M10）、凭据与连接租户一致（跨行）、params 键白名单（子查询不可入 CHECK）、kind 不可改（**PATCH 路径**） |
-| **测试层** | 时序/并发类 | 先插连接的凭据再插连接（同事务）；清理任务只删过保留期行 |
+| **测试层** | 时序/并发类 | 双引用创建环的三步序（**§3.1**）；清理任务只删过保留期行 |
 
 | 02 不变式 | 库层落点 | 判定 |
 |---|---|---|
@@ -193,6 +193,26 @@ CREATE INDEX idx_database_query_history_conn
 | 名称软删后可复用 | 部分唯一索引（`WHERE deleted_at IS NULL`） | ✅ 实测（c24–c26） |
 | 历史五态 + 双向形状 | `ck_..._status` + `ck_..._status_shape` | ✅ |
 | SQL 非空 + ≤ 64KB | `ck_..._sql_not_blank` + `ck_..._sql_size`（`octet_length`——与应用层同为**字节**口径） | ✅ |
+
+### 3.1 ⚠️ 双引用的<u>创建环</u>与解法「预取主键」（**实现期补记**，2026-10-13）
+
+两侧引用**互相非空且都 `> 0`**（`connection.credential_id` ↔ `credential.connection_id`）——
+同一事务内谁先插入都拿不到对方的 id，这是**环**。上面约束表原写的
+「先插连接的凭据再插连接」只说对了一半（顺序对了，但没说 id 从哪来）。
+
+**解法（唯一入口，`ConnectionCommandService#create` 逐字）：**
+
+```text
+① connectionId = reserveNextId()        // SELECT nextval(...) —— 非事务性，
+                                        //   回滚只浪费序号，不会造出悬空引用
+② 凭据插入（connection_id = ①，加密后的密文） → 拿到 credId
+③ 连接插入（主键 = ①，credential_id = ②）   // mapper.insertWithPk——
+                                        //   ⚠️ 普通 insert 对 KeyType.Auto 会忽略显式主键
+                                        //   （已读 flex 源码确认：Auto 不进 insertPrimaryKeys）
+```
+
+三步同一 `@Transactional`：任一步失败两行都不存在（不存在「孤儿凭据」的中间态）。
+`03` 的「测试层」条目由此从「先插凭据再插连接」精确化为上述三步序。
 
 ---
 
