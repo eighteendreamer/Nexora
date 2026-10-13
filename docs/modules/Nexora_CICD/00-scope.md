@@ -75,8 +75,10 @@ stages: [checkout, install, test, build, package, publish, deploy]
 ### 1.4 §54 参考项目：**本模块有条目** ✅
 
 - **Woodpecker**：`https://github.com/woodpecker-ci/woodpecker` —— §54 原文**该段无 License 字段**
-  （对比：上一段 Harbor 有 `License：Apache-2.0`）→ ⚠️ **须自行一手核验**（`08` 定稿时做：
-  核 LICENSE 正文 + 结论「AGPL-3.0，**只可思路参照，不可抄代码**」——与 M13 的 Loki 同族处置）。
+  （对比：上一段 Harbor 有 `License：Apache-2.0`）→ **已一手核验**（2026-10-13，见 `08` §二）：
+  ⚠️⚠️ 实测为 **Apache-2.0**（`LICENSE` 正文第 1–2 行 + `README` 的 License 段**双来源**）——
+  **推翻了本行的原预判「AGPL-3.0」**；处置见 `08` §三（仍不抄代码——理由在语言/形态/纪律，
+  不在许可）；⚠️ `docs/` 目录是 CC-BY-SA-4.0（不抄文档正文）。
 - 用途清单（Pipeline / Workflow / Step / Agent / Runner / CI Plugin）——**逐条只作为「模型参照」**，
   不复刻其实现（§53 规则：不抄代码）。
 
@@ -232,8 +234,10 @@ pipeline 日志跨项目泄露面比 M13 日志更窄但更「内部」）。
 ## 四、参考项目（§53 格式结论；`08` 定稿）
 
 - **Woodpecker CI**（§54 条目）：用途 = Pipeline / Workflow / Step / Agent / Runner / CI Plugin；
-  ⚠️ §54 该段**无 License 字段** → `08` 须**一手核验 LICENSE 正文**并给结论；
-  预判：**AGPL-3.0 → 只可思路参照**（照 M13 的 Loki / 对比 M17 的 ToolJet 处置）；
+  ⚠️ §54 该段**无 License 字段** → ✅ **已一手核验（2026-10-13）**：实测为 **Apache-2.0**
+  （`LICENSE` 正文 + `README` 双来源）——**与原预判「AGPL-3.0」相反**，详见 `08` §二/§三；
+  处置：**仍然不抄代码**（语言与形态不匹配 + 平台单一实现纪律；与许可无关），
+  逐条「参考了什么 / 不采用什么」见 `08` §三；
 - ⚠️ 与 M13 同一条安全论证：**不引入其代码/镜像/运行时**，只参照**模型形状**
   （pipeline/stage/step/trigger 的组织方式——那是公开的 CI 常识，不是某项目的独有表达）。
 

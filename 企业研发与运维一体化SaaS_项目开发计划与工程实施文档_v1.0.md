@@ -2519,6 +2519,19 @@ License：AGPL-3.0
 GitHub：
 https://github.com/woodpecker-ci/woodpecker
 
+License：Apache-2.0
+
+> ⚠️ **M14 补充（2026-10-13）**：本段原先**缺 License 字段**——现由 M14 一手核验后补上：
+> `main` 分支 `LICENSE` 正文第 1–2 行（`Apache License / Version 2.0, January 2004`，
+> 附录版权行 `Copyright 2018 Drone.IO Inc.` / `Copyright 2020 Woodpecker Authors`）
+> + `README.md` 的 License 段逐字「Woodpecker is Apache 2.0 licensed.」——**双来源互相印证**。
+> ⚠️ 与 M14 `00-scope` 的原预判（AGPL-3.0）**相反**——「License 必须一手核验」的又一例。
+> ⚠️ 另注：其 `docs/` 目录为 **CC-BY-SA-4.0**（README 逐字：「Everything in `docs/` is licensed
+> under the Creative Commons Attribution-ShareAlike 4.0 International Public License.」）——
+> 参考时**不抄其文档正文**。
+> ⚠️ §54 里另有 **Coolify / QA Studio** 两条同样缺 License 字段（分别属将来模块——部署 / 测试管理），
+> 到那时照同一手法（一手核验）补，勿从别处转抄。
+
 ---
 
 ## Harbor
