@@ -61,8 +61,10 @@ public class CiRunLogRepositoryImpl implements CiRunLogRepository {
     }
 
     @Override
-    public long deleteCreatedBefore(Instant cutoff) {
-        QueryWrapper query = QueryWrapper.create().where(CI_RUN_LOG_ENTITY.CREATED_AT.lt(cutoff));
+    public long deleteCreatedBefore(long tenantId, Instant cutoff) {
+        QueryWrapper query = QueryWrapper.create()
+                .where(CI_RUN_LOG_ENTITY.TENANT_ID.eq(tenantId))
+                .and(CI_RUN_LOG_ENTITY.CREATED_AT.lt(cutoff));
         return mapper.deleteByQuery(query);
     }
 

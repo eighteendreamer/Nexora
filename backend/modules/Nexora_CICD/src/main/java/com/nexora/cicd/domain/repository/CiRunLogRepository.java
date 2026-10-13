@@ -40,10 +40,11 @@ public interface CiRunLogRepository {
     List<RunLogSegment> findByRunIdAfterSeq(long tenantId, long runId, int afterSeq);
 
     /**
-     * 保留期清理（**epoch 算术判界**）。
+     * 保留期清理（**epoch 算术判界**——逐租户）。
      *
-     * @param cutoff 截止时间
+     * @param tenantId 租户
+     * @param cutoff   截止时间
      * @return 删除条数
      */
-    long deleteCreatedBefore(Instant cutoff);
+    long deleteCreatedBefore(long tenantId, Instant cutoff);
 }

@@ -116,10 +116,19 @@ public interface PipelineRunRepository {
     boolean updateState(PipelineRun run);
 
     /**
-     * 保留期清理（**epoch 算术判界**）。
+     * 保留期清理（**epoch 算术判界**——逐租户各自的 cutoff，{@code 01} D109）。
      *
-     * @param cutoff 截止时间
+     * @param tenantId 租户
+     * @param cutoff   截止时间
      * @return 删除条数
      */
-    long deleteCreatedBefore(Instant cutoff);
+    long deleteCreatedBefore(long tenantId, Instant cutoff);
+
+    /**
+     * 出现过 run 的租户清单（去重——清理任务的遍历入口，照 M17 的
+     * {@code findDistinctTenantIds} 先例）。
+     *
+     * @return 租户标识列表
+     */
+    List<Long> findDistinctTenantIds();
 }

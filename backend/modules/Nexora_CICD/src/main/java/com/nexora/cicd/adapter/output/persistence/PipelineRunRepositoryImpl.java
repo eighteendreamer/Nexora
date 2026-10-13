@@ -154,9 +154,17 @@ public class PipelineRunRepositoryImpl implements PipelineRunRepository {
     }
 
     @Override
-    public long deleteCreatedBefore(Instant cutoff) {
-        QueryWrapper query = QueryWrapper.create().where(CI_RUN_ENTITY.CREATED_AT.lt(cutoff));
+    public long deleteCreatedBefore(long tenantId, Instant cutoff) {
+        QueryWrapper query = QueryWrapper.create()
+                .where(CI_RUN_ENTITY.TENANT_ID.eq(tenantId))
+                .and(CI_RUN_ENTITY.CREATED_AT.lt(cutoff));
         return mapper.deleteByQuery(query);
+    }
+
+    @Override
+    public List<Long> findDistinctTenantIds() {
+        QueryWrapper query = QueryWrapper.create().select("DISTINCT tenant_id").from(CI_RUN_ENTITY);
+        return mapper.selectListByQuery(query).stream().map(CiRunEntity::getTenantId).toList();
     }
 
     // ────────────────────────── 内部 ──────────────────────────

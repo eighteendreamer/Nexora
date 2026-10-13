@@ -48,9 +48,11 @@ public class PipelineRevisionRepositoryImpl implements PipelineRevisionRepositor
     }
 
     @Override
-    public long deleteCreatedBefore(Instant cutoff) {
+    public long deleteCreatedBefore(long tenantId, Instant cutoff) {
         // ⚠️ `created_at < ?` 即 epoch 比较（服务端按时间点判界——不用 extract）。
-        QueryWrapper query = QueryWrapper.create().where(CI_REVISION_ENTITY.CREATED_AT.lt(cutoff));
+        QueryWrapper query = QueryWrapper.create()
+                .where(CI_REVISION_ENTITY.TENANT_ID.eq(tenantId))
+                .and(CI_REVISION_ENTITY.CREATED_AT.lt(cutoff));
         return mapper.deleteByQuery(query);
     }
 
