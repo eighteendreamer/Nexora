@@ -385,8 +385,8 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 11 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
-    void 普通成员持有恰好那11个权限() {
+    @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 12 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
+    void 普通成员持有恰好那12个权限() {
         IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
                 .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
                 .findFirst()
@@ -408,8 +408,9 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
         // 断言**集合相等**：多一个（前缀放大）与少一个（静默丢行）都红。
         // ⚠️ 以后新模块给 TENANT_MEMBER 加权限时，这里的清单**也要同一提交里更新** ——
         //   这正是目的：让「改成员默认权限」成为刻意动作，而不是顺手一行。
+        // ⚠️ 2026-10-13（M14 交付时）11 → **12**：新增 `ci:pipeline:view`（唯一新增项）。
         assertThat(held)
-                .as("TENANT_MEMBER 的默认权限集恰好是这 11 个")
+                .as("TENANT_MEMBER 的默认权限集恰好是这 12 个")
                 .containsExactlyInAnyOrder(
                         "project:view",
                         "project:member:view",
@@ -421,7 +422,8 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                         "storage:view",
                         "notification:preference",
                         "monitor:view",
-                        "log:view");
+                        "log:view",
+                        "ci:pipeline:view");
     }
 
     @Test
@@ -486,7 +488,13 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                             //    M17 的 05-permission-matrix.md §2.2：
                             //    数据库是租户的运维资产，企业级角色一条都不给。
                             //    ⚠️ 这已是**第五次**（M11/M12/M19/M13 之后的同一坑）。
-                            || code.startsWith("database:"));
+                            || code.startsWith("database:")
+                            // ⚠️ 2026-10-13（M14 交付时）补上 **`ci:`** ——
+                            //    M14 的 05-permission-matrix.md §2.2：
+                            //    CI 是租户的工程资产，企业级角色（研发组织视角）一条都不给。
+                            //    ⚠️ 这已是**第六次** —— 见 IamPermissionCatalog 里 M17 的同一行注释：
+                            //    「每一次都以为上次是最后一次」。
+                            || code.startsWith("ci:"));
         }
     }
 
@@ -518,5 +526,78 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
         assertThat(databasePermissions)
                 .as("TENANT_MEMBER 对 database 必须恰好 0 个（第一例「全不给」）")
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("⚠️ 普通成员对 ci <u>恰好</u>只持有 ci:pipeline:view（**不得给前缀**）")
+    void 普通成员只持有CI的只读权限() {
+        Set<String> registered = registeredCodes();
+        IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                .findFirst()
+                .orElseThrow();
+
+        Set<String> ciPermissions =
+                BuiltInRoleProvisioner.resolvePermissions(member, registered).stream()
+                        .map(PermissionCode::value)
+                        .filter(code -> code.startsWith("ci:"))
+                        .collect(Collectors.toSet());
+
+        // ⚠️⚠️ Nexora_CICD/05-permission-matrix.md §2.1：
+        //    若写成 `"ci:"` **前缀**，普通成员会默认获得 `ci:run:trigger`
+        //    （**对共享环境放行构建 / 部署** —— 而「写脚本的人」与「放行的人」
+        //    在租户侧常常是两个角色）与 `ci:pipeline:manage`（**定义在目标机执行什么**），
+        //    而它**不会报错**。
+        // 判据：断言**集合相等**而不是 `contains` —— 后者放得过「多了一个不该有的」。
+        assertThat(ciPermissions)
+                .as("TENANT_MEMBER 对 ci 只能有 ci:pipeline:view")
+                .containsExactly("ci:pipeline:view");
+    }
+
+    @Test
+    @DisplayName("⚠️ ci:* 的权限点<u>恰好</u>是那 5 个 + 高危恰好 4 个（M14 的 1313/1314）")
+    void CI权限点恰好五个且高危四个() {
+        // ⚠️ 「恰好」而不是「至少」：多一个就是**死配置**（注册了却没人用），
+        //    而少一个会让某个端点变成「谁都调不到」—— 两者都不会报错。
+        Set<String> ci =
+                registeredCodes().stream()
+                        .filter(code -> code.startsWith("ci:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(ci)
+                .containsExactlyInAnyOrder(
+                        "ci:pipeline:view",
+                        "ci:repository:manage",
+                        "ci:pipeline:manage",
+                        "ci:run:trigger",
+                        "ci:secret:manage");
+
+        // ⚠️ 高危标记漏了 → **高危不弹二次确认**；多标了 → 骚扰用户。
+        //    两者都不会报错（Nexora_CICD/05-permission-matrix.md §一 的判据：
+        //    view 之外的四个全部高危 —— 写 YAML / 触发 / 管仓库 / 管秘密）。
+        Set<String> highRisk =
+                IamPermissionCatalog.PERMISSION_POINTS.stream()
+                        .filter(IamPermissionCatalog.PermissionPoint::highRisk)
+                        .map(IamPermissionCatalog.PermissionPoint::code)
+                        .filter(code -> code.startsWith("ci:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(highRisk)
+                .containsExactlyInAnyOrder(
+                        "ci:repository:manage",
+                        "ci:pipeline:manage",
+                        "ci:run:trigger",
+                        "ci:secret:manage");
+    }
+
+    @Test
+    @DisplayName("⚠️ 不存在四段的 ci:*（PermissionCode 最多三段 —— M14 的 ⑤③）")
+    void 不存在四段的CI权限点() {
+        // ⚠️ 与 log / notification / database 同款：`ci:secret:rotation:manage` 之类的四段点
+        //    **注册不了**（`PermissionCode` 的编码硬约束），报错位置离原因很远
+        //    （它会表现成「权限点没生效」）。
+        assertThat(registeredCodes())
+                .as("ci 权限点最多 3 段")
+                .noneMatch(code -> code.startsWith("ci:") && code.split(":").length > 3);
     }
 }

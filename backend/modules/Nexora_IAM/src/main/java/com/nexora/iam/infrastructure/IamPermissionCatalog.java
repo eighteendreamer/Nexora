@@ -181,7 +181,33 @@ public final class IamPermissionCatalog {
                             "数据库连接与凭据的增改删（决定平台拿什么凭据连哪儿）",
                             true),
                     new PermissionPoint(
-                            "database:query:execute", "对目标库执行只读查询（能读该连接可达的任意数据）", true));
+                            "database:query:execute", "对目标库执行只读查询（能读该连接可达的任意数据）", true),
+                    // ── M14 Nexora_CICD（CI/CD）─────────────────────────────
+                    //
+                    // ⚠️ 与 M11/M12/M13/M17 同一坑：这里列一遍是为了让 `high_risk` 准确 ——
+                    //   自动扫描只会给 false 与占位描述。
+                    // ⚠️ **四个 highRisk**（Nexora_CICD/05-permission-matrix.md §一）：
+                    //   ① `ci:pipeline:manage` —— 它定义**在目标机执行的脚本全文**
+                    //      （与「SSH 命令」同一族危险面，§15；本模块最重的配置权限）；
+                    //   ② `ci:run:trigger` —— 触发 = **放出去**（对共享环境的构建 / 部署动作），
+                    //      且取消 / 重试也在本点（重试 = 重放一次执行）；
+                    //   ③ `ci:repository:manage` —— 管「连哪个外部 Git + webhook token」
+                    //      （轮换 = 旧 token 立即失效）；
+                    //   ④ `ci:secret:manage` —— 秘密是给脚本的凭据（§57）。
+                    // ⚠️ `ci:pipeline:view` **不是**高危：读（含已脱敏日志）不改变世界 ——
+                    //   但日志可能含业务输出，成员默认面的论证见 05 §2.1（给只读）。
+                    // ⚠️ 与 monitor: / log: / database: **不重叠**：CI 是**研发过程数据**
+                    //   （构建状态与输出），不是指标、不是日志正文、不是数据本体。
+                    new PermissionPoint(
+                            "ci:pipeline:view",
+                            "查看仓库 / 流水线 / 运行 / 日志（已脱敏）/ 变量与秘密的键名",
+                            false),
+                    new PermissionPoint(
+                            "ci:repository:manage", "仓库的增改删 + webhook token 轮换（决定连哪个外部 Git）", true),
+                    new PermissionPoint(
+                            "ci:pipeline:manage", "流水线的增改删（写 YAML = 定义在目标机执行什么）", true),
+                    new PermissionPoint("ci:run:trigger", "手动触发 / 取消 / 重试一次运行", true),
+                    new PermissionPoint("ci:secret:manage", "变量与秘密的写入（秘密是给脚本的凭据）", true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -246,7 +272,13 @@ public final class IamPermissionCatalog {
                     // ⚠️ 与 storage:/notification:/monitor:/log: 同一坑 —— 漏掉这一处**不报错**，
                     //   只表现为「租户所有者/管理员进不去数据库页、所有接口 403」，且无从排查。
                     // ⚠️ 这是**第五次**（清单类改动逐行核对差集——`b70931d` 顶替 monitor:view 的事故是同型）。
-                    "database:");
+                    "database:",
+                    // M14 Nexora_CICD 交付时新增（Nexora_CICD/05-permission-matrix.md §三 第 2 处）：
+                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去 CI 页、所有接口 403」，且无从排查。
+                    // ⚠️ 这是**第六次**（M17 的注释刚记过「第五次」——这就是这个坑的常态：
+                    //   每一次都以为上次是最后一次）。
+                    "ci:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -315,7 +347,10 @@ public final class IamPermissionCatalog {
                                     "log:",
                                     // M17 Nexora_Database 交付时新增：
                                     // ⚠️ 漏掉这一处**会主动报错**（同上——唯一会主动报错的一处）
-                                    "database:")),
+                                    "database:",
+                                    // M14 Nexora_CICD 交付时新增：
+                                    // ⚠️ 漏掉这一处**会主动报错**（同上——唯一会主动报错的一处）
+                                    "ci:")),
                     new BuiltInRoleDefinition(
                             "TENANT_OWNER",
                             "租户所有者",
@@ -435,7 +470,17 @@ public final class IamPermissionCatalog {
                                     //   给 "database:" 前缀 = 成员默认能把库**全量拖走**。
                                     //   论证见 Nexora_Database/05-permission-matrix.md §2.1；
                                     //   守卫：《普通成员对 database 恰好 0 个》（正向断言空集）。
-                                    "log:view"),
+                                    "log:view",
+                                    // M14 Nexora_CICD 交付时新增（Nexora_CICD/05-permission-matrix.md §2.1）：
+                                    // ⚠️⚠️ **只给 ci:pipeline:view** —— **绝不能给 "ci:" 前缀**：
+                                    //   给前缀会让普通成员默认获得 ci:run:trigger
+                                    //   （**对共享环境放行构建 / 部署** —— 「写脚本的人」与「放行的人」
+                                    //   在租户侧常常是两个角色，这是四眼原则的粗糙版）
+                                    //   与 ci:pipeline:manage（**定义在目标机执行什么**）。
+                                    //   ⚠️ 与 M17 **刻意不同**：M17 全不给（表数据 = 业务事实），
+                                    //   而 CI 是**研发过程数据** —— 「我的构建过没过」是研发的常态需求，
+                                    //   且**执行权一个都不给**（成员只能看，不能放）。论证见 05 §2.1。
+                                    "ci:pipeline:view"),
                             List.of()),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
