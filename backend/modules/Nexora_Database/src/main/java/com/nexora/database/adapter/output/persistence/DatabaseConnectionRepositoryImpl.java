@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
@@ -48,22 +49,45 @@ public class DatabaseConnectionRepositoryImpl implements DatabaseConnectionRepos
 
     private final JsonMapper jsonMapper;
 
+    private final JdbcTemplate jdbcTemplate;
+
     /**
      * 构造。
      *
-     * @param mapper     连接 Mapper
-     * @param jsonMapper JSON 映射器（params 的 jsonb 往返）
+     * @param mapper       连接 Mapper
+     * @param jsonMapper   JSON 映射器（params 的 jsonb 往返）
+     * @param jdbcTemplate JDBC 模板（**仅用于预取序列值** —— {@code nextval} 表达不了
+     *                     MyBatis-Flex 的实体查询；平台先例：Nexora_Audit / Nexora_Task 等）
      */
-    public DatabaseConnectionRepositoryImpl(DatabaseConnectionMapper mapper, JsonMapper jsonMapper) {
+    public DatabaseConnectionRepositoryImpl(
+            DatabaseConnectionMapper mapper, JsonMapper jsonMapper, JdbcTemplate jdbcTemplate) {
         this.mapper = mapper;
         this.jsonMapper = jsonMapper;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
-    public DatabaseConnection insert(DatabaseConnection connection) {
+    public long reserveNextId() {
+        // ⚠️ 用 pg_get_serial_sequence 取序列名，不硬编码 `..._id_seq`
+        //    （bigserial 自动生成的序列名是库的细节，写死了迁移改名就会静默失配）。
+        Long id = jdbcTemplate.queryForObject(
+                "SELECT nextval(pg_get_serial_sequence('infra.database_connection', 'id'))",
+                Long.class);
+        if (id == null) {
+            // 序列存在即必然有值；走到这里说明 schema 与预期不符（fail-fast 比静默 -1 强）
+            throw new IllegalStateException("预取连接主键失败：序列未返回值（检查 infra.database_connection 是否已迁移）");
+        }
+        return id;
+    }
+
+    @Override
+    public DatabaseConnection insertWithReservedId(DatabaseConnection connection, long reservedId) {
         DatabaseConnectionEntity entity = toEntity(connection);
+        // ⚠️ insertWithPk：把**显式主键**写进 INSERT（普通 mapper.insert 对
+        //    KeyType.Auto 的主键会走序列、忽略实体上的值 —— 已读 flex 源码确认）。
+        entity.setId(reservedId);
         try {
-            mapper.insert(entity);
+            mapper.insertWithPk(entity);
         } catch (DuplicateKeyException ex) {
             throw new NexoraException(
                     DatabaseErrorCode.DATABASE_CONNECTION_NAME_DUPLICATE, "已存在同名数据库连接");
@@ -126,7 +150,15 @@ public class DatabaseConnectionRepositoryImpl implements DatabaseConnectionRepos
                 .and(DATABASE_CONNECTION_ENTITY.TENANT_ID.eq(connection.tenantId()))
                 .and(DATABASE_CONNECTION_ENTITY.VERSION.eq(expectedVersion));
         // ignoreNulls = false：清空默认库 / 解绑服务器要把列真正写成 NULL
-        int rows = mapper.updateByQuery(entity, false, wrapper);
+        int rows;
+        try {
+            rows = mapper.updateByQuery(entity, false, wrapper);
+        } catch (DuplicateKeyException ex) {
+            // ⚠️ 改名撞上他人刚建的同名连接（服务层预检查与这里之间的竞态——
+            //    没有这条翻译，竞态会变成 500 而不是可读的 409）
+            throw new NexoraException(
+                    DatabaseErrorCode.DATABASE_CONNECTION_NAME_DUPLICATE, "已存在同名数据库连接");
+        }
         if (rows == 0) {
             return Optional.empty();
         }

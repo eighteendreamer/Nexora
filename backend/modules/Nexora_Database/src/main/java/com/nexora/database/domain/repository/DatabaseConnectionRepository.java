@@ -16,16 +16,32 @@ import java.util.Optional;
  *   <li>所有查询都带 {@code tenantId}，且<strong>没有「不带租户」的重载</strong>
  *       （软删行一律不可见——{@code deleted_at IS NULL}）。</li>
  * </ol>
+ *
+ * <h2>⚠️ 创建是「预取主键 + 以预取主键插入」两件套（不是普通 {@code insert}）</h2>
+ * <p>连接与凭据是<strong>互相非空引用</strong>的两行（{@code connection.credential_id}
+ * 与 {@code credential.connection_id} 都 NOT NULL 且 {@code > 0}），同一事务内必须先把
+ * 一方的 id 定下来。取法：{@link #reserveNextId()} 从序列预取连接主键 →
+ * 先建凭据（其 {@code connection_id} = 预取到的值）→
+ * {@link #insertWithReservedId} 以预取主键插入连接（{@code credential_id} = 凭据的真实 id）。
+ * 两步都在同一事务里；预取走 {@code nextval}（**非事务性**，回滚只会浪费一个序号，不会造出悬空引用）。
  */
 public interface DatabaseConnectionRepository {
 
     /**
-     * 插入（回填主键与库生成字段）。
+     * 预取下一个连接主键（{@code nextval}）—— ⚠️ 双引用创建流程的**第一步**（见类注释）。
+     *
+     * @return 预取的标识（保证全局唯一、不回滚）
+     */
+    long reserveNextId();
+
+    /**
+     * 以预取的主键插入（回填库生成字段）—— ⚠️ 双引用创建流程的**第三步**（见类注释）。
      *
      * @param connection 连接（未持久化）
+     * @param reservedId {@link #reserveNextId()} 预取到的标识
      * @return 带标识的连接
      */
-    DatabaseConnection insert(DatabaseConnection connection);
+    DatabaseConnection insertWithReservedId(DatabaseConnection connection, long reservedId);
 
     /**
      * 按标识查（**未软删**）。

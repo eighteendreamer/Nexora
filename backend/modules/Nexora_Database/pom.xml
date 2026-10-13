@@ -33,6 +33,18 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_System</artifactId>
     </dependency>
+    <!--
+      M03 Nexora_IAM 的 Public API（IamQueryFacade）：**只用于把历史行的 username 落成快照**
+      （02 §5：操作者是快照——用户改名不影响旧史；拿到 alice 而不是 id）。
+
+      ⚠️ **依赖方向**：M03 是核心模块，**不反向依赖** M17，无循环。
+      ⚠️ 注入用 `ObjectProvider<IamQueryFacade>`（与 M20/M06 同一约定）——模块可热插拔：
+      IAM 被禁用时本模块**仍能启动**，历史行的 username 降级为 id 字符串形态（WARN 留痕）。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_IAM</artifactId>
+    </dependency>
     <!-- 只读 SQL 的语义裁判（Nexora_Database/01 D104）——版本在父 pom 统一管理 -->
     <dependency>
       <groupId>com.github.jsqlparser</groupId>
