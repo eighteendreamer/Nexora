@@ -222,15 +222,17 @@ public class RunOrchestrationService {
     /**
      * 重试（**从头跑**——D7：新 run 引用原 run；不做「从失败点」的幂等假设）。
      *
-     * @param tenantId 租户
-     * @param runId    原运行
-     * @param operator 操作者
-     * @param now      时间
+     * @param tenantId  租户
+     * @param runId     原运行
+     * @param confirmed 二次确认（04 §一 的 11 处之一——缺 → 428）
+     * @param operator  操作者
+     * @param now       时间
      * @return 新运行标识
-     * @throws NexoraException 原运行不存在（404）/ 新 run 被闸门拒（409）
+     * @throws NexoraException 原运行不存在（404）/ 新 run 被闸门拒（409）/ 缺确认（428）
      */
     @Transactional
-    public long retry(long tenantId, long runId, String operator, Instant now) {
+    public long retry(long tenantId, long runId, Boolean confirmed, String operator, Instant now) {
+        com.nexora.core.application.CommandSupport.requireConfirmed(confirmed, "重试运行");
         PipelineRun original = requireRun(tenantId, runId);
         long newRunId = submit(
                 tenantId, original.pipelineId(), TriggerKind.RETRY, operator, Map.of(), runId, now);

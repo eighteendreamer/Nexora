@@ -55,10 +55,19 @@ public class IamWebConfiguration implements WebMvcConfigurer {
      *
      * <p>刻意用完整路径而不是前缀通配：白名单是安全边界，多写一个通配符就可能
      * 把整段 API 放开，而这种放宽不会报错、只会静默生效。
+     *
+     * <p>⚠️ **M14 补充（2026-10-13）**：CI/CD 的 webhook 是**唯一无会话路径**
+     * （{@code Nexora_CICD/04} §3.4——按 token 鉴权：SHA-256 哈希点查 +
+     * 恒 202 不暴露原因）。它的路径带两个**动态段**（provider / token），
+     * 因此这里用两段通配 {@code /*}{@code /*}——范围恰好是 webhooks 子树的
+     * 两段路径（该子树下没有别的端点；鉴权与「不泄露」语义在控制器内实现）。
+     * ⚠️ 这是全平台唯一一处两段通配——再出现第二处时应当先讨论
+     * 「是否该给模块一个自己的白名单贡献机制」，而不是继续加通配。
      */
     private static final String[] PUBLIC_ENDPOINTS = {
         "/api/v1/iam/auth/login", // 登录：会话正是在这里建立
         "/api/v1/platform/ping", // 存活探针：验证服务可用性不应要求身份
+        "/api/v1/ci/webhooks/*/*", // M14：外部 webhook（token 即鉴权——无会话）
     };
 
     private final ModuleRegistry moduleRegistry;
