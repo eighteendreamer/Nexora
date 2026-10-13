@@ -98,6 +98,16 @@ public class CiPipelineRepositoryImpl implements CiPipelineRepository {
     }
 
     @Override
+    public List<CiPipeline> findAll(long tenantId) {
+        QueryWrapper query = QueryWrapper.create()
+                .from(CI_PIPELINE_ENTITY)
+                .where(CI_PIPELINE_ENTITY.TENANT_ID.eq(tenantId))
+                .and(CI_PIPELINE_ENTITY.DELETED_AT.isNull())
+                .orderBy(CI_PIPELINE_ENTITY.ID.asc());
+        return mapper.selectListByQuery(query).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public long count(long tenantId) {
         QueryWrapper query = QueryWrapper.create()
                 .from(CI_PIPELINE_ENTITY)

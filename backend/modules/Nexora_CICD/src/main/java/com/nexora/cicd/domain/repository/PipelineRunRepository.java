@@ -68,6 +68,18 @@ public interface PipelineRunRepository {
     long count(long tenantId, Long pipelineId, RunStatus status, TriggerKind triggerKind);
 
     /**
+     * 流水线**最近一次** run（列表页的 {@code lastRun} 子对象——按 created_at 倒序取 1）。
+     *
+     * <p>⚠️ 走 {@code idx_ci_run_pipeline_recent}（{@code V1401}——pipeline_id + created_at DESC）；
+     * 列表页的 N ≤ 每页条数，每次是索引点查。
+     *
+     * @param tenantId   租户
+     * @param pipelineId 流水线
+     * @return 最近一次运行
+     */
+    Optional<PipelineRun> findLatestByPipeline(long tenantId, long pipelineId);
+
+    /**
      * 流水线的**活跃** run（并发闸门的诊断与重试前的检查用）。
      *
      * @param pipelineId 流水线

@@ -90,6 +90,19 @@ public class GitRepositoryRepositoryImpl implements GitRepositoryRepository {
     }
 
     @Override
+    public List<GitRepository> findByIds(long tenantId, java.util.Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        QueryWrapper query = QueryWrapper.create()
+                .from(CI_REPOSITORY_ENTITY)
+                .where(CI_REPOSITORY_ENTITY.ID.in(ids))
+                .and(CI_REPOSITORY_ENTITY.TENANT_ID.eq(tenantId))
+                .and(CI_REPOSITORY_ENTITY.DELETED_AT.isNull());
+        return mapper.selectListByQuery(query).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public List<GitRepository> findPage(long tenantId, int offset, int limit) {
         QueryWrapper query = QueryWrapper.create()
                 .from(CI_REPOSITORY_ENTITY)

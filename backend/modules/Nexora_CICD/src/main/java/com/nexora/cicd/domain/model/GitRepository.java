@@ -105,7 +105,7 @@ public class GitRepository {
         this.repoUrl = require(repoUrl, "仓库地址");
         this.defaultBranch = require(defaultBranch, "默认分支");
         this.webhookTokenHash = require(webhookTokenHash, "webhook token 哈希");
-        this.checkoutSecretKey = checkoutSecretKey;
+        this.checkoutSecretKey = requireCheckoutSecretKey(checkoutSecretKey);
         this.enabled = true;
         this.version = 0;
         this.createdAt = now;
@@ -330,5 +330,22 @@ public class GitRepository {
             throw new NexoraException(ErrorCode.BAD_REQUEST, field + "不能为空");
         }
         return value;
+    }
+
+    /**
+     * checkout 密钥键名：可空；若有必须是**秘密键名的形状**
+     * （{@code ^[A-Z][A-Z0-9_]{0,63}$}——与库层 {@code ck_ci_repository_secret_key_shape}
+     * 同源；不满足时库层会以 23514 拒绝，但那会变成 500——不变式必须在构造器里）。
+     */
+    private static String requireCheckoutSecretKey(String checkoutSecretKey) {
+        if (checkoutSecretKey == null || checkoutSecretKey.isBlank()) {
+            return null;
+        }
+        String trimmed = checkoutSecretKey.trim();
+        if (!trimmed.matches("^[A-Z][A-Z0-9_]{0,63}$")) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST, "checkout 密钥键名必须以字母开头、只含大写字母 / 数字 / 下划线，且不超过 64 个字符");
+        }
+        return trimmed;
     }
 }

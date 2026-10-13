@@ -57,6 +57,15 @@ public interface CiPipelineRepository {
     long count(long tenantId);
 
     /**
+     * 全量列出（租户内、未软删）——runners 页的「被哪些 pipeline 引用」用
+     * （pipeline 数量级小，Java 侧分组；不为此加分组查询）。
+     *
+     * @param tenantId 租户
+     * @return 列表
+     */
+    List<CiPipeline> findAll(long tenantId);
+
+    /**
      * 乐观锁更新（保存 = 版本递增在实现层；0 行 = 版本冲突或已删）。
      *
      * @param pipeline 聚合（须带 id 与期望版本）

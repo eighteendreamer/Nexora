@@ -91,6 +91,17 @@ public class PipelineRunRepositoryImpl implements PipelineRunRepository {
     }
 
     @Override
+    public Optional<PipelineRun> findLatestByPipeline(long tenantId, long pipelineId) {
+        QueryWrapper query = QueryWrapper.create()
+                .from(CI_RUN_ENTITY)
+                .where(CI_RUN_ENTITY.TENANT_ID.eq(tenantId))
+                .and(CI_RUN_ENTITY.PIPELINE_ID.eq(pipelineId))
+                .orderBy(CI_RUN_ENTITY.CREATED_AT.desc())
+                .limit(1);
+        return Optional.ofNullable(mapper.selectOneByQuery(query)).map(this::toDomain);
+    }
+
+    @Override
     public Optional<PipelineRun> findActiveByPipeline(long pipelineId) {
         QueryWrapper query = QueryWrapper.create()
                 .from(CI_RUN_ENTITY)

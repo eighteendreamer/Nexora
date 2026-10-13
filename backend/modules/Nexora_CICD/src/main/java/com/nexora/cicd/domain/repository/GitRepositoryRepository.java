@@ -57,6 +57,15 @@ public interface GitRepositoryRepository {
     Optional<GitRepository> findByTokenHash(String tokenHash);
 
     /**
+     * 批量按标识查（避免 N+1——列表页补 repositoryName）。
+     *
+     * @param tenantId 租户
+     * @param ids      标识集合（空集合直接返回空列表）
+     * @return 列表（缺失的标识被忽略）
+     */
+    List<GitRepository> findByIds(long tenantId, java.util.Collection<Long> ids);
+
+    /**
      * 分页（租户内、未软删、id 升序）。
      *
      * @param tenantId 租户
