@@ -96,8 +96,14 @@ POST /ci/pipelines/{id}/runs（Manual）｜POST /ci/webhooks/{provider}/{token}�
 
 ### 2.2 D102　⚠️ 命令闸门：**`CommandPolicy` 同单例 + CONFIRM 也 fail-closed**
 
-- 注入 M10 声明的 `nexoraCommandPolicy` **同一个 bean**（不是复制一份规则——
-  M10 的注释：「共享一个实例才能让『策略同源』成为**可断言的事实**」）——M14 只做**判定**；
+- ⚠️ **实现期修正（2026-10-13）：经 M10 的 api 级门面 `CommandGateFacade` 判定**——
+  原稿写「注入 `nexoraCommandPolicy` 同一个 bean」，但该 bean 的类型
+  （`CommandPolicy`）位于 M10 的 `domain.service` 包（**模块内部**），
+  按 AGENTS.md 的模块边界（「模块只通过 Public API / Facade / Event / Adapter 通信」）
+  **消费方不得直接 import**。处置：**M10 加一个纯加法**（`api/CommandGateFacade` +
+  实现 `CommandGateFacadeImpl`——**委托给同一个 `nexoraCommandPolicy` 实例**，不新建策略；
+  M10 侧新增 `CommandGateFacadeImplTest` 断言委托）。M14 只做**判定**；
+  「同一份策略」的事实由 M10 自己的测试守住（不再是「两个模块都注入同一个 bean」的约定）；
 - 命中（无论 CONFIRM 还是 DENY）→ **拒绝该步**，错误信息带规则 id 与 reason
   （「该步命中危险命令规则 `RM_RECURSIVE_ROOT`：递归强制删除绝对路径——请拆掉或改写该步骤」）；
 - ⚠️ **实测补充（2026-10-13，写 `09` 时逐行核实 M10 的既有实现）**：
@@ -236,7 +242,7 @@ POST /ci/pipelines/{id}/runs（Manual）｜POST /ci/webhooks/{provider}/{token}�
 
 | 方向 | 模块 | 内容 | 方式 |
 |---|---|---|---|
-| 本模块 → | **M10** | `ServerExecutionFacade`（执行）/ `ServerQueryFacade`（runners 投影 + pipelines/run 补 `runnerServerName`——`07` §十三 的回写）；`CommandPolicy` bean / `nexoraSecretCipher` bean | api + 平台 bean（**零 M10 改动**） |
+| 本模块 → | **M10** | `ServerExecutionFacade`（执行）/ `ServerQueryFacade`（runners 投影 + pipelines/run 补 `runnerServerName`）/ **`CommandGateFacade`（危险命令判定——实现期新增的 api 门面，见 D102 修正）**；`nexoraSecretCipher` bean | api + 平台 bean（⚠️ M10 改动 = **一处纯加法**：api 加 `CommandGateFacade` + 实现 + 测试——见 D102 修正） |
 | 本模块 → | **M04** | 配置键 | api |
 | 本模块 → | **M03** | 权限点注册（**第 6 次四处注册**——开工前置）+ `IamQueryFacade`（操作者快照） | 设计期注册 |
 | 本模块 → | **M20** | ⚠️ **v1 不调用**（D110 的结论）；将来接事件 | 将来 |

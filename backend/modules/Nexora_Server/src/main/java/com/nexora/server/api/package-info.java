@@ -13,6 +13,11 @@
  *       <td>读服务器的元数据（**不含凭据**）</td></tr>
  *   <tr><td>{@link com.nexora.server.api.ServerSnapshot}</td>
  *       <td>服务器快照（**不含凭据**）</td></tr>
+ *   <tr><td>{@link com.nexora.server.api.ServerExecutionFacade}</td>
+ *       <td>执行一条命令（M11/M13 的既有通道；M14 的构建步骤）</td></tr>
+ *   <tr><td>{@link com.nexora.server.api.CommandGateFacade}</td>
+ *       <td>危险命令**判定**（M14 的承重墙——委托平台唯一的 {@code nexoraCommandPolicy}
+ *       实例；「按钮即确认」的假设对 M14 不成立，CONFIRM 的语义由消费方映射为拒）</td></tr>
  * </table>
  *
  * <h2>⚠️ 本包<u>刻意不提供</u>的东西</h2>

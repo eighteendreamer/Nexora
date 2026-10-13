@@ -248,7 +248,7 @@ pipeline 日志跨项目泄露面比 M13 日志更窄但更「内部」）。
 | 模块 | 依赖什么 | 方式 |
 |---|---|---|
 | **M10 Server** | `ServerExecutionFacade`（执行每一步）+ `ServerQueryFacade`（runners 页的服务器投影）| api（已交付 ✓） |
-| **M10 Server** | `CommandPolicy` bean（**同一个单例**——D8 的判定）| 平台 bean（`nexoraCommandPolicy`） |
+| **M10 Server** | `CommandGateFacade`（危险命令判定——⚠️ 实现期修正：经 api 门面而非直接注入 `CommandPolicy` bean，见 `01` D102 修正；门面实现委托**同一个单例**） | api（M10 一处纯加法） |
 | **M10 Server** | `nexoraSecretCipher` bean（§57 统一 Secret Service——M10 声明）| 平台 bean |
 | **M04 System** | 配置键读取（保留期 / 单步超时上限等）| api（照 M13/M17） |
 | **M03 IAM** | 权限判定注解 + `IamQueryFacade`（操作者快照）| api（照 M17） |

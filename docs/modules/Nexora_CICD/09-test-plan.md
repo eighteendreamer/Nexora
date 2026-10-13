@@ -265,8 +265,9 @@ SUCCEEDED/CANCELLED **不发**；M20 不可用（`ObjectProvider` 空）→ 跳�
 
 ## 九、⚠️ 本模块已知的「坑」（**逐条，供实现时对照**）
 
-1. ⚠️⚠️ **门面路径的 `CONFIRM` 是放行的**（「按钮即确认」）——M14 的预判是**唯一闸门**；
-   代码 review 见到「直接调门面、没有预判」= **安全缺陷**；
+1. ⚠️⚠️ **`ServerExecutionFacade` 路径的 `CONFIRM` 是放行的**（「按钮即确认」）——
+   M14 的预判是**唯一闸门**；代码 review 见到「直接调 `ServerExecutionFacade`、没有先过
+   `CommandGateFacade`」= **安全缺陷**（判定经 M10 的 api 门面——`01` D102 的实现期修正）；
 2. ⚠️ **门面的失败一律抛异常、`Optional.empty` = 服务器不存在**——别把 empty 当成功；
    执行前**每次**校验 runner 归属与存在（`CI_RUNNER_SERVER_NOT_FOUND`）；
 3. ⚠️ **YAML 的默认行为全在「不报错」侧**（重复键取后者 / 未知字段忽略 / 别名静默扁平化）——
