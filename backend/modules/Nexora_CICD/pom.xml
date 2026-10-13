@@ -21,5 +21,40 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+    <!--
+      M10 Nexora_Server：执行通道（ServerExecutionFacade——每一步的同步执行）+
+      服务器投影（ServerQueryFacade——runners 页与 runnerServerName 补齐）。
+      ⚠️ 另两个平台 bean 也由 M10 的 ModuleConfiguration 声明：
+      `nexoraCommandPolicy`（危险命令策略——**同一个单例**，M14 只做判定，见 01 D102）与
+      `nexoraSecretCipher`（§57 统一 Secret Service——pipeline_secret 复用）。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Server</artifactId>
+    </dependency>
+    <!-- M04 System：单步超时 / 日志保留期 / 段上限等只读配置（SystemConfigFacade） -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <!--
+      M20 Nexora_Notification：构建失败通知（06/D110 修正后的形态——`sendByEvent` 直调，
+      与 M12/M13 的 NotificationAlertNotifier 同款）。
+      ⚠️ 注入用 ObjectProvider——M20 被禁用时本模块**仍能启动**，通知跳过 + WARN（D110）。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Notification</artifactId>
+    </dependency>
+    <!-- YAML 解析（Nexora_CICD/01 D103 的三层防护；版本与纪律在父 pom `<jackson-yaml.version>`） -->
+    <dependency>
+      <groupId>tools.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

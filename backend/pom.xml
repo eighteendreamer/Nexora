@@ -49,6 +49,20 @@
     -->
     <mariadb.version>3.5.10</mariadb.version>
     <!--
+      Jackson 3 的 YAML 数据格式模块（M14 CI/CD 的 pipeline 定义解析）。
+
+      ⚠️ 与平台 Jackson **同源同版**（3.1.5）——`tools.jackson.dataformat` 组坐标
+         （Jackson 3 的新组；`com.fasterxml.jackson` 那个是 2.x）。
+      ⚠️ 它仍依赖 **`com.fasterxml.jackson.core:jackson-annotations:2.21`**
+         （**annotations 保持 2.x 组坐标**——databind 3.1.5 的 pom 注释逐字；
+         平台依赖树里就是 2.21），不需要也不应该另钉版本。
+      ⚠️ 传递依赖 snakeyaml-engine 3.0.1（Apache-2.0）。
+      ⚠️ 用法纪律（Nexora_CICD/01 D103，**E2 实测定型**）：三层防护 =
+         原文预检（拒绝 `*`/`&`/`!!`）+ `allowDuplicateKeys(false)` +
+         `FAIL_ON_UNKNOWN_PROPERTIES` —— 三者的默认行为全在「**不报错**」侧。
+    -->
+    <jackson-yaml.version>3.1.5</jackson-yaml.version>
+    <!--
       Apache MINA SSHD（M10 的 SSH 客户端）。
 
       ⚠️ 为什么不用 JSch（原版 com.jcraft:jsch）：
@@ -213,6 +227,15 @@
         <groupId>org.mariadb.jdbc</groupId>
         <artifactId>mariadb-java-client</artifactId>
         <version>${mariadb.version}</version>
+      </dependency>
+      <!--
+        M14 CI/CD：Jackson 3 的 YAML 模块（pipeline 定义解析——Nexora_CICD/01 D103）。
+        版本与用法纪律见上方 `<jackson-yaml.version>` 注释。
+      -->
+      <dependency>
+        <groupId>tools.jackson.dataformat</groupId>
+        <artifactId>jackson-dataformat-yaml</artifactId>
+        <version>${jackson-yaml.version}</version>
       </dependency>
       <!--
         M19 对象存储：客户端（Apache-2.0）+ 集成测试的 mock（Apache-2.0，**不需 Docker**）
