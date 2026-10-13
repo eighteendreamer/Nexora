@@ -180,7 +180,14 @@ public class DatabaseConnectionRepositoryImpl implements DatabaseConnectionRepos
                 .and(DATABASE_CONNECTION_ENTITY.TENANT_ID.eq(tenantId))
                 .and(DATABASE_CONNECTION_ENTITY.VERSION.eq(expectedVersion))
                 .and(DATABASE_CONNECTION_ENTITY.DELETED_AT.isNull());
-        return mapper.updateByQuery(patch, false, wrapper) > 0;
+        // ⚠️⚠️ `ignoreNulls = **true**` —— 这里的 patch 是**部分实体**（只设 4 个字段）。
+        //    若传 false，MyBatis-Flex 会把 patch 上**所有** null 字段写进 SET 子句，
+        //    于是 tenant_id / name / host / credential_id … 全被写成 NULL，
+        //    PostgreSQL 直接报 `null value in column "tenant_id" violates not-null constraint`
+        //    —— **软删除根本执行不了**（DELETE 恒 500），而报错信息看起来像「租户没传」。
+        //    （M10 的 ServerRepositoryImpl.softDelete 逐字预言过这一幕；
+        //     与 updateWithVersion 的取舍**相反且都正确**：那里是整体替换、要写 null。）
+        return mapper.updateByQuery(patch, true, wrapper) > 0;
     }
 
     // ────────────────────────── 映射 ──────────────────────────
