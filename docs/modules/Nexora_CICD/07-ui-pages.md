@@ -352,7 +352,7 @@ TokenRevealDialog（关掉就不再显示——仪式感是设计的一部分）
 | `providerKind` | 新建：三选一；⚠️ **编辑时不显示**（`02` §2.3 的行为表里没有改 provider——换 provider = 新建） |
 | `repoUrl` | 新建：必填；⚠️ **只接受 `https://`**（前端提示 + 后端值对象拒）；⚠️ 编辑时不显示（`04` 端点 3 = 改名 / 分支 / 启停，**无 URL**） |
 | `defaultBranch` | 默认 `main` |
-| `checkoutSecretKey` | 可空；提示「引用『秘密』里的**键名**——脚本用 `$NX_SECRET_<键>` 读」（⚠️ 它是键名不是值） |
+| `checkoutSecretKey` | 可空；提示「引用『秘密』里的**键名**——脚本用 `$NX_SECRET_<键>` 读」（⚠️ 它是键名不是值）。⚠️ **v1 只在新建时设置**——编辑态**不显示**（改它 = 删建；`02` §2.3 的行为表没有改它，实现期定案；登记为可增强项） |
 | `enabled` | 开关；文案「停用后来自该仓库的 webhook 不再触发」（⚠️ 外部侧是 **202 `triggered:false` 静默**——外部不告知，这是设计） |
 | 删除 | destructive + `?version=&confirmed=`：「流水线与运行历史保留；webhook 不再触发」 |
 
