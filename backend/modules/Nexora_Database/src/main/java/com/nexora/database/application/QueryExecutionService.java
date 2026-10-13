@@ -119,6 +119,24 @@ public class QueryExecutionService {
      *                         502（连不上或执行失败）/ 504（超时）
      */
     public QueryResult execute(long tenantId, ExecuteQueryCommand command, Instant now) {
+        return execute(tenantId, command, now, null);
+    }
+
+    /**
+     * 执行一条只读 SQL（带<strong>请求上限</strong>的入口 —— api 门面 D112 复用同一条链）。
+     *
+     * <p>⚠️ {@code requestedMaxRows} 只是「调用方请求的上限」——最终行数帽 =
+     * <strong>min(请求值, 该租户配置的帽)</strong>：调用方<strong>给不了「超过租户帽」</strong>
+     * （夹紧在本方法内完成，与 Web 路径同一实现——不出现第二套限额规则）。
+     *
+     * @param tenantId         租户
+     * @param command          命令
+     * @param now              当前时刻
+     * @param requestedMaxRows 请求的行数上限（可空 = 用租户帽；给大了夹到租户帽）
+     * @return 执行结果
+     */
+    public QueryResult execute(
+            long tenantId, ExecuteQueryCommand command, Instant now, Integer requestedMaxRows) {
         // ── ① 形状与检查器（不碰目标库；拒绝也记历史）──
         if (command.connectionId() == null) {
             throw new NexoraException(ErrorCode.BAD_REQUEST, "必须指定连接（connectionId）");
@@ -172,7 +190,7 @@ public class QueryExecutionService {
                 secretCipher.decrypt(credential.encryptedSecret()));
 
         // ── ④⑤ 执行（限额在端口内落地：setMaxRows / setQueryTimeout / 字节帽）──
-        int maxRows = settings.maxRows(tenantId);
+        int maxRows = effectiveMaxRows(tenantId, requestedMaxRows);
         int timeoutSeconds = settings.timeoutSeconds(tenantId);
         long maxResultBytes = settings.maxResultMb(tenantId) * 1024L * 1024L;
         long startNanos = System.nanoTime();
@@ -206,6 +224,24 @@ public class QueryExecutionService {
     }
 
     // ────────────────────────── 内部 ──────────────────────────
+
+    /**
+     * 有效行数帽 = min(请求值, 租户帽)。
+     *
+     * <p>⚠️ 夹紧（不是 400）：这是<strong>资源边界</strong>类参数（{@code MEMORY.md} 的判据
+     * 「用户可控的错 → 拒绝；资源边界 → 夹紧」——调用方要「多一点」不是错误请求）。
+     *
+     * @param tenantId         租户
+     * @param requestedMaxRows 请求值（可空 = 租户帽）
+     * @return 有效帽（≥ 1）
+     */
+    private int effectiveMaxRows(long tenantId, Integer requestedMaxRows) {
+        int tenantCap = settings.maxRows(tenantId);
+        if (requestedMaxRows == null) {
+            return tenantCap;
+        }
+        return Math.max(1, Math.min(requestedMaxRows, tenantCap));
+    }
 
     /**
      * 记一条「被检查器拒绝」的历史 + 审计。
