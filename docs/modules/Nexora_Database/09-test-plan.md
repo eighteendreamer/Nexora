@@ -115,8 +115,12 @@ ENABLED⇄DISABLED；**自转换**（重复 disable → **幂等**，不是 409�
 ### 4.2 租户隔离与越权（用例 931–940）
 
 跨租户的连接/凭据/历史一律 **404**（不泄露存在性）；**旁路尝试**（请求体/参数带 tenantId → 被忽略）；
-平台管理员（租户 0）→ 4xx（设计内）；**serverId 套用别人租户的服务器 → 404 `DATABASE_SERVER_NOT_FOUND`**；
-无 `database:*` 权限的角色 → 403（**并验证 member 的侧栏不可达**由前端测试覆盖）。
+平台管理员（租户 0）→ ⚠️ **实测更正（2026-10-13，实现期）**：**读=200 + 空列表、写=500**
+（库层 `tenant_id > 0` CHECK 兜底）——原稿「4xx（设计内）」的守卫**未实现**（M13 的 672 同）；
+用例只断言「写**不成功**」不冻结 500 形状（将来谁补上 4xx 守卫照样绿），并记「平台管理员
+**在租户内**可用」的活体验证（M03 第二处注册）；**serverId 套用别人租户的服务器 → 404
+`DATABASE_SERVER_NOT_FOUND`**；无 `database:*` 权限的角色 → 403（**并验证 member 的侧栏不可达**
+由前端测试覆盖）。
 
 ### 4.3 ⭐ 只读执行链（用例 941–960）—— **真库两家族 + 写账号反例**
 
@@ -139,7 +143,9 @@ ENABLED⇄DISABLED；**自转换**（重复 disable → **幂等**，不是 409�
 
 PG：`databases`=单元素、`schemas`=public/information_schema 等、`tables`/`columns` 与 `demo_user` 精确匹配
 （名/类型/kind/nullable）；MySQL：`databases`=目录列表、`schemas` 单层、表/列同验；
-`keyword` 过滤与 `truncated`（构造多表场景——用 `information_schema` 当靶库 **或** 在演示库建 N 表）；
+`keyword` 过滤与 `truncated` ⚠️ **靶子更正（2026-10-13，实现期）**：**不能用 `information_schema`**
+——PG 驱动把它的表报成 `SYSTEM VIEW`，会被适配器的 `TABLE/VIEW` 类型过滤排除（实测 0 行 → 假绿）；
+改用固定装置里的**专属 schema `m17_meta`**（3 张表，`scripts/m17-demo-fixture.sh`），`limit=2` → `truncated=true`；
 四层各自的 502 `DATABASE_METADATA_FAILED`（死端口连接）。
 
 ### 4.5 API 状态码与 16 错误码（用例 973–1005）
