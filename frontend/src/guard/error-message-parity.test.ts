@@ -48,6 +48,7 @@ import process from "node:process";
 
 import { describe, expect, it } from "vitest";
 
+import { DATABASE_ERROR_MESSAGES } from "@/modules/database/lib/database-error-messages";
 import { LOG_ERROR_MESSAGES } from "@/modules/log/lib/log-error-messages";
 import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
 import { REQUIREMENT_ERROR_MESSAGES } from "@/modules/requirement/types";
@@ -56,7 +57,15 @@ import { NOTIFICATION_ERROR_MESSAGES } from "@/modules/notification/lib/notifica
 import { TASK_ERROR_MESSAGES } from "@/modules/task/types";
 
 /** 参与比对的模块错误码前缀。平台级码（`FORBIDDEN` 等）不在内。 */
-const MODULE_PREFIXES = ["PROJECT_", "REQUIREMENT_", "TASK_", "NOTIFICATION_", "MONITOR_", "LOG_"];
+const MODULE_PREFIXES = [
+  "PROJECT_",
+  "REQUIREMENT_",
+  "TASK_",
+  "NOTIFICATION_",
+  "MONITOR_",
+  "LOG_",
+  "DATABASE_",
+];
 
 /** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
 const BACKEND_ENUMS = [
@@ -66,6 +75,7 @@ const BACKEND_ENUMS = [
   "backend/modules/Nexora_Notification/src/main/java/com/nexora/notification/domain/NotificationErrorCode.java",
   "backend/modules/Nexora_Monitor/src/main/java/com/nexora/monitor/domain/MonitorErrorCode.java",
   "backend/modules/Nexora_Log/src/main/java/com/nexora/log/domain/LogErrorCode.java",
+  "backend/modules/Nexora_Database/src/main/java/com/nexora/database/domain/DatabaseErrorCode.java",
 ];
 
 /**
@@ -118,6 +128,7 @@ function collectFrontendMessages(): Map<string, string> {
     NOTIFICATION_ERROR_MESSAGES,
     MONITOR_ERROR_MESSAGES,
     LOG_ERROR_MESSAGES,
+    DATABASE_ERROR_MESSAGES,
   ];
   for (const source of sources) {
     for (const [code, message] of Object.entries(source)) {
@@ -531,6 +542,70 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
   LOG_VERSION_CONFLICT: [
     "这条记录已被他人修改，你的操作尚未生效。请刷新后重试。",
     "数据已被他人修改，请刷新后重试",
+  ],
+  DATABASE_CONNECTION_NOT_FOUND: [
+    "这条连接不存在（可能已被删除，或不属于当前租户）—— 刷新列表看看；不要反复重试。",
+    "数据库连接不存在",
+  ],
+  DATABASE_CONNECTION_NAME_DUPLICATE: [
+    "已有同名的连接 —— 到列表里找到它改，而不是新建第二条（软删的旧连接不占名字）。",
+    "已存在同名数据库连接",
+  ],
+  DATABASE_CONNECTION_DISABLED: [
+    "这条连接处于停用状态 —— 在列表里「启用」它，或换一条连接执行。（测试连接不受停用影响）",
+    "该连接已停用（先启用再执行）",
+  ],
+  DATABASE_CONNECTION_KIND_IMMUTABLE: [
+    "数据库类型不可修改：换类型 = 新建一条连接并停用旧的 —— 请「新建」而不是改这条。",
+    "连接类型不可修改（请新建连接）",
+  ],
+  DATABASE_CONNECTION_TARGET_INVALID: [
+    "连接目标不合法：主机名不能带 ? / 空格；端口 1–65535；库名不含引号；SSL 档位取下拉里的值。",
+    "连接目标参数非法",
+  ],
+  DATABASE_CREDENTIAL_REQUIRED: [
+    "新建连接必须同时提供账号与密码（平台将用它对连接目标库）。",
+    "新建连接必须提供数据库凭据",
+  ],
+  DATABASE_CREDENTIAL_INVALID: [
+    "账号与密码必须成对提供（轮换时也一样）—— 半对更新会产生「账号换了密码没换」，因此形状上拒绝。",
+    "数据库凭据非法（账号与密码需成对提供）",
+  ],
+  DATABASE_SERVER_NOT_FOUND: [
+    "所选服务器不存在或不属于当前租户 —— 到「服务器」页确认后重选，或先留空（服务器只是标注）。",
+    "服务器不存在",
+  ],
+  DATABASE_SQL_NOT_ALLOWED: [
+    "SQL 被只读检查器拒绝 —— 看消息里的规则号（R1–R6）对照下方说明修正；平台只允许单条只读语句。",
+    "该 SQL 不在只读白名单内",
+  ],
+  DATABASE_SQL_TOO_LARGE: [
+    "SQL 超过 64 KB 上限 —— 去掉大段注释或不必要的内容再试。",
+    "SQL 过长（上限 64 KB）",
+  ],
+  DATABASE_AUTH_FAILED: [
+    "目标库拒绝了这个账号 —— 到连接编辑里核对账号与密码（也可能是目标库把该账号锁了）。",
+    "目标库拒绝该凭据",
+  ],
+  DATABASE_CONNECT_FAILED: [
+    "连不上目标库 —— 先在连接页「测试连接」定位：网络不通 / 端口错 / 库名不存在都会落在这里。",
+    "无法连接到目标库",
+  ],
+  DATABASE_METADATA_FAILED: [
+    "读取目标库结构失败 —— 树是实时读的；先「测试连接」把连接测通，再回来浏览。",
+    "读取目标库结构失败",
+  ],
+  DATABASE_QUERY_TIMEOUT: [
+    "查询超过时限被服务器中止 —— 加 WHERE / LIMIT 收窄范围，或请管理员调整超时上限（见页面上的当前上限）。",
+    "查询超时（已中止）",
+  ],
+  DATABASE_QUERY_FAILED: [
+    "目标库执行报错 —— 消息里是目标库的原文，按它的提示改 SQL（表名 / 列名拼写最常见）。",
+    "目标库执行失败",
+  ],
+  DATABASE_VERSION_CONFLICT: [
+    "这条连接已被他人修改，你的操作尚未生效。请刷新后重试。",
+    "连接已被他人修改，请刷新后重试",
   ],
 };
 

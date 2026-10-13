@@ -9,6 +9,7 @@ import { PermissionProvider } from "@/app/permissions/PermissionProvider";
 import { RequireAuth } from "@/app/RequireAuth";
 import { AppLayout } from "@/layouts/AppLayout";
 import { auditRoutes } from "@/modules/audit/routes";
+import { databaseRoutes } from "@/modules/database/routes";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import { iamRoutes, loginRoute } from "@/modules/iam/routes";
 import { notificationRoutes } from "@/modules/notification/routes";
@@ -88,6 +89,7 @@ function AuthenticatedApp() {
             {logRoutes}
             {monitorRoutes}
             {notificationRoutes}
+            {databaseRoutes}
             <Route
               path="*"
               element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}
