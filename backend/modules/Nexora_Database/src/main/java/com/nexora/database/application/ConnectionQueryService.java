@@ -78,7 +78,13 @@ public class ConnectionQueryService {
         Map<Long, String> serverNames = resolveServerNames(tenantId, rows);
         List<ConnectionView> views = new ArrayList<>(rows.size());
         for (DatabaseConnection connection : rows) {
-            views.add(toView(tenantId, connection, serverNames.get(connection.serverId())));
+            // ⚠️ 必须显式判空再查表：resolveServerNames 在「全都没绑服务器」时返回
+            //    **不可变的空 Map**（Map.of()），而不可变集合对 `get(null)` 直接抛 NPE
+            //    （不是返回 null）——「列一组没绑服务器的连接」曾因此必 500
+            //    （2026-10-13 由 API 集成测试抓到；同族陷阱：Map.of/Set.of 的不可变语义）。
+            String serverName =
+                    connection.serverId() == null ? null : serverNames.get(connection.serverId());
+            views.add(toView(tenantId, connection, serverName));
         }
         return new ConnectionPage(views, safePage, safeSize, total);
     }
