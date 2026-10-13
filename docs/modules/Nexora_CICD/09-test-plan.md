@@ -289,7 +289,7 @@ SUCCEEDED/CANCELLED **不发**；M20 不可用（`ObjectProvider` 空）→ 跳�
 | # | 事 | 状态 |
 |---|---|---|
 | 1 | **M03 四处注册**（5 点 / 4 高危 / member 12 / 排除清单） | ⏳ **开工前置**（`05` §三 清单 + §六 守卫） |
-| 2 | `04` 字段级回写（`07` §十三 第 4–7 条：`runnerServerName` / `cancelRequested` / DELETE query / `lastStep` 文案样例） | ⏳ 写代码前逐条做 |
+| 2 | `04` 字段级回写（`07` §十三 第 4–7 条：`runnerServerName` / `cancelRequested` / DELETE query / `STEP_FINISHED` 文案样例） | ✅ **已执行**（2026-10-13）|
 | 3 | e2e 目标机（`bigdata-major` 的 sshd）的**密钥处置**——⚠️ 先与用户确认 | ⏳ e2e 前 |
 
 **开工顺序建议**：`00`–`09` 定稿提交 → M03 注册（前置）→ 领域层（**纯函数优先**：

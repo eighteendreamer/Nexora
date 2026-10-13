@@ -14,7 +14,7 @@
 | **返回列** | `yamlText` **完整返回**（租户自己的资产）；日志段 `payload` 已脱敏；**secret 的任何值都不出现**（DTO 里没有该字段——形状即防线） |
 | 二次确认（428） | **共 11 处**（⚠️ 由 `07` 校正：原写「7 处」——**漏了 4 处**，与下方端点表的「确认」列对不上）：**#2** 建仓 / **#3** 改仓 / **#4** 删仓 / **#5 轮换 token** / **#7** 建 pipeline / **#9** 改 pipeline / **#10** 删 pipeline / **#11** Manual 触发 / **#16 重试** / **#22 建秘密** / **#23 删秘密**。⚠️ **变量（#19/#20）刻意不确认**（明文值，非凭据——与秘密同权限点但不同危险面）；⚠️ **位置规则**（照 M17 的既有形状）：**有正文的走 body**（`confirmed: true`）；**无正文的动作/删除走 query**（`?confirmed=true`，#5 / #16 亦同）。⚠️ webhook/schedule **没有**交互面——确认发生在**配置时刻**，文案写明 |
 | 幂等 | enable/disable 幂等（照 M17）；`cancel` 幂等（对已 CANCELLED 再取消 → 200 无操作） |
-| 乐观锁 | pipeline / repository 的 PATCH 带 `version`；冲突 409 `CI_VERSION_CONFLICT` |
+| 乐观锁 | pipeline / repository 的 **PATCH 与 DELETE** 都带 `version`（⚠️ DELETE 走 **query**——`07` §3.4，照 M17 的既有形状）；冲突 409 `CI_VERSION_CONFLICT` |
 
 ## 二、端点清单（**25 条**，按组）
 
@@ -25,18 +25,18 @@
 | 1 | GET | `/ci/repositories` | `ci:pipeline:view` | | 列表（含 enabled / provider / 默认分支；**不含 token 哈希**） |
 | 2 | POST | `/ci/repositories` | `ci:repository:manage` | **是** | 新建——**响应回显一次** `webhookToken`（此后永不可见） |
 | 3 | PATCH | `/ci/repositories/{id}` | `ci:repository:manage` | **是** | 改名/分支/启停（`version` 必填） |
-| 4 | DELETE | `/ci/repositories/{id}` | `ci:repository:manage` | **是** | 软删（pipeline 与 run 历史保留） |
+| 4 | DELETE | `/ci/repositories/{id}` | `ci:repository:manage` | **是** | 软删（pipeline 与 run 历史保留）；⚠️ `?version=&confirmed=`（**query**——`07` §3.4） |
 | 5 | POST | `/ci/repositories/{id}/rotate-webhook` | `ci:repository:manage` | **是** | 轮换 token（**旧 token 立即失效**；回显一次新 token） |
 
 ### 2.2 Pipeline（5 条）
 
 | # | 方法 | 路径 | 权限 | 确认 | 说明 |
 |---|---|---|---|---|---|
-| 6 | GET | `/ci/pipelines` | `ci:pipeline:view` | | 列表（含最近 run 摘要——`lastRun` 子对象） |
+| 6 | GET | `/ci/pipelines` | `ci:pipeline:view` | | 列表。行含 `id`/`name`/`repositoryId` + **`repositoryName`**/`triggers`/`runnerServerId` + **`runnerServerName`**/`enabled`/**`version`**（行级动作的乐观锁）；**`lastRun` 子对象定稿 = `{runId, status, createdAt, finishedAt}`**（`null` = 从未运行）。⚠️ 两个补齐字段（`repositoryName` 本模块自补齐；`runnerServerName` 经 M10 `ServerQueryFacade`）——**M10 不可用 → `runnerServerName: null` + `degradations`**（不 500——`07` §十三 ④/⑤） |
 | 7 | POST | `/ci/pipelines` | `ci:pipeline:manage` | **是** | 新建（**YAML 校验在服务层**——400 带行/列或规则说明） |
-| 8 | GET | `/ci/pipelines/{id}` | `ci:pipeline:view` | | 详情（`yamlText` + `revisionNo` + `triggers` + `runnerServerId` + `enabled`） |
+| 8 | GET | `/ci/pipelines/{id}` | `ci:pipeline:view` | | 详情（`yamlText` + `revisionNo` + `triggers` + `runnerServerId` + **`runnerServerName`**（补齐口径同 #6）+ `enabled` + **`version`**） |
 | 9 | PATCH | `/ci/pipelines/{id}` | `ci:pipeline:manage` | **是** | 改定义/触发/runner/启停（`version` 必填；保存 = 解析 + revisionNo+1） |
-| 10 | DELETE | `/ci/pipelines/{id}` | `ci:pipeline:manage` | **是** | 软删（run 历史与修订保留） |
+| 10 | DELETE | `/ci/pipelines/{id}` | `ci:pipeline:manage` | **是** | 软删（run 历史与修订保留）；⚠️ `?version=&confirmed=`（**query**） |
 
 ### 2.3 运行（6 条——含触发）
 
@@ -44,7 +44,7 @@
 |---|---|---|---|---|---|
 | 11 | POST | `/ci/pipelines/{id}/runs` | `ci:run:trigger` | **是** | Manual 触发 → **202** `{runId}`（⚠️ 不等待——D101）；`variablesOverride` 可选（本次注入覆盖，**不落库**） |
 | 12 | GET | `/ci/runs` | `ci:pipeline:view` | | 列表（筛选 `pipelineId`/`status`/`triggerKind`；`tenant + created_at DESC`） |
-| 13 | GET | `/ci/runs/{id}` | `ci:pipeline:view` | | 详情（快照字段 + 状态；**不含日志正文**） |
+| 13 | GET | `/ci/runs/{id}` | `ci:pipeline:view` | | 详情（快照字段 + 状态 + **`cancelRequested`**（界面展示「已请求取消」——`07` §6.2）+ `runnerServerId` + **`runnerServerName`**（补齐口径同 #6）；**不含日志正文**） |
 | 14 | GET | `/ci/runs/{id}/logs?afterSeq=` | `ci:pipeline:view` | | **分段日志增量拉取**（前端轮询：只取新段——D6 的「步骤级实时」） |
 | 15 | POST | `/ci/runs/{id}/cancel` | `ci:run:trigger` | | 置取消位（**尽力而为**——文案与文档都不说「立即停止」，D106） |
 | 16 | POST | `/ci/runs/{id}/retry` | `ci:run:trigger` | **是** | 重试 → **202** 新 `{runId}`（`retryOfRunId` 指向原 run；**从头跑**——待拍板 ③ 的建议默认） |
@@ -116,7 +116,17 @@
   "runStatus": "RUNNING", "nextAfterSeq": 21 }
 ```
 - 前端按 `nextAfterSeq` 续拉；`runStatus` 让轮询**一次拿到「状态+新日志」**（少一半请求）；
-- ⚠️ `payload` 是**已脱敏**的（D105——脱敏在写侧）；段上限见 `/limits`。
+- ⚠️ `payload` 是**已脱敏**的（D105——脱敏在写侧）；段上限见 `/limits`；
+- ⚠️ **`STEP_FINISHED` 的失败文案样例（定稿——`07` §6.4；含错误码字样便于检索）**：
+
+```json
+{ "seq": 22, "kind": "STEP_FINISHED", "stepName": "compile",
+  "payload": "失败：退出码 1", "truncated": false, "createdAt": "…" }
+{ "seq": 23, "kind": "STEP_FINISHED", "stepName": "cleanup",
+  "payload": "步骤被平台拒绝：命中危险命令规则 RM_RECURSIVE_ROOT（CI_STEP_DANGEROUS_COMMAND）——请改写或拆掉该步骤", "truncated": false, "createdAt": "…" }
+{ "seq": 24, "kind": "STEP_FINISHED", "stepName": "deploy",
+  "payload": "失败：无法连接执行器 / 执行超时", "truncated": false, "createdAt": "…" }
+```
 
 ### 3.4 `POST /ci/webhooks/{provider}/{token}`（外部触发——形状是「我们读什么」）
 

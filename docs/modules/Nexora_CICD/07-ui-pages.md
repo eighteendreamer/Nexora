@@ -510,10 +510,10 @@ TokenRevealDialog（关掉就不再显示——仪式感是设计的一部分）
 | 1 | §34（权威文档） | CI/CD 段补 **`Repositories`** 第 9 项 + 日期注记（8 页清单） | ✅ |
 | 2 | `00-scope.md` §1.3 / §3.11 | 「7 页」→「**8 页**」+ 第 8 页的由来指向 `07` §一 | ✅ |
 | 3 | `04-api-contract.md` §一 | ⚠️ **校正内部矛盾**：二次确认「共 7 处」→ **11 处**（补 #5 轮换 / #16 重试 / #22 建秘密 / #23 删秘密——与端点表对账）+ **位置规则**（有正文走 body、无正文动作/删除走 query） | ✅ |
-| 4 | `04` 端点 6/8/13 | 响应加 **`runnerServerName`**（服务端经 M10 `ServerQueryFacade` 批量补齐；M10 不可用 → `null` + `degradations`）；端点 6 行另含 **`repositoryId` + `repositoryName`** + **`version`**（行级动作的乐观锁——照 M17 视图形状）；端点 6 的 `lastRun` 子对象定稿 **`{runId, status, createdAt, finishedAt}`** | ⏳ |
-| 5 | `04` 端点 13 | 响应加 **`cancelRequested`**（UI 展示「已请求取消」——§6.2） | ⏳ |
-| 6 | `04` §2.1/§2.2 | DELETE 的 **`version` + `confirmed` 走 query**（照 M17 形状——§3.4/§7.3 的实现依据） | ⏳ |
-| 7 | `04` §3.3 | 日志响应示例补 **`STEP_FINISHED` 的失败文案样例**（三种——§6.4 的确定性文案） | ⏳ |
+| 4 | `04` 端点 6/8/13 | 响应加 **`runnerServerName`**（服务端经 M10 `ServerQueryFacade` 批量补齐；M10 不可用 → `null` + `degradations`）；端点 6 行另含 **`repositoryId` + `repositoryName`** + **`version`**（行级动作的乐观锁——照 M17 视图形状）；端点 6 的 `lastRun` 子对象定稿 **`{runId, status, createdAt, finishedAt}`** | ✅ |
+| 5 | `04` 端点 13 | 响应加 **`cancelRequested`**（UI 展示「已请求取消」——§6.2） | ✅ |
+| 6 | `04` §2.1/§2.2 | DELETE 的 **`version` + `confirmed` 走 query**（照 M17 形状——§3.4/§7.3 的实现依据） | ✅ |
+| 7 | `04` §3.3 | 日志响应示例补 **`STEP_FINISHED` 的失败文案样例**（三种——§6.4 的确定性文案） | ✅ |
 | 8 | `ROADMAP.md` | 技术债表加 **`TD-15`**（代码编辑器上提——M14 实现期结清） | ✅ |
 | 9 | `01-module-design.md` §3.1 依赖表 | M10 行 `ServerQueryFacade` 用途加「pipelines / run 补 `runnerServerName`」 | ✅ |
 | 10 | `docs/OPEN-DECISIONS.md` | 新增 **O-52**（「无权限 → 菜单不显示」在代码里不存在——M13/M17 的误述 + 两条路待定） | ✅ |
