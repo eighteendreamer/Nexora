@@ -232,7 +232,7 @@ POST /ci/pipelines/{id}/runs（Manual）｜POST /ci/webhooks/{provider}/{token}�
 
 | 方向 | 模块 | 内容 | 方式 |
 |---|---|---|---|
-| 本模块 → | **M10** | `ServerExecutionFacade`（执行）/ `ServerQueryFacade`（runners 投影）/ `CommandPolicy` bean / `nexoraSecretCipher` bean | api + 平台 bean（**零 M10 改动**） |
+| 本模块 → | **M10** | `ServerExecutionFacade`（执行）/ `ServerQueryFacade`（runners 投影 + pipelines/run 补 `runnerServerName`——`07` §十三 的回写）；`CommandPolicy` bean / `nexoraSecretCipher` bean | api + 平台 bean（**零 M10 改动**） |
 | 本模块 → | **M04** | 配置键 | api |
 | 本模块 → | **M03** | 权限点注册（**第 6 次四处注册**——开工前置）+ `IamQueryFacade`（操作者快照） | 设计期注册 |
 | 本模块 → | **M20** | ⚠️ **v1 不调用**（D110 的结论）；将来接事件 | 将来 |
@@ -243,8 +243,8 @@ POST /ci/pipelines/{id}/runs（Manual）｜POST /ci/webhooks/{provider}/{token}�
 | # | 对象 | 改动 | 状态 |
 |---|---|---|---|
 | 1 | `Nexora_Resource/00-scope.md` §八-2 | 「门面同步/异步」评估**结论 = 不加异步**（D1）——勾销 | 设计期回写 |
-| 2 | `Nexora_Notification/00-scope.md` 两处「未核实」 | 构建通知**重估结论**（D110）——按建议默认「事件先行」（拍板后回写） | 设计期回写 |
-| 3 | M05 `06-event-contract.md` 预测表 | 若 D110 事件成立 = **B→A**（M20 订阅）回写 | 设计期回写 |
+| 2 | `Nexora_Notification/00-scope.md` 两处「未核实」 | 构建通知**重估结论**（D110 修正后 = `sendByEvent` 直调、非事件）——核销表见 `06` §四 | 设计期回写 |
+| 3 | M05 `06-event-contract.md` 预测表 | ⚠️ **不适用**（0 事件 = 无订阅方 = 无预测项——`06` §四 逐字） | — |
 | 4 | `IamPermissionCatalog` | 四处注册（开工前置——`05` 定稿后执行） | **开工前置** |
 
 ---

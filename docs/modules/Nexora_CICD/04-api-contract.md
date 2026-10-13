@@ -12,7 +12,7 @@
 |---|---|
 | 信封 | `Result<T>`；列表 `PageResult<T>`（`records/page/pageSize/total`） |
 | **返回列** | `yamlText` **完整返回**（租户自己的资产）；日志段 `payload` 已脱敏；**secret 的任何值都不出现**（DTO 里没有该字段——形状即防线） |
-| 二次确认（428） | 建仓 / 改仓 / 删仓 / 建 pipeline / 改 pipeline / 删 pipeline / **Manual 触发**——共 7 处（⚠️ webhook/schedule **没有**交互面——确认发生在**配置时刻**，文案写明） |
+| 二次确认（428） | **共 11 处**（⚠️ 由 `07` 校正：原写「7 处」——**漏了 4 处**，与下方端点表的「确认」列对不上）：**#2** 建仓 / **#3** 改仓 / **#4** 删仓 / **#5 轮换 token** / **#7** 建 pipeline / **#9** 改 pipeline / **#10** 删 pipeline / **#11** Manual 触发 / **#16 重试** / **#22 建秘密** / **#23 删秘密**。⚠️ **变量（#19/#20）刻意不确认**（明文值，非凭据——与秘密同权限点但不同危险面）；⚠️ **位置规则**（照 M17 的既有形状）：**有正文的走 body**（`confirmed: true`）；**无正文的动作/删除走 query**（`?confirmed=true`，#5 / #16 亦同）。⚠️ webhook/schedule **没有**交互面——确认发生在**配置时刻**，文案写明 |
 | 幂等 | enable/disable 幂等（照 M17）；`cancel` 幂等（对已 CANCELLED 再取消 → 200 无操作） |
 | 乐观锁 | pipeline / repository 的 PATCH 带 `version`；冲突 409 `CI_VERSION_CONFLICT` |
 
@@ -73,7 +73,9 @@
 | 24 | GET | `/ci/runners` | `ci:pipeline:view` | **M10 服务器投影**（id/name/在线 + 被哪些 pipeline 引用）；M10 不可用 → 200 + `degradations`（照 M13/M17 降级口径） |
 | 25 | GET | `/ci/limits` | `ci:pipeline:view` | `{stepTimeoutSeconds, runRetentionDays, logSegmentMaxKb}`——**前端不硬编码**（照 M13/M17 端点 9/11） |
 
-> ⚠️ 25 条与 00 的「7 页」对应：每页的交互都有端点落点（`05` 逐条核对——端点↔权限点的映射也在那里）。
+> ⚠️ 25 条与 `07` 的「**8 页**」对应：每页的交互都有端点落点（`05` 逐条核对——端点↔权限点的映射
+> 也在那里；⚠️ 第 8 页「仓库」由 `07` 新增——`07` §一 的发现；端点总数**不变**：UI 的需求全部
+> 落在既有端点的**字段**上，逐条见 `07` §十三 的回写清单）。
 
 ---
 
@@ -157,4 +159,4 @@
 ## 五、下一步
 
 `05-permission-matrix.md`（5 个权限点的论证 + **M03 第 6 次四处注册清单**）→
-`06-event-contract`（`RunFinishedEvent` 的 D110 结论）→ `07-ui-pages`（7 页的交互细化，含 **YAML 编辑器**与**日志轮询**）→ `08/09`。
+`06-event-contract`（`RunFinishedEvent` 的 D110 结论）→ `07-ui-pages`（**8 页**的交互细化，含 **YAML 编辑器**与**日志轮询**）→ `08/09`。

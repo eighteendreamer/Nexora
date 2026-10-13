@@ -1640,6 +1640,15 @@ Enable
 - Runners
 - Variables
 - Secrets
+- Repositories
+
+> ⚠️ **M14 补充（2026-10-13）**：`Repositories` 为本段**第 9 项**——M14 写 `07-ui-pages.md` 时发现：
+> 原 8 项里**没有「仓库」**，而 M14 的端点 1–5（仓库列表/建/改/删/轮换 webhook token）与权限点
+> `ci:repository:manage` **必须**有页面落点，否则「第一个仓库建不出来」→ pipeline 无从创建
+> （详见 M14 `07-ui-pages.md` §一）。
+> 路由：`/ci/repositories`。M14 页面合计 **8 页**：Pipelines（`/ci`）、Pipeline Detail + Workflow Editor
+> （`/ci/pipelines/:id`，并页）、Runs（`/ci/runs`）、Logs（`/ci/runs/:id`）、Runners（`/ci/runners`）、
+> Variables（`/ci/variables`）、Secrets（`/ci/secrets`）、Repositories（`/ci/repositories`）。
 
 ## 监控
 

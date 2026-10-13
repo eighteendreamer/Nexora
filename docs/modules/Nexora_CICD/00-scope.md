@@ -67,7 +67,10 @@ stages: [checkout, install, test, build, package, publish, deploy]
 | 7 | **Variables** | ✅ 页面 6 `/ci/variables` | 变量管理（明文） |
 | 8 | **Secrets** | ✅ 页面 7 `/ci/secrets` | 秘密管理（write-only；**永不回显**——形状即防线） |
 
-⚠️ 合计 **7 个页面**（Pipeline Detail 与 Workflow Editor 并一页——如实登记；8 项→7 页）。
+⚠️ 合计 **8 个页面**：Pipeline Detail 与 Workflow Editor 并一页（8 项→7 页），
+再加 **`07` 发现的第 8 页「仓库」**（`/ci/repositories`——§34 原 8 项**没有仓库**，
+而端点 1–5 必须要有页面落点：否则「第一个仓库建不出来」→ pipeline 无从创建；
+发现与论证见 `07-ui-pages.md` §一，§34 的回写见同稿 §十三）。
 
 ### 1.4 §54 参考项目：**本模块有条目** ✅
 
@@ -216,7 +219,7 @@ pipeline 日志跨项目泄露面比 M13 日志更窄但更「内部」）。
 - → M14 开工时按 06 的判据重估：**构建结果事件**（fired 时 M20 订阅发通知）是否成立；
   若成立 = 本模块**首个领域事件**；若不成立（M20 走同步调用）也要写明理由——**不能悬空**。
 
-### 3.11 D11　页面：**7 页**（§34 的 8 项，Detail 与 Editor 并页）；侧栏 order **150**
+### 3.11 D11　页面：**8 页**（§34 的 8 项，Detail 与 Editor 并页 = 7；⚠️ **`07` 新增第 8 页「仓库」**——见 `07` §一）；侧栏 order **150**（读自 `application.yml`）
 
 ### 3.12 D12　变量与秘密的注入方式：**环境变量前缀**（`NX_VAR_<KEY>` / `NX_SECRET_<KEY>`）
 
