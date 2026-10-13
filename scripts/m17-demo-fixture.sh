@@ -38,9 +38,18 @@ CREATE SEQUENCE IF NOT EXISTS demo_seq;
 TRUNCATE demo_user RESTART IDENTITY;
 INSERT INTO demo_user (name, email)
 VALUES ('alice', 'a@x.com'), ('bob', 'b@x.com'), ('carol', 'c@x.com');
+-- 截断用例的靶 schema：3 张表 > limit=2（⚠️ information_schema 的表在 PG 驱动里是
+-- SYSTEM VIEW，会被 TABLE/VIEW 类型过滤排除——不能拿它当靶子，2026-10-13 实测）
+CREATE SCHEMA IF NOT EXISTS m17_meta;
+CREATE TABLE IF NOT EXISTS m17_meta.alpha (id serial PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS m17_meta.beta  (id serial PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS m17_meta.gamma (id serial PRIMARY KEY);
 GRANT USAGE ON SCHEMA public TO nexora_m17_ro, nexora_m17_rw;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO nexora_m17_ro;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO nexora_m17_rw;
+GRANT USAGE ON SCHEMA m17_meta TO nexora_m17_ro, nexora_m17_rw;
+GRANT SELECT ON ALL TABLES IN SCHEMA m17_meta TO nexora_m17_ro;
+GRANT ALL ON ALL TABLES IN SCHEMA m17_meta TO nexora_m17_rw;
 GRANT USAGE, SELECT ON SEQUENCE demo_seq TO nexora_m17_ro;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO nexora_m17_rw;
 SQL

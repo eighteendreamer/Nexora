@@ -637,6 +637,54 @@ class DatabaseApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         }
     }
 
+    @Nested
+    @DisplayName("元数据补测（§4.4 —— MySQL 家族 + truncated + 表层 502）")
+    class MetadataMore {
+
+        @Test
+        @DisplayName("MySQL 四层：目录列表 / 单层 schema（空）/ 表 / 列（值精确）")
+        void MySQL四层() throws Exception {
+            long id = 建MySQL连接("mysql-元数据");
+            perform(get(BASE + "/connections/" + id + "/databases"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.databases[?(@.name == 'nexora_m17_demo')]").exists());
+            // ⚠️ MySQL 单层语义：schema 层固定回空（统一层级模型的刻意形状 —— 01 D108）
+            perform(get(BASE + "/connections/" + id + "/schemas"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.schemas").isEmpty());
+            perform(get(BASE + "/connections/" + id
+                    + "/tables?database=" + DEMO_DB + "&keyword=demo"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.tables[0].name").value("demo_user"));
+            perform(get(BASE + "/connections/" + id
+                    + "/columns?database=" + DEMO_DB + "&table=demo_user"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.columns[0].name").value("id"));
+        }
+
+        @Test
+        @DisplayName("truncated：limit=2 读 m17_meta（3 张表）→ true（**不是错误**）")
+        void 表层截断() throws Exception {
+            long id = 建连接("truncated");
+            // ⚠️ 靶子是**专属 schema**（固定装置里 3 张表）——不能用 information_schema：
+            //    PG 驱动把它的表报成 SYSTEM VIEW，会被 TABLE/VIEW 类型过滤排除（实测 0 行 → 假绿）
+            perform(get(BASE + "/connections/" + id
+                    + "/tables?database=" + DEMO_DB + "&schema=m17_meta&limit=2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.truncated").value(true))
+                    .andExpect(jsonPath("$.data.tables.length()").value(2));
+        }
+
+        @Test
+        @DisplayName("表层 502：死端口连接的 tables → DATABASE_METADATA_FAILED（四层同族，一条代表）")
+        void 表层502() throws Exception {
+            long id = 建连接("死端口-表层", HOST, 59_999, RO_USER, DEMO_PASSWORD);
+            perform(get(BASE + "/connections/" + id + "/tables?database=" + DEMO_DB))
+                    .andExpect(status().isBadGateway())
+                    .andExpect(jsonPath("$.code").value("DATABASE_METADATA_FAILED"));
+        }
+    }
+
     // ────────────────────────── 夹具 ──────────────────────────
 
     /**
@@ -654,6 +702,20 @@ class DatabaseApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         ResultActions created = perform(post(BASE + "/connections")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(连接体(name, host, port, DEMO_DB, user, password, true)))
+                .andExpect(status().isCreated());
+        return ((Number) JsonPath.read(
+                created.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8),
+                "$.data.id")).longValue();
+    }
+
+    /** 建一条 MySQL 连接（RO 账号 —— 元数据补测用）。 */
+    private long 建MySQL连接(String name) throws Exception {
+        ResultActions created = perform(post(BASE + "/connections")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name": "%s", "kind": "MYSQL", "host": "%s", "port": 3306,
+                         "databaseName": "%s", "username": "%s", "password": "%s", "confirmed": true}
+                        """.formatted(name, HOST, DEMO_DB, RO_USER, DEMO_PASSWORD)))
                 .andExpect(status().isCreated());
         return ((Number) JsonPath.read(
                 created.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8),

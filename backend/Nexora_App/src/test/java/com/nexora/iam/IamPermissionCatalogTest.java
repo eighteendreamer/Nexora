@@ -375,6 +375,16 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️ 不存在四段的 database:*（PermissionCode 最多三段 —— M17 的 1023）")
+    void 不存在四段的数据库权限点() {
+        // ⚠️ 与 log/notification 同款：`database:connection:credential:manage` 之类的四段点
+        //    **注册不了**（03 的编码硬约束），报错位置离原因很远。
+        assertThat(registeredCodes())
+                .as("database 权限点最多 3 段")
+                .noneMatch(code -> code.startsWith("database:") && code.split(":").length > 3);
+    }
+
+    @Test
     @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 11 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
     void 普通成员持有恰好那11个权限() {
         IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
