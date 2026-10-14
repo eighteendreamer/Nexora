@@ -149,6 +149,8 @@ public class PipelineCommandService {
         CommandSupport.requireConfirmed(command.confirmed(), "修改流水线");
         requireVersion(command.version());
         CiPipeline pipeline = queryService.requireExisting(tenantId, id);
+        // ⚠️ 乐观锁：请求里的期望版本必须与当前版本一致（否则 409）——只判非空 = 锁形同虚设
+        CiWriteSupport.requireVersionMatches(command.version(), pipeline.version());
 
         boolean hasDefinition = command.yamlText() != null;
         boolean hasEnabled = command.enabled() != null;

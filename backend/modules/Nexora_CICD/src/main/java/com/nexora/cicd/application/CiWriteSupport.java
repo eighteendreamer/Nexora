@@ -181,4 +181,21 @@ public class CiWriteSupport {
     public static NexoraException concurrent() {
         return new NexoraException(CiErrorCode.CI_VERSION_CONFLICT, "数据已被他人修改（刷新后重试）");
     }
+
+    /**
+     * 校验「请求里的期望版本」与「当前聚合版本」一致 —— 不一致 → 409 {@code CI_VERSION_CONFLICT}。
+     *
+     * <p>⚠️⚠️ <strong>只判「非空」是不够的</strong>：那样客户端传任何版本值都会成功，
+     * 乐观锁形同虚设（2026-10-14 API 集成测试实测：过期 {@code version} 的 PATCH 返回 200）。
+     * 本方法是「乐观锁真的生效」的<strong>唯一落点</strong>（照 M17
+     * {@code ConnectionCommandService} 的既有形状：比对客户端值与当前值）。
+     *
+     * @param clientVersion  请求里的期望版本（可空——空值由调用方的「必填」校验先给 400）
+     * @param currentVersion 当前聚合的版本
+     */
+    public static void requireVersionMatches(Long clientVersion, long currentVersion) {
+        if (clientVersion == null || clientVersion != currentVersion) {
+            throw concurrent();
+        }
+    }
 }

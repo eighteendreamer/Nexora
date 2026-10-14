@@ -114,6 +114,8 @@ public class RepositoryCommandService {
         CommandSupport.requireConfirmed(command.confirmed(), "修改仓库");
         requireVersion(command.version());
         GitRepository repository = queryService.requireExisting(tenantId, id);
+        // ⚠️ 乐观锁：请求里的期望版本必须与当前版本一致（否则 409）——只判非空 = 锁形同虚设
+        CiWriteSupport.requireVersionMatches(command.version(), repository.version());
 
         if (command.name() != null) {
             repository.rename(new RepositoryName(command.name()), operator, now);

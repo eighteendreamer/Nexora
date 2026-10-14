@@ -130,7 +130,7 @@ public class CiRepositoryController {
     public Result<Void> delete(
             @PathVariable long id,
             @RequestParam Long version,
-            @RequestParam Boolean confirmed) {
+            @RequestParam(required = false) Boolean confirmed) {
         commandService.softDelete(
                 TenantContext.requireId(), id, version, confirmed, operatorResolver.resolve(), Instant.now());
         return Result.success(null);
@@ -147,7 +147,7 @@ public class CiRepositoryController {
     @RequiresPermission("ci:repository:manage")
     @Operation(summary = "轮换 webhook token（旧 token 立即失效）")
     public Result<WebhookTokenResponse> rotateWebhook(
-            @PathVariable long id, @RequestParam Boolean confirmed) {
+            @PathVariable long id, @RequestParam(required = false) Boolean confirmed) {
         long tenantId = TenantContext.requireId();
         RepositoryCommandService.Rotated rotated = commandService.rotateWebhookToken(
                 tenantId, id, confirmed, operatorResolver.resolve(), Instant.now());

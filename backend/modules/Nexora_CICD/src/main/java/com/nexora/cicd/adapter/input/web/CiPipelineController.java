@@ -160,7 +160,7 @@ public class CiPipelineController {
     public Result<Void> delete(
             @PathVariable long id,
             @RequestParam Long version,
-            @RequestParam Boolean confirmed) {
+            @RequestParam(required = false) Boolean confirmed) {
         commandService.softDelete(
                 TenantContext.requireId(), id, version, confirmed, operatorResolver.resolve(), Instant.now());
         return Result.success(null);

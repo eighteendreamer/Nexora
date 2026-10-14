@@ -108,7 +108,8 @@ public class CiSecretController {
     @DeleteMapping("/{id}")
     @RequiresPermission("ci:secret:manage")
     @Operation(summary = "删除秘密（使用该键的步骤会失败）")
-    public Result<Void> delete(@PathVariable long id, @RequestParam Boolean confirmed) {
+    public Result<Void> delete(
+            @PathVariable long id, @RequestParam(required = false) Boolean confirmed) {
         commandService.deleteSecret(
                 TenantContext.requireId(), id, confirmed, operatorResolver.resolve());
         return Result.success(null);

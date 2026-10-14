@@ -139,7 +139,7 @@ public class CiRunController {
     @RequiresPermission("ci:run:trigger")
     @Operation(summary = "重试（从头跑——新 run 引用原 run）")
     public Result<TriggerRunResponse> retry(
-            @PathVariable long id, @RequestParam Boolean confirmed) {
+            @PathVariable long id, @RequestParam(required = false) Boolean confirmed) {
         long newRunId = orchestrationService.retry(
                 TenantContext.requireId(), id, confirmed, operatorResolver.resolve(), Instant.now());
         return Result.success(new TriggerRunResponse(newRunId, "PENDING"));

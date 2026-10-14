@@ -306,6 +306,23 @@ SUCCEEDED/CANCELLED **不发**；M20 不可用（`ObjectProvider` 空）→ 跳�
     `handleWebhook` 若**整个循环共用一个事务**，第一条被闸门拒的 pipeline 就把中止事务传染给
     后续每一条（「逐条静默跳过」名存实亡，异常还会逃出方法）。修法 = 诊断查询 `REQUIRES_NEW`；
     **循环方法不加 `@Transactional`**（逐条各自成事务——这才是「逐条隔离」的实现）。
+17. ⚠️ **查询型二次确认的 `confirmed` 必须声明为可选**（2026-10-14 API 集成测试实测）：
+    契约说「缺确认 → 428」，但 `@RequestParam Boolean confirmed`（**必填**）会让「缺参」
+    先撞 Spring 的参数绑定 → **400**（不是 428）。实测：`DELETE /ci/repositories/{id}?version=0`
+    （无 `confirmed`）得 400。平台既有形状是 `@RequestParam(required = false) Boolean confirmed`
+    （M17 `DatabaseConnectionController`）——修法 = 五处查询参数全部改为非必填。
+18. ⚠️⚠️ **乐观锁「只判非空」= 锁形同虚设**（2026-10-14 API 集成测试实测）：服务层
+    `requireVersion(command.version())` 只判非空，而仓储的 `WHERE` 用的是**当前聚合的版本**——
+    于是客户端传**任何**过期版本都会成功（实测：`{"version":999}` 的 PATCH 返回 **200**）。
+    修法 = 比对客户端值与当前值（`CiWriteSupport.requireVersionMatches`，照 M17
+    `ConnectionCommandService` 的形状：不一致 → 409 `CI_VERSION_CONFLICT`）。
+19. ⚠️ **jdbc 夹具的 `parsed_json` 必须是合法快照**：写 `'{}'`（空对象）时，读回来重建
+    `PipelineDefinition` 会因「stages 至少一个」不变式 **fail-closed** → 500
+    「解析快照读取失败（数据异常）」（实测：webhook 用例）。夹具要写完整快照
+    （`{"stages":[{"name":...,"steps":[{"name":...,"run":...}]}]}`）。
+20. ⚠️ **一个用例最多一次「数据库级失败」且放在最后**：唯一冲突会把 PG 事务打成中止态，
+    后续任何语句都报 `25P02`（D9.3 的「写失败后再发请求会 500」同源）——错误码用例必须拆开
+    （每个用例的失败写收尾），否则第二个断言拿到的是 25P02 而不是期望的错误码。
 
 ---
 
