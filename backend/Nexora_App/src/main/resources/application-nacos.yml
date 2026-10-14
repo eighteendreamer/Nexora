@@ -1,8 +1,14 @@
 # Nacos 3 接入配置（实施文档 §39）
-# 启用方式：--spring.profiles.active=nacos
+# 启用方式：--spring.profiles.active=nacos（或 SPRING_PROFILES_ACTIVE=nacos）
 #
 # 边界说明（实施文档 §39）：Nacos 只负责 Service Discovery 与 Configuration。
 # 第一阶段是模块化单体，不要为了「看起来微服务化」而把内部模块大量注册上去。
+#
+# ⚠️ 本机 Nacos 3 **开启了鉴权**（2026-10-14 实测：`/nacos/v3/admin/**` 不带 token 返回 401；
+#   `POST /nacos/v3/auth/user/login` 用默认账号 nacos/nacos 可拿到 accessToken）——
+#   因此客户端**必须带凭据**，否则「配置导入」与「服务注册」都会 401 失败。
+#   凭据走环境变量：默认值是 Nacos 自带的默认账号（**不是平台秘密**），
+#   其它环境用 NEXORA_NACOS_USERNAME / NEXORA_NACOS_PASSWORD 覆盖。
 spring:
   config:
     # Spring Cloud Alibaba 的强制校验：开启 nacos config 时必须声明配置导入来源，
@@ -12,6 +18,8 @@ spring:
       - optional:nacos:${spring.application.name}.yaml
   cloud:
     nacos:
+      username: ${NEXORA_NACOS_USERNAME:nacos}
+      password: ${NEXORA_NACOS_PASSWORD:nacos}
       discovery:
         enabled: true
         server-addr: ${NEXORA_NACOS_ADDR:127.0.0.1:8848}
