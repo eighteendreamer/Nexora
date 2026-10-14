@@ -15,6 +15,7 @@ import com.nexora.cicd.domain.service.CommandAssembler;
 import com.nexora.cicd.domain.service.LogSanitizer;
 import com.nexora.cicd.infrastructure.CiSettings;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.server.api.CommandGateFacade;
 import com.nexora.server.api.CommandOrigin;
 import com.nexora.server.api.CommandOutcome;
@@ -30,6 +31,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 执行链的**唯一编排点**（{@code 01-module-design.md} D101——三种触发收敛到同一个入口）。
@@ -186,8 +189,49 @@ public class RunOrchestrationService {
                 now);
         PipelineRun persisted = runRepository.insert(run);
         // ⑤ 提交执行线程（HTTP 立即返回——D101）
-        executor.execute(() -> execute(tenantId, persisted.id(), override));
+        //
+        // ⚠️⚠️ **必须在事务提交之后投递**（2026-10-14 集成测试实测的缺陷，非理论风险）：
+        // 在 @Transactional 方法体里直接 `executor.execute` → 工作线程可能抢在**提交之前**
+        // 跑到条件更新 `WHERE status='PENDING'`，而那一行对它的快照**尚不可见**
+        // （PG 对「未提交 INSERT 的行」返回 **0 行**且**不阻塞**）→ 更新 0 行 → 静默退出
+        // → **run 永远停在 PENDING**（触发返回 202 但永不执行）。详见 submitAfterCommit。
+        submitAfterCommit(
+                () -> {
+                    // ⚠️ 执行线程没有 HTTP 的租户上下文（拦截器只作用于请求线程）——不绑定的话，
+                    // 执行链里的审计（危险命令被拒）会落到「未解析租户」（tenant_id=0），
+                    // 租户审计检索看不到这个安全事件（2026-10-13 实测；绑定 + 清理）。
+                    TenantContext.set(String.valueOf(tenantId));
+                    try {
+                        execute(tenantId, persisted.id(), override);
+                    } finally {
+                        TenantContext.clear();
+                    }
+                });
         return persisted.id();
+    }
+
+    /**
+     * 把执行任务投递到专用线程池 —— <strong>若当前有事务，则等它提交后再投递</strong>。
+     *
+     * <p>为什么必须这样：工作线程的第一个动作是<strong>条件更新 run 行</strong>
+     * （{@code PENDING → RUNNING}），而它只能看见<strong>已提交</strong>的行——
+     * 抢在提交前跑 = 更新 0 行 = 静默退出 = run 永远停在 PENDING。
+     * <p>没有活动事务时（将来的非事务调用方）直接投递——此时不存在该问题。
+     *
+     * @param task 执行任务
+     */
+    private void submitAfterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            executor.execute(task);
+                        }
+                    });
+            return;
+        }
+        executor.execute(task);
     }
 
     /**

@@ -14,8 +14,14 @@ import com.nexora.core.common.exception.NexoraException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 运行仓储实现（{@code devops.ci_run}）。
@@ -24,7 +30,8 @@ import org.springframework.stereotype.Repository;
  * <ol>
  *   <li>{@link #insert}：<strong>并发闸门的翻译</strong> —— 条件插入的实现就是普通 insert
  *       撞 {@code uk_ci_run_active} 部分唯一索引；捕获后**反查在跑 run 的 id** 进消息
- *       （「已有运行中的 run #N，等它结束或先取消它」——{@code 01} D107 的文案）；</li>
+ *       （「已有运行中的 run #N，等它结束或先取消它」——{@code 01} D107 的文案）；
+ *       ⚠️ 反查必须走**独立事务**（见 {@link #activeRunId}）；</li>
  *   <li>{@link #markRunningIfPending}：条件更新 {@code WHERE status='PENDING'} ——
  *       影响 0 行 = 竞态输了（被取消/被抢先），**返回值不是异常**；</li>
  *   <li>{@link #markCancelRequested}：定向 update（只动一个布尔列 + updatedAt）——
@@ -34,19 +41,28 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class PipelineRunRepositoryImpl implements PipelineRunRepository {
 
+    private static final Logger log = LoggerFactory.getLogger(PipelineRunRepositoryImpl.class);
+
     /** 活跃状态（与 {@code uk_ci_run_active} 的谓词一致——同一份语义的字符串形态）。 */
     private static final List<String> ACTIVE_STATUS =
             List.of(RunStatus.PENDING.name(), RunStatus.RUNNING.name());
 
     private final CiRunMapper mapper;
 
+    /** 「在跑的 run id」诊断查询的独立事务模板（{@code REQUIRES_NEW}——见 {@link #activeRunId}）。 */
+    private final TransactionTemplate activeRunLookup;
+
     /**
      * 构造。
      *
-     * @param mapper 运行 Mapper
+     * @param mapper             运行 Mapper
+     * @param transactionManager 平台事务管理器（构造 {@code REQUIRES_NEW} 模板用）
      */
-    public PipelineRunRepositoryImpl(CiRunMapper mapper) {
+    public PipelineRunRepositoryImpl(CiRunMapper mapper, PlatformTransactionManager transactionManager) {
         this.mapper = mapper;
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.activeRunLookup = template;
     }
 
     @Override
@@ -55,15 +71,40 @@ public class PipelineRunRepositoryImpl implements PipelineRunRepository {
         try {
             mapper.insert(entity);
         } catch (DuplicateKeyException error) {
-            String activeId =
-                    findActiveByPipeline(run.pipelineId())
-                            .map(active -> String.valueOf(active.id()))
-                            .orElse("（刚结束）");
             throw new NexoraException(
                     CiErrorCode.CI_RUN_ALREADY_RUNNING,
-                    "该流水线已有运行中的 run #" + activeId + "——等它结束或先取消它");
+                    "该流水线已有运行中的 run #" + activeRunId(run.pipelineId())
+                            + "——等它结束或先取消它");
         }
         return toDomain(entity);
+    }
+
+    /**
+     * 读「在跑的 run id」（撞唯一索引之后的**诊断**查询 —— 闸门本身是那次条件插入）。
+     *
+     * <p>⚠️⚠️ 必须走<strong>独立事务</strong>（{@code REQUIRES_NEW}）：撞
+     * {@code uk_ci_run_active} 之后，<strong>当前事务已被 PG 标记为中止</strong>——
+     * 同一事务里的任何后续语句都直接报 {@code 25P02}
+     * （{@code current transaction is aborted}），于是本该是「409 + 在跑 run 的 id」
+     * 变成 <strong>500</strong>（2026-10-14 编排集成测试实测：{@code scanSchedules} 因此炸出
+     * 非 {@code NexoraException}，把「静默跳过」变成了失败）。
+     *
+     * <p>⚠️ 诊断失败<strong>不改结论</strong>（闸门已经拒绝了）：回落占位文案 + WARN。
+     *
+     * @param pipelineId 流水线
+     * @return 在跑 run 的 id 文本（读不到时为占位）
+     */
+    private String activeRunId(long pipelineId) {
+        try {
+            String activeId = activeRunLookup.execute(
+                    status -> findActiveByPipeline(pipelineId)
+                            .map(active -> String.valueOf(active.id()))
+                            .orElse(null));
+            return activeId == null ? "（刚结束）" : activeId;
+        } catch (DataAccessException lookupFailure) {
+            log.warn("读「在跑的 run」失败（pipeline {}）——错误消息回落占位", pipelineId, lookupFailure);
+            return "（刚结束）";
+        }
     }
 
     @Override

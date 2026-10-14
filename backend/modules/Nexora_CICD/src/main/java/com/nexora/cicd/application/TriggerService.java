@@ -123,6 +123,12 @@ public class TriggerService {
     /**
      * 处理一次 webhook 事件（**无会话**——token 即鉴权）。
      *
+     * <p>⚠️⚠️ <strong>本方法刻意不加 {@code @Transactional}</strong>（2026-10-14 编排集成测试实测）：
+     * 它<strong>逐条</strong>提交（{@code submit} 自带事务），而并发闸门被拒时 PG 会把
+     * <strong>当前事务标记为中止</strong>——若整个循环共用一个事务，第一条被闸门拒的 pipeline
+     * 就会让后续 pipeline 的查询全部报 {@code 25P02}（{@code current transaction is aborted}），
+     * 「逐条静默跳过」名存实亡（异常还会逃出本方法）。逐条各自的事务边界才是隔离的实现。
+     *
      * @param provider  路径里的提供商（{@code gitea} / {@code gitlab} / {@code github}）
      * @param token     路径里的明文 token（与库中哈希比对）
      * @param eventName 事件头（按 provider 选的头的值；可空）
@@ -131,7 +137,6 @@ public class TriggerService {
      * @return 结果（恒 202；{@code triggered=false} 时 {@code runIds} 为空）
      * @throws NexoraException token 无效（401——不带更多信息）
      */
-    @Transactional
     public WebhookResult handleWebhook(
             String provider, String token, String eventName, String body, Instant now) {
         if (token == null || token.isBlank()) {
@@ -198,10 +203,13 @@ public class TriggerService {
     /**
      * 扫描到期的定时触发（每分钟一次——{@code ScheduleScanTask} 调用）。
      *
+     * <p>⚠️⚠️ <strong>本方法刻意不加 {@code @Transactional}</strong>（同 {@link #handleWebhook}）：
+     * 逐条提交 + 各自的事务边界——否则第一条被闸门拒的 pipeline 会把整个扫描的中止事务
+     * 传染给后续每一条（{@code 25P02}）。
+     *
      * @param now 扫描时刻
      * @return 触发了几条
      */
-    @Transactional
     public int scanSchedules(Instant now) {
         int triggered = 0;
         for (CiPipeline pipeline : pipelineRepository.findAllSchedulable()) {

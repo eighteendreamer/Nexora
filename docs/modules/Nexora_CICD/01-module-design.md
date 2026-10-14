@@ -75,6 +75,13 @@ POST /ci/pipelines/{id}/runs（Manual）｜POST /ci/webhooks/{provider}/{token}�
 ④ ci_run 落库（PENDING；triggerKind / triggeredBy / revisionNo 快照）
    ↓
 ⑤ 提交到**专用执行线程池** → **HTTP 立即 202 { runId }**（webhook 也立即 202——不同步等 CI）
+   ⚠️ **实现期修正（2026-10-14，集成测试实测）**：投递必须发生在**本事务提交之后**
+   （`TransactionSynchronizationManager.registerSynchronization` 的 `afterCommit`）——
+   在事务体里直接投递时，工作线程会抢在提交前跑条件更新（`WHERE status='PENDING'`），
+   而那一行对它**尚不可见**（PG 返回 0 行、不阻塞）→ 更新 0 行 → 静默退出 →
+   **run 永远停在 PENDING**（202 = 永不执行）。详见 `09` §九 第 14 条。
+   ⚠️ 同时在该任务里**绑定租户上下文**（执行线程没有 HTTP 拦截器的绑定；否则
+   危险命令审计会落到「未解析租户」——`09` §九 第 15 条）。
    ↓
 ═══ 执行线程（专用池；不占 HTTP 线程——D1 的评估结论） ═══
 ⑥ RUNNING：stages[] 串行 → steps[] 串行，每步：
@@ -182,6 +189,10 @@ POST /ci/pipelines/{id}/runs（Manual）｜POST /ci/webhooks/{provider}/{token}�
   「已有运行中的 run #N，等它结束或取消它」；
 - ⚠️ 竞态：并发闸门用**条件插入**（唯一部分索引 `WHERE status IN ('PENDING','RUNNING')`——
   `03` 定稿；影响 0 行 = 被抢先 → 409——照「只能一个人领到」的条件更新先例）。
+- ⚠️ **实现期补充（2026-10-14，集成测试实测）**：撞唯一索引后 PG 会**中止当前事务**——
+  「反查在跑 run 的 id」这条**诊断**查询必须走 `REQUIRES_NEW` 独立事务（否则 409 变 500）；
+  且**逐条提交的循环方法（`scanSchedules` / `handleWebhook`）不得加 `@Transactional`**——
+  共用一个事务时，第一条被拒就把中止态传染给后续每一条（`09` §九 第 16 条）。
 
 ### 2.8 D108　调度：**专用调度器 + 每分钟扫描**（schedule 触发）
 

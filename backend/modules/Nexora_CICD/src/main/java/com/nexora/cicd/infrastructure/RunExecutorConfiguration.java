@@ -17,9 +17,14 @@ import org.springframework.context.annotation.Configuration;
  *
  * <h2>⚠️ 池大小 = 4（常量——不配置化）</h2>
  * <p>真正的并发闸门在<strong>数据层</strong>（同一 pipeline 至多一个活跃 run——
- * {@code uk_ci_run_active}）+ 租户级上限（{@code CiSettings.maxConcurrentRuns}）。
- * 池大小只是「同时最多几条 run 在跑」的资源帽——超出部分在<strong>提交前</strong>被
- * 闸门挡住（不是排队）；4 对 v1 的量级足够，登记为可调项。
+ * {@code uk_ci_run_active}）。池大小只是「同时最多几条 run 在跑」的资源帽；
+ * 4 对 v1 的量级足够，登记为可调项。
+ *
+ * <p>⚠️ <strong>如实登记（2026-10-13，写编排集成测试时实测）</strong>：租户级上限
+ * （{@code CiSettings.maxConcurrentRuns} / {@code nexora.cicd.run.max-concurrent-per-tenant}）
+ * <strong>已登记但尚无执行点</strong>——没有调用方，也没有「提交前挡住」的实现
+ * （{@code docs/OPEN-DECISIONS.md} O-54 待拍板）。本注释此前声称「超出部分在提交前
+ * 被闸门挡住」，与代码不符（{@code MEMORY.md} 1.3：状态类一律实测）。
  *
  * <h2>⚠️ 线程名带前缀（{@code ci-run-}）</h2>
  * <p>排障时 {@code jstack} / 日志一眼能认出是谁的线程（照平台既有手法）。
