@@ -472,6 +472,7 @@ TokenRevealDialog（关掉就不再显示——仪式感是设计的一部分）
 | `RunsTable` | 运行列表页 / 流水线详情的历史区 | 同一个 run 表格两处出现 → 模块内抽一次（不涉上提） |
 | `TriggerRunDialog` | 流水线列表 / 详情 | 触发 + 变量覆盖 + 428（§3.5） |
 | `TokenRevealDialog` | 仓库页 | 一次性回显（§7.2） |
+| `TriggersForm` | 流水线详情 / 新建流水线弹窗 | ⚠️ **实现期补充（2026-10-14）**：§4.5 写着「触发（**同 §4.4**）」—— 同一份表单两处出现，按「同一形状多处 → 抽形状的家」抽出（`MEMORY.md` 1.8）。⚠️ 本表的三个组件是**写作时想到的**，不是穷举；第 4 个是写代码时按纪律补的，如实登记于此 |
 
 ### 12.3 lib 三件（照 M13/M17 的既有布置，各带测试）
 
@@ -485,19 +486,20 @@ TokenRevealDialog（关掉就不再显示——仪式感是设计的一部分）
 **`"CI_"`**（第 8 个模块前缀）、`BACKEND_ENUMS` 加 `CiErrorCode.java`；每条有意差异逐条登记进
 `KNOWN_DIFFERENCES`（同时钉住两侧快照）。
 
-### 12.4 ⚠️ TD-15：代码编辑器上提（本模块实现期结清）
+### 12.4 ⚠️ TD-15：代码编辑器上提（**已结清** —— 2026-10-14）
 
-- **现状**：M17 `QueryPage` 的 SQL 编辑器（等宽 `textarea` + 静态行号栏 + `spellCheck={false}` +
-  `resize-y`）与本模块的 YAML 编辑器是**同一形状**（第二份即将出现——`ROADMAP` **TD-15** 已登记）；
-- **处置**（照 TD-12/13/14「趁第 2 份还没写出来时上提，成本最低」）：上提
-  **`frontend/src/components/code-editor/`**（`CodeEditor` 组件 + 测试）——
-  ① M17 `QueryPage` 改引用（**行为一字不变**；M17 前端门禁全绿是验收条件）；② 顺手修一个既有小缺陷：
-  **行号栏随滚动同步**（长文滚动后行号错位——M17 现状就这样）;
-- **守卫**（`frontend/src/guard/code-editor-single-home.test.ts`）：源码扫描两个惯用写法只允许共享层——
-  ① `select-none` 与 `font-mono` **同一行**；② `spellCheck`。⚠️ 实测当前全仓**各恰好命中 1 处**
-  （QueryPage 137/146 行）——**零误报起步**；⚠️ 盲区如实登记：换一种类组合自造行号栏扫不到
-  （「守卫覆盖的是它扫的那些文件，不是它针对的那类缺陷」）；
-- **红验证**：临时在页面里加回行号栏写法 → 守卫必须变红 → 复原。
+- **现状（上提前）**：M17 `QueryPage` 的 SQL 编辑器（等宽 `textarea` + 静态行号栏 +
+  `spellCheck={false}` + `resize-y`）与本模块的 YAML 编辑器是**同一形状**；
+- ✅ **已执行**：上提到 **`frontend/src/components/code-editor/`**（`CodeEditor` +
+  7 例测试）—— ① M17 `QueryPage` 改引用（**行为一字不变**；M17 前端门禁全绿）；
+  ② **顺手修掉既有小缺陷**：行号栏随滚动同步（`transform: translateY(-scrollTop)`，
+  原写法不监听滚动 → 长文滚动后行号错位）；③ 本模块的 YAML 编辑器用同一个组件
+  （`minHeight={480}`、只读档走 `disabled`）；
+- **守卫**（`frontend/src/guard/code-editor-single-home.test.ts`，3 例）：源码扫描两个惯用写法
+  只允许共享层 —— ① `select-none` 与 `font-mono` **同一行**；② `spellCheck`（**先滤注释行**）；
+  ③ 共享层必须真的含这两个形状（防「两边都空」假绿）；
+  ⚠️ 盲区如实登记：换一种类组合自造行号栏扫不到（「守卫覆盖的是它扫的那些文件，不是它针对的那类缺陷」）；
+- **红验证（已做）**：临时加一份 `Probe.tsx` → 守卫精确报出两条 offenders → 复原。
 
 ---
 

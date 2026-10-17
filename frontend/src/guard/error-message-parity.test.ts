@@ -49,6 +49,7 @@ import process from "node:process";
 import { describe, expect, it } from "vitest";
 
 import { DATABASE_ERROR_MESSAGES } from "@/modules/database/lib/database-error-messages";
+import { CI_ERROR_MESSAGES } from "@/modules/cicd/lib/ci-error-messages";
 import { LOG_ERROR_MESSAGES } from "@/modules/log/lib/log-error-messages";
 import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
 import { REQUIREMENT_ERROR_MESSAGES } from "@/modules/requirement/types";
@@ -65,6 +66,7 @@ const MODULE_PREFIXES = [
   "MONITOR_",
   "LOG_",
   "DATABASE_",
+  "CI_",
 ];
 
 /** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
@@ -76,6 +78,7 @@ const BACKEND_ENUMS = [
   "backend/modules/Nexora_Monitor/src/main/java/com/nexora/monitor/domain/MonitorErrorCode.java",
   "backend/modules/Nexora_Log/src/main/java/com/nexora/log/domain/LogErrorCode.java",
   "backend/modules/Nexora_Database/src/main/java/com/nexora/database/domain/DatabaseErrorCode.java",
+  "backend/modules/Nexora_CICD/src/main/java/com/nexora/cicd/domain/CiErrorCode.java",
 ];
 
 /**
@@ -129,6 +132,7 @@ function collectFrontendMessages(): Map<string, string> {
     MONITOR_ERROR_MESSAGES,
     LOG_ERROR_MESSAGES,
     DATABASE_ERROR_MESSAGES,
+    CI_ERROR_MESSAGES,
   ];
   for (const source of sources) {
     for (const [code, message] of Object.entries(source)) {
@@ -606,6 +610,75 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
   DATABASE_VERSION_CONFLICT: [
     "这条连接已被他人修改，你的操作尚未生效。请刷新后重试。",
     "连接已被他人修改，请刷新后重试",
+  ],
+  // ── M14 Nexora_CICD（2026-10-14 加入守卫）──────────────────────
+  // ⚠️ 与 M12/M13/M17 同款：前端文案在「后端事实」之外补「**然后我该做什么**」——
+  //    例如后端只说「流水线定义不合法」，而用户需要知道
+  //    「至少要有一个 stage、每 stage 至少一个 step」。
+  CI_REPOSITORY_NOT_FOUND: [
+    "仓库不存在（可能已被删除，或不属于当前租户）—— 刷新列表看看，不要反复重试。",
+    "仓库不存在",
+  ],
+  CI_REPOSITORY_DISABLED: [
+    "这个仓库已停用 —— 到「仓库」页启用它。注意：外部 webhook 侧是静默忽略（返回 202 但不触发），所以「没反应」可能就是这个原因。",
+    "该仓库已停用（先启用）",
+  ],
+  CI_REPOSITORY_NAME_DUPLICATE: [
+    "已有同名的仓库 —— 到列表里找到它改，而不是新建第二条。",
+    "已存在同名仓库",
+  ],
+  CI_PIPELINE_NOT_FOUND: [
+    "流水线不存在（可能已被删除，或不属于当前租户）—— 刷新列表看看。",
+    "流水线不存在",
+  ],
+  CI_PIPELINE_NAME_DUPLICATE: [
+    "这个仓库下已有同名流水线 —— 到列表里找到它改，而不是新建第二条。",
+    "该仓库下已存在同名流水线",
+  ],
+  CI_PIPELINE_DISABLED: [
+    "流水线已停用 —— 先在详情页启用再触发（手动 / Webhook / 定时三种触发都会被它挡住）。",
+    "该流水线已停用（先启用再触发）",
+  ],
+  CI_YAML_INVALID: [
+    "YAML 无法解析 —— 消息里带「第 N 行第 M 列」，按位置改；你的编辑内容没有被清空。",
+    "流水线定义无法解析",
+  ],
+  CI_YAML_FORBIDDEN_SYNTAX: [
+    "平台不支持 YAML 锚点（&）/ 别名（*）/ 类型标签（!!）—— 需要复用时请把写法展开。",
+    "流水线定义包含平台不支持的语法（锚点 / 别名 / 类型标签）",
+  ],
+  CI_DEFINITION_INVALID: [
+    "定义不合法：至少要有一个 stage、每个 stage 至少一个 step；步骤名不能重复；触发至少要启用一种。",
+    "流水线定义不合法",
+  ],
+  CI_RUN_NOT_FOUND: ["运行记录不存在（可能已被保留期清理，或不属于当前租户）。", "运行记录不存在"],
+  CI_RUN_ALREADY_RUNNING: [
+    "这条流水线已有运行中的 run（编号见后端消息）—— 到「运行」列表找到它，等它结束或先取消它。",
+    "该流水线已有运行中的 run",
+  ],
+  CI_RUN_ALREADY_FINISHED: [
+    "这次运行已经结束了 —— 要再跑一次请用「重试」（它会创建一个新的运行）。",
+    "该运行已结束（重试请新建运行）",
+  ],
+  CI_RUNNER_SERVER_NOT_FOUND: [
+    "执行器服务器不存在了 —— 到「执行器」页确认它还在（M10 里可能已被删除），再改流水线的执行器。",
+    "执行器服务器不存在（可能已被删除）",
+  ],
+  CI_VERSION_CONFLICT: [
+    "这条记录已被他人修改，你的改动尚未保存 —— 点「重新载入」拉取最新定义（未保存的改动会丢失）。",
+    "数据已被他人修改（刷新后重试）",
+  ],
+  CI_SECRET_KEY_CONFLICT: [
+    "这个名字已被变量或秘密占用 —— 两者不能同名（防写错名字的静默陷阱），换一个名字。",
+    "同名键已被变量 / 秘密占用（两者不能同名）",
+  ],
+  CI_SECRET_INVALID: [
+    "秘密不合法：键名须形如 ABC_1（大写字母开头，只含大写字母 / 数字 / 下划线）；值不能含换行或 NUL，且不超过上限。",
+    "秘密非法（键名形状或值含非法字符）",
+  ],
+  CI_VARIABLE_INVALID: [
+    "变量不合法：键名须形如 ABC_1（大写字母开头，只含大写字母 / 数字 / 下划线）；值不能含换行或 NUL，且不超过上限。",
+    "变量非法（键名形状或值含非法字符）",
   ],
 };
 

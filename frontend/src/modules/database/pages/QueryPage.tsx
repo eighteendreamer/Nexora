@@ -20,9 +20,10 @@
  * 失败是第三种 —— 三者视觉上互不混用。
  */
 import { History, Play } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import { CodeEditor } from "@/components/code-editor/code-editor";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -84,7 +85,6 @@ export function QueryPage() {
     return () => window.removeEventListener("keydown", handler);
   }, [run]);
 
-  const lineCount = useMemo(() => sql.split("\n").length, [sql]);
   const rule = violationRuleOf(executeQuery.error);
   const timeoutSeconds = limits.data?.timeoutSeconds;
   const maxRows = limits.data?.maxRows;
@@ -130,24 +130,13 @@ export function QueryPage() {
         </span>
       </div>
 
-      {/* ② 编辑器（等宽 + 行号） */}
-      <div className="flex overflow-hidden rounded-md border">
-        <div
-          aria-hidden
-          className="bg-muted text-muted-foreground select-none px-2 py-3 text-right font-mono text-xs leading-5"
-        >
-          {Array.from({ length: lineCount }, (_, index) => (
-            <div key={index}>{index + 1}</div>
-          ))}
-        </div>
-        <textarea
-          className="min-h-[160px] flex-1 resize-y px-3 py-3 font-mono text-sm leading-5 outline-none"
-          placeholder={"一条只读语句，例如：\nSELECT id, name FROM demo_user ORDER BY id"}
-          spellCheck={false}
-          value={sql}
-          onChange={(event) => setSql(event.target.value)}
-        />
-      </div>
+      {/* ② 编辑器（⚠️ 共享层 `CodeEditor` —— TD-15 上提；行为与原内联写法一致） */}
+      <CodeEditor
+        value={sql}
+        onChange={setSql}
+        minHeight={160}
+        placeholder={"一条只读语句，例如：\nSELECT id, name FROM demo_user ORDER BY id"}
+      />
 
       {/* ③ 状态条 */}
       {executeQuery.isError ? (
