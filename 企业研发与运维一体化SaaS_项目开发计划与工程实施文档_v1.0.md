@@ -1650,6 +1650,21 @@ Enable
 > （`/ci/pipelines/:id`，并页）、Runs（`/ci/runs`）、Logs（`/ci/runs/:id`）、Runners（`/ci/runners`）、
 > Variables（`/ci/variables`）、Secrets（`/ci/secrets`）、Repositories（`/ci/repositories`）。
 
+## 部署
+
+- Releases
+- Release Detail
+- Targets
+- Environments
+
+> ⚠️ **M15 补充（2026-10-17）**：本段为**新增** —— §34 原文只有「工作台」里的一个
+> `Deployment` 卡片，**没有部署段**，而 §25 给了 8 项业务（Deployment / Target /
+> Environment / Version / Release / Health Check / Rollback / Deployment History）。
+> 与 M14「CI/CD 段缺 Repositories」同型但更彻底（M14 是少 1 项，M15 是一项都没有）。
+> 路由：`/deploy`（发布）、`/deploy/releases/:id`（发布详情 = 下钻）、`/deploy/targets`（部署目标）、
+> `/deploy/environments`（环境）。M15 页面合计 **4 页**，侧栏 **3 项**
+> （详见 M15 `07-ui-pages.md` §一/§二）。
+
 ## 监控
 
 - Overview
@@ -2483,6 +2498,10 @@ License：GPL-3.0
 
 GitHub：
 https://github.com/coollabsio/coolify
+
+License：Apache-2.0（**M15 补充，2026-10-17** —— 一手核验仓库 `LICENSE` 正文：
+`Apache License / Version 2.0`，版权行 `Copyright [2025] [Andras Bacsai]`；
+⚠️ §53 的「禁止无授权复制代码」**不因 License 宽松而放宽**，详见 M15 `08-reference-projects.md` §1.1）
 
 ---
 

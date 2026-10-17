@@ -158,7 +158,7 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 |---|---|---|
 | 第一批 | **M19 Storage**、**M20 Notification** | **被其它模块依赖**（附件、告警都要它们）。先做，后续模块才能接上真实实现而非占位。<br>✅ **M19 已完成**（设计 9 份 + 后端全链：迁移/领域/持久化/api/应用/控制器/架构测试/S3 适配器/分片/权限点 + M07/M08/M09 对接；**真实 provider 集成测试**打本机 rustfs 端点）—— 排序的**实测依据**见 `OPEN-DECISIONS.md` **O-44**（M07/M08/M09 共 **68 个文件**的附件功能全不可用）<br>✅ **M20 已完成**（2026-10-10）—— 设计 9 份（2026-10-09）+ SMTP 桩判定实验（GreenMail 2.1.3 在 Boot 4 下可用）+ **后端全链**（96 主文件 / 19 测试文件 / 290 单测）+ **前端全链**（20 文件 / 40 测试）+ **真实浏览器联调通过**（见 `INTEGRATION-CHECK-M20.md`）<br>⚠️ **唯一阻塞项**：`credential_ref` 的存储 —— 平台没有「按名字取密钥」的库，而 SMTP 适配器见到它就 fail-closed ⇒ **EMAIL/WEBHOOK 的真实投递发不出去**（已登记，**待拍板**） |
 | 第二批 | M12 Monitor、M13 Log、M17 Database | 观测与数据访问，互相独立<br>✅ **M12 的设计已完成**（2026-10-11）—— 9 份文档（`docs/modules/Nexora_Monitor/`，`00`–`09`，共 ~3 000 行），其中 **`03` 的 5 张表 DDL 已在临时 schema 实测 27 条插入**、**2 个判定实验已做**（`disk_json`/`net_json` 的形状；M10 从未跑过心跳）。⚠️ **开工前仍有 8 条待拍板**（其中 **D5 容器监控的来源**是硬阻塞）—— 见 `Nexora_Monitor/00-scope.md` §十。<br>⚠️ **顺带结清 `TD-1` / `TD-3` / `TD-12`**，并**扩了 M10 的采集**（`V1004`：补齐 §22 要求的 IO / Packet / TCP / Process 四项）<br>✅ **2026-10-12：实现已开工** —— 领域层（15 个指标 / 3 个聚合 / 4 个领域服务 / 3 个端口 / 5 个仓储）、**迁移 `V1200` 已由 Flyway <u>真</u>跑过**（`observability` 5 张表；**28 项「真插一条」实测 0 项不符**）、聚合服务（三档 + 回看补算 + 加权卷）；**99 个单测全绿**。<br>⚠️ **尚未开始**：适配器（persistence / metric / probe / alert）、控制器与 DTO、**M03 的四处权限注册**、前端 6 个页面、架构与守卫测试。<br>⚠️⚠️ **实现阶段推翻了设计稿一处结论**（`ck_rollup_empty_bucket` 双向→**单向**，`03` §3.1 已回写），并**新登记 5 条待确认**（`00-scope` §9.1）；**D5（容器监控来源）仍是硬阻塞** |
-| 第三批 | M14 CI/CD、M15 Deployment、M16 Artifact | 部署域，M14 依赖 M10/M11（目标机）<br>✅ **M14 的设计已完成**（2026-10-13）—— 见下方 M14 块；⚠️ 实现开工前有 4 条前提（M03 注册 / `04` 回写 / TD-15 / e2e 目标机密钥） |
+| 第三批 | M14 CI/CD、M15 Deployment、M16 Artifact | 部署域，M14 依赖 M10/M11（目标机）<br>✅ **M14 的设计已完成**（2026-10-13）—— 见下方 M14 块；⚠️ 实现开工前有 4 条前提（M03 注册 / `04` 回写 / TD-15 / e2e 目标机密钥）<br>✅ **M15 的设计已完成**（2026-10-17）—— 见下方 M15 块；⚠️ 实现开工前有 3 条前提（M03 第 7 次注册 / `TD-16` 命令组装上提 + M14 委托改造 / `§34` 回写**已做**） |
 | 第四批 | M18 Report | **依赖 M17 Database**（Dataset 取数） |
 
 > **注意**：这是**对开发顺序的细化而非改变** —— AGENTS.md 第 13 步原文就是
@@ -211,6 +211,27 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 > （`07` §十三 第 4–7 条）→ **TD-15**（代码编辑器上提，写前端前做）→ e2e 目标机
 > （`bigdata-major` 现成 sshd；⚠️ **密钥处置先与用户确认**）。
 > 新登记：**O-52**（菜单权限过滤的文档-实现漂移，两条路待拍板）；**TD-15**（见技术债表）。
+
+> **M15 Deployment（2026-10-17 更新）**：✅ **设计 9 份已定稿**（`docs/modules/Nexora_Deployment/`，`00`–`09`）。
+> ⚠️ **`00` 的发现**：§34 的页面清单里**没有「部署」段**（只有工作台一个 `Deployment` 卡片），
+> 而 §25 给了 **8 项业务** —— 与 M14「缺 Repositories」同型但**更彻底**（M14 少 1 项，M15 一项都没有）。
+> → **新增 4 页**（`/deploy`、`/deploy/releases/:id`、`/deploy/targets`、`/deploy/environments`），
+> **§34 已补 `## 部署` 段**（4 项）。
+> ✅ **`03` 的「真插一条」预实测：52 项 = 20 合法 / 32 被拒**，**抓到 1 处会静默放行的缺陷**：
+> `failed_stage IN (...)` 在列值为 `NULL` 时求值为 **NULL**，`NULL OR false` = NULL →
+> **CHECK 只拒 FALSE、对 NULL 放行** → 「`FAILED` 但没写失败阶段」会被库层接受。
+> 修法：显式 `failed_stage IS NOT NULL`（`09` §十 第 1 条已把它升格为通用纪律）。
+> ⚠️ **三条实现期纪律已写进设计**（不等实现期再踩）：`afterCommit` 投递（D208）/
+> 执行线程绑定租户上下文（D209）/ 撞唯一索引后的诊断查询走 `REQUIRES_NEW`（D207）。
+> ⚠️ **范围裁减（如实登记）**：v1 **只有 `STOP_AND_REPLACE`**（Rolling 需要实例模型 ——
+> 枚举**不留空值**）；**不消费 M14 的 pipeline**（自动发布与 §64「不能一键无审批」冲突）；
+> **不管理制品版本栈**（M16 的领域）；**不注入秘密**（凭据由目标机既有配置提供）。
+> ⚠️ **跨模块改动只有一处**：命令组装（`export` 前缀 + POSIX 转义 + 键排序）从 M14
+> **上提到 Core**（`CommandScript`）—— 登记 **TD-16**，M14 改为**纯委托**（行为一字不变）。
+> ⚠️ **`08` 的 License 核验**：Coolify = **Apache-2.0**（一手 `LICENSE` 正文；
+> §54 已补 `License` 字段）；⚠️ §53 的「禁止无授权复制代码」**不因 License 宽松而放宽**。
+> 新登记：**TD-16**（命令组装上提）。⚠️ **开工前提**：M03 四处注册（5 点 / 4 高危 /
+> member 恰好 13）→ `CommandScript` 上提 + M14 委托改造 → 实现（§十 的顺序）。
 
 ### 4.3 最后：P3（M21–M23）
 
@@ -298,6 +319,7 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 
 | ~~**TD-14**~~ | ~~**前端时间范围选择器**（预设 + 自定义 + 上限校验）~~ | ✅ **已解决（2026-10-12）：1 份** —— `frontend/src/components/time-range/`（`time-range.ts` 纯函数 + `time-range-picker.tsx` 组件） | ① audit 的 `AuditTimeRangePicker.tsx` **已删除**，`lib/audit-query.ts` 改为**转发共享层**（同一批函数对象）；② monitor 的档位型**保留、不合并** | ⚠️ **原状**（M12 的 `07` §六 已登记「若 M13 也需要，应上提」）：M13 就是第二份（与 audit 同形）。✅ **处置（已执行）**：上提到 `@/components/time-range/`；组件接受 `presets` / `maxDays` / `label` / `id`（audit 传自己的预设集、默认 7 天；日志用 `15m/1h/6h/24h/7d`、默认 1 小时）——「**共享形状不共享取值**」；audit 页面调用改为显式传 `TIME_RANGE_PRESETS`（**行为一字不变**）。⚠️ **monitor 的档位型不合并**（**形状相同 ≠ 概念相同**：它连着 `maxPoints` 与聚合粒度）。⚠️ **守卫**（`frontend/src/guard/time-range-single-home.test.ts`）：① **同一性** —— audit 转发的必须是共享层的**同一批函数对象**（`toBe`，TD-3 手法）；② **源码扫描** —— 除共享层外全仓不得**定义** `validateTimeRange` / `rangeSpanDays` / `presetRange` / `toLocalInputValue` / `fromLocalInputValue` 五个函数（⚠️ 扫**定义**不扫「名字出现」；⚠️ `TIME_RANGE_PRESETS` 是**各模块自己的数据**、**不在扫描范围**——否则误报 monitor 的档位型，**误报的守卫会被删掉**） |
 | ~~**TD-15**~~ | ~~**前端代码编辑器（等宽 + 行号栏）**~~ | ✅ **已解决（2026-10-14，M14 实现期）：1 份** —— `frontend/src/components/code-editor/`（`code-editor.tsx` + `code-editor.test.tsx` 7 例） | ① M17 `QueryPage` 的内联写法**已删除**，改为 `<CodeEditor minHeight={160} />`（**行为一字不变**）；② M14 的 YAML 编辑器用同一个组件（`minHeight={480}`，只读档走 `disabled`） | ⚠️ **原状**：M17 一份（`QueryPage` 137 行行号栏 / 146 行 `spellCheck`），M14 即将写第二份。✅ **处置（已执行）**：上提到 `@/components/code-editor/` —— **共享形状不共享取值**（`minHeight` / `placeholder` / `disabled` / `id` / `ariaLabel` 由调用方给）；⚠️ **顺手修掉既有缺陷**：行号栏现在随 textarea 滚动同步（`transform: translateY(-scrollTop)`；原写法不监听滚动 → 长文滚动后行号错位）。⚠️ **守卫**（`frontend/src/guard/code-editor-single-home.test.ts`，3 例）：① 全仓除共享层外不得出现「`select-none` 与 `font-mono` 同行」或 `spellCheck`（**先滤注释行**）；② 共享层必须真的含这两个形状（防「两边都空」假绿）；③ 扫描范围非空守卫。⚠️ **红验证已做**：临时加一份 `Probe.tsx` → 两条 offenders 精确命中 → 复原。⚠️ 盲区如实登记：换一种类组合自造行号栏（`font-mono` 写进 style / 用 `tabular-nums`）扫不到 —— 「守卫覆盖的是它扫的那些文件，不是它针对的那类缺陷」 |
+| **TD-16** | **命令组装（export 前缀 + POSIX 单引号转义 + 键排序）** | **2 份**（M14 `CommandAssembler` 1 份；**M15 的部署命令即将写第二份**） | `backend/modules/Nexora_CICD/src/main/java/com/nexora/cicd/domain/service/CommandAssembler.java` | ⚠️ **M15 写 `01` 时发现**：M15 要给部署脚本注入 `NX_RELEASE_VERSION` / `NX_RELEASE_ARTIFACT` / `NX_ROLLBACK_TO`，与 M14 的 `NX_VAR_*` / `NX_SECRET_*` 是**同一形状**（同一个转义规则）→ 按「**趁第 2 份还没写出来时上提**」（TD-12/13/15 同款）**在 M15 实现期结清**：① 上提到 `com.nexora.core.command.CommandScript`（`appendExports(out, prefix, values)` + `quote(value)` 两个**静态纯函数**）；② M14 的 `CommandAssembler` 改为**纯委托** —— ⚠️ **行为必须一字不变**：先 VAR 组（组内按键排序）再 SECRET 组（组内按键排序），**不合并成一个排序**（合并会改命令文本 → M14 的精确命令断言会红）；③ M15 用同一份（前缀 `NX_RELEASE_`）。⚠️ 理由：转义规则复制一份，第二份迟早漏掉某个形态 —— M14 的 E1a 实测「未转义的值会**真的被执行**」。⚠️ 验收：M14 的 `CommandAssemblerTest`（7 例）全绿 + M15 的转义用例（含单引号 / `;` / `$` / 反引号）全绿 |
 > **★ 为什么建议「P1 收尾」而不是「现在就做」**：
 > P1 的模块（M01–M09）交付完成后，**「不改其它模块的文件」这条硬约束的最自然的解除时点就到了**
 > —— 因为不再有「改了会影响下一个未交付模块」的问题。
