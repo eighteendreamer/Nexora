@@ -35,7 +35,7 @@
 | 6 | GET | `/ci/pipelines` | `ci:pipeline:view` | | 列表。行含 `id`/`name`/`repositoryId` + **`repositoryName`**/`triggers`/`runnerServerId` + **`runnerServerName`**/`enabled`/**`version`**（行级动作的乐观锁）；**`lastRun` 子对象定稿 = `{runId, status, createdAt, finishedAt}`**（`null` = 从未运行）。⚠️ 两个补齐字段（`repositoryName` 本模块自补齐；`runnerServerName` 经 M10 `ServerQueryFacade`）——**M10 不可用 → `runnerServerName: null` + `degradations`**（不 500——`07` §十三 ④/⑤） |
 | 7 | POST | `/ci/pipelines` | `ci:pipeline:manage` | **是** | 新建（**YAML 校验在服务层**——400 带行/列或规则说明） |
 | 8 | GET | `/ci/pipelines/{id}` | `ci:pipeline:view` | | 详情（`yamlText` + `revisionNo` + `triggers` + `runnerServerId` + **`runnerServerName`**（补齐口径同 #6）+ `enabled` + **`version`**） |
-| 9 | PATCH | `/ci/pipelines/{id}` | `ci:pipeline:manage` | **是** | 改定义/触发/runner/启停（`version` 必填；保存 = 解析 + revisionNo+1） |
+| 9 | PATCH | `/ci/pipelines/{id}` | `ci:pipeline:manage` | **是** | 改定义/触发/runner/启停（`version` 必填；保存 = 解析 + revisionNo+1）。⚠️ **给出 `yamlText` 时 `triggers` 与 `runnerServerId` 必填**（见 §3.6 —— 定义 = YAML + 触发配置，整体替换） |
 | 10 | DELETE | `/ci/pipelines/{id}` | `ci:pipeline:manage` | **是** | 软删（run 历史与修订保留）；⚠️ `?version=&confirmed=`（**query**） |
 
 ### 2.3 运行（6 条——含触发）
@@ -154,6 +154,27 @@
 | `CI_WEBHOOK_TOKEN_INVALID` | 401 | 无会话路径的唯一鉴权失败 |
 
 ⚠️ 平台码复用：`CONFIRMATION_REQUIRED`(428) / `FORBIDDEN`(403) / `TENANT_REQUIRED`(400) / `UNAUTHORIZED`(401)。
+
+### 3.6 ⚠️ `PATCH /ci/pipelines/{id}`：保存定义 = **整体替换**（实现期定稿，2026-10-17）
+
+**规则**：只要请求里给了 `yamlText`，`triggers` 与 `runnerServerId` 就**必填**
+（缺 `triggers` → 400「保存定义时必须给出触发配置」；缺 `runnerServerId` → 400 同类）。
+
+**为什么**（`02` §二 逐字：`CiPipeline` 的**定义** = 「YAML 原文 + parsed 快照 + `revisionNo`」+
+**触发配置** + 启用态；§26 把它概括为「**定义（YAML + 触发配置）**——可编辑的资产」）：
+「定义」在领域模型里是**一个整体**，保存它就该提交完整的一份 ——
+只提交 YAML 会让「触发配置属于哪一版定义」变得不可解释（新 YAML 配旧触发，谁负责？）。
+
+⚠️ 与 §一 的「PATCH 的 `null` = 不改」**不矛盾**：`null` 的语义是「这次不动它」，
+而**一旦动了定义**，触发配置就随之进入「必须完整给出」的范围 —— 这是「整体替换」语义
+（`MEMORY.md` 4.18：前端必须提交完整的一份、每格显式带值；本模块的详情页正是这么做的）。
+
+⚠️ **`enabled` 可以单独给**（`{"enabled": false, "version": N, "confirmed": true}`）——
+启停不改变定义，因此不需要 YAML 与触发配置。若既没给 `yamlText` 也没给 `enabled` → 400
+「没有可修改的内容」。
+
+⚠️ **这是 e2e 联调时发现「契约没写明」的规则**（不是实现缺陷 —— 实现与领域模型一致，
+是本文档漏了）：`09` §九 第 21 条。
 
 ---
 

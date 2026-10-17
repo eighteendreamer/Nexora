@@ -8,6 +8,7 @@ import {
   describeLimits,
   describePipelineTriggers,
   describeStepFinished,
+  describeTriggeredBy,
   describeUsedBy,
   formatCiTime,
   formatDuration,
@@ -78,6 +79,19 @@ describe("运行状态映射（五态穷举）", () => {
       formatTriggerKind("WEBHOOK"),
       formatTriggerKind("SCHEDULE"),
     ]);
+  });
+
+  it("⚠️ 手动触发的 triggeredBy 是操作人 id —— 不显示（e2e 抓到「手动 · 2」）", () => {
+    expect(describeTriggeredBy("MANUAL", "2")).toBeNull();
+    expect(describeTriggeredBy("MANUAL", null)).toBeNull();
+  });
+
+  it("webhook 的 triggeredBy 翻译成「仓库 #N 的 webhook」，定时显示「定时扫描」", () => {
+    expect(describeTriggeredBy("WEBHOOK", "webhook:7")).toBe("仓库 #7 的 webhook");
+    expect(describeTriggeredBy("SCHEDULE", "scheduler")).toBe("定时扫描");
+    // 兜底：不认识的形态原样显示（不吞掉信息）
+    expect(describeTriggeredBy("WEBHOOK", "unknown-shape")).toBe("unknown-shape");
+    expect(describeTriggeredBy("WEBHOOK", null)).toBeNull();
   });
 });
 

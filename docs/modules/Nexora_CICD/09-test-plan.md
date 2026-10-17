@@ -324,6 +324,38 @@ SUCCEEDED/CANCELLED **不发**；M20 不可用（`ObjectProvider` 空）→ 跳�
     后续任何语句都报 `25P02`（D9.3 的「写失败后再发请求会 500」同源）——错误码用例必须拆开
     （每个用例的失败写收尾），否则第二个断言拿到的是 25P02 而不是期望的错误码。
 
+### 9.1 前后端联调（真实后端 + 真实浏览器）的六条（2026-10-17 实测）
+
+21. ⚠️ **`PATCH /ci/pipelines/{id}` 保存定义是「整体替换」**：给了 `yamlText` 就必须同时给
+    `triggers` 与 `runnerServerId`（否则 400「保存定义时必须给出触发配置」）。
+    这不是缺陷 —— `02` 把「定义」定义为「YAML + 触发配置」，但**本文档原先没写**，
+    已回写 `04` §3.6。⚠️ 教训：**curl 联调要按契约的「完整形状」写请求**，
+    只给一半字段时得到 400，很容易被误判成实现 bug（`MEMORY.md` 1.11 同族）。
+22. ⚠️ **`triggeredBy` 的三种形态不是同一种东西**：`MANUAL` 是**操作人 id**（数字字符串）、
+    `WEBHOOK` 是 `webhook:<repoId>`、`SCHEDULE` 是调度器标识。
+    直接把字段渲染出来会得到「手动 · 2」—— 那个 `2` 是 `iam_user.id`，用户无法理解。
+    → 必须有 `describeTriggeredBy()`（MANUAL 返回 `null` 不显示；webhook 翻译成
+    「仓库 #N 的 webhook」；定时显示「定时扫描」）。⚠️ **单测与 curl 都发现不了它** ——
+    只有「把页面打开看一眼」才会发现（这就是 e2e 的价值）。
+23. ⚠️ **`ui-sweep` 的字符数不可信**：8 条路由全部返回「220 字符 ✓」—— 那是**渲染前**的
+    SPA 外壳。判据必须是**主内容区文本**（本模块实测：`/ci` 的正文有表格行、
+    徽标文案与按钮文案）。⚠️ 与 `web-app-integration-check` 技能里「不要用字符数判断」同源。
+24. ⚠️ **Git Bash 会把 `/ci` 这类参数转成 Windows 路径**（变成 `A:/…/ci`）→
+    浏览器脚本报 `Cannot navigate to invalid URL`。→ 命令前加 `MSYS_NO_PATHCONV=1`
+    （`MEMORY.md` 6 已有此条，这次是**第二次**踩）。
+25. ⚠️ **e2e 服务器未配置 SSH 凭据时，运行必然 FAILED** —— 但**失败路径也是真实路径**：
+    `RUN_META` → `STEP_STARTED` → `STEP_FINISHED`（「失败：服务器「X」尚未配置凭据，无法连接」），
+    且 `failedStepName` 已置位、`STEP_OUTPUT` 不存在（步骤没执行到产出）。
+    → 联调脚本的日志断言必须**按结局分支**（成功验输出原文；失败验 §6.4 的文案族），
+    否则会把自己环境的缺口当成模块缺陷。
+    ⚠️ **成功路径**（`STEP_OUTPUT` + 「结束」文案）由 `CicdOrchestrationIntegrationTest`
+    的门面替身 16 例覆盖；**真机 SSH 成功路径**仍待目标机凭据（见 §十）。
+26. ⚠️ **浏览器里的「写操作」要用真实点击 + 原生 setter 填值**：React 受控输入必须
+    `Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set` +
+    `dispatchEvent(new Event('input',{bubbles:true}))`，否则 `el.value = x` 会被 React 忽略
+    （表单看着填上了，提交时还是空）。⚠️ 本模块的 `TokenRevealDialog` 用它验证了
+    「创建 → 回显一次 → 关闭后页面上再也找不到该 token」的完整仪式。
+
 ---
 
 ## 十、下一步：**9 份齐了 → 开工前后三件事**

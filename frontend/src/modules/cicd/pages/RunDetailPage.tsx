@@ -45,6 +45,7 @@ import {
   CI_TONE_CLASS,
   describeRunStatus,
   describeStepFinished,
+  describeTriggeredBy,
   formatCiTime,
   formatDuration,
   formatRunStatus,
@@ -168,8 +169,10 @@ export function RunDetailPage() {
               查看流水线
             </Link>{" "}
             · {formatTriggerKind(detail.triggerKind)}
-            {detail.triggeredBy === null ? "" : `（${detail.triggeredBy}）`} · 执行器{" "}
-            {detail.runnerServerName ?? `#${detail.runnerServerId}（名称不可用）`}
+            {describeTriggeredBy(detail.triggerKind, detail.triggeredBy) === null
+              ? ""
+              : `（${describeTriggeredBy(detail.triggerKind, detail.triggeredBy)}）`}{" "}
+            · 执行器 {detail.runnerServerName ?? `#${detail.runnerServerId}（名称不可用）`}
           </p>
           <p className="text-muted-foreground text-xs">
             开始 {formatCiTime(detail.startedAt)} · 结束 {formatCiTime(detail.finishedAt)} · 耗时{" "}

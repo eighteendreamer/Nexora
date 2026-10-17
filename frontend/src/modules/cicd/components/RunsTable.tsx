@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 import {
+  describeTriggeredBy,
   formatCiTime,
   formatDuration,
   formatRelativeTime,
@@ -83,12 +84,15 @@ export function RunsTable({
     {
       key: "trigger",
       header: "触发",
-      cell: (run) => (
-        <span className="text-xs">
-          {formatTriggerKind(run.triggerKind)}
-          {run.triggeredBy === null ? "" : ` · ${run.triggeredBy}`}
-        </span>
-      ),
+      cell: (run) => {
+        const who = describeTriggeredBy(run.triggerKind, run.triggeredBy);
+        return (
+          <span className="text-xs">
+            {formatTriggerKind(run.triggerKind)}
+            {who === null ? "" : ` · ${who}`}
+          </span>
+        );
+      },
     },
     {
       key: "revision",

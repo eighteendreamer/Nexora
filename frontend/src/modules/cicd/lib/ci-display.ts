@@ -111,6 +111,40 @@ export const TRIGGER_KIND_OPTIONS: ReadonlyArray<{ value: TriggerKind; label: st
 ).map((value) => ({ value, label: formatTriggerKind(value) }));
 
 /**
+ * 「谁触发的」的展示文案（`triggeredBy` 的**三种形态**各有含义）。
+ *
+ * | `triggerKind` | `triggeredBy` 的形态 | 展示 |
+ * |---|---|---|
+ * | `MANUAL` | **操作人 id**（数字字符串） | ⚠️ **不显示** —— 一个裸 id 对用户没有意义，审计里有 |
+ * | `WEBHOOK` | `webhook:<repoId>` | 「仓库 #N 的 webhook」 |
+ * | `SCHEDULE` | 调度器标识 | 「定时扫描」 |
+ *
+ * ⚠️ 这条是 **e2e 实测发现**的：列表里曾显示成「手动 · 2」——
+ * 那个 `2` 是 `iam_user.id`，用户完全无法理解（`MEMORY.md` 1.11 的「结论对但理由错」同族：
+ * 显示一个字段 ≠ 显示一条信息）。
+ *
+ * @param kind        触发来源
+ * @param triggeredBy 后端记录值
+ * @returns 展示文案；`null` = 不显示
+ */
+export function describeTriggeredBy(kind: TriggerKind, triggeredBy: string | null): string | null {
+  if (kind === "MANUAL") {
+    return null;
+  }
+  if (kind === "SCHEDULE") {
+    return "定时扫描";
+  }
+  if (triggeredBy === null || triggeredBy === "") {
+    return null;
+  }
+  const prefix = "webhook:";
+  if (triggeredBy.startsWith(prefix)) {
+    return `仓库 #${triggeredBy.slice(prefix.length)} 的 webhook`;
+  }
+  return triggeredBy;
+}
+
+/**
  * `describeRunStatus` 需要的**事实**（结构子集 —— 运行详情与「日志轮询拿到的状态」都能满足）。
  *
  * ⚠️ 用结构子集而不是 `RunDetail`：详情页的状态以**日志轮询**的 `runStatus` 为准
