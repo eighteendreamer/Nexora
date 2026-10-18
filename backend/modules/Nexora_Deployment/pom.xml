@@ -21,5 +21,33 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+    <!--
+      M10 Nexora_Server：执行通道（ServerExecutionFacade —— 五段的同步执行）+
+      服务器投影（ServerQueryFacade —— 服务器名补齐与执行前的存在性校验）+
+      危险命令闸门（CommandGateFacade —— **CONFIRM 也拒**，fail-closed）。
+      ⚠️ 与 M14 同一取舍：本模块**不自己连 SSH**（门面不返回凭据），也不绕过闸门。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Server</artifactId>
+    </dependency>
+    <!-- M04 System：输出上限 / 命令长度 / 健康检查上限等只读配置（SystemConfigFacade） -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <!--
+      M20 Nexora_Notification：发布失败通知（06 §二 —— `sendByEvent` 直调，不是事件订阅）。
+      ⚠️ 注入用 ObjectProvider —— M20 被禁用时本模块**仍能启动**，通知跳过 + WARN。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Notification</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

@@ -50,6 +50,7 @@ import { describe, expect, it } from "vitest";
 
 import { DATABASE_ERROR_MESSAGES } from "@/modules/database/lib/database-error-messages";
 import { CI_ERROR_MESSAGES } from "@/modules/cicd/lib/ci-error-messages";
+import { DEPLOY_ERROR_MESSAGES } from "@/modules/deployment/lib/deploy-error-messages";
 import { LOG_ERROR_MESSAGES } from "@/modules/log/lib/log-error-messages";
 import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
 import { REQUIREMENT_ERROR_MESSAGES } from "@/modules/requirement/types";
@@ -67,6 +68,7 @@ const MODULE_PREFIXES = [
   "LOG_",
   "DATABASE_",
   "CI_",
+  "DEPLOY_",
 ];
 
 /** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
@@ -79,6 +81,7 @@ const BACKEND_ENUMS = [
   "backend/modules/Nexora_Log/src/main/java/com/nexora/log/domain/LogErrorCode.java",
   "backend/modules/Nexora_Database/src/main/java/com/nexora/database/domain/DatabaseErrorCode.java",
   "backend/modules/Nexora_CICD/src/main/java/com/nexora/cicd/domain/CiErrorCode.java",
+  "backend/modules/Nexora_Deployment/src/main/java/com/nexora/deployment/domain/DeployErrorCode.java",
 ];
 
 /**
@@ -133,6 +136,7 @@ function collectFrontendMessages(): Map<string, string> {
     LOG_ERROR_MESSAGES,
     DATABASE_ERROR_MESSAGES,
     CI_ERROR_MESSAGES,
+    DEPLOY_ERROR_MESSAGES,
   ];
   for (const source of sources) {
     for (const [code, message] of Object.entries(source)) {
@@ -679,6 +683,81 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
   CI_VARIABLE_INVALID: [
     "变量不合法：键名须形如 ABC_1（大写字母开头，只含大写字母 / 数字 / 下划线）；值不能含换行或 NUL，且不超过上限。",
     "变量非法（键名形状或值含非法字符）",
+  ],
+  // ── M15 Nexora_Deployment（2026-10-19 加入守卫）──────────────────────
+  // ⚠️ 与 M14 同款：前端在「后端事实」之外补「**然后我该做什么**」。
+  // ⚠️ 20 个码里映射 19 个 —— `DEPLOY_STEP_DANGEROUS_COMMAND` **刻意不映射**：
+  //    它发生在**执行期**（HTTP 响应早已是 202），页面上它是阶段时间线里的一行文本，
+  //    不是 API 错误码（`07` §8.3）。
+  DEPLOY_ENVIRONMENT_NOT_FOUND: [
+    "这个部署环境不存在（可能已被删除）—— 刷新页面看看。",
+    "部署环境不存在",
+  ],
+  DEPLOY_ENVIRONMENT_NAME_DUPLICATE: ["已存在同名环境 —— 换一个名字。", "已存在同名部署环境"],
+  DEPLOY_TARGET_NOT_FOUND: [
+    "这个部署目标不存在（可能已被删除）—— 刷新页面看看。",
+    "部署目标不存在",
+  ],
+  DEPLOY_TARGET_NAME_DUPLICATE: [
+    "这个环境下已有同名目标 —— 换一个名字。",
+    "该环境下已存在同名部署目标",
+  ],
+  DEPLOY_TARGET_DISABLED: [
+    "这个部署目标已停用 —— 先启用它再发布。",
+    "该部署目标已停用（先启用再发布）",
+  ],
+  DEPLOY_NAME_INVALID: [
+    "名称不合法：不能为空、不超过 64 个字符、不能含换行或控制字符。",
+    "名称不合法（非空、≤64 字符、无控制字符）",
+  ],
+  DEPLOY_TARGET_PATH_INVALID: [
+    "部署目录不合法：必须是绝对路径（以 `/` 开头）、不能含 `..`、不能含换行、不超过 512 字符。",
+    "部署目录必须是绝对路径、不含 `..`、不含换行",
+  ],
+  DEPLOY_TARGET_COMMAND_INVALID: [
+    "命令不合法：部署命令不能为空、所有命令都不能含 NUL 字符、长度不超过配置上限。",
+    "命令不合法（不能为空、不得含 NUL、不得超长）",
+  ],
+  DEPLOY_TARGET_HEALTH_INVALID: [
+    "健康检查参数越界：重试 1–10 次、间隔 1–60 秒，且「重试 × (30 秒 + 间隔)」不能超过总时长上限。",
+    "健康检查参数越界（重试 1–10、间隔 1–60 秒，且总时长不得超过上限）",
+  ],
+  DEPLOY_RELEASE_NOT_FOUND: ["这条发布不存在 —— 刷新页面看看。", "发布单不存在"],
+  DEPLOY_RELEASE_ALREADY_ACTIVE: [
+    "这个目标已有一条未结束的发布（编号见下方消息）—— 先处理它（取消或等它结束）。",
+    "该部署目标已有进行中的发布",
+  ],
+  DEPLOY_RELEASE_STATE_INVALID: [
+    "当前状态不允许这个操作 —— 刷新页面看最新状态（执行中的发布不能取消，结束后可发起回滚）。",
+    "当前状态不允许该操作",
+  ],
+  DEPLOY_SELF_APPROVAL: [
+    "不能审批自己发起的发布（四眼原则）—— 请让其他人处理。",
+    "不能审批自己发起的发布（四眼原则）—— 请让其他人处理",
+  ],
+  DEPLOY_BACKUP_REQUIRED: [
+    "受保护环境的发布必须先配置备份命令 —— 到「部署目标」页补上备份命令再发起。",
+    "受保护环境的发布必须先配置备份命令（否则无法回退）",
+  ],
+  DEPLOY_VERSION_CONFLICT: [
+    "这条记录已被他人修改，你的操作尚未生效 —— 刷新后重试。",
+    "数据已被他人修改（刷新后重试）",
+  ],
+  DEPLOY_VERSION_LABEL_INVALID: [
+    "版本号只允许字母 / 数字 / `.` `_` `+` `-`，且不超过 64 个字符。",
+    "版本号只允许字母 / 数字 / `.` `_` `+` `-`，且不超过 64 个字符",
+  ],
+  DEPLOY_ARTIFACT_REF_INVALID: [
+    "制品引用不能包含空格，且不超过 512 个字符。",
+    "制品引用不能含空白字符，且不超过 512 个字符",
+  ],
+  DEPLOY_SERVER_NOT_FOUND: [
+    "部署目标指向的服务器不存在（可能已在服务器模块里被删除）—— 到「部署目标」页改指向。",
+    "部署目标指向的服务器不存在（可能已被删除）",
+  ],
+  DEPLOY_EXECUTOR_UNAVAILABLE: [
+    "执行通道当前不可用（服务器模块缺失或不可达）—— 这是平台侧问题，请联系管理员。",
+    "执行通道当前不可用（服务器模块缺失或不可达）",
   ],
 };
 

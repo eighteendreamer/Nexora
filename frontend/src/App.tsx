@@ -10,6 +10,7 @@ import { RequireAuth } from "@/app/RequireAuth";
 import { AppLayout } from "@/layouts/AppLayout";
 import { auditRoutes } from "@/modules/audit/routes";
 import { cicdRoutes } from "@/modules/cicd/routes";
+import { deploymentRoutes } from "@/modules/deployment/routes";
 import { databaseRoutes } from "@/modules/database/routes";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import { iamRoutes, loginRoute } from "@/modules/iam/routes";
@@ -89,6 +90,7 @@ function AuthenticatedApp() {
             {resourceRoutes}
             {logRoutes}
             {cicdRoutes}
+            {deploymentRoutes}
             {monitorRoutes}
             {notificationRoutes}
             {databaseRoutes}

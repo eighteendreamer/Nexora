@@ -134,13 +134,26 @@ POST /deployment/releases/31/start?confirmed=true
 
 ### 3.5 ⚠️ 命令与 `NX_RELEASE_*` 环境变量（执行的形状）
 
-平台在执行每段命令前，注入三个环境变量（`01` D211 的 `CommandScript`）：
+平台在执行每段命令前，注入**四个**环境变量（`01` D211 的 `CommandScript`）：
 
 | 变量 | 值 | 何时 |
 |---|---|---|
 | `NX_RELEASE_VERSION` | `versionLabel` | 全部阶段 |
 | `NX_RELEASE_ARTIFACT` | `artifactRef`（可空 → 注入空串） | 全部阶段 |
+| `NX_DEPLOY_PATH` | `deployPath` | 全部阶段（⚠️ **平台不自动 `cd`** —— 见下） |
 | `NX_ROLLBACK_TO` | **该目标上一次成功发布的 `versionLabel`** | **仅** `ROLLBACK` 阶段（无上一次成功发布 → 空串） |
+
+⚠️⚠️ **实现期补充（2026-10-18）：`NX_DEPLOY_PATH` 是第 4 个变量，且平台<u>不</u> `cd`**
+
+设计稿只写了三个变量，没有说明 `deployPath` 在执行时起什么作用 —— 而它是**必填字段**，
+不解释就等于让用户猜。定稿：**以环境变量注入，脚本自己决定怎么用**
+（`cd "$NX_DEPLOY_PATH"` / `rsync ... "$NX_DEPLOY_PATH"`）。
+
+**为什么不自动 `cd`**（两条独立理由）：
+1. **首次发布时目录可能还不存在** → `cd` 会让<strong>连前置检查都跑不起来</strong>，
+   而前置检查的职责恰恰是「把目录准备好」；
+2. **平台不代用户改写命令文本**（M14 的教条「执行的就是校验的」）——
+   自动拼 `cd` 会让「用户看到的脚本」与「实际执行的脚本」不再逐字相同。
 
 ⚠️ 变量值一律 **POSIX 单引号转义**（`CommandScript.quote`）—— 未转义的值会被当作命令执行
 （M14 的 E1a 实测）。
@@ -176,7 +189,7 @@ POST /deployment/releases/31/start?confirmed=true
 | `PENDING_APPROVAL` | 审批 / 拒绝 / 取消 | #13 / #14 / #15 |
 | `APPROVED` | 开始 / 取消 / 回滚 | #16 / #15 / #17 |
 | `RUNNING` | ❌ **无**（执行中不能取消） | —— |
-| 四个终态 | ❌ **无** | —— |
+| 五个终态 | ❌ **无** | —— |
 
 ⚠️ **为什么不做 `PATCH /releases/{id} { status: "APPROVED" }`**：
 1. **状态是结果不是输入**（`MEMORY.md` 4.8：`PENDING → READY` 不能由客户端置位）；

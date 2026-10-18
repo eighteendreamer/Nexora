@@ -179,7 +179,7 @@ M14 建了 `api`（`CiRunFacade`）是因为「M15/M16 的将来接口」。**M1
 → **v1 不建**；将来出现第一个消费者时，按 M14 的形状加（`@NamedInterface("api")` +
 `package-info` 契约表 + 「声明面恰好 N 个」守卫）。**登记**在 `02` §九。
 
-### 2.14 D214　审计动作（**8 个**，清单进 `CiWriteSupport` 同款常量类）
+### 2.14 D214　审计动作（**10 个**，清单进 `CiWriteSupport` 同款常量类）
 
 | 常量 | 何时 |
 |---|---|
@@ -190,9 +190,16 @@ M14 建了 `api`（`CiRunFacade`）是因为「M15/M16 的将来接口」。**M1
 | `DEPLOY_RELEASE_REJECT` | 审批拒绝（含理由） |
 | `DEPLOY_RELEASE_EXECUTE` | 开始执行 |
 | `DEPLOY_RELEASE_ROLLBACK` | 手动回滚 |
+| **`DEPLOY_TARGET_DELETE`** | 删除部署目标（软删 —— 历史保留） |
+| **`DEPLOY_RELEASE_CANCEL`** | 取消发布（`PENDING_APPROVAL` / `APPROVED → CANCELLED`） |
 | `DEPLOY_STEP_DANGEROUS_COMMAND` | **某阶段命令命中危险规则**（安全事件，**永远写**） |
 
-⚠️ 8 个动作的**数量守卫**进 `09`（「恰好 8 个」）。
+⚠️⚠️ **实现期（2026-10-18）从 8 补到 10**：设计稿漏了「删除目标」与「取消发布」。
+两者的判据与其余动作相同 —— **它们都要能回答「谁做的」**：
+- 删目标 = 拆掉一条部署通道（比改命令更彻底）；
+- 取消发布 = 「谁把这条待发的生产变更撤了」，与「谁发起的」同等重要。
+
+⚠️ 10 个动作的**数量守卫**进 `09`（「恰好 10 个」）。
 
 ### 2.15 D215　前端可见性：命令对 `view` 可见，写按钮按权限**不渲染**
 
@@ -213,7 +220,7 @@ M14 建了 `api`（`CiRunFacade`）是因为「M15/M16 的将来接口」。**M1
 | **M14 CICD** | ❌ **不接线**（`00` D2） | 不读 `ci_run` / 不订阅事件 / 不复用秘密表 |
 | **M16 Artifact** | ❌ 未交付；`artifactRef` 只是字符串 | 不假设它的格式 |
 | **M03 IAM** | 权限点第 **7** 次四处注册 | 见 `05` §三 |
-| **M05 Audit** | `AuditEventPublisher`（端口） | 8 个动作（D214） |
+| **M05 Audit** | `AuditEventPublisher`（端口） | 10 个动作（D214） |
 | **M20 Notification** | `NotificationFacade.sendByEvent`（**直接调用，不是事件**） | 事件码 `deployment.release.failed` / `deployment.release.rolled_back` |
 | **Core** | **新增** `com.nexora.core.command.CommandScript`（D211 / TD-16） | 纯静态函数，无 Spring |
 

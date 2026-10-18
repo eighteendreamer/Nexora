@@ -207,7 +207,24 @@ public final class IamPermissionCatalog {
                     new PermissionPoint(
                             "ci:pipeline:manage", "流水线的增改删（写 YAML = 定义在目标机执行什么）", true),
                     new PermissionPoint("ci:run:trigger", "手动触发 / 取消 / 重试一次运行", true),
-                    new PermissionPoint("ci:secret:manage", "变量与秘密的写入（秘密是给脚本的凭据）", true));
+                    new PermissionPoint("ci:secret:manage", "变量与秘密的写入（秘密是给脚本的凭据）", true),
+                    // ── M15 Nexora_Deployment（**第 7 次**注册，2026-10-17）─────────────
+                    // ⚠️ 5 个点 / 4 个高危。论证见
+                    //   `Nexora_Deployment/05-permission-matrix.md` §一。
+                    new PermissionPoint(
+                            "deployment:view",
+                            "查看环境 / 部署目标 / 发布单 / 部署历史（含命令原文与输出）",
+                            false),
+                    new PermissionPoint(
+                            "deployment:config:manage",
+                            "环境与部署目标的增改删（改环境 = 改审批策略；改目标 = 改在目标机跑什么命令）",
+                            true),
+                    new PermissionPoint(
+                            "deployment:release:create", "发起发布 / 发起回滚（回滚也是一次新发布）", true),
+                    new PermissionPoint(
+                            "deployment:release:approve", "审批 / 拒绝发布（受保护环境必需，且不能自批）", true),
+                    new PermissionPoint(
+                            "deployment:release:operate", "开始执行 / 取消发布（取消只在执行前）", true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -278,7 +295,12 @@ public final class IamPermissionCatalog {
                     //   只表现为「租户所有者/管理员进不去 CI 页、所有接口 403」，且无从排查。
                     // ⚠️ 这是**第六次**（M17 的注释刚记过「第五次」——这就是这个坑的常态：
                     //   每一次都以为上次是最后一次）。
-                    "ci:");
+                    "ci:",
+                    // M15 Nexora_Deployment 交付时新增（Nexora_Deployment/05-permission-matrix.md §三 第 2 处）：
+                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去部署页、所有接口 403」，且无从排查。
+                    // ⚠️ 这是**第七次**。部署是**运维域**（发布变更），与 ci:（研发过程）并列而不重叠。
+                    "deployment:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -480,7 +502,13 @@ public final class IamPermissionCatalog {
                                     //   ⚠️ 与 M17 **刻意不同**：M17 全不给（表数据 = 业务事实），
                                     //   而 CI 是**研发过程数据** —— 「我的构建过没过」是研发的常态需求，
                                     //   且**执行权一个都不给**（成员只能看，不能放）。论证见 05 §2.1。
-                                    "ci:pipeline:view"),
+                                    "ci:pipeline:view",
+                                    // M15 Nexora_Deployment 交付时新增：
+                                    // ⚠️⚠️ **只给 deployment:view** —— **绝不能给 "deployment:" 前缀**。
+                                    // 给前缀会让普通成员默认获得「改部署脚本 + 发起发布 + 审批 + 执行」，
+                                    // 后果与 M10 的「对生产机执行任意命令」同级（部署脚本就是任意命令）。
+                                    // 论证见 Nexora_Deployment/05-permission-matrix.md §2.1。
+                                    "deployment:view"),
                             List.of()),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",

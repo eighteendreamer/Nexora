@@ -1,6 +1,5 @@
 package com.nexora.cicd.domain.service;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 
 /**
@@ -49,28 +48,18 @@ public final class LogSanitizer {
     /**
      * 按 UTF-8 字节上限截断。
      *
+     * <p>⚠️ <strong>纯委托</strong>（{@code ROADMAP} <strong>TD-17</strong>）：实现在
+     * {@link com.nexora.core.common.text.Utf8Text#truncate} —— M15 的部署输出上限
+     * 与这里是<strong>同一形状</strong>，转义/截断规则复制一份，第二份迟早漏掉某个形态
+     * （代理对被切成半个 = 非法 UTF-8）。
+     * <p>⚠️ 保留这个方法（而不是让调用方直接引用 Core）的理由：
+     * 本模块的调用点读起来是「日志净化的一部分」，且<strong>行为一字不变</strong>。
+     *
      * @param text     文本（可空）
      * @param maxBytes 上限（字节；≤0 视为不限制）
      * @return 截断后的文本（未超限时原样返回）
      */
     public static String truncateUtf8(String text, int maxBytes) {
-        if (text == null) {
-            return "";
-        }
-        if (maxBytes <= 0 || text.getBytes(StandardCharsets.UTF_8).length <= maxBytes) {
-            return text;
-        }
-        int bytes = 0;
-        int index = 0;
-        for (; index < text.length(); index++) {
-            char ch = text.charAt(index);
-            // 保守估算：BMP 按 1/2/3 字节，代理对按 6 字节（宁可早停——不产出非法序列）
-            int charBytes = ch < 0x80 ? 1 : ch < 0x800 ? 2 : 3;
-            if (bytes + charBytes > maxBytes) {
-                break;
-            }
-            bytes += charBytes;
-        }
-        return text.substring(0, index);
+        return com.nexora.core.common.text.Utf8Text.truncate(text, maxBytes);
     }
 }

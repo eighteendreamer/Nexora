@@ -82,7 +82,7 @@ M14 的 `06` 结论同样是 0 事件（六个候选逐个核过）。M15 是**�
 ## 三、与 M05 的连接（审计走**端口**，不进事件）
 
 审计不是事件（`MEMORY.md` 4.13：过程细节属审计/日志表）。M15 通过
-`AuditEventPublisher`（Core 的端口）写 8 个动作（`01` D214）。
+`AuditEventPublisher`（Core 的端口）写 10 个动作（`01` D214 —— 实现期从 8 补到 10）。
 
 ⚠️ **两个安全事件永远写**：
 1. `DEPLOY_STEP_DANGEROUS_COMMAND`（某阶段命令命中危险规则）；

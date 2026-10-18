@@ -87,9 +87,16 @@
 2. `deploy_path`：**以 `/` 开头**、不含 `..` 段、不含换行、≤ 512；
 3. 命令：trim 后非空（除可空的三段）、≤ `max-command-length`（配置，默认 4096）、**不含 `\0`**；
 4. `health_check_retries` ∈ [1, 10]；`health_check_interval_seconds` ∈ [1, 60]；
-5. ⚠️ **总时长上限**：`retries × (maxStepTimeoutSeconds + intervalSeconds)` ≤
-   `maxHealthCheckTotalSeconds`（配置，默认 300）——
+5. ⚠️ **总时长上限**：`retries × (HEALTH_CHECK_ATTEMPT_TIMEOUT_SECONDS + intervalSeconds)` ≤
+   `maxHealthCheckTotalSeconds`（默认 300）——
    ⚠️ **在保存时**就拒（D205），否则执行期才发现「健康检查要跑 20 分钟」；
+   ⚠️⚠️ **单次尝试超时是常量 30 秒，不是「单段执行超时 600 秒」** ——
+   设计稿最初写的是 `retries × (maxStepTimeoutSeconds + intervalSeconds)`，
+   但**代入默认值就自相矛盾**：`3 × (600 + 5) = 1815 > 300`，即默认参数下
+   **任何健康检查都保存不了**（M15 实现期实测发现，2026-10-18）。
+   一个探活命令跑 10 分钟本身就是配置错误 → 给它独立的 30 秒常量。
+   修正后：默认 `3 × (30 + 5) = 105 ≤ 300` ✓；上限 `10 × (30 + 60) = 900 > 300` → 被拒
+   （这正是这条不变式要挡的情形）；
 6. ⚠️ **`healthCheckCommand` 为空时，`retries` / `interval` 仍必须有合法值**
    （不是「无所谓」——它们要被序列化与展示；给默认值而不是 null）。
 
@@ -137,7 +144,7 @@
 ⚠️ 与 `DeployTarget` / `DeployEnvironment` 的乐观锁**是两回事**：那两个是**编辑冲突**，
 这里是**状态竞争**。
 
-### 4.2 ⚠️ 状态机（八态，**终态四个**）
+### 4.2 ⚠️ 状态机（八态，**终态五个**）
 
 ```text
                  ┌─────────────── reject ──────────────> REJECTED  (终)
@@ -156,7 +163,7 @@ APPROVED ──cancel──> CANCELLED (终)
 | `PENDING_APPROVAL` | `approve` / `reject` / `cancel` | `APPROVED` / `REJECTED` / `CANCELLED` |
 | `APPROVED` | `start` / `cancel` | `RUNNING` / `CANCELLED` |
 | `RUNNING` | `finishSucceeded` / `finishFailed` / `finishRolledBack` | 三个终态 |
-| 四个终态 | ❌ **任何动作都拒**（409 `DEPLOY_RELEASE_STATE_INVALID`） | —— |
+| 五个终态（`SUCCEEDED` / `FAILED` / `ROLLED_BACK` / `REJECTED` / `CANCELLED`） | ❌ **任何动作都拒**（409 `DEPLOY_RELEASE_STATE_INVALID`） | —— |
 
 ⚠️⚠️ **`RUNNING` **不可取消**（关键决定）**：
 部署执行到一半时取消，会留下「目标机上不知道是哪个版本」的半成品状态 ——
@@ -302,6 +309,11 @@ M16 未交付 → 它的合法形态**未定**；现在校验等于**猜一个�
 
 ⚠️ 上限类配置的**读处夹取**（`MEMORY.md` 4.16）：值对象构造时用配置值，
 但**硬上限**（如 `retries` 的 10）是常量 —— 配置只能**收紧**，不能突破常量。
+
+⚠️ **两个上限是常量而不是配置键**（否则就变成 6 个键）：
+`HEALTH_CHECK_ATTEMPT_TIMEOUT_SECONDS = 30`（健康检查单次尝试超时）与
+`MAX_HEALTH_CHECK_TOTAL_SECONDS = 300`（健康检查总时长）——
+前者是「探活命令该多快返回」的工程判断，后者是 §3.2 不变式 5 的右端。
 
 ---
 

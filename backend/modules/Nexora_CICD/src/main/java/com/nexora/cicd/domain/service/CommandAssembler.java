@@ -1,5 +1,6 @@
 package com.nexora.cicd.domain.service;
 
+import com.nexora.core.common.command.CommandScript;
 import java.util.Map;
 
 /**
@@ -8,21 +9,23 @@ import java.util.Map;
  * <p>{@code 01-module-design.md} D104 的落点：每步命令 =
  * {@code export NX_VAR_<KEY>=<值>; export NX_SECRET_<KEY>=<值>; <脚本原文>}。
  *
- * <h2>⚠️⚠️ 为什么转义不是「可选」—— E1a 的实测反例</h2>
- * <p>E1a（本地 bash / sh 复刻 SSH exec 的远端语义）实测：<strong>未转义的值会真的被当作命令执行</strong>
- * （{@code export SEC=v; echo INJECTED} 里的 {@code INJECTED} 真的跑了）。因此本类对每个值都做
- * <strong>POSIX 单引号转义</strong>（{@code ' → '\''}），且 E1a 实测它扛得住 {@code ;} / 单引号 /
- * 反引号 / {@code $} 全部形态。
+ * <h2>⚠️⚠️ 实现已上提到 Core（{@code ROADMAP} TD-16，2026-10-17）</h2>
+ * <p>「export 前缀 + POSIX 单引号转义 + 键排序」是<strong>跨模块的同一形状</strong>
+ * （M15 的部署命令要注入 {@code NX_RELEASE_*}）→ 实现搬到
+ * {@link CommandScript}，本类只保留<strong>本模块的语义</strong>：
+ * 两个前缀（{@code NX_VAR_} / {@code NX_SECRET_}）与「先变量、后秘密」的分组顺序。
+ *
+ * <p>⚠️ <strong>行为一字不变</strong>（M14 的 7 例精确断言全绿是验收条件）：
+ * 两组各自<strong>组内</strong>按键排序，<strong>不合并成一个排序</strong> ——
+ * 合并会改变命令文本，而且「谁是秘密」在脚本里也就不可见了。
+ *
+ * <h2>⚠️ 转义的安全依据（E1a 实测）</h2>
+ * <p>未转义的值会<strong>真的被当作命令执行</strong>。完整说明见
+ * {@link CommandScript#quote(String)} 的 javadoc（安全要求跟着代码一起搬过去了）。
  *
  * <h2>⚠️ 值里的换行与 NUL 不在这里拦</h2>
  * <p>形状约束的<strong>唯一实现</strong>在值对象层（{@code VariableValue} / {@code SecretValue}
- * 拒 {@code \n} 与 {@code \0}——E1a 的定型）——本类<strong>不重复校</strong>
- * （「同一规则只能有一个可信实现」；就算漏进来，单引号转义也能扛住换行，只是下游引用会分裂）。
- *
- * <h2>⚠️ 键排序 = 确定性</h2>
- * <p>两组 export 各自<strong>按键名自然序</strong>排序后拼接——同一份输入永远产出同一条命令文本
- * （测试可精确断言；日志与重试对比可逐字 diff）。环境变量的<strong>语义</strong>与顺序无关，
- * 排序只消除不确定性。
+ * 拒 {@code \n} 与 {@code \0}——E1a 的定型）——本类<strong>不重复校</strong>。
  *
  * <h2>⚠️ rc = 末条命令（E1a 实测——平台不代改写脚本）</h2>
  * <p>{@code false; echo after} 的 rc = 0（中间失败被吞）——多命令脚本请用 {@code set -e} 或
@@ -46,33 +49,10 @@ public final class CommandAssembler {
      */
     public String assemble(String script, Map<String, String> variables, Map<String, String> secrets) {
         StringBuilder command = new StringBuilder();
-        appendExports(command, VAR_PREFIX, variables);
-        appendExports(command, SECRET_PREFIX, secrets);
+        // ⚠️ 顺序是语义的一部分：先变量组（组内排序），再秘密组（组内排序）—— 不要合并
+        CommandScript.appendExports(command, VAR_PREFIX, variables);
+        CommandScript.appendExports(command, SECRET_PREFIX, secrets);
         command.append(script);
         return command.toString();
-    }
-
-    private static void appendExports(
-            StringBuilder out, String prefix, Map<String, String> values) {
-        values.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .forEach(
-                        entry ->
-                                out.append("export ")
-                                        .append(prefix)
-                                        .append(entry.getKey())
-                                        .append('=')
-                                        .append(quote(entry.getValue()))
-                                        .append("; "));
-    }
-
-    /**
-     * POSIX 单引号转义（{@code '} → {@code '\''} 后整体包单引号）。
-     *
-     * @param value 原始值
-     * @return 可安全嵌入 sh 命令的形态
-     */
-    static String quote(String value) {
-        return "'" + value.replace("'", "'\\''") + "'";
     }
 }

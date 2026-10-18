@@ -90,9 +90,19 @@ class WebhookAndSanitizerTest {
             assertThat(cut.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(8);
             assertThat(chinese).startsWith(cut);
 
-            String emoji = "😀😀😀"; // 代理对：保守估算（宁可早停）
+            String emoji = "😀😀😀"; // 每个 4 字节（2 个 char 的代理对）
             String emojiCut = LogSanitizer.truncateUtf8(emoji, 7);
+            // ⚠️⚠️ 只断言「字节数 ≤ 7」是**假绿**：半个代理对正好编码成 1 字节（'?'），
+            //    也能通过。必须断言「往返无损」—— 那才等价于「没有切出半个字符」。
+            //    （TD-17 上提时实测：旧实现按 char 累加，上限落在代理对中间时确实会切半个。）
             assertThat(emojiCut.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(7);
+            assertThat(new String(emojiCut.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8))
+                    .as("截断结果必须能无损往返（不能是半个字符）")
+                    .isEqualTo(emojiCut);
+            assertThat(emojiCut.codePoints().noneMatch(cp -> Character.isSurrogate((char) cp)))
+                    .isTrue();
+            // 上限 7 只放得下 1 个 emoji（4 字节），第 2 个会超
+            assertThat(emojiCut).isEqualTo("😀");
         }
     }
 }

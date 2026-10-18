@@ -56,7 +56,7 @@
 | 1524 | `APPROVED` × {approve, reject} | 拒（不能批两次；也不能批已批的） |
 | 1525 | **`RUNNING` × `cancel`** | **拒**（⚠️ `00` §4.2：执行中不能取消） |
 | 1526 | `RUNNING` × {finishSucceeded, finishFailed, finishRolledBack} | 允许 |
-| 1527 | 四个终态 × **任何动作** | 全拒（逐态 × 8 动作） |
+| 1527 | **五个**终态 × **任何动作** | 全拒（逐态 × 8 动作 = 40 组合） |
 | 1528 | ⚠️ **自转换**（`PENDING_APPROVAL → PENDING_APPROVAL`） | 拒 —— 构造「approve 两次」的输入，断言第二次拒 |
 | 1529 | `REJECTED` 缺 reason | 拒（构造器 / 方法层） |
 | 1530 | `approve` 时 `operator == requestedBy` | 拒（`DEPLOY_SELF_APPROVAL`） |
@@ -214,7 +214,7 @@
 |---|---|---|
 | 1796 | 错误码**恰好 20** | 枚举常量数 |
 | 1797 | 配置键**恰好 4** | 常量数 + 前缀 |
-| 1798 | 审计动作**恰好 8** | 常量数（`01` D214） |
+| 1798 | 审计动作**恰好 10** | 常量数（`01` D214 —— 实现期从 8 补到 10） |
 | 1799 | 通知事件码**恰好 1** | `deployment.release.failed` |
 | 1800 | append-only 仓储**无修改路径** | `DeploymentStepRepository` 的方法名集合里不含 `update` / `delete` |
 

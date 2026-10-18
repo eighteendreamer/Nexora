@@ -385,8 +385,8 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 12 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
-    void 普通成员持有恰好那12个权限() {
+    @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 13 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
+    void 普通成员持有恰好那13个权限() {
         IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
                 .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
                 .findFirst()
@@ -409,8 +409,9 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
         // ⚠️ 以后新模块给 TENANT_MEMBER 加权限时，这里的清单**也要同一提交里更新** ——
         //   这正是目的：让「改成员默认权限」成为刻意动作，而不是顺手一行。
         // ⚠️ 2026-10-13（M14 交付时）11 → **12**：新增 `ci:pipeline:view`（唯一新增项）。
+        // ⚠️ 2026-10-17（M15 设计期注册时）12 → **13**：新增 `deployment:view`（唯一新增项）。
         assertThat(held)
-                .as("TENANT_MEMBER 的默认权限集恰好是这 12 个")
+                .as("TENANT_MEMBER 的默认权限集恰好是这 13 个")
                 .containsExactlyInAnyOrder(
                         "project:view",
                         "project:member:view",
@@ -423,7 +424,8 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                         "notification:preference",
                         "monitor:view",
                         "log:view",
-                        "ci:pipeline:view");
+                        "ci:pipeline:view",
+                        "deployment:view");
     }
 
     @Test
@@ -494,7 +496,12 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                             //    CI 是租户的工程资产，企业级角色（研发组织视角）一条都不给。
                             //    ⚠️ 这已是**第六次** —— 见 IamPermissionCatalog 里 M17 的同一行注释：
                             //    「每一次都以为上次是最后一次」。
-                            || code.startsWith("ci:"));
+                            || code.startsWith("ci:")
+                            // ⚠️ 2026-10-17（M15 注册时）补上 **`deployment:`** ——
+                            //    M15 的 05-permission-matrix.md §2.2：
+                            //    部署是租户的运维能力（改生产），企业级角色（HR/行政）一条都不给。
+                            //    ⚠️ 这已是**第七次**（M11/M12/M19/M13/M17/M14 之后的同一坑）。
+                            || code.startsWith("deployment:"));
         }
     }
 
@@ -599,5 +606,74 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
         assertThat(registeredCodes())
                 .as("ci 权限点最多 3 段")
                 .noneMatch(code -> code.startsWith("ci:") && code.split(":").length > 3);
+    }
+
+    // ── M15 Nexora_Deployment（第 7 次注册，2026-10-17）────────────────────
+
+    @Test
+    @DisplayName("⚠️ 普通成员对 deployment <u>恰好</u>只持有 deployment:view（**不得给前缀**）")
+    void 普通成员只持有部署的只读权限() {
+        Set<String> registered = registeredCodes();
+        IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                .findFirst()
+                .orElseThrow();
+
+        Set<String> deploymentPermissions =
+                BuiltInRoleProvisioner.resolvePermissions(member, registered).stream()
+                        .map(PermissionCode::value)
+                        .filter(code -> code.startsWith("deployment:"))
+                        .collect(Collectors.toSet());
+
+        // ⚠️⚠️ Nexora_Deployment/05-permission-matrix.md §2.1：
+        //    若写成 `"deployment:"` **前缀**，普通成员会默认获得
+        //    `deployment:config:manage`（**改部署脚本 = 在目标机执行任意命令**）、
+        //    `deployment:release:create` / `:approve` / `:operate`（**发起 + 审批 + 执行**）——
+        //    四眼与审批在权限层面**同时失效**，而且**不会报错**。
+        // 判据：断言**集合相等**而不是 `contains` —— 后者放得过「多了一个不该有的」。
+        assertThat(deploymentPermissions)
+                .as("TENANT_MEMBER 对 deployment 只能有 deployment:view")
+                .containsExactly("deployment:view");
+    }
+
+    @Test
+    @DisplayName("⚠️ deployment:* 的权限点<u>恰好</u>是那 5 个 + 高危恰好 4 个")
+    void 部署权限点恰好五个且高危四个() {
+        Set<String> deployment =
+                registeredCodes().stream()
+                        .filter(code -> code.startsWith("deployment:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(deployment)
+                .containsExactlyInAnyOrder(
+                        "deployment:view",
+                        "deployment:config:manage",
+                        "deployment:release:create",
+                        "deployment:release:approve",
+                        "deployment:release:operate");
+
+        // ⚠️ 高危标记漏了 → **高危不弹二次确认**；多标了 → 骚扰用户。
+        //    判据（05 §一）：view 之外的四个全部高危 —— 改配置 / 发起 / 审批 / 执行。
+        Set<String> highRisk =
+                IamPermissionCatalog.PERMISSION_POINTS.stream()
+                        .filter(IamPermissionCatalog.PermissionPoint::highRisk)
+                        .map(IamPermissionCatalog.PermissionPoint::code)
+                        .filter(code -> code.startsWith("deployment:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(highRisk)
+                .containsExactlyInAnyOrder(
+                        "deployment:config:manage",
+                        "deployment:release:create",
+                        "deployment:release:approve",
+                        "deployment:release:operate");
+    }
+
+    @Test
+    @DisplayName("⚠️ 不存在四段的 deployment:*（PermissionCode 最多三段）")
+    void 不存在四段的部署权限点() {
+        assertThat(registeredCodes())
+                .as("deployment 权限点最多 3 段")
+                .noneMatch(code -> code.startsWith("deployment:") && code.split(":").length > 3);
     }
 }
