@@ -1665,6 +1665,18 @@ Enable
 > `/deploy/environments`（环境）。M15 页面合计 **4 页**，侧栏 **3 项**
 > （详见 M15 `07-ui-pages.md` §一/§二）。
 
+## 制品
+
+- Artifacts
+- Artifact Detail
+- Repositories
+
+> ⚠️ **M16 补充（2026-10-19）**：本段为**新增** —— §34 原文只有 CI/CD 段里的一句
+> 「Git → Build → Artifact → Deploy」，**没有制品页面**（详见 `Nexora_Artifact/00-scope.md` §八）。
+> 路由：`/artifacts`（制品列表 + 登记）、`/artifacts/:id`（详情：下载 / 复制引用 / 核对字节 / 删除）、
+> `/artifacts/repositories`（仓库：类型 / 保留期 / 清理过期）。
+> ⚠️ **Docker/OCI 不自建 registry**（§26 的硬约束）：镜像只登记**坐标**，拉取与扫描用 Harbor。
+
 ## 监控
 
 - Overview
