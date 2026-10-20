@@ -193,3 +193,29 @@
 ⑧ 前端 3 页 + 3 菜单 + 4 个测试文件（1886–1890）
 ⑨ 真实 HTTP 冒烟（1891–1899）+ 清理
 ```
+
+---
+
+## 十、⚠️ 实现结果（2026-10-20，后端部分）
+
+| 层 | 用例数 | 结果 |
+|---|---|---|
+| 领域单测（`ChartAggregatorTest` 12 / `SqlParametersTest` 8） | **20** | 全绿 |
+| 架构守卫（`ReportArchitectureTest`） | **8** | 全绿（含「每条端点都有权限点」+「恰好 5 个审计动作」+「图表无 changeDataset」） |
+| 持久化集成（真库 `ReportRepositoryIntegrationTest`） | **10** | 全绿（jsonb 往返 / 部分唯一索引 / 乐观锁 0 行 / 条件删除 / 跨租户隔离 / **改 SQL 清空列快照**） |
+| IAM 权限守卫 | **29** | 全绿（member 14 → **15**；report 恰好 4 点 / 高危恰好 3） |
+| DDL「真插一条」 | **26** | 全绿 |
+
+⚠️ **实现期抓到 3 个真缺陷**（全部回写文档）：
+1. `02` §3.2 要求 `TABLE` 的度量为空，而 DDL 写「metrics 必须 1–5」→ **TABLE 图表永远插不进去**
+   → 改 `0–5` + 新增 `ck_report_chart_type_payload`（8 种全覆盖）；
+2. `ChartAggregator` 用 `List.copyOf` 做分组键 → **NPE**（它拒绝 null 元素），
+   而分组键里的 null 是合法值 → 改 `unmodifiableList`（用例 1843 抓到）；
+3. 集成测试用 `JdbcTemplate` 断言 → **看不到未提交写入**（`FlexTransactionManager` 下
+   jdbc 与 MyBatis 不共享连接，`MEMORY.md` 2.23）→ 断言一律走仓储读回。
+
+⚠️ **本轮仍未做**：
+- **前端 3 页**（`/reports`、`/reports/datasets`、`/reports/dashboards`）—— 设计在 `07`，实现未动；
+- **API 集成**（1875–1885）与**真实 HTTP 冒烟**（1891–1899）——
+  因此「校验 → 渲染 → 导出」这条链**只有单测覆盖**，没在真库真连上跑过；
+- ECharts 8 种渲染的视觉正确性（无浏览器 e2e）。
