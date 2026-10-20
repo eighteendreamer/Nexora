@@ -143,6 +143,15 @@ public class PipelineRunRepositoryImpl implements PipelineRunRepository {
     }
 
     @Override
+    public long countActiveByTenant(long tenantId) {
+        QueryWrapper query = QueryWrapper.create()
+                .from(CI_RUN_ENTITY)
+                .where(CI_RUN_ENTITY.TENANT_ID.eq(tenantId))
+                .and(CI_RUN_ENTITY.STATUS.in(RunStatus.PENDING.name(), RunStatus.RUNNING.name()));
+        return mapper.selectCountByQuery(query);
+    }
+
+    @Override
     public Optional<PipelineRun> findActiveByPipeline(long pipelineId) {
         QueryWrapper query = QueryWrapper.create()
                 .from(CI_RUN_ENTITY)

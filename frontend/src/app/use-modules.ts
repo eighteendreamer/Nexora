@@ -2,7 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/lib/api-client";
 
-import { resolveNavItems, type BackendModule, type ModuleNavItem } from "./module-registry";
+import {
+  filterNavItemsByPermission,
+  resolveNavItems,
+  type BackendModule,
+  type ModuleNavItem,
+} from "./module-registry";
+import { usePermission } from "./permissions/permission-context";
 
 /** 模块列表 queryKey。 */
 export const MODULES_QUERY_KEY = ["platform", "modules"] as const;
@@ -19,5 +25,11 @@ export function useModules(): { navItems: ModuleNavItem[]; isLoading: boolean } 
     staleTime: 5 * 60 * 1000,
   });
 
-  return { navItems: resolveNavItems(query.data), isLoading: query.isLoading };
+  // ⚠️ 两层过滤（O-52）：先按**模块启用**（resolveNavItems），再按**用户权限**。
+  //    第二层是 2026-10-20 才有的 —— 在此之前「无权限 → 菜单不显示」只是文档里的说法。
+  const permissions = usePermission().permissions;
+  return {
+    navItems: filterNavItemsByPermission(resolveNavItems(query.data), permissions),
+    isLoading: query.isLoading,
+  };
 }

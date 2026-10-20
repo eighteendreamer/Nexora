@@ -175,7 +175,23 @@ public class RunOrchestrationService {
         if (!pipeline.isTriggerable()) {
             throw new NexoraException(CiErrorCode.CI_PIPELINE_DISABLED, "该流水线已停用（先启用再触发）");
         }
-        // ③④ 并发闸门 + 落库（闸门冲突在仓储翻译成 CI_RUN_ALREADY_RUNNING）
+        // ③ 租户级并发帽（O-54 接线，2026-10-20）
+        //
+        // ⚠️ 与 D107 本体（uk_ci_run_active：同一 pipeline 至多 1 个活跃 run）**不是一回事**：
+        //    那是**正确性防线**，这是**资源帽**（防一个租户把执行线程吃光）。
+        // ⚠️ 计数与插入之间**有竞态**（两个请求同时看到 active = limit-1）—— 这是**有意的**：
+        //    资源帽允许偶尔多一个，不需要为它加锁或唯一索引（加了反而让正常提交互斥）。
+        //    真正必须「绝不多」的是 D107 本体，它由库层唯一索引保证。
+        int tenantLimit = settings.maxConcurrentRuns(tenantId);
+        long tenantActive = runRepository.countActiveByTenant(tenantId);
+        if (tenantActive >= tenantLimit) {
+            throw new NexoraException(
+                    CiErrorCode.CI_RUN_TENANT_LIMIT,
+                    "该租户已有 " + tenantActive + " 个运行中的 run（上限 " + tenantLimit
+                            + "）—— 等它们结束再提交");
+        }
+
+        // ④ 落库（闸门冲突在仓储翻译成 CI_RUN_ALREADY_RUNNING）
         PipelineRun run = new PipelineRun(
                 tenantId,
                 pipeline.id(),

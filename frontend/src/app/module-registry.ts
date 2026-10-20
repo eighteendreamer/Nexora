@@ -169,6 +169,93 @@ export function resolveNavItems(backendModules: BackendModule[] | undefined): Mo
 }
 
 /**
+ * 侧栏入口 → 打开它所需的**读权限点**（`O-52` 实现，2026-10-20）。
+ *
+ * ## ⚠️ 为什么是「路由 → 权限」的**集中映射**，而不是给每个 `navItem` 加字段
+ *
+ * 给 `ModuleNavItem` 加 `permission?` 要改 **13 个模块**的 `navItems`（25+ 处），
+ * 而漏一处就**静默失效**（那个菜单永远显示）。集中一张表让「漏」变成
+ * **一条测试就能发现的事**（`nav-permissions.test.ts` 断言「每个 navItem 都有映射」）。
+ *
+ * ## ⚠️ 没有映射的入口 → **始终显示**
+ *
+ * `/profile`（谁都能看自己的资料）与三个**未核实**权限点的 system 页
+ * （`feature-flags` / `custom-fields` / `themes`）刻意不映射 ——
+ * 猜错权限点会**把本该显示的菜单藏起来**，比「显示后 403」更糟。
+ * ⚠️ 这条边界登记在 `07` 的模块文档里。
+ */
+export const NAV_PERMISSIONS: Readonly<Record<string, string>> = {
+  "/artifacts": "artifact:view",
+  "/artifacts/repositories": "artifact:view",
+  "/audit/logs": "audit:log:view",
+  "/audit/login-logs": "audit:log:view",
+  "/audit/high-risk-logs": "audit:log:view",
+  "/audit/denied-logs": "audit:log:view",
+  "/audit/platform": "audit:platform:view",
+  "/audit/archives": "audit:log:view",
+  "/ci": "ci:pipeline:view",
+  "/ci/runs": "ci:pipeline:view",
+  "/ci/repositories": "ci:pipeline:view",
+  "/ci/runners": "ci:pipeline:view",
+  "/ci/variables": "ci:pipeline:view",
+  "/ci/secrets": "ci:pipeline:view",
+  "/database": "database:connection:view",
+  "/database/schema": "database:connection:view",
+  "/database/query": "database:connection:view",
+  "/database/history": "database:connection:view",
+  "/deploy": "deployment:view",
+  "/deploy/targets": "deployment:view",
+  "/deploy/environments": "deployment:view",
+  "/system/iam/users": "iam:user:view",
+  "/system/iam/roles": "iam:role:view",
+  "/logs": "log:view",
+  "/logs/sources": "log:view",
+  "/logs/rules": "log:view",
+  "/monitor": "monitor:view",
+  "/monitor/containers": "monitor:view",
+  "/monitor/applications": "monitor:view",
+  "/monitor/alerts": "monitor:view",
+  "/monitor/rules": "monitor:view",
+  "/system/notifications": "notification:view",
+  "/organizations": "organization:view",
+  "/projects": "project:view",
+  "/reports": "report:view",
+  "/reports/datasets": "report:view",
+  "/reports/dashboards": "report:view",
+  "/requirements": "requirement:view",
+  "/resources": "resource:view",
+  "/resources/applications": "resource:view",
+  "/servers": "server:view",
+  "/system/menus": "system:menu:view",
+  "/system/modules": "system:module:view",
+  "/system/configs": "system:config:view",
+  "/system/dictionaries": "system:dictionary:view",
+  "/tasks": "task:view",
+  "/system/tenants": "tenant:view",
+  "/testcases": "testcase:view",
+};
+
+/**
+ * 按用户权限过滤侧栏项（`O-52`）。
+ *
+ * ⚠️ 语义：**没有映射 → 显示**（见 {@link NAV_PERMISSIONS} 的边界说明）。
+ * ⚠️ 这只是**体验优化**：真正的拦截是页面级 `RequirePermission` + 后端 `@RequiresPermission`。
+ *
+ * @param items       候选入口（已按模块启用过滤）
+ * @param permissions 当前用户的权限集合
+ * @returns 用户有权打开的入口
+ */
+export function filterNavItemsByPermission(
+  items: ModuleNavItem[],
+  permissions: ReadonlySet<string>,
+): ModuleNavItem[] {
+  return items.filter((item) => {
+    const required = NAV_PERMISSIONS[item.to];
+    return required === undefined || permissions.has(required);
+  });
+}
+
+/**
  * 计算最终生效的项目内 Tab。
  *
  * 与 {@link resolveNavItems} **完全同构**（收集 → 过滤 → 排序 → 摊平），

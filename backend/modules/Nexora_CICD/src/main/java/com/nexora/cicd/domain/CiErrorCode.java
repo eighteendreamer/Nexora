@@ -74,6 +74,16 @@ public enum CiErrorCode implements NexoraError {
      */
     CI_RUN_ALREADY_RUNNING(
             "CI_RUN_ALREADY_RUNNING", "该流水线已有运行中的 run", HttpStatus.CONFLICT),
+    /**
+     * 该租户的活跃 run 已达上限（{@code O-54} 接线，2026-10-20）。
+     *
+     * <p>⚠️ 与 {@link #CI_RUN_ALREADY_RUNNING} **不是一回事**：那个是「同一条流水线只能有一个」，
+     * 这个是「整个租户最多 N 个」—— 前者是正确性防线，后者是**资源帽**。
+     */
+    CI_RUN_TENANT_LIMIT(
+            "CI_RUN_TENANT_LIMIT",
+            "该租户的运行数已达上限（等正在跑的结束，或调高 nexora.cicd.run.max-concurrent-per-tenant）",
+            HttpStatus.CONFLICT),
     /** 对**终态** run 的非法动作（取消已完成 / 重试语义走新 run —— 不是本码）。 */
     CI_RUN_ALREADY_FINISHED(
             "CI_RUN_ALREADY_FINISHED", "该运行已结束（重试请新建运行）", HttpStatus.CONFLICT),

@@ -80,6 +80,18 @@ public interface PipelineRunRepository {
     Optional<PipelineRun> findLatestByPipeline(long tenantId, long pipelineId);
 
     /**
+     * 该租户**活跃** run 的个数（PENDING / RUNNING）—— 租户级并发帽的读侧
+     * （{@code O-54} 接线，2026-10-20）。
+     *
+     * <p>⚠️ 与 {@code uk_ci_run_active}（同一 pipeline 至多 1 个活跃 run）**不是一回事**：
+     * 那个是**正确性防线**（fail-safe），这个是**资源帽**（防止一个租户把执行线程吃光）。
+     *
+     * @param tenantId 租户
+     * @return 活跃 run 数
+     */
+    long countActiveByTenant(long tenantId);
+
+    /**
      * 流水线的**活跃** run（并发闸门的诊断与重试前的检查用）。
      *
      * @param pipelineId 流水线
