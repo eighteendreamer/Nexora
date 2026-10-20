@@ -9,6 +9,7 @@
  * 而不是「执行中，请稍候」这种让人以为「再等等就能停」的话。
  */
 
+import { formatAbsoluteTime } from "@/lib/time-format";
 import type { DeployStage, ProtectionLevel, ReleaseStatus, StepStatus } from "../types";
 
 /** 发布列表的自动刷新间隔（`RUNNING` 时 —— 部署阶段比 CI 慢，5 秒足够）。 */
@@ -210,82 +211,16 @@ export function describeHealthCheck(
 }
 
 /**
- * 相对时间（与 M13/M14 同形 —— ⚠️ 见 `ROADMAP` TD-18）。
- *
- * @param iso ISO 时间（null → `—`）
- * @param now 当前时间（测试注入）
- * @returns 文案
- */
-export function formatRelativeTime(iso: string | null, now: Date = new Date()): string {
-  if (iso === null) {
-    return "—";
-  }
-  const millis = now.getTime() - new Date(iso).getTime();
-  const seconds = Math.round(millis / 1000);
-  if (seconds < 0) {
-    return formatDeployTime(iso);
-  }
-  if (seconds < 60) {
-    return "刚刚";
-  }
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) {
-    return `${minutes} 分钟前`;
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours} 小时前`;
-  }
-  const days = Math.floor(hours / 24);
-  if (days < 30) {
-    return `${days} 天前`;
-  }
-  return formatDeployTime(iso);
-}
-
-/**
  * 绝对时间（`zh-CN`，24 小时制 —— 与平台其余模块一致）。
  *
  * @param iso ISO 时间（null → `—`）
  * @returns 文案
  */
-export function formatDeployTime(iso: string | null): string {
-  if (iso === null) {
-    return "—";
-  }
-  return new Date(iso).toLocaleString("zh-CN", { hour12: false });
-}
+// ⚠️ 相对时间 / 耗时已上提到 `@/lib/time-format`（ROADMAP TD-18，M16 交付时结清）。
+export { formatDuration, formatRelativeTime } from "@/lib/time-format";
 
-/**
- * 耗时（`12s` / `3m 5s` / `1h 2m`）。
- *
- * @param startedAt 开始（null → `—`）
- * @param finishedAt 结束（null = 还在跑 → 用 now）
- * @param now 当前时间（测试注入）
- * @returns 文案
- */
-export function formatDuration(
-  startedAt: string | null,
-  finishedAt: string | null,
-  now: Date = new Date(),
-): string {
-  if (startedAt === null) {
-    return "—";
-  }
-  const start = new Date(startedAt).getTime();
-  const end = finishedAt === null ? now.getTime() : new Date(finishedAt).getTime();
-  const seconds = Math.max(0, Math.round((end - start) / 1000));
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-  if (seconds < 3600) {
-    const minutes = Math.floor(seconds / 60);
-    const rest = seconds % 60;
-    return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
-  }
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+export function formatDeployTime(iso: string | null): string {
+  return formatAbsoluteTime(iso);
 }
 
 /**

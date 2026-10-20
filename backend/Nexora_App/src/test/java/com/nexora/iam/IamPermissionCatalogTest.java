@@ -385,8 +385,8 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 13 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
-    void 普通成员持有恰好那13个权限() {
+    @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 14 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
+    void 普通成员持有恰好那14个权限() {
         IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
                 .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
                 .findFirst()
@@ -410,8 +410,9 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
         //   这正是目的：让「改成员默认权限」成为刻意动作，而不是顺手一行。
         // ⚠️ 2026-10-13（M14 交付时）11 → **12**：新增 `ci:pipeline:view`（唯一新增项）。
         // ⚠️ 2026-10-17（M15 设计期注册时）12 → **13**：新增 `deployment:view`（唯一新增项）。
+        // ⚠️ 2026-10-19（M16 注册时）13 → **14**：新增 `artifact:view`（唯一新增项）。
         assertThat(held)
-                .as("TENANT_MEMBER 的默认权限集恰好是这 13 个")
+                .as("TENANT_MEMBER 的默认权限集恰好是这 14 个")
                 .containsExactlyInAnyOrder(
                         "project:view",
                         "project:member:view",
@@ -425,7 +426,8 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                         "monitor:view",
                         "log:view",
                         "ci:pipeline:view",
-                        "deployment:view");
+                        "deployment:view",
+                        "artifact:view");
     }
 
     @Test
@@ -501,7 +503,12 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                             //    M15 的 05-permission-matrix.md §2.2：
                             //    部署是租户的运维能力（改生产），企业级角色（HR/行政）一条都不给。
                             //    ⚠️ 这已是**第七次**（M11/M12/M19/M13/M17/M14 之后的同一坑）。
-                            || code.startsWith("deployment:"));
+                            || code.startsWith("deployment:")
+                            // ⚠️ 2026-10-19（M16 注册时）补上 **`artifact:`** ——
+                            //    M16 的 05-permission-matrix.md §2.3：
+                            //    制品是租户的工程资产（研发视角），企业级角色（HR/行政）一条都不给。
+                            //    ⚠️ 这已是**第八次**（M11/M12/M19/M13/M17/M14/M15 之后的同一坑）。
+                            || code.startsWith("artifact:"));
         }
     }
 
@@ -675,5 +682,69 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
         assertThat(registeredCodes())
                 .as("deployment 权限点最多 3 段")
                 .noneMatch(code -> code.startsWith("deployment:") && code.split(":").length > 3);
+    }
+
+    // ── M16 Nexora_Artifact（第 8 次注册，2026-10-19）────────────────────
+
+    @Test
+    @DisplayName("⚠️ 普通成员对 artifact <u>恰好</u>只持有 artifact:view（**不得给前缀**）")
+    void 普通成员只持有制品的只读权限() {
+        Set<String> registered = registeredCodes();
+        IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
+                .findFirst()
+                .orElseThrow();
+
+        Set<String> artifactPermissions =
+                BuiltInRoleProvisioner.resolvePermissions(member, registered).stream()
+                        .map(PermissionCode::value)
+                        .filter(code -> code.startsWith("artifact:"))
+                        .collect(Collectors.toSet());
+
+        // ⚠️⚠️ Nexora_Artifact/05-permission-matrix.md §2.1：
+        //    若写成 `"artifact:"` **前缀**，普通成员会默认获得
+        //    `artifact:manage`（登记 = 让别人下载到「不是我们构建的东西」）、
+        //    `artifact:download`（外带字节）、`artifact:purge`（**批量删历史，不可逆**）。
+        // 判据：断言**集合相等**而不是 `contains` —— 后者放得过「多了一个不该有的」。
+        assertThat(artifactPermissions)
+                .as("TENANT_MEMBER 对 artifact 只能有 artifact:view")
+                .containsExactly("artifact:view");
+    }
+
+    @Test
+    @DisplayName("⚠️ artifact:* 的权限点<u>恰好</u>是那 4 个 + 高危恰好 3 个")
+    void 制品权限点恰好四个且高危三个() {
+        Set<String> artifact =
+                registeredCodes().stream()
+                        .filter(code -> code.startsWith("artifact:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(artifact)
+                .containsExactlyInAnyOrder(
+                        "artifact:view",
+                        "artifact:manage",
+                        "artifact:download",
+                        "artifact:purge");
+
+        // ⚠️ 高危标记漏了 → **高危不弹二次确认**；多标了 → 骚扰用户。
+        //    判据（05 §一）：view 之外的三个全部高危。
+        Set<String> highRisk =
+                IamPermissionCatalog.PERMISSION_POINTS.stream()
+                        .filter(IamPermissionCatalog.PermissionPoint::highRisk)
+                        .map(IamPermissionCatalog.PermissionPoint::code)
+                        .filter(code -> code.startsWith("artifact:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(highRisk)
+                .containsExactlyInAnyOrder(
+                        "artifact:manage", "artifact:download", "artifact:purge");
+    }
+
+    @Test
+    @DisplayName("⚠️ 不存在四段的 artifact:*（PermissionCode 最多三段）")
+    void 不存在四段的制品权限点() {
+        assertThat(registeredCodes())
+                .as("artifact 权限点最多 3 段")
+                .noneMatch(code -> code.startsWith("artifact:") && code.split(":").length > 3);
     }
 }

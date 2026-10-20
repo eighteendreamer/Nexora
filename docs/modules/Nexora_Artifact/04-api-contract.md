@@ -40,7 +40,7 @@
 | 4 | GET | `/artifact/artifacts?repositoryId=&kind=&status=&expired=&sourceRunId=&q=&page=&pageSize=` | `artifact:view` | | 分页（租户 + `created_at DESC`）；`q` 模糊匹配 `version` |
 | 5 | POST | `/artifact/artifacts` | `artifact:manage` | **是** | **登记**（`201`）；⚠️ 三段式的第三段（§3.1） |
 | 6 | GET | `/artifact/artifacts/{id}` | `artifact:view` | | 详情（含 `storageKey` / 坐标 / 校验和） |
-| 7 | DELETE | `/artifact/artifacts/{id}?confirmed=` | `artifact:manage` | **是** | 软删记录 + 删存储对象（⚠️ 顺序见 `02` §3.5） |
+| 7 | DELETE | `/artifact/artifacts/{id}?confirmed=` | `artifact:manage` | **是** | 软删记录（⚠️ **不删字节** —— `02` §3.6 的实现期修正） |
 | 8 | GET | `/artifact/artifacts/{id}/download` | **`artifact:download`** | | 签发下载跳转（§3.4） |
 | 9 | GET | `/artifact/artifacts/{id}/reference` | `artifact:view` | | 规范 `artifactRef`（§3.5） |
 | 10 | POST | `/artifact/artifacts/{id}/verify` | `artifact:view` | | **重新核对**存储快照（字节还在吗 —— §3.6） |
@@ -55,8 +55,12 @@
 |---|---|---|---|---|---|
 | 11 | POST | `/artifact/artifacts/purge?repositoryId=&confirmed=` | **`artifact:purge`** | **是** | **批量清理过期**（⚠️ 不可逆；`repositoryId` 可空 = 全部仓库） |
 
-⚠️ **返回 `{purged: n, failed: m}`** —— 部分失败**不报错**（每个失败单独记 WARN + 审计），
-因为「删了 9 个、第 10 个存储报错」不该让用户以为一个都没删。
+⚠️ **返回 `{purged: n, failed: m, bytesRetained: true, hint}`** —— 部分失败**不报错**
+（每个失败单独记 WARN + 审计），因为「删了 9 个、第 10 个报错」不该让用户以为一个都没删。
+⚠️ **`bytesRetained` 恒为 `true`**：本模块**只删登记记录，不删字节**（`02` §3.6 的实现期修正）。
+⚠️ **单次最多 200 条**（`ArtifactCommandService.PURGE_BATCH_LIMIT`）——
+不「一次删光」：单请求删 10 万条会让连接占满，且中途失败时用户无法判断删到哪了；
+分批发让「再点一次」成为自然的重试。
 ⚠️ **没有可清理的 → `200 {purged:0}`**（`02` §六：「正常但没数据」不是错误码）。
 
 ### 2.4 限额（1 条）
@@ -142,8 +146,15 @@
 代理要处理大文件流 / 断点续传 / 超时，而 M19 已经做完了；本模块代理等于**第二条下载路径**
 （而两条路径必然有一条漏掉权限检查）。
 
-⚠️ **`OCI` 的 `downloadUrl` 是「拼出来的 Harbor 页面地址」** —— 由**配置的 registry 基址** + 坐标拼成，
-**不保证**该 Harbor 实例真的可达（`00` §六 #1）。⚠️ 若未配置基址 → `downloadUrl: null` + `hint` 说明。
+⚠️⚠️ **实现期修正（2026-10-20）：`OCI` 的 `downloadUrl` 也是 `null`**。
+设计稿原写「按配置的 registry 基址拼 Harbor 页面地址」，实现时否掉了，两条理由：
+1. **没有权威路由来源**：Harbor 的 `/harbor/projects/<段>` 里那一段**既可能是 project 名字、
+   也可能是 project id**（取决于版本与 API）—— 拼错了就是让用户点到一个 404，
+   而「点到 404」比「给一条 docker pull 命令」更糟；
+2. **「registry 基址」会是第 4 个配置键**，而 `02` §七 定的是**恰好 3 个**
+   （`MEMORY.md`：不登记「不打算接线」的键）。
+→ 改为只给**精确可推导**的 `pullReference`（由坐标逐字拼成，不可能错）+ `hint`（`docker pull …`）。
+⚠️ 该 Harbor 实例是否可达仍**不保证**（`00` §六 #1）—— 本平台不持有 Harbor 凭据。
 
 ⚠️ **本端点写一条审计**（`ARTIFACT_DOWNLOAD_ISSUED`）—— 「谁要了哪个制品」是合规材料
 （与 M19 的 `storage.download` 分工：那里记「哪个对象被签发」，这里记「哪个**制品**被要」）。

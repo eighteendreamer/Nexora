@@ -158,7 +158,7 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 |---|---|---|
 | 第一批 | **M19 Storage**、**M20 Notification** | **被其它模块依赖**（附件、告警都要它们）。先做，后续模块才能接上真实实现而非占位。<br>✅ **M19 已完成**（设计 9 份 + 后端全链：迁移/领域/持久化/api/应用/控制器/架构测试/S3 适配器/分片/权限点 + M07/M08/M09 对接；**真实 provider 集成测试**打本机 rustfs 端点）—— 排序的**实测依据**见 `OPEN-DECISIONS.md` **O-44**（M07/M08/M09 共 **68 个文件**的附件功能全不可用）<br>✅ **M20 已完成**（2026-10-10）—— 设计 9 份（2026-10-09）+ SMTP 桩判定实验（GreenMail 2.1.3 在 Boot 4 下可用）+ **后端全链**（96 主文件 / 19 测试文件 / 290 单测）+ **前端全链**（20 文件 / 40 测试）+ **真实浏览器联调通过**（见 `INTEGRATION-CHECK-M20.md`）<br>⚠️ **唯一阻塞项**：`credential_ref` 的存储 —— 平台没有「按名字取密钥」的库，而 SMTP 适配器见到它就 fail-closed ⇒ **EMAIL/WEBHOOK 的真实投递发不出去**（已登记，**待拍板**） |
 | 第二批 | M12 Monitor、M13 Log、M17 Database | 观测与数据访问，互相独立<br>✅ **M12 的设计已完成**（2026-10-11）—— 9 份文档（`docs/modules/Nexora_Monitor/`，`00`–`09`，共 ~3 000 行），其中 **`03` 的 5 张表 DDL 已在临时 schema 实测 27 条插入**、**2 个判定实验已做**（`disk_json`/`net_json` 的形状；M10 从未跑过心跳）。⚠️ **开工前仍有 8 条待拍板**（其中 **D5 容器监控的来源**是硬阻塞）—— 见 `Nexora_Monitor/00-scope.md` §十。<br>⚠️ **顺带结清 `TD-1` / `TD-3` / `TD-12`**，并**扩了 M10 的采集**（`V1004`：补齐 §22 要求的 IO / Packet / TCP / Process 四项）<br>✅ **2026-10-12：实现已开工** —— 领域层（15 个指标 / 3 个聚合 / 4 个领域服务 / 3 个端口 / 5 个仓储）、**迁移 `V1200` 已由 Flyway <u>真</u>跑过**（`observability` 5 张表；**28 项「真插一条」实测 0 项不符**）、聚合服务（三档 + 回看补算 + 加权卷）；**99 个单测全绿**。<br>⚠️ **尚未开始**：适配器（persistence / metric / probe / alert）、控制器与 DTO、**M03 的四处权限注册**、前端 6 个页面、架构与守卫测试。<br>⚠️⚠️ **实现阶段推翻了设计稿一处结论**（`ck_rollup_empty_bucket` 双向→**单向**，`03` §3.1 已回写），并**新登记 5 条待确认**（`00-scope` §9.1）；**D5（容器监控来源）仍是硬阻塞** |
-| 第三批 | M14 CI/CD、M15 Deployment、M16 Artifact | 部署域，M14 依赖 M10/M11（目标机）<br>✅ **M14 的设计已完成**（2026-10-13）—— 见下方 M14 块；⚠️ 实现开工前有 4 条前提（M03 注册 / `04` 回写 / TD-15 / e2e 目标机密钥）<br>✅ **M15 的设计已完成**（2026-10-17）—— 见下方 M15 块<br>✅ **M15 已实现并交付**（2026-10-19）：后端 18 端点 + 前端 4 页；3 条前提全部结清（M03 第 7 次注册 / `TD-16` + `TD-17` 上提 / `§34` 回写）<br>✅ **M16 的设计已完成**（2026-10-19）—— 见下方 M16 块；⚠️ 实现开工前有 2 条前提（M03 第 8 次注册 / `§34` 回写**已做**） |
+| 第三批 | M14 CI/CD、M15 Deployment、M16 Artifact | 部署域，M14 依赖 M10/M11（目标机）<br>✅ **M14 的设计已完成**（2026-10-13）—— 见下方 M14 块；⚠️ 实现开工前有 4 条前提（M03 注册 / `04` 回写 / TD-15 / e2e 目标机密钥）<br>✅ **M15 的设计已完成**（2026-10-17）—— 见下方 M15 块<br>✅ **M15 已实现并交付**（2026-10-19）：后端 18 端点 + 前端 4 页；3 条前提全部结清（M03 第 7 次注册 / `TD-16` + `TD-17` 上提 / `§34` 回写）<br>✅ **M16 的设计已完成**（2026-10-19）—— 见下方 M16 块<br>✅ **M16 已实现并交付**（2026-10-20）：后端 12 端点 + 前端 3 页；2 条前提全部结清（M03 第 8 次注册 / `§34` 回写）；`TD-18` 一并结清 |
 | 第四批 | M18 Report | **依赖 M17 Database**（Dataset 取数） |
 
 > **注意**：这是**对开发顺序的细化而非改变** —— AGENTS.md 第 13 步原文就是
@@ -280,6 +280,27 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 > - 新登记：暂无（若实现期发现新债，按 TD-19 起编）。⚠️ **开工前提**：M03 第 8 次四处注册
 >   （4 点 / 3 高危 / member 恰好 14）→ 实现（`09` §九 的顺序）。
 
+> **M16 实现（2026-10-20 更新）**：✅ **后端 + 前端已交付**（含 3 处实现期发现 + 1 笔技术债结清）。
+> - **后端**：2 表（`V1600`）/ 2 聚合 / 20 错误码 / **2 态**状态机（过期是派生值）/ 12 端点 / 5 个审计动作；
+>   ⚠️ **实现期发现 3 处设计缺陷并已回写**：① 单文件上限键的**默认值读不出来**
+>   （`nexora.artifact.file.max-size-bytes = 2147483648`，而 M04 只有 `findInt`，
+>   `Integer.MAX_VALUE` **比 2 GiB 小 1**）→ 单位改为 **MiB**（`02` §七）；
+>   ② `04` §3.4 的 OCI `downloadUrl` 是**猜的**（Harbor 的 project 段既可能是名字也可能是 id，
+>   且「registry 基址」会是第 4 个配置键）→ 恒 `null` + 精确的 `docker pull` 命令（`04` §3.4）；
+>   ③ `02` §3.5 的「删存储对象」**做不到**（M19 门面没有删除方法；若加「按 key 删」，
+>   `artifact:manage` 就能绕过 `storage:delete` = 跨模块提权）→ 只删登记记录 + 显式告知
+>   「字节仍在」（`02` §3.6）。
+> - **前端**：3 页（`/artifacts`、`/artifacts/:id`、`/artifacts/repositories`）+ 2 菜单项 +
+>   `ArtifactTypeBadge` + 3 份 lib；⚠️ 文件类登记**复用 M19 的 `FileDropzone`**（不自己实现上传），
+>   并在对话框里**明说 8 MiB 上限**（M19 分片未接通）。
+> - **验证**：模块单测 27 + 架构守卫 9 + **持久化集成 8**（真库：部分唯一索引的软删释放 /
+>   条件更新 0 行 / **过期窗口按各仓库保留期** / 大小写不敏感搜索 / 乐观锁 0 行）+ IAM 29；
+>   前端 22 + 全量 589（O-33 文案守卫已纳入 M16 的 19 条差异）。
+> - ✅ **`TD-18` 结清**（前端时间格式化第 4 份 → 上提 `@/lib/time-format`，M14/M15 改为重新导出）。
+> ⚠️ **未做（如实登记）**：① **真 S3 端到端冒烟**未跑（需真实上传 + M19 分片；
+> 本轮只做到「真库 + 真 SQL」）；② `ARTIFACT_STORAGE_UNAVAILABLE`（502）的运行时路径只有单测
+> （需要「禁用 M19 启动一次」）；③ OCI digest 真实性不核对（无 Harbor 凭据 —— `00` §六 #1）。
+
 ### 4.3 最后：P3（M21–M23）
 
 M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
@@ -368,7 +389,7 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 | ~~**TD-15**~~ | ~~**前端代码编辑器（等宽 + 行号栏）**~~ | ✅ **已解决（2026-10-14，M14 实现期）：1 份** —— `frontend/src/components/code-editor/`（`code-editor.tsx` + `code-editor.test.tsx` 7 例） | ① M17 `QueryPage` 的内联写法**已删除**，改为 `<CodeEditor minHeight={160} />`（**行为一字不变**）；② M14 的 YAML 编辑器用同一个组件（`minHeight={480}`，只读档走 `disabled`） | ⚠️ **原状**：M17 一份（`QueryPage` 137 行行号栏 / 146 行 `spellCheck`），M14 即将写第二份。✅ **处置（已执行）**：上提到 `@/components/code-editor/` —— **共享形状不共享取值**（`minHeight` / `placeholder` / `disabled` / `id` / `ariaLabel` 由调用方给）；⚠️ **顺手修掉既有缺陷**：行号栏现在随 textarea 滚动同步（`transform: translateY(-scrollTop)`；原写法不监听滚动 → 长文滚动后行号错位）。⚠️ **守卫**（`frontend/src/guard/code-editor-single-home.test.ts`，3 例）：① 全仓除共享层外不得出现「`select-none` 与 `font-mono` 同行」或 `spellCheck`（**先滤注释行**）；② 共享层必须真的含这两个形状（防「两边都空」假绿）；③ 扫描范围非空守卫。⚠️ **红验证已做**：临时加一份 `Probe.tsx` → 两条 offenders 精确命中 → 复原。⚠️ 盲区如实登记：换一种类组合自造行号栏（`font-mono` 写进 style / 用 `tabular-nums`）扫不到 —— 「守卫覆盖的是它扫的那些文件，不是它针对的那类缺陷」 |
 | ~~**TD-16**~~ | ~~**命令组装（export 前缀 + POSIX 单引号转义 + 键排序）**~~ | ✅ **已解决（2026-10-18，M15 实现期）：1 份** —— `backend/Nexora_Core/src/main/java/com/nexora/core/common/command/CommandScript.java`（`appendExports` + `quote` 两个静态纯函数 + 7 例测试） | ① M14 的 `CommandAssembler` 改为**纯委托**（行为一字不变：先 VAR 组再 SECRET 组，**不合并排序** —— `CommandAssemblerTest` 的 7 例精确命令断言全绿）；② M15 用同一份（前缀 `NX_` + 后缀 `RELEASE_VERSION` / `RELEASE_ARTIFACT` / `DEPLOY_PATH` / `ROLLBACK_TO` —— 文本与 `04` §3.5 逐字一致）；⚠️ 验收：Core 7 例 + M14 7 例 + M15 `DeployScriptBuilderTest` 7 例（含单引号 / `;` 转义）全绿 |
 | ~~**TD-17**~~ | ~~**UTF-8 字节截断（不切断字符）**~~ | ✅ **已解决（2026-10-18，M15 实现期）：1 份** —— `backend/Nexora_Core/src/main/java/com/nexora/core/common/text/Utf8Text.java`（+ 6 例测试） | ⚠️ **M15 写执行器时发现**：M14 的 `LogSanitizer.truncateUtf8`（单段日志上限）与 M15 的部署阶段输出上限是**同一形状**（字节口径 + 不切代理对）。按「趁第 2 份还没写出来时上提」：① 上提 `Utf8Text.truncate`；② M14 的 `truncateUtf8` 改为**纯委托**（行为一字不变 —— M14 的日志测试全绿）；③ M15 直接用。⚠️ 为什么必须上提：按 `String.length()`（char）截断会**超字节上限**；按字节硬切会把一个汉字切成半个 → 产出**非法 UTF-8**（落库报错或变 `?`）。 |
-| **TD-18** | **前端时间格式化（相对时间 / 绝对时间 / 耗时）** | **3 份**（M13 `log-display` / M14 `ci-display` / **M15 `deploy-display`**） | `frontend/src/modules/{log, cicd, deployment}/lib/*-display.ts` | ⚠️ **如实登记：本轮<u>未</u>上提**。按 TD-12/13/15/16/17 的同一手法，第 3 份出现时就该抽到 `frontend/src/lib/time-format.ts`；但本轮已经在同一交付里做了 **两次**跨模块上提（TD-16 后端 / TD-17 后端），再叠一次前端跨模块重构会让这次改动难以评审（且 M13/M14 的既有测试可能因行为差异变红，需要逐条核对）。**下一步优先结清**：抽 `@/lib/time-format`（`formatRelativeTime` / `formatAbsoluteTime` / `formatDuration`），三个模块改为委托，各自测试保持全绿。⚠️ 风险提示：三份实现的「未来时间回落绝对时间」与「null → `—`」行为必须逐字对齐后再合并。 |
+| ~~**TD-18**~~ | ~~**前端时间格式化（相对时间 / 绝对时间 / 耗时）**~~ | ✅ **已解决（2026-10-20，M16 实现期）：1 份** —— `frontend/src/lib/time-format.ts`（`formatRelativeTime` / `formatAbsoluteTime` / `formatDuration`） | ⚠️ **M16 是第 4 个需要它的模块**（M13 日志 / M14 CI / M15 部署之后）—— 再抄一份就是第 4 份实现。做法：① 上提三个纯函数（**行为逐字保持**：未来时间回落绝对时间 / `null` → `—` / 负数夹到 0）；② M14 的 `ci-display` 与 M15 的 `deploy-display` 改为**重新导出**共享实现（消费方 `RunsPage` 等与既有测试**一字不改**）；③ M16 直接 import。⚠️ 验收：M13/M14/M15 前端测试 **83 例全绿**（改前改后同一批）+ 全量 **589 例全绿**。⚠️ M13 的 `log-display` 的 `formatLogTime`（带毫秒）/ `formatShortTime`（到分钟）**形状不同**，本轮**不动**（它们不是同一个函数，合并会改变日志页的显示精度）。 |
 
 > **★ 为什么建议「P1 收尾」而不是「现在就做」**：
 > P1 的模块（M01–M09）交付完成后，**「不改其它模块的文件」这条硬约束的最自然的解除时点就到了**

@@ -224,7 +224,22 @@ public final class IamPermissionCatalog {
                     new PermissionPoint(
                             "deployment:release:approve", "审批 / 拒绝发布（受保护环境必需，且不能自批）", true),
                     new PermissionPoint(
-                            "deployment:release:operate", "开始执行 / 取消发布（取消只在执行前）", true));
+                            "deployment:release:operate", "开始执行 / 取消发布（取消只在执行前）", true),
+                    // ── M16 Nexora_Artifact（**第 8 次**注册，2026-10-19）─────────────
+                    // ⚠️ 4 个点 / 3 个高危。论证见
+                    //   `Nexora_Artifact/05-permission-matrix.md` §一。
+                    new PermissionPoint(
+                            "artifact:view",
+                            "查看制品仓库 / 制品元数据 / 校验和 / 限额",
+                            false),
+                    new PermissionPoint(
+                            "artifact:manage",
+                            "建改仓库、登记与删除制品（登记 = 让别人下载到「不是我们构建的东西」）",
+                            true),
+                    new PermissionPoint(
+                            "artifact:download", "签发制品下载跳转（外带字节，与「看清单」是两个危险面）", true),
+                    new PermissionPoint(
+                            "artifact:purge", "批量清理过期制品（不可逆 —— 字节真的没了）", true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -300,7 +315,12 @@ public final class IamPermissionCatalog {
                     // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
                     //   只表现为「租户所有者/管理员进不去部署页、所有接口 403」，且无从排查。
                     // ⚠️ 这是**第七次**。部署是**运维域**（发布变更），与 ci:（研发过程）并列而不重叠。
-                    "deployment:");
+                    "deployment:",
+                    // M16 Nexora_Artifact 交付时新增（Nexora_Artifact/05-permission-matrix.md §三 第 2 处）：
+                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去制品页、所有接口 403」，且无从排查。
+                    // ⚠️ 这是**第八次**。
+                    "artifact:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -508,7 +528,15 @@ public final class IamPermissionCatalog {
                                     // 给前缀会让普通成员默认获得「改部署脚本 + 发起发布 + 审批 + 执行」，
                                     // 后果与 M10 的「对生产机执行任意命令」同级（部署脚本就是任意命令）。
                                     // 论证见 Nexora_Deployment/05-permission-matrix.md §2.1。
-                                    "deployment:view"),
+                                    "deployment:view",
+                                    // M16 Nexora_Artifact 交付时新增：
+                                    // ⚠️⚠️ **只给 artifact:view** —— **绝不能给 "artifact:" 前缀**
+                                    //   （给前缀 = 成员默认获得「登记 + 下载 + 批量清理」）。
+                                    // ⚠️ **刻意不给 artifact:download**：下载是**两道门**
+                                    //   （本模块 + M19 的 storage:download），而成员**没有**后者
+                                    //   → 给了只会得到一个「点了就 403」的按钮。
+                                    //   论证见 Nexora_Artifact/05-permission-matrix.md §2.1。
+                                    "artifact:view"),
                             List.of()),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",

@@ -51,6 +51,7 @@ import { describe, expect, it } from "vitest";
 import { DATABASE_ERROR_MESSAGES } from "@/modules/database/lib/database-error-messages";
 import { CI_ERROR_MESSAGES } from "@/modules/cicd/lib/ci-error-messages";
 import { DEPLOY_ERROR_MESSAGES } from "@/modules/deployment/lib/deploy-error-messages";
+import { ARTIFACT_ERROR_MESSAGES } from "@/modules/artifact/lib/artifact-error-messages";
 import { LOG_ERROR_MESSAGES } from "@/modules/log/lib/log-error-messages";
 import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
 import { REQUIREMENT_ERROR_MESSAGES } from "@/modules/requirement/types";
@@ -69,6 +70,7 @@ const MODULE_PREFIXES = [
   "DATABASE_",
   "CI_",
   "DEPLOY_",
+  "ARTIFACT_",
 ];
 
 /** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
@@ -82,6 +84,7 @@ const BACKEND_ENUMS = [
   "backend/modules/Nexora_Database/src/main/java/com/nexora/database/domain/DatabaseErrorCode.java",
   "backend/modules/Nexora_CICD/src/main/java/com/nexora/cicd/domain/CiErrorCode.java",
   "backend/modules/Nexora_Deployment/src/main/java/com/nexora/deployment/domain/DeployErrorCode.java",
+  "backend/modules/Nexora_Artifact/src/main/java/com/nexora/artifact/domain/ArtifactErrorCode.java",
 ];
 
 /**
@@ -137,6 +140,7 @@ function collectFrontendMessages(): Map<string, string> {
     DATABASE_ERROR_MESSAGES,
     CI_ERROR_MESSAGES,
     DEPLOY_ERROR_MESSAGES,
+    ARTIFACT_ERROR_MESSAGES,
   ];
   for (const source of sources) {
     for (const [code, message] of Object.entries(source)) {
@@ -758,6 +762,87 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
   DEPLOY_EXECUTOR_UNAVAILABLE: [
     "执行通道当前不可用（服务器模块缺失或不可达）—— 这是平台侧问题，请联系管理员。",
     "执行通道当前不可用（服务器模块缺失或不可达）",
+  ],
+  // ── M16 Nexora_Artifact（2026-10-20 加入守卫）────────────────────────
+  // ⚠️ 与 M14/M15 同款：前端在「后端事实」之外补「**然后我该做什么**」。
+  // ⚠️ 20 个码里映射 19 个 —— `ARTIFACT_STORAGE_KEY_REQUIRED` **刻意不映射**：
+  //    它只可能来自「前端漏传 storageKey」，那是**程序错误**（用户永远看不到），
+  //    给它写文案等于给一个不存在的用户场景做翻译（07 §7.3）。
+  ARTIFACT_REPOSITORY_NOT_FOUND: [
+    "制品仓库不存在。请刷新仓库列表；若刚被删过，它可能已不在本租户下。",
+    "制品仓库不存在",
+  ],
+  ARTIFACT_REPOSITORY_NAME_DUPLICATE: [
+    "已存在同名制品仓库。换个名字，或直接编辑已有的那个仓库。",
+    "已存在同名制品仓库",
+  ],
+  ARTIFACT_REPOSITORY_DISABLED: [
+    "该仓库已停用。先到「制品仓库」页把它启用，或登记到别的仓库；已登记的制品不受影响。",
+    "该仓库已停用（不再接受新制品）",
+  ],
+  ARTIFACT_REPOSITORY_KIND_LOCKED: [
+    "仓库类型建后不可改。请新建一个另一种类型的仓库（OCI 与文件不能混在同一个仓库里）。",
+    "仓库类型建后不可改（请新建一个仓库）",
+  ],
+  ARTIFACT_NOT_FOUND: [
+    "制品不存在。它可能已被删除；已删除的制品不再出现在列表与详情里。",
+    "制品不存在",
+  ],
+  ARTIFACT_VERSION_EXISTS: [
+    "该仓库下已存在这个版本。版本不可覆盖 —— 请换一个版本号（例如加构建号 `-b2`）。",
+    "该仓库下已存在这个版本（版本不可覆盖，请发新版本）",
+  ],
+  ARTIFACT_ALREADY_DELETED: [
+    "该制品已被删除。刷新页面查看最新状态；删除是一次性的。",
+    "该制品已被删除",
+  ],
+  ARTIFACT_NAME_INVALID: [
+    "名称不合法。名称不能为空、不超过 64 字符、不含控制字符。",
+    "名称不合法（非空、≤64 字符、无控制字符）",
+  ],
+  ARTIFACT_VERSION_INVALID: [
+    "版本号不合法。只允许字母 / 数字 / `.` `_` `+` `-`，且不超过 64 个字符（例如 `1.2.3` 或 `1.2.3-rc.1`）。",
+    "版本号只允许字母 / 数字 / `.` `_` `+` `-`，且不超过 64 个字符",
+  ],
+  ARTIFACT_CHECKSUM_INVALID: [
+    "校验和不合法。sha256 必须是 64 位十六进制；由前端对文件计算（上传对话框会自动算）。",
+    "校验和必须是 64 位十六进制（sha256）",
+  ],
+  ARTIFACT_SIZE_INVALID: [
+    "文件大小越界。上限见「限额」（默认 2 GiB，租户可收紧）；超过上限请改用分片或外部制品库。",
+    "文件大小越界",
+  ],
+  ARTIFACT_FILE_TYPE_INVALID: [
+    "文件类型不合法。只能是 JAR / ZIP / TAR / BINARY / APK / DEB / RPM 之一。",
+    "文件类型必须是 JAR / ZIP / TAR / BINARY / APK / DEB / RPM 之一",
+  ],
+  ARTIFACT_OCI_COORDINATE_INVALID: [
+    "OCI 坐标不合法。四段（registry / project / repository / tag）都要填，且不能含空白。",
+    "OCI 坐标需要 registry / project / repository / tag 四段且不含空白",
+  ],
+  ARTIFACT_KIND_MISMATCH: [
+    "制品类型与仓库类型不一致。OCI 仓库只收镜像坐标，文件仓库只收文件 —— 请换一个匹配的仓库。",
+    "制品类型与仓库类型不一致（OCI 仓库只收镜像坐标）",
+  ],
+  ARTIFACT_STORAGE_NOT_READY: [
+    "字节还没到齐。等上传完成（状态变成 READY）再点「登记」；文件大时请稍等片刻。",
+    "对象存储里还没有这个文件的完整字节（先完成上传再登记）",
+  ],
+  ARTIFACT_STORAGE_UNAVAILABLE: [
+    "对象存储模块当前不可用。这是平台侧问题（缺少存储模块），不是你填错了 —— 请联系平台管理员。",
+    "对象存储模块当前不可用（平台侧问题，请联系管理员）",
+  ],
+  ARTIFACT_SOURCE_RUN_NOT_FOUND: [
+    "来源构建不存在或不属于本租户。检查 run id；留空也是允许的（只是少了溯源信息）。",
+    "来源构建运行不存在或不属于本租户",
+  ],
+  ARTIFACT_RETENTION_INVALID: [
+    "保留天数越界。填 0 表示永久保留；上限见「限额」。",
+    "保留天数必须在 0（永久）到上限之间",
+  ],
+  ARTIFACT_VERSION_CONFLICT: [
+    "数据已被他人修改。刷新页面拿到最新版本号后重试。",
+    "数据已被他人修改（刷新后重试）",
   ],
 };
 

@@ -145,10 +145,10 @@ M19 的**分片上传尚未接通**（其 `use-presigned-upload` 在 `>8 MiB` �
 
 | 动作 | 权限 | 说明 |
 |---|---|---|
-| **下载** | `artifact:download` | FILE → 用 `storageKey` 调 M19 的 `download-url` 拿预签名地址再 `location.href`；OCI → 打开 Harbor 页面（`downloadUrl`） |
+| **下载** | `artifact:download` | FILE → 用 `storageKey` 调 M19 的 `download-url` 拿预签名地址再 `location.href`；OCI → **显示 `docker pull <pullReference>`**（⚠️ `downloadUrl` 恒为 null —— `04` §3.4 的实现期修正） |
 | **复制 artifactRef** | `artifact:view` | 调端点 9 拿字符串 → `navigator.clipboard`；⚠️ 失败时**回落到显示文本供手选**（不要静默） |
 | **核对字节** | `artifact:view` | 调端点 10 → 显示「对象状态：READY / 不存在」；⚠️ **OCI 不核对**（无凭据）→ 显示说明 |
-| **删除** | `artifact:manage` | ConfirmDialog（destructive）：「发布历史会保留引用字符串，但**这个版本的字节会被删除**」 |
+| **删除** | `artifact:manage` | ConfirmDialog（destructive）：「发布历史会保留引用字符串，但**字节不会在这里被删除** —— 需在「存储」页按 `storage:delete` 清理」（⚠️ `02` §3.6 的实现期修正） |
 
 ⚠️⚠️ **下载的两道门要在文案里说清**：
 「下载需要 `artifact:download`（本模块）**与** `storage:download`（存储模块）——

@@ -130,6 +130,25 @@ AVAILABLE ──delete / purge──> DELETED (终态)
 先软删记录再删字节，若第二步失败 → 记录是 `DELETED`、字节残留（**可接受的浪费**，
 且 `purge` 会再试）。`MEMORY.md` 5.14：**不可逆副作用先记账后执行**。
 
+### 3.6 ⚠️⚠️ 实现期修正（2026-10-20）：第 ② 段**不做** —— 本模块不删字节
+
+**实测**：M19 的 `StorageFacade` 只有 `requireIssued` / `findSnapshot`，**没有删除方法**；
+而它自己的删除端点 `DELETE /storage/objects/{id}` 要求 `objectId + version`（乐观锁）
+且需要 `storage:delete` 权限 —— 本模块手里只有 `key`。
+
+**三条独立理由**（任何一条都足够）：
+
+| # | 理由 |
+|---|---|
+| 1 | **没有可用的契约**：门面上没有删除方法，本模块拿不到 `objectId` / `version` |
+| 2 | ⚠️ **给了就是跨模块提权**：若给门面加「按 key 删」，本模块的 `artifact:manage` 持有者就能删字节 —— **绕过 M19 的 `storage:delete`**（而这是两个不同的危险面：一个说「这个制品不该在目录里」，一个说「这份字节该销毁」） |
+| 3 | **字节的生命周期属 M19**（`01` D211：字节不经过本模块）—— 它有自己的对象、状态与删除端点 |
+
+**因此实现是**：软删记录（条件更新）+ 审计 + **在响应里明说「字节仍在」**
+（`PurgeResultView.bytesRetained = true` + `hint`）。
+→ 这是**已知的、可接受的浪费**，不是静默缺陷：`07` §4.3 的删除确认文案与
+`07` §5.3 的清理结果都写明「需在存储页清理」，`09` §八 把它登记为未覆盖项。
+
 ---
 
 ## 四、值对象族
@@ -202,9 +221,17 @@ AVAILABLE ──delete / purge──> DELETED (终态)
 
 | 键 | 默认 | 用途 |
 |---|---|---|
-| `nexora.artifact.file.max-size-bytes` | 2147483648（2 GiB） | 单文件上限（登记时校验，**不读字节**） |
+| `nexora.artifact.file.max-size-mib` | 2048（= 2 GiB） | 单文件上限（登记时校验，**不读字节**） |
 | `nexora.artifact.retention.max-days` | 3650 | 保留期上限 |
 | `nexora.artifact.page.max-size` | 100 | 分页上限 |
+
+⚠️⚠️ **实现期修正（2026-10-20）：第一个键的单位从「字节」改为「MiB」**。
+原定 `nexora.artifact.file.max-size-bytes = 2147483648`，但 M04 的
+`SystemConfigFacade` **只有 `findInt`**（`findString` / `findBoolean`），**没有 `findLong`**；
+而 `Integer.MAX_VALUE = 2147483647` —— **比 2 GiB 小 1**。
+也就是说：**默认值本身就读不出来**（截断成负数或被 M04 拒），
+而这个坑不会在编译期暴露，只会在「第一次有人去 M04 配这个键」时以「值莫名变成负数」出现。
+→ 改成 MiB：默认 `2048`，读取后 `× 1024 × 1024` 得字节数（`ArtifactSettings.maxSizeBytes`）。
 
 ⚠️ **上限类配置读处夹取**（`MEMORY.md` 4.16）：`sizeBytes` 与 `retentionDays` 的
 **硬上限是常量**（库层 CHECK），配置只能收紧。

@@ -9,6 +9,7 @@
  *    所以它**可能漂移**；漂移的代价只是**图标画错**（不改变任何事实、不影响任何判定）。
  *    ⚠️ 不要用它做任何业务判断（`07-ui-pages.md` §6.4：前端不做错误码的再解释）。
  */
+import { formatAbsoluteTime } from "@/lib/time-format";
 import type { Limits, PipelineTriggers, RunLogKind, RunStatus, TriggerKind } from "../types";
 
 /** 展示色调（与 M17 的 `DisplayTone` 同款 —— 页面据它选样式）。 */
@@ -209,82 +210,17 @@ export function describePipelineTriggers(triggers: PipelineTriggers): string[] {
 }
 
 /**
- * 时长（`startedAt → finishedAt`；**活跃时算到「现在」**）。
- *
- * @param startedAt  开始时间（ISO；null = 还没开始）
- * @param finishedAt 结束时间（ISO；null = 还没结束）
- * @param now        当前时刻（默认 `new Date()`；测试可注入）
- * @returns 人类可读时长；未开始为 `—`
- */
-export function formatDuration(
-  startedAt: string | null,
-  finishedAt: string | null,
-  now: Date = new Date(),
-): string {
-  if (startedAt === null) {
-    return "—";
-  }
-  const start = new Date(startedAt).getTime();
-  const end = finishedAt === null ? now.getTime() : new Date(finishedAt).getTime();
-  const seconds = Math.max(0, Math.round((end - start) / 1000));
-  if (seconds < 60) {
-    return `${seconds}s`;
-  }
-  if (seconds < 3600) {
-    const minutes = Math.floor(seconds / 60);
-    const rest = seconds % 60;
-    return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
-  }
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
-}
-
-/**
- * 相对时间（列表列用 —— 绝对时间进 `title` 属性）。
- *
- * @param iso ISO 时间（null → `—`）
- * @param now 当前时刻（默认 `new Date()`）
- * @returns 相对时间文案
- */
-export function formatRelativeTime(iso: string | null, now: Date = new Date()): string {
-  if (iso === null) {
-    return "—";
-  }
-  const millis = now.getTime() - new Date(iso).getTime();
-  const seconds = Math.round(millis / 1000);
-  if (seconds < 0) {
-    return formatCiTime(iso);
-  }
-  if (seconds < 60) {
-    return "刚刚";
-  }
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) {
-    return `${minutes} 分钟前`;
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours} 小时前`;
-  }
-  const days = Math.floor(hours / 24);
-  if (days < 30) {
-    return `${days} 天前`;
-  }
-  return formatCiTime(iso);
-}
-
-/**
  * 绝对时间（`zh-CN`，24 小时制 —— 与平台其余模块一致）。
  *
  * @param iso ISO 时间（null → `—`）
  * @returns 本地时间字符串
  */
+// ⚠️ 相对时间 / 耗时已上提到 `@/lib/time-format`（ROADMAP TD-18，M16 交付时结清）。
+//    这里**重新导出**，既有消费方（RunsPage 等）与既有测试一字不改。
+export { formatDuration, formatRelativeTime } from "@/lib/time-format";
+
 export function formatCiTime(iso: string | null): string {
-  if (iso === null) {
-    return "—";
-  }
-  return new Date(iso).toLocaleString("zh-CN", { hour12: false });
+  return formatAbsoluteTime(iso);
 }
 
 /** 日志段种类 → 中文（仅用于 RUN_META / 未知种类的兜底展示）。 */
