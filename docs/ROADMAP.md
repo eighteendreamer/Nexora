@@ -297,9 +297,16 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 >   条件更新 0 行 / **过期窗口按各仓库保留期** / 大小写不敏感搜索 / 乐观锁 0 行）+ IAM 29；
 >   前端 22 + 全量 589（O-33 文案守卫已纳入 M16 的 19 条差异）。
 > - ✅ **`TD-18` 结清**（前端时间格式化第 4 份 → 上提 `@/lib/time-format`，M14/M15 改为重新导出）。
-> ⚠️ **未做（如实登记）**：① **真 S3 端到端冒烟**未跑（需真实上传 + M19 分片；
-> 本轮只做到「真库 + 真 SQL」）；② `ARTIFACT_STORAGE_UNAVAILABLE`（502）的运行时路径只有单测
-> （需要「禁用 M19 启动一次」）；③ OCI digest 真实性不核对（无 Harbor 凭据 —— `00` §六 #1）。
+> - **真实 HTTP 冒烟（47/47，`nexora_e2e` 真库 + Flyway 实跑 `V1600`）**：限额（含 MiB 换算）/
+>   仓库 428·201·409 重名·409 乐观锁·400 保留期/ 登记 OCI 全链（`artifactRef`、`expiresAt=null`）/
+>   5 类形状拒绝 / 2 类 404 / ⚠️ **`status=EXPIRED` 与 `kind=OCL` 实测 400**（不静默返回全部）/
+>   列表筛选（`expired` 派生 + `pageSize` 夹取）/ 下载（OCI `downloadUrl=null` + `pullReference`）/
+>   核对（`ready=null`）/ 删除 428→200→404 / **软删后同版本重发 201** / 清理 `purged=0`。
+>   ⚠️ 登录账号的 `artifact:*` 4 点**运行时可见** —— M03 第 8 次注册真的生效。
+> ⚠️ **未做（如实登记）**：① **真 S3 冒烟**（FILE 的登记→预签名→核对）未跑 —— 需真实上传 +
+> M19 分片未接通，因此 `requireIssued` / `requireBytesReady` 的运行时路径只有单测；
+> ② `ARTIFACT_STORAGE_UNAVAILABLE`（502）运行时路径只有单测（需「禁用 M19 启动一次」）；
+> ③ OCI digest 真实性不核对（无 Harbor 凭据 —— `00` §六 #1）。
 
 ### 4.3 最后：P3（M21–M23）
 

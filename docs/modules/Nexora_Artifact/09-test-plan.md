@@ -189,8 +189,33 @@
 3. `02` §3.5 的「删存储对象」**做不到**（门面无删除方法；给了就是跨模块提权）
    → 只删登记记录 + 显式告知字节仍在（`02` §3.6）。
 
+### 10.1 真实 HTTP 冒烟（`nexora_e2e` 真库 + Flyway 实跑 `V1600`）—— **47/47**
+
+脚本 `.workbuddy-ai/e2e/m16_smoke.py`。覆盖并实测通过：
+
+- **限额**：三个字段齐全、`maxFileSizeBytes == 2048 × 1024 × 1024`（⚠️ 验证 MiB 换算真的对）；
+- **仓库**：428（缺 `confirmed`）/ 201（`version=0`、计数为 0）/ 409 重名 / 409 过期 `version` /
+  400 保留期越界 / 400 空名称 / 改仓库后 `version` 涨到 1；
+- **登记（OCI 全链）**：201 + `artifactRef` 拼装 + `repositoryName` 后端补齐 +
+  **永久仓库 `expiresAt = null`**（不是 1970）+ 同版本 409；
+- **形状拒绝 5 类**：类型不一致 / FILE 缺 `storageKey` / OCI 缺坐标 / sha256 63 位 / 版本号带空格；
+- **404 两类**：仓库不存在 / 来源 run 不存在；
+- ⚠️ **`status=EXPIRED` → 400**（实测确认：不静默返回全部）与 `kind=OCL` → 400；
+- **列表筛选**：`repositoryId` / `expired=true`（0 条）/ `expired=false`（1 条）/ `q` 模糊 /
+  `pageSize=9999` **夹取**（不是 400）；
+- **详情 / 引用 / 下载 / 核对**：sha256 回显；`artifactRef`；**OCI `downloadUrl = null` +
+  `pullReference`**；**核对 `ready = null`**（核不了 ≠ false）；
+- **删除**：428 → 200（`DELETED` + `deletedAt`）→ 再删 404 → 详情 404 → `status=DELETED` 查得到；
+- **软删后同版本重发 201**（部分唯一索引的谓词真的生效）；
+- **清理**：无可清理 → `200 purged=0`（不是错误）+ `bytesRetained: true` + 缺确认 428。
+
+⚠️ 登录账号的 `artifact:*` **4 个权限点运行时可见** —— M03 第 8 次注册真的生效
+（不只是测试里的静态断言）。
+⚠️ 冒烟数据已清（2 表归零），后端已停（避免锁 jar）。
+
 ⚠️ **本轮仍未做**：
-- **真 S3 端到端冒烟**（登记 → 下载 → 核对 → 清理）—— 需要 `bigdata-major` 的 S3 与一个真实上传，
+- **真 S3 端到端冒烟**（FILE 制品的 登记 → 下载预签名 → 核对 → 清理）—— 需要真实上传，
   且 M19 的分片未接通（>8 MiB 必失败）。**未跑**，如实登记；
+  ⚠️ 因此 `requireIssued` / `requireBytesReady` 的**运行时**路径只有单测覆盖；
 - `ARTIFACT_STORAGE_UNAVAILABLE`（502）的运行时路径只由单测覆盖（缺 M19 的上下文）——
   真机验证需要「禁用 M19 启动一次」，本轮未做。
