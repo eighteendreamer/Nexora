@@ -97,7 +97,17 @@ public enum BillingErrorCode implements NexoraError {
             "BILLING_CURRENCY_MISMATCH", "币种不一致（不能跨币种运算）", HttpStatus.BAD_REQUEST),
     /** 平台租户（0）不能订阅。 */
     BILLING_TENANT_NOT_BILLABLE(
-            "BILLING_TENANT_NOT_BILLABLE", "平台租户不参与订阅计费", HttpStatus.BAD_REQUEST);
+            "BILLING_TENANT_NOT_BILLABLE", "平台租户不参与订阅计费", HttpStatus.BAD_REQUEST),
+    /**
+     * 乐观锁冲突（{@code 04} §一 的 {@code version} 不匹配）。
+     *
+     * <p>⚠️ <b>实现期补充（2026-10-20）</b>：{@code 02} §十 的 22 个码里<b>漏了这一个</b> ——
+     * 最初我把版本冲突借用了 {@code BILLING_AMOUNT_INVALID}（400），那是错的：
+     * 「金额不合法」与「数据被别人改了」是两件事，前者是用户填错、后者是刷新重试。
+     * → 补为第 <b>23</b> 个码（{@code 02}/{@code 04} 已回写）。
+     */
+    BILLING_VERSION_CONFLICT(
+            "BILLING_VERSION_CONFLICT", "数据已被他人修改（刷新后重试）", HttpStatus.CONFLICT);
 
     private final String code;
 

@@ -71,7 +71,7 @@ public class BillingWriteSupport {
      */
     public static NexoraException concurrent() {
         return new NexoraException(
-                BillingErrorCode.BILLING_AMOUNT_INVALID, "数据已被他人修改（刷新后重试）");
+                BillingErrorCode.BILLING_VERSION_CONFLICT, "数据已被他人修改（刷新后重试）");
     }
 
     /**

@@ -234,7 +234,7 @@ AND subtotal_minor >= 0 AND discount_minor >= 0 AND total_minor >= 0
 
 ---
 
-## 十、错误码族（**恰好 22 个**）
+## 十、错误码族（**恰好 23 个** —— 实现期补了 `VERSION_CONFLICT`）
 
 | # | 码 | HTTP |
 |---|---|---|
@@ -260,6 +260,7 @@ AND subtotal_minor >= 0 AND discount_minor >= 0 AND total_minor >= 0
 | 20 | `BILLING_AMOUNT_INVALID` | 400 |
 | 21 | `BILLING_CURRENCY_MISMATCH` | 400 |
 | 22 | `BILLING_TENANT_NOT_BILLABLE` | 400 |
+| **23** | **`BILLING_VERSION_CONFLICT`** | **409**（⚠️ 实现期补：原 22 个漏了乐观锁冲突，最初误借 `AMOUNT_INVALID`（400）） |
 
 ⚠️ **13 是 502**（平台缺 provider 实现 —— 用户改不了），与 400/409 分开（`MEMORY.md` 4.5）。
 
