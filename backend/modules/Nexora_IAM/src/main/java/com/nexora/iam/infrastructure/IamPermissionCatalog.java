@@ -252,7 +252,23 @@ public final class IamPermissionCatalog {
                             true),
                     new PermissionPoint(
                             "report:run", "执行取数（渲染 / 校验）—— 把库里的数据搬出来", true),
-                    new PermissionPoint("report:export", "导出 CSV（数据外带，可转发）", true));
+                    new PermissionPoint("report:export", "导出 CSV（数据外带，可转发）", true),
+                    // ── M21 Nexora_Billing（**第 10 次**注册，2026-10-20）─────────────────
+                    // ⚠️ 4 个点 / 3 个高危。论证见 Nexora_Billing/05-permission-matrix.md §一。
+                    // ⚠️⚠️ invoice 与 payment **必须分开**（岗位分离）：合并 = 同一个人可以
+                    //   「开一张 1 块钱的账单，然后自己确认已付」—— 四眼原则在这一层直接失效。
+                    new PermissionPoint(
+                            "billing:view", "查看商品 / 套餐 / 订阅 / 账单 / 支付 / 用量 / 优惠券", false),
+                    new PermissionPoint(
+                            "billing:manage",
+                            "建改商品与套餐、建订阅、改订、取消（改套餐 = 改卖什么价）",
+                            true),
+                    new PermissionPoint(
+                            "billing:invoice", "出账 / 开单 / 作废账单 / 用券（动钱的第一步）", true),
+                    new PermissionPoint(
+                            "billing:payment",
+                            "确认支付 / 发起退款（⚠️ MANUAL 渠道的确认 = 纯声明「钱已到账」）",
+                            true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -338,7 +354,12 @@ public final class IamPermissionCatalog {
                     // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
                     //   只表现为「租户所有者/管理员进不去报表页、所有接口 403」，且无从排查。
                     // ⚠️ 这是**第九次**。报表是**数据消费域**，与 database:（取数能力）并列而不重叠。
-                    "report:");
+                    "report:",
+                    // M21 Nexora_Billing 交付时新增（Nexora_Billing/05-permission-matrix.md §二 第 2 处）：
+                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去计费页、所有接口 403」，且无从排查。
+                    // ⚠️ 这是**第十次**。计费是**商业域**，与 report:（数据消费）并列而不重叠。
+                    "billing:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -562,7 +583,13 @@ public final class IamPermissionCatalog {
                                     //   M17 的 database:query:execute → 给了只会得到「点了就 403」的按钮
                                     //   （MEMORY.md 4.9：不给会 403 的按钮）。
                                     //   论证见 Nexora_Report/05-permission-matrix.md §五。
-                                    "report:view"),
+                                    "report:view",
+                                    // M21 Nexora_Billing 交付时新增：
+                                    // ⚠️⚠️ **只给 billing:view** —— **绝不能给 "billing:" 前缀**
+                                    //   （给前缀 = 成员默认能改价 + 出账 + 确认收款）。
+                                    // ⚠️ 给 view 是**账单透明**：成员要知道「我们的套餐是什么、欠多少钱」。
+                                    //   论证见 Nexora_Billing/05-permission-matrix.md §四。
+                                    "billing:view"),
                             List.of()),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",

@@ -385,8 +385,8 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 15 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
-    void 普通成员持有恰好那15个权限() {
+    @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 16 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
+    void 普通成员持有恰好那16个权限() {
         IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
                 .filter(definition -> "TENANT_MEMBER".equals(definition.code()))
                 .findFirst()
@@ -412,8 +412,9 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
         // ⚠️ 2026-10-17（M15 设计期注册时）12 → **13**：新增 `deployment:view`（唯一新增项）。
         // ⚠️ 2026-10-19（M16 注册时）13 → **14**：新增 `artifact:view`（唯一新增项）。
         // ⚠️ 2026-10-20（M18 注册时）14 → **15**：新增 `report:view`（唯一新增项）。
+        // ⚠️ 2026-10-20（M21 注册时）15 → **16**：新增 `billing:view`（唯一新增项）。
         assertThat(held)
-                .as("TENANT_MEMBER 的默认权限集恰好是这 15 个")
+                .as("TENANT_MEMBER 的默认权限集恰好是这 16 个")
                 .containsExactlyInAnyOrder(
                         "project:view",
                         "project:member:view",
@@ -429,7 +430,8 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                         "ci:pipeline:view",
                         "deployment:view",
                         "artifact:view",
-                        "report:view");
+                        "report:view",
+                        "billing:view");
     }
 
     @Test
@@ -515,7 +517,12 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                             //    Nexora_Report/05-permission-matrix.md §二 第 4 处：
                             //    报表是数据消费域，企业级角色（HR/行政）一条都不给。
                             //    ⚠️ 这已是**第九次**（且是唯一「漏了不报错、也没有现象」的一处）。
-                            || code.startsWith("report:"));
+                            || code.startsWith("report:")
+                            // ⚠️ 2026-10-20（M21 注册时）补上 **`billing:`** ——
+                            //    Nexora_Billing/05-permission-matrix.md §二 第 4 处：
+                            //    计费是商业域，企业级角色（HR/行政）一条都不给。
+                            //    ⚠️ 这已是**第十次**（唯一「漏了不报错、也没有现象」的一处）。
+                            || code.startsWith("billing:"));
         }
     }
 

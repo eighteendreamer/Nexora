@@ -1709,6 +1709,17 @@ Enable
 - Report
 - Dashboard
 
+## 计费
+
+- Billing
+- Catalog
+- Invoices
+
+> ⚠️ **M21 补充（2026-10-20）**：本段为 **M21 Billing 首次定义** —— §34 原先**没有计费段**
+> （缺口由 M21 `00-scope` §六 逐行核出；**第三次同型缺口**，前两次是 M13 日志、M16 制品）。
+> 路由：`/billing`（计费概览）/ `/billing/catalog`（商品与套餐）/ `/billing/invoices`（账单与支付）。
+> ⚠️ 本平台 **v1 不接真实支付渠道**（只有 `MANUAL` 线下确认）—— 见 `Nexora_Billing/00-scope.md` §三。
+
 ## 系统
 
 - Users
