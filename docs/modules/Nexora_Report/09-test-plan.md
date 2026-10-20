@@ -170,7 +170,7 @@
 |---|---|---|---|
 | 1 | **真实目标库的查询**（MySQL / PostgreSQL 各一） | e2e 只有平台自己的 PG；M17 的连接需要凭据 | 本模块只经 M17 取数，风险主要在 M17；⚠️ 但「列 `kind` 的判定」由 M17 给，**未在真 MySQL 上验过** |
 | 2 | **超大结果集（> 1 万行）的聚合性能** | 未造数据 | 聚合是内存 `HashMap`，1 万行 × 5 度量应在百毫秒级 —— **未实测** |
-| 3 | **ECharts 8 种渲染的视觉正确性** | 无浏览器 e2e | 只验「配置生成正确」（单测），不验「画出来对不对」 |
+| 3 | **ECharts 的**像素级**视觉正确性** | 无浏览器 e2e | ✅ **option 级已覆盖**（`ChartRenderer.test.tsx` 9 例：8 种类型的 series type / data / null 语义）；⚠️ **像素级**（颜色 / 间距 / 标签重叠）仍未覆盖 |
 | 4 | **CSV 在 Excel 里的实际打开效果** | 无 Excel | 只验 BOM 与转义（字节级） |
 | 5 | **多租户并发写同一名字** | 唯一索引兜底 | 409 的 message 不带「已有那条的 id」 |
 | 6 | **看板布局重叠** | 有意允许（`02` §4.2 #3） | 视觉上可能互相遮挡 —— 用户自己调整 |
@@ -247,7 +247,22 @@
 
 ⚠️ 前端全量 **601 例**全绿、typecheck / lint（0 error）/ format:check 全过。
 
-⚠️ **仍未做**：
-- **API 集成**（1875–1885，MockMvc 层）—— 真实 HTTP 冒烟已覆盖同一批断言（更强）；
-- O-33 文案守卫**未纳入 M18**（`REPORT_` 前缀与 22 条差异尚未登记）；
-- ECharts 8 种渲染的视觉正确性（无浏览器 e2e）。
+### 10.3 Web 层集成（MockMvc，`ReportApiIntegrationTest`）—— **7/7**
+
+与冒烟的分工：冒烟验「真库 + 真 M17」，本类验 **Web 层契约细节**（冒烟里难构造或断言很脆的部分）：
+
+- 428（缺 `confirmed`）；未校验渲染 → **400 `NOT_VALIDATED`**；
+- 渲染 → 聚合 2 组 + `sourceRows=3` + **`skippedRows=1`**（非数字被跳过）；
+- ⚠️ **CSV**：`Content-Disposition: attachment` + `text/csv` + **BOM** + 表头 + **公式注入前置单引号**（`'=cmd|calc`）；
+- ⚠️ **看板单图失败**：`charts[0].ok=true`、`charts[1].ok=false` + `REPORT_CHART_NOT_FOUND`；
+- ⚠️ **无 `report:run` 的成员调 `/data` → 403**，而同一成员**能看定义**（`GET /charts/{id}` → 200）——
+  这条把「view ≠ run」从文档变成了实测。
+
+### 10.4 ECharts 8 种渲染（`ChartRenderer.test.tsx`）—— **9/9**
+
+⚠️ **如实标注边界**：验的是「喂给 ECharts 的 option 对不对」（series type / data / null 语义），
+**不是**「画出来好不好看」。9 例：LINE/BAR/AREA（line + areaStyle）/PIE/FUNNEL 五种走图表库，
+TABLE/KPI/RANKING 三种**不碰 ECharts**（断言 `setOption` 未被调用 + DOM 形状），
+外加「null 传给 ECharts 仍是 null（不连线），不是 0」。
+
+⚠️ **仍未做**：像素级视觉 e2e（颜色 / 间距 / 标签重叠）—— 需要真浏览器 + 截图比对。

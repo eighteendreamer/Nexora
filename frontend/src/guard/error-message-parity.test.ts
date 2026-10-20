@@ -52,6 +52,7 @@ import { DATABASE_ERROR_MESSAGES } from "@/modules/database/lib/database-error-m
 import { CI_ERROR_MESSAGES } from "@/modules/cicd/lib/ci-error-messages";
 import { DEPLOY_ERROR_MESSAGES } from "@/modules/deployment/lib/deploy-error-messages";
 import { ARTIFACT_ERROR_MESSAGES } from "@/modules/artifact/lib/artifact-error-messages";
+import { REPORT_ERROR_MESSAGES } from "@/modules/report/lib/report-error-messages";
 import { LOG_ERROR_MESSAGES } from "@/modules/log/lib/log-error-messages";
 import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
 import { REQUIREMENT_ERROR_MESSAGES } from "@/modules/requirement/types";
@@ -71,6 +72,7 @@ const MODULE_PREFIXES = [
   "CI_",
   "DEPLOY_",
   "ARTIFACT_",
+  "REPORT_",
 ];
 
 /** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
@@ -85,6 +87,7 @@ const BACKEND_ENUMS = [
   "backend/modules/Nexora_CICD/src/main/java/com/nexora/cicd/domain/CiErrorCode.java",
   "backend/modules/Nexora_Deployment/src/main/java/com/nexora/deployment/domain/DeployErrorCode.java",
   "backend/modules/Nexora_Artifact/src/main/java/com/nexora/artifact/domain/ArtifactErrorCode.java",
+  "backend/modules/Nexora_Report/src/main/java/com/nexora/report/domain/ReportErrorCode.java",
 ];
 
 /**
@@ -141,6 +144,7 @@ function collectFrontendMessages(): Map<string, string> {
     CI_ERROR_MESSAGES,
     DEPLOY_ERROR_MESSAGES,
     ARTIFACT_ERROR_MESSAGES,
+    REPORT_ERROR_MESSAGES,
   ];
   for (const source of sources) {
     for (const [code, message] of Object.entries(source)) {
@@ -843,6 +847,76 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
   ARTIFACT_VERSION_CONFLICT: [
     "数据已被他人修改。刷新页面拿到最新版本号后重试。",
     "数据已被他人修改（刷新后重试）",
+  ],
+  // ── M18 Nexora_Report（2026-10-20 加入守卫）────────────────────────
+  // ⚠️ 与 M14/M15/M16 同款：前端在「后端事实」之外补「**然后我该做什么**」。
+  // ⚠️ 22 个码**全部映射**（与 M16 的 19/20 不同：这里没有「用户永远看不到」的码）。
+  REPORT_DATASET_NOT_FOUND: ["数据集不存在。请刷新列表；它可能已被删除。", "数据集不存在"],
+  REPORT_DATASET_NAME_DUPLICATE: [
+    "已存在同名数据集。换个名字，或编辑已有的那个。",
+    "已存在同名数据集",
+  ],
+  REPORT_DATASET_NOT_VALIDATED: [
+    "数据集还没校验。先点「校验」（它会真的连库试跑一次）。",
+    "数据集尚未校验 —— 请先点「校验」再渲染",
+  ],
+  REPORT_DATASET_IN_USE: [
+    "这个数据集仍被图表引用。先删掉或改指向那些图表，再删数据集。",
+    "该数据集仍被图表引用（请先删除或改指向那些图表）",
+  ],
+  REPORT_CHART_NOT_FOUND: ["图表不存在。它可能已被删除。", "图表不存在"],
+  REPORT_CHART_NAME_DUPLICATE: ["已存在同名图表。换个名字。", "已存在同名图表"],
+  REPORT_DASHBOARD_NOT_FOUND: ["看板不存在。它可能已被删除。", "看板不存在"],
+  REPORT_DASHBOARD_NAME_DUPLICATE: ["已存在同名看板。换个名字。", "已存在同名看板"],
+  REPORT_DASHBOARD_ITEM_INVALID: [
+    "看板里有图表已被删除。把它从布局里去掉再保存。",
+    "看板里引用了不存在或已删除的图表",
+  ],
+  REPORT_VERSION_CONFLICT: [
+    "数据已被他人修改。刷新页面拿到最新版本号后重试。",
+    "数据已被他人修改（刷新后重试）",
+  ],
+  REPORT_ALREADY_DELETED: ["该对象已被删除。刷新页面查看最新状态。", "该对象已被删除"],
+  REPORT_NAME_INVALID: [
+    "名称不合法（非空、≤64 字符、无控制字符）。",
+    "名称不合法（非空、≤64 字符、无控制字符）",
+  ],
+  REPORT_SQL_INVALID: [
+    "SQL 不合法（不能为空、≤20000 字符）。",
+    "SQL 不合法（非空、≤20000 字符、不得含 NUL）",
+  ],
+  REPORT_PARAMETER_INVALID: [
+    "参数定义不合法（名字以字母或下划线开头、类型 TEXT/NUMBER、不得重名）。",
+    "参数定义不合法（名字须匹配 [A-Za-z_][A-Za-z0-9_]*、类型 TEXT/NUMBER、不得重名、最多 20 个）",
+  ],
+  REPORT_PARAMETER_MISSING: ["缺少必填参数的取值。填上再运行。", "缺少必填参数的取值"],
+  REPORT_METRIC_INVALID: [
+    "度量配置不合法（1–5 个、聚合限 SUM/AVG/COUNT/MIN/MAX）。",
+    "度量配置不合法（1–5 个、聚合限 SUM/AVG/COUNT/MIN/MAX）",
+  ],
+  REPORT_METRIC_NOT_NUMERIC: [
+    "度量字段不是数字列。换一个数字列，或在 SQL 里 CAST。",
+    "度量字段必须是数字列（目标库给的类型不是 NUMBER）",
+  ],
+  REPORT_CHART_TYPE_INVALID: [
+    "图表类型与维度 / 度量的数量不搭。按搭配表调整（例如饼图要 1 维度 1 度量）。",
+    "图表类型不合法，或与维度 / 度量的数量不搭（搭配表见接口文档）",
+  ],
+  REPORT_COLUMN_NOT_FOUND: [
+    "引用的列不在数据集的列快照里。数据集可能改过 SQL —— 重新校验并检查维度 / 度量。",
+    "引用的列不在数据集的列快照里（数据集可能改过 SQL）",
+  ],
+  REPORT_LAYOUT_INVALID: [
+    "布局不合法（12 列网格：x+w ≤ 12、同一图表不得重复）。",
+    "布局不合法（12 列网格：x∈[0,11]、w∈[1,12]、x+w≤12、同一图表不得重复）",
+  ],
+  REPORT_CONNECTION_NOT_FOUND: [
+    "数据库连接不存在或不属于本租户。换一个连接。",
+    "数据库连接不存在或不属于本租户",
+  ],
+  REPORT_DATABASE_UNAVAILABLE: [
+    "数据库模块不可用（平台侧问题，不是你填错了）—— 请联系平台管理员。",
+    "数据库模块当前不可用（平台侧问题，请联系管理员）",
   ],
 };
 

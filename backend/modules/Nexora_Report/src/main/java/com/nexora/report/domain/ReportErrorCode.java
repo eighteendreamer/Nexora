@@ -84,10 +84,12 @@ public enum ReportErrorCode implements NexoraError {
             "REPORT_METRIC_NOT_NUMERIC", "度量字段必须是数字列（目标库给的类型不是 NUMBER）",
             HttpStatus.BAD_REQUEST),
     /** 图表类型不在 8 种 / 类型与配置不搭。 */
+    // ⚠️ message **必须是单个字面量**：O-33 文案守卫用正则解析枚举
+    //    （`("CODE", "message", HttpStatus.`），字符串拼接会让它**静默漏掉**这个码 ——
+    //    表现为「前端映射里的码在后端不存在」这种假报（2026-10-20 实测踩到）。
     REPORT_CHART_TYPE_INVALID(
             "REPORT_CHART_TYPE_INVALID",
-            "图表类型不合法，或与维度 / 度量的数量不搭（TABLE 无维度无度量、KPI 无维度 1 度量、"
-                    + "PIE/FUNNEL/RANKING 1 维度 1 度量、LINE/BAR/AREA 1–2 维度）",
+            "图表类型不合法，或与维度 / 度量的数量不搭（搭配表见接口文档）",
             HttpStatus.BAD_REQUEST),
     /** 维度 / 度量引用的列不在列快照里。 */
     REPORT_COLUMN_NOT_FOUND(
