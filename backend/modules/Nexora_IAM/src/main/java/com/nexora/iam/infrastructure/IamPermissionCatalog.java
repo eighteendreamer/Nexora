@@ -239,7 +239,20 @@ public final class IamPermissionCatalog {
                     new PermissionPoint(
                             "artifact:download", "签发制品下载跳转（外带字节，与「看清单」是两个危险面）", true),
                     new PermissionPoint(
-                            "artifact:purge", "批量清理过期制品（不可逆 —— 字节真的没了）", true));
+                            "artifact:purge", "批量清理过期制品（不可逆 —— 字节真的没了）", true),
+                    // ── M18 Nexora_Report（**第 9 次**注册，2026-10-20）─────────────────
+                    // ⚠️ 4 个点 / 3 个高危。论证见 Nexora_Report/05-permission-matrix.md §一。
+                    // ⚠️ run 与 view 分开：能看 SQL 正文 ≠ 能把数据搬出来（合规场景要「能审不能取」）。
+                    // ⚠️ export 与 run 分开：run 的结果留在页面里，export 的结果是一个**文件**。
+                    new PermissionPoint(
+                            "report:view", "查看数据集（含 SQL 正文）/ 图表 / 看板定义与限额", false),
+                    new PermissionPoint(
+                            "report:manage",
+                            "建改删数据集、图表、看板（改 SQL = 改取什么数；改图表 = 改口径）",
+                            true),
+                    new PermissionPoint(
+                            "report:run", "执行取数（渲染 / 校验）—— 把库里的数据搬出来", true),
+                    new PermissionPoint("report:export", "导出 CSV（数据外带，可转发）", true));
 
     private static final List<String> ALL_IAM =
             PERMISSION_POINTS.stream().map(PermissionPoint::code).toList();
@@ -320,7 +333,12 @@ public final class IamPermissionCatalog {
                     // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
                     //   只表现为「租户所有者/管理员进不去制品页、所有接口 403」，且无从排查。
                     // ⚠️ 这是**第八次**。
-                    "artifact:");
+                    "artifact:",
+                    // M18 Nexora_Report 交付时新增（Nexora_Report/05-permission-matrix.md §二 第 2 处）：
+                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去报表页、所有接口 403」，且无从排查。
+                    // ⚠️ 这是**第九次**。报表是**数据消费域**，与 database:（取数能力）并列而不重叠。
+                    "report:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -536,7 +554,15 @@ public final class IamPermissionCatalog {
                                     //   （本模块 + M19 的 storage:download），而成员**没有**后者
                                     //   → 给了只会得到一个「点了就 403」的按钮。
                                     //   论证见 Nexora_Artifact/05-permission-matrix.md §2.1。
-                                    "artifact:view"),
+                                    "artifact:view",
+                                    // M18 Nexora_Report 交付时新增：
+                                    // ⚠️⚠️ **只给 report:view** —— **绝不能给 "report:" 前缀**
+                                    //   （给前缀 = 成员默认能改 SQL + 拉数据 + 导出）。
+                                    // ⚠️ **刻意不给 report:run**：它会真的连库取数，而成员**没有**
+                                    //   M17 的 database:query:execute → 给了只会得到「点了就 403」的按钮
+                                    //   （MEMORY.md 4.9：不给会 403 的按钮）。
+                                    //   论证见 Nexora_Report/05-permission-matrix.md §五。
+                                    "report:view"),
                             List.of()),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
