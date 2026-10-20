@@ -92,6 +92,7 @@ public final class Invoice {
             long subscriptionId,
             Instant periodStart,
             Instant periodEnd,
+            String currency,
             List<InvoiceLine> lines,
             Instant dueAt,
             Instant now) {
@@ -103,9 +104,16 @@ public final class Invoice {
             throw new NexoraException(
                     BillingErrorCode.BILLING_AMOUNT_INVALID, "账期结束必须晚于开始");
         }
+        // ⚠️ 小计由明细**算出**（不是调用方传）：明细金额已在 InvoiceLine 构造器里算过，
+        //    这里只做求和 —— 「小计 ≠ 明细之和」是一条不该能构造出来的坏数据。
+        long subtotalMinor = 0L;
+        for (InvoiceLine line : lines) {
+            subtotalMinor = Math.addExact(subtotalMinor, line.amountMinor());
+        }
+        Money subtotal = Money.of(subtotalMinor, currency);
         return new Invoice(
                 null, tenantId, subscriptionId, periodStart, periodEnd,
-                Money.zero("CNY"), Money.zero("CNY"), Money.zero("CNY"),
+                subtotal, Money.zero(currency), subtotal,
                 List.copyOf(lines), null, InvoiceStatus.DRAFT, dueAt, null, null, 0L, now, now);
     }
 
@@ -159,25 +167,6 @@ public final class Invoice {
                 Money.of(totalMinor, currency),
                 lines == null ? List.of() : List.copyOf(lines),
                 couponId, status, dueAt, paidAt, voidedAt, version, createdAt, updatedAt);
-    }
-
-    /**
-     * 按明细重算小计（⚠️ 币种由调用方给 —— 明细里只有数字，没有币种）。
-     *
-     * @param currency 币种（与套餐一致）
-     * @param now      时间
-     * @return 新实例（`subtotal` 已重算，`discount` 归零）
-     */
-    public Invoice priceWith(String currency, Instant now) {
-        long subtotalMinor = 0L;
-        for (InvoiceLine line : lines) {
-            subtotalMinor = Math.addExact(subtotalMinor, line.amountMinor());
-        }
-        Money newSubtotal = Money.of(subtotalMinor, currency);
-        return new Invoice(
-                id, tenantId, subscriptionId, periodStart, periodEnd,
-                newSubtotal, Money.zero(currency), newSubtotal, lines, null, status, dueAt,
-                paidAt, voidedAt, version, createdAt, now);
     }
 
     /**

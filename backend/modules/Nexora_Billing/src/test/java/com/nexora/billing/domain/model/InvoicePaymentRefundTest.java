@@ -33,14 +33,14 @@ class InvoicePaymentRefundTest {
     /** 一张已定价的 9900 分账单（`DRAFT`）。 */
     private static Invoice draft(long minor) {
         return Invoice.draft(
-                        7L,
-                        3L,
-                        PERIOD_START,
-                        PERIOD_END,
-                        List.of(InvoiceLine.of("专业版（月付）", 1, minor)),
-                        PERIOD_END,
-                        NOW)
-                .priceWith("CNY", NOW);
+                7L,
+                3L,
+                PERIOD_START,
+                PERIOD_END,
+                "CNY",
+                List.of(InvoiceLine.of("专业版（月付）", 1, minor)),
+                PERIOD_END,
+                NOW);
     }
 
     /**
