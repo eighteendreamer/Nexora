@@ -237,7 +237,17 @@
 ⚠️ 登录账号的 `report:*` 4 点与 `database:*` 3 点**运行时可见** —— M03 第 9 次注册真的生效。
 ⚠️ 冒烟数据已物理清理（3 表归零），后端已停。
 
-⚠️ **本轮仍未做**：
-- **前端 3 页**（`/reports`、`/reports/datasets`、`/reports/dashboards`）—— 设计在 `07`，实现未动；
-- **API 集成**（1875–1885，MockMvc 层）—— 但真实 HTTP 冒烟已覆盖同一批断言（更强）；
+### 10.2 前端（`frontend/src/modules/report`）—— **已交付**
+
+3 页 + 3 菜单项 + `ChartRenderer`（8 种：ECharts 按需引入 5 种 + TABLE/KPI/RANKING 纯前端）
++ 3 份 lib + 3 个测试文件（**12 例**：描述符 4 / 路由 4 / 展示 4）。
+
+⚠️ **三处「必须说出来」的警告**在页面上**各自独立**渲染（`describeWarnings` 返回数组，
+测试钉住「三条各自出现、不合并」）。
+
+⚠️ 前端全量 **601 例**全绿、typecheck / lint（0 error）/ format:check 全过。
+
+⚠️ **仍未做**：
+- **API 集成**（1875–1885，MockMvc 层）—— 真实 HTTP 冒烟已覆盖同一批断言（更强）；
+- O-33 文案守卫**未纳入 M18**（`REPORT_` 前缀与 22 条差异尚未登记）；
 - ECharts 8 种渲染的视觉正确性（无浏览器 e2e）。
