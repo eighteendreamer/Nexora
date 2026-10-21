@@ -45,7 +45,6 @@ import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -83,8 +82,6 @@ public class ResourceInventoryRepositoryImpl implements ResourceInventoryReposit
     private final ResourceNetworkMapper networkMapper;
     private final ResourceComposeProjectMapper composeMapper;
     private final ResourceNginxSiteMapper nginxSiteMapper;
-    private final JdbcTemplate jdbcTemplate;
-
     /**
      * 构造。
      *
@@ -94,7 +91,6 @@ public class ResourceInventoryRepositoryImpl implements ResourceInventoryReposit
      * @param networkMapper   网络 Mapper
      * @param composeMapper   Compose 项目 Mapper
      * @param nginxSiteMapper Nginx 站点 Mapper
-     * @param jdbcTemplate    JDBC 模板（**只用于 {@code relinkContainersToApplications}**，见该方法的说明）
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
     public ResourceInventoryRepositoryImpl(
@@ -103,15 +99,13 @@ public class ResourceInventoryRepositoryImpl implements ResourceInventoryReposit
             ResourceVolumeMapper volumeMapper,
             ResourceNetworkMapper networkMapper,
             ResourceComposeProjectMapper composeMapper,
-            ResourceNginxSiteMapper nginxSiteMapper,
-            JdbcTemplate jdbcTemplate) {
+            ResourceNginxSiteMapper nginxSiteMapper) {
         this.containerMapper = containerMapper;
         this.imageMapper = imageMapper;
         this.volumeMapper = volumeMapper;
         this.networkMapper = networkMapper;
         this.composeMapper = composeMapper;
         this.nginxSiteMapper = nginxSiteMapper;
-        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
@@ -260,63 +254,6 @@ public class ResourceInventoryRepositoryImpl implements ResourceInventoryReposit
         return java.util.Optional.ofNullable(entity)
                 .map(row -> new ResourceContainerRef(
                         row.getId(), row.getServerId(), containerToDomain(row)));
-    }
-
-    /**
-     * 把容器重新挂到应用上。
-     *
-     * <h2>⚠️⚠️ 为什么用原生 SQL（而不是 QueryWrapper）</h2>
-     * <p>要表达的是 {@code UPDATE … FROM …}（用另一张表的值更新本表）——
-     * 那是<strong>「列 = 另一张表的表达式」</strong>，而 QueryWrapper 表达的是
-     * 「列 = 固定值 / 常量表达式」。
-     * <p><strong>判据（与 M10 的 {@code detachFromSuite} / {@code moveSubtree} 同源）：
-     * 当 SQL 的形状是「列 = 表达式」而非「列 = 固定值」时，QueryWrapper 表达不了 ——
-     * 原生 SQL 是正确选择。</strong>
-     *
-     * <p>⚠️ 它是<strong>同模块内的两表关联</strong>（都是 M11 的表），
-     * 因此<strong>不违反</strong>「不跨模块读表」。
-     *
-     * <p>⚠️ 匹配规则与 {@code DiscoveredContainer.isComposeManaged()} **逐字对应** ——
-     * 这是一个 <strong>{@code if/else}，不是一个 {@code OR}</strong>：
-     * <ul>
-     *   <li>{@code compose_project IS NOT NULL} → 键是 {@code compose:<compose_project>}；</li>
-     *   <li>{@code compose_project IS NULL} → 键是 {@code container:<name>}。</li>
-     * </ul>
-     *
-     * <p>⚠️⚠️ <strong>2026-10-06 修正（原为 TD-8）</strong>：本方法原先写的是
-     * {@code a.app_key = 'compose:' || c.compose_project OR a.app_key = 'container:' || c.name}，
-     * <strong>缺了判别条件</strong>。后果是：一个 <strong>Compose 管理</strong>的容器
-     * （{@code name = 'web'}、{@code compose_project = 'web'}）会<strong>同时</strong>匹配
-     * {@code compose:web} 与 {@code container:web} 两个应用 ——
-     * 而 {@code UPDATE … FROM} 在<strong>多行匹配时结果不可预测</strong>（PostgreSQL 取任意一行）。
-     * <p>更隐蔽的一种：容器 {@code name = 'beta'} 属于项目 {@code beta}，
-     * 而库<strong>只有</strong> {@code container:beta} 这个应用时，旧 SQL 会把它
-     * <strong>挂到那个普通容器应用上</strong> —— 而读路径（Java）算出来的是「不归属任何应用」。
-     * <strong>两条路径给出两个答案，且都不报错。</strong>
-     *
-     * <p>⚠️ 为什么原来的测试没抓到：它用的是<strong>不相交</strong>的名字
-     * （{@code dify-api-1} 在项目 {@code dify} 下、{@code redis-cache}），
-     * 歧义从未被触发 —— <strong>「两种形态都测了」不等于「歧义情形测了」</strong>。
-     *
-     * @param tenantId 租户标识
-     * @param serverId 服务器标识
-     * @return 更新的行数
-     */
-    @Override
-    public int relinkContainersToApplications(long tenantId, long serverId) {
-        return jdbcTemplate.update("""
-                UPDATE infra.resource_container c
-                   SET application_id = a.id
-                  FROM infra.resource_application a
-                 WHERE c.tenant_id = ?
-                   AND c.server_id = ?
-                   AND a.tenant_id = c.tenant_id
-                   AND a.server_id = c.server_id
-                   AND ((c.compose_project IS NOT NULL
-                         AND a.app_key = 'compose:' || c.compose_project)
-                        OR (c.compose_project IS NULL
-                            AND a.app_key = 'container:' || c.name))
-                """, tenantId, serverId);
     }
 
     // ────────────────────────────────────────────────────────────

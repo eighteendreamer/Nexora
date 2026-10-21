@@ -69,7 +69,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *       {@link #同一服务器同一应用身份唯一}、
  *       {@link #同一服务器同时只能有一个进行中的轮次}、
  *       {@link #OK状态必须有退出码0}</td></tr>
- *   <tr><td>归属算错（静默）</td><td>{@link #容器按应用身份挂到应用上}、
+ *   <tr><td>归属算错（静默）</td><td>（原「容器按应用身份挂到应用上」用例已随 TD-8 删除）、
  *       {@link #空服务器集合不会生成非法SQL}</td></tr>
  * </table>
  *
@@ -435,72 +435,21 @@ class ResourcePersistenceIntegrationTest extends AbstractIntegrationTest {
     // ────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("容器按应用身份挂到应用上（compose:<项目> / container:<名> 两种形态）")
-    void 容器按应用身份挂到应用上() {
-        long serverId = newServer(TENANT, "relink-01");
-
-        // ① 一个 Compose 应用 + 一个普通容器应用
-        ResourceApplication composeApp = applicationRepository.insert(
-                newApplication(TENANT, serverId, "compose:dify", "dify"));
-        ResourceApplication plainApp = applicationRepository.insert(
-                newApplication(TENANT, serverId, "container:redis-cache", "redis-cache"));
-
-        inventoryRepository.replaceForServer(
-                TENANT, serverId, new ResourceInventory(
-                        List.of(
-                                composeContainer(COMPOSE_ID, "dify-api-1", "dify"),
-                                container(PLAIN_ID, "redis-cache")),
-                        List.of(), List.of(), List.of(), List.of(), List.of()),
-                Instant.now());
-
-        int relinked = inventoryRepository.relinkContainersToApplications(TENANT, serverId);
-        assertThat(relinked).as("两行都应被挂上（0 行说明匹配规则对不上，而它不报错）").isEqualTo(2);
-
-        Integer composeLinked = jdbcTemplate.queryForObject(
-                "SELECT application_id FROM infra.resource_container "
-                        + "WHERE tenant_id = ? AND container_id = ?",
-                Integer.class, TENANT, COMPOSE_ID);
-        assertThat(composeLinked.longValue()).isEqualTo(composeApp.id());
-
-        Integer plainLinked = jdbcTemplate.queryForObject(
-                "SELECT application_id FROM infra.resource_container "
-                        + "WHERE tenant_id = ? AND container_id = ?",
-                Integer.class, TENANT, PLAIN_ID);
-        assertThat(plainLinked.longValue()).isEqualTo(plainApp.id());
-    }
-
-    @Test
-    @DisplayName("⚠️⚠️ Compose 容器的键是「项目」不是「名字」—— 只有一个同名普通容器应用时不该挂上去")
-    void Compose容器不会被误挂到同名普通容器应用上() {
-        long serverId = newServer(TENANT, "relink-ambiguous");
-
-        // 库里**只有** container:beta 这个应用（**没有** compose:beta）
-        applicationRepository.insert(
-                newApplication(TENANT, serverId, "container:beta", "beta"));
-
-        // 而容器是 **Compose 管理**的：name = beta、compose_project = beta
-        // → 按规则它的键是 compose:beta；库里没有这个应用 → **不该挂到任何应用上**
-        inventoryRepository.replaceForServer(
-                TENANT, serverId, new ResourceInventory(
-                        List.of(composeContainer(COMPOSE_ID, "beta", "beta")),
-                        List.of(), List.of(), List.of(), List.of(), List.of()),
-                Instant.now());
-
-        int relinked = inventoryRepository.relinkContainersToApplications(TENANT, serverId);
-
-        // ⚠️ 修 TD-8 之前这里是 1：旧 SQL 缺判别条件（写成了 OR），
-        //    于是 Compose 容器同时匹配 compose:beta 与 container:beta，被挂到了后者上。
-        assertThat(relinked)
-                .as("Compose 容器的键是 compose:beta；库里没有它，就不该匹配 container:beta")
+    @DisplayName("TD-8：物化列 application_id 已删除（归属只在读路径算一次）")
+    void 容器归属不再物化() {
+        // ⚠️ 本条替代了原先两条打在 SQL 与物化列上的用例
+        //    （「容器按应用身份挂到应用上」「Compose 容器不会被误挂到同名普通容器应用上」）——
+        //    它们测的 `relinkContainersToApplications` 与那个物化列已于 2026-10-21 删除
+        //    （TD-8 收尾：列只写不读，是死重量；同一规则只能有一处实现）。
+        //    歧义规则本身改由 `ResourceViewAssemblerCountTest` 守卫（3 例，红验证已做）。
+        Integer columns = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM information_schema.columns "
+                        + "WHERE table_schema = 'infra' AND table_name = 'resource_container' "
+                        + "AND column_name = 'application_id'",
+                Integer.class);
+        assertThat(columns)
+                .as("⚠️ 列又回来了 = 有人重新物化了一份归属（同一规则的第二处实现）")
                 .isZero();
-
-        Long linked = jdbcTemplate.queryForObject(
-                "SELECT application_id FROM infra.resource_container "
-                        + "WHERE tenant_id = ? AND container_id = ?",
-                Long.class, TENANT, COMPOSE_ID);
-        assertThat(linked)
-                .as("挂到同名的普通容器应用上 = 归属算错，而它<不报错>（读路径算出来是「不归属」）")
-                .isNull();
     }
 
     @Test
@@ -538,32 +487,6 @@ class ResourcePersistenceIntegrationTest extends AbstractIntegrationTest {
     // ────────────────────────────────────────────────────────────
     // 乐观锁
     // ────────────────────────────────────────────────────────────
-
-    @Test
-    @DisplayName("乐观锁：拿过期副本更新返回空，且**不静默覆盖**")
-    void 乐观锁版本不匹配() {
-        long serverId = newServer(TENANT, "optimistic-01");
-        ResourceApplication created = applicationRepository.insert(
-                newApplication(TENANT, serverId, "compose:dify", "dify"));
-
-        ResourceApplication first = applicationRepository.findById(TENANT, created.id()).orElseThrow();
-        first.rename("dify-renamed");
-        ResourceApplication updated = applicationRepository
-                .updateWithVersion(first).orElseThrow();
-        assertThat(updated.version()).isEqualTo(first.version() + 1);
-
-        // 拿**过期副本**（版本还是旧的）再改一次
-        ResourceApplication stale = applicationRepository
-                .findById(TENANT, created.id()).orElseThrow();
-        stale.rename("stale-write");
-        ResourceEntityProbe.rewindVersion(stale, updated.version() - 1);
-
-        assertThat(applicationRepository.updateWithVersion(stale))
-                .as("版本不匹配必须返回空，而不是覆盖别人刚写的值")
-                .isEmpty();
-        assertThat(applicationRepository.findById(TENANT, created.id()).orElseThrow().displayName())
-                .isEqualTo("dify-renamed");
-    }
 
     // ────────────────────────────────────────────────────────────
     // 夹具

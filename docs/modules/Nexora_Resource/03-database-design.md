@@ -115,7 +115,7 @@ CREATE TABLE infra.resource_container (
     id                 bigserial    PRIMARY KEY,
     tenant_id          bigint       NOT NULL,
     server_id          bigint       NOT NULL,
-    application_id     bigint,                    -- 可空（还没归到任何应用）
+    -- ⚠️ 原 application_id 列已于 V1102 删除（只写不读，见 §TD-8）
 
     container_id       varchar(64)  NOT NULL,     -- ⚠️ 64 位十六进制（自然键）
     name               varchar(255) NOT NULL,
@@ -136,7 +136,7 @@ CREATE TABLE infra.resource_container (
 
     CONSTRAINT fk_resource_container_server FOREIGN KEY (tenant_id, server_id)
         REFERENCES infra.server (tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT fk_resource_container_app FOREIGN KEY (tenant_id, application_id)
+    -- ⚠️ 原 fk_resource_container_app 随 application_id 一起删除（V1102）
         REFERENCES infra.resource_application (tenant_id, id) ON DELETE SET NULL,
 
     -- ⚠️ 自然键（00-scope D4）：容器 id 而非名字 —— 重建会换 id，而那是「新容器」
@@ -152,7 +152,7 @@ CREATE TABLE infra.resource_container (
 );
 
 CREATE INDEX idx_resource_container_server ON infra.resource_container (tenant_id, server_id);
-CREATE INDEX idx_resource_container_app ON infra.resource_container (tenant_id, application_id);
+-- ⚠️ 原 idx_resource_container_app 随 application_id 一起删除（V1102）
 CREATE INDEX idx_resource_container_state ON infra.resource_container (tenant_id, server_id, state);
 ```
 

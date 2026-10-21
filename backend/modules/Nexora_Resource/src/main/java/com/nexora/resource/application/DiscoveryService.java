@@ -269,9 +269,8 @@ public class DiscoveryService {
             // ② 整体替换资源
             inventoryRepository.replaceForServer(tenantId, serverId, inventory, Instant.now());
 
-            // ③ 重建「容器 → 应用」归属（**在替换之后**，因为替换会把 application_id 清空）
+            // ③ 重建「容器 → 应用」归属（应用行本身；容器的归属由读路径现算，不物化）
             syncApplications(tenantId, serverId, inventory, operator);
-            inventoryRepository.relinkContainersToApplications(tenantId, serverId);
 
             // ④ 算差异并落库
             List<Change> changes = ResourceInventoryDiffer.diff(previous, inventory);

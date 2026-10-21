@@ -175,15 +175,14 @@ public class ResourceViewAssembler {
      *
      * <h2>⚠️⚠️ 这条匹配规则在<u>本模块有两处落点</u>（已登记为技术债）</h2>
      * <ol>
-     *   <li>本方法（**读**：算 {@code containerCount}）；</li>
-     *   <li>{@code ResourceInventoryRepositoryImpl.relinkContainersToApplications}
-     *       （**写**：把 {@code application_id} 物化下来）。</li>
+     *   <li>本方法（**唯一实现**：算 {@code containerCount}）。</li>
      * </ol>
-     * <p>⚠️ 两者的规则<strong>逐字相同</strong>（{@code compose:<项目>} / {@code container:<名>}），
-     * 但改一处不会自动改另一处 —— 而后果是
-     * 「界面显示的容器数与实际归属不一致」，<strong>不报错</strong>。
-     * <p>⚠️ 目前 <strong>读路径只走本方法</strong>（不读 {@code application_id}），
-     * 因此两者分叉时影响的是「物化列的准确性」而不是显示。
+     * <p>⚠️ 曾经还有一处<b>写</b>的实现：{@code relinkContainersToApplications} 把归属物化到
+     * {@code resource_container.application_id}。但那个列<b>只写不读</b>（本方法从不读它），
+     * 于是同一规则有两份实现、<b>会分叉且不报错</b>。
+     * <p>→ <b>2026-10-21 删掉了物化列与写它的 SQL</b>（迁移 {@code V1102}）：
+     * 现在「容器属于哪个应用」<b>只有本方法这一处实现</b>。
+     * 守卫见 {@code ResourceViewAssemblerCountTest}（3 例，含 Compose 与同名普通容器的歧义）。
      *
      * @param application 应用
      * @param containers  该应用<strong>所在服务器</strong>上的容器

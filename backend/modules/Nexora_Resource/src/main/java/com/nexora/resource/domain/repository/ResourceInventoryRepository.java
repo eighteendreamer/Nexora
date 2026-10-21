@@ -92,13 +92,15 @@ public interface ResourceInventoryRepository {
      * <p>{@code DiscoveredContainer} <strong>不带 {@code serverId}</strong> ——
      * 而调用方必须按服务器分组才能把容器归到应用上。
      *
-     * <h2>⚠️⚠️ 为什么不在 SQL 里直接按 {@code application_id} 分组计数</h2>
-     * <p>{@code resource_container.application_id} 确实已经物化了归属
-     * （由 {@link #relinkContainersToApplications} 用 {@code app_key} 规则写入）。
-     * <p>⚠️ 但那样会让「哪些容器属于一个应用」<strong>有两处实现</strong>
-     * （SQL 里一处、Java 里一处），而它们<strong>会分叉且不报错</strong>。
+     * <h2>⚠️⚠️ 为什么不在 SQL 里按「容器属于哪个应用」分组计数</h2>
+     * <p>曾经有过一个物化列 {@code resource_container.application_id}（由一段 UPDATE 按
+     * {@code app_key} 规则写入）—— 但那个列<strong>只写不读</strong>：界面上的容器数走的是
+     * {@code ResourceViewAssembler.countContainers}（从已加载的容器列表现算）。
+     * <p>于是同一条规则有了<strong>两处实现</strong>（SQL 写、Java 读），而它们<strong>会分叉且不报错</strong>。
      * <p><strong>判据：同一规则只能有一处实现</strong>（{@code AGENTS.md} 硬约束 ②）——
-     * 因此这里只负责<strong>取数据</strong>，归属判定仍由调用方用同一条规则算。
+     * → <strong>2026-10-21 删掉了那个物化列与写它的 SQL</strong>（{@code V1102}），
+     * 归属判定只剩这里说的「调用方用同一条规则算」。
+     * <p>⚠️ 将来若要「按应用查容器」，<b>在读路径上加条件</b>，不要重新物化一份。
      *
      * @param tenantId  租户标识
      * @param serverIds 服务器标识集合（**空集合直接返回空列表**）
@@ -119,16 +121,4 @@ public interface ResourceInventoryRepository {
      */
     java.util.Optional<ResourceContainerRef> findContainerById(long tenantId, long containerRowId);
 
-    /**
-     * 把一台服务器的容器重新挂到应用上（**替换后调用**）。
-     *
-     * <p>⚠️ 单独一个方法（而不是塞进 {@code replaceForServer}）：
-     * 归属是<strong>另一个聚合的字段</strong>，而替换是「观测记录的写入」——
-     * 混在一起会让「谁改了 {@code application_id}」看不出来。
-     *
-     * @param tenantId 租户标识
-     * @param serverId 服务器标识
-     * @return 更新的行数
-     */
-    int relinkContainersToApplications(long tenantId, long serverId);
 }

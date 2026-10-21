@@ -35,8 +35,6 @@ public class ResourceContainerEntity {
     private Long serverId;
 
     /** 所属应用（**可为 null**） */
-    private Long applicationId;
-
     /** 容器 id（64 位十六进制）—— **自然键** */
     private String containerId;
 
@@ -120,24 +118,6 @@ public class ResourceContainerEntity {
      */
     public void setServerId(Long serverId) {
         this.serverId = serverId;
-    }
-
-    /**
-     * 取所属应用（**可为 null**）。
-     *
-     * @return 所属应用（**可为 null**）
-     */
-    public Long getApplicationId() {
-        return applicationId;
-    }
-
-    /**
-     * 设所属应用（**可为 null**）。
-     *
-     * @param applicationId 所属应用（**可为 null**）
-     */
-    public void setApplicationId(Long applicationId) {
-        this.applicationId = applicationId;
     }
 
     /**
