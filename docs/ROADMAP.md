@@ -529,22 +529,25 @@ MSYS_NO_PATHCONV=1 node .workbuddy-ai/e2e/app_sweep.mjs http://localhost:5173
 
 #### 跨模块全链路冒烟（2026-10-21 新增）
 
-`./.workbuddy-ai/e2e/full_chain_smoke.py` —— **一条业务链走完 17 个模块的接缝**。
+`./.workbuddy-ai/e2e/full_chain_smoke.py` —— **一条业务链走完 24 个模块的接缝**。
 
 单模块冒烟（`m15/m16/m18/m21/m22_smoke.py`）**结构上只碰一个模块**，而本文件 §三 的结论是
 「问题全部在接缝上」。这条脚本补的就是这一段：每一步都**从下游模块读回来**验证上游真的生效了。
 
 ```bash
 # 前置：后端 8086（nexora_e2e 库）+ 对象存储（9000，bucket 需已存在）
-python .workbuddy-ai/e2e/full_chain_smoke.py            # 全跑（117 项断言，约 6 秒）
-python .workbuddy-ai/e2e/full_chain_smoke.py --list     # 列出 18 段
+#       + 固定主密钥（AI provider 的密钥是加密存的，换主密钥会让上一轮的 provider 解不开）
+python .workbuddy-ai/e2e/full_chain_smoke.py            # 全跑（24 段 / 154 项断言，约 10–20 秒）
+python .workbuddy-ai/e2e/full_chain_smoke.py --list     # 列出 24 段
 python .workbuddy-ai/e2e/full_chain_smoke.py --only S4,S5
 ```
 
 **它证明的是「机制」不是「接口能返回 200」**：附件的**两种顺序**都要成立（先核实后登记走快照、
-先登记后核实走事件订阅）；审计的**17 个模块前缀全部留痕**。
-**交付当天就抓到两个真缺陷**（M09 全部写操作 400、M10 连接测试与心跳竞态 409），
-详见 `PROGRESS.md` §十二 之五。
+先登记后核实走事件订阅）；M04 定义的自定义字段 M07 真的认；M22 的提案真的由 M17 执行且
+**与 M17 直接查询逐字相等**；M13 在 Loki 不可达时给**可见的降级标记**；审计的**22 个模块前缀全部留痕**。
+
+**交付当天抓到四个真缺陷**（M09 全部写操作 400、M10 连接测试与心跳竞态 409、
+M04 字典项缺 `value` 时 500、M11 资源发现审计落到租户 0），详见 `PROGRESS.md` §十二 之五。
 
 ⚠️ **不进 CI**：它需要「后端 + 真库 + 对象存储」三件套，与 E2E 进 CI 是同一个基础设施决策（待拍板）。
 

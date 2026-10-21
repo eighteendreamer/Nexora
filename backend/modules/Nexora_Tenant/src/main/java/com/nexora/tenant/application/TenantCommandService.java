@@ -227,6 +227,10 @@ public class TenantCommandService {
         setting.changeValue(value, operatorId);
         settingRepository.save(setting);
         publish(setting.pullDomainEvents());
+        // ⚠️ 写配置**必须**留痕（`04-api-contract` §一：「写接口全部审计」）——
+        //    2026-10-21 全链路冒烟发现这里漏了：改了租户配置，审计里一条都没有。
+        //    ⚠️ 明细只记**键**，不记值：配置值可能含密钥类内容（§57）。
+        audit("tenant.setting.update", String.valueOf(tenantId), false, "键 " + key.value());
         return setting;
     }
 
@@ -247,6 +251,9 @@ public class TenantCommandService {
             publish(List.of(
                     com.nexora.tenant.domain.event.TenantSettingChangedEvent.of(
                             tenantId, settingKey.value(), null, null)));
+            // 删除配置 = 「回退到平台默认」，是一次**会影响行为的写**，同样要留痕
+            audit("tenant.setting.delete", String.valueOf(tenantId), false,
+                    "键 " + settingKey.value());
         }
         return deleted;
     }

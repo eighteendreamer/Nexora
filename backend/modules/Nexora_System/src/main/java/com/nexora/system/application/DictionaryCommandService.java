@@ -170,13 +170,21 @@ public class DictionaryCommandService {
                     SystemErrorCode.DICTIONARY_CODE_DUPLICATED,
                     "字典 " + type.code().value() + " 下项编码已存在：" + code);
         }
+        // ⚠️⚠️ `value` 在 DTO 上是**可选**（"实际值，可为 null"），而库里是 `NOT NULL`。
+        //    两者同时成立只有一条路：**未给就取编码**（字典的通行约定 —— `code` 是键、
+        //    `value` 是落库值，绝大多数场景两者相同；不同时调用方显式给）。
+        //    ⚠️ 2026-10-21 全链路冒烟抓到的现场：不传 `value` → ORM 显式写 NULL →
+        //    撞 NOT NULL → **500 INTERNAL_ERROR**（而不是 400，也不是「用编码兜底」）。
+        String value = command.value() == null || command.value().isBlank()
+                ? code
+                : command.value();
         DictionaryItem item = DictionaryItem.of(
                 null,
                 tenantId,
                 typeId,
                 code,
                 command.label(),
-                command.value(),
+                value,
                 command.sortOrder(),
                 command.enabled() == null || command.enabled());
         DictionaryItem saved = dictionaryRepository.saveItem(item);

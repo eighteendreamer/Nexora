@@ -1,6 +1,7 @@
 package com.nexora.resource.application;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.resource.adapter.output.discovery.ContainerSectionParser;
 import com.nexora.resource.adapter.output.discovery.ComposeProjectParser;
 import com.nexora.resource.adapter.output.discovery.DiscoveryCommandCatalog;
@@ -181,7 +182,20 @@ public class DiscoveryService {
         DiscoveryRun run = runRepository.insert(new DiscoveryRun(tenantId, serverId, source, operator));
 
         // ⚠️ 提交异步任务：SSH 最多 120s，**不能占住 HTTP 线程**
-        discoveryExecutor.execute(() -> executeRun(tenantId, serverId, run.id(), operator));
+        // ⚠️⚠️ 执行线程**没有** HTTP 的租户上下文（拦截器只作用于请求线程）——
+        //    不绑定的话，这一轮的审计会落到「未解析租户」（tenant_id=0），
+        //    而 M05 的审计列表按租户隔离 → **租户在自己的审计页看不到这次发现**，
+        //    同时污染平台租户（tenant 0）的审计。
+        //    2026-10-21 全链路冒烟实测：`resource.discover` 全部落在 tenant_id=0。
+        //    ⚠️ 与 M14 的 `RunOrchestrationService` 同一手法（绑定 + finally 清理）。
+        discoveryExecutor.execute(() -> {
+            TenantContext.set(String.valueOf(tenantId));
+            try {
+                executeRun(tenantId, serverId, run.id(), operator);
+            } finally {
+                TenantContext.clear();
+            }
+        });
         return run;
     }
 
