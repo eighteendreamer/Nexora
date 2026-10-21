@@ -1,6 +1,7 @@
 package com.nexora.database.adapter.output.jdbc;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.failure.FailureHintMatcher;
 import com.nexora.database.domain.DatabaseErrorCode;
 import com.nexora.database.domain.model.ColumnDefinition;
 import com.nexora.database.domain.model.ColumnKind;
@@ -348,22 +349,22 @@ public class JdbcDatabaseAccessAdapter implements DatabaseAccessPort {
 
     /** 连接失败分类（原文保留为 message——诊断信息不是秘密）。 */
     private static ConnectionProbeResult.Conclusion classifyConnectFailure(SQLException e) {
-        if (e instanceof SQLTimeoutException || containsAny(e, "timeout", "timed out")) {
+        if (e instanceof SQLTimeoutException || FailureHintMatcher.matchesAny(e, "timeout", "timed out")) {
             return ConnectionProbeResult.Conclusion.TIMEOUT;
         }
         String state = e.getSQLState() == null ? "" : e.getSQLState();
         int code = e.getErrorCode();
         // 认证（PG 28P01/28000；MySQL 1045/1698）
         if ("28P01".equals(state) || "28000".equals(state) || code == 1045 || code == 1698
-                || containsAny(e, "password authentication", "Access denied", "authentication")) {
+                || FailureHintMatcher.matchesAny(e, "password authentication", "Access denied", "authentication")) {
             return ConnectionProbeResult.Conclusion.AUTH_FAILED;
         }
         // 库不存在（PG 3D000；MySQL 1049）
-        if ("3D000".equals(state) || code == 1049 || containsAny(e, "does not exist", "Unknown database")) {
+        if ("3D000".equals(state) || code == 1049 || FailureHintMatcher.matchesAny(e, "does not exist", "Unknown database")) {
             return ConnectionProbeResult.Conclusion.DATABASE_NOT_FOUND;
         }
         // TLS 档位不匹配（原文里通常直说 ssl/tls）
-        if (containsAny(e, "ssl", "tls", "certificate")) {
+        if (FailureHintMatcher.matchesAny(e, "ssl", "tls", "certificate")) {
             return ConnectionProbeResult.Conclusion.TLS_FAILED;
         }
         return ConnectionProbeResult.Conclusion.HOST_UNREACHABLE;
@@ -377,17 +378,7 @@ public class JdbcDatabaseAccessAdapter implements DatabaseAccessPort {
         if ("57014".equals(e.getSQLState()) || e.getErrorCode() == 3024 || e.getErrorCode() == 1317) {
             return true;
         }
-        return containsAny(e, "statement timeout") || containsAny(e, messageHints);
-    }
-
-    private static boolean containsAny(SQLException e, String... hints) {
-        String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
-        for (String hint : hints) {
-            if (message.contains(hint.toLowerCase(Locale.ROOT))) {
-                return true;
-            }
-        }
-        return false;
+        return FailureHintMatcher.matchesAny(e, "statement timeout") || FailureHintMatcher.matchesAny(e, messageHints);
     }
 
     /** 面向用户的失败说明（保原文、压一行、限长）。 */

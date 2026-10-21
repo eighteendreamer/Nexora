@@ -1,6 +1,7 @@
 package com.nexora.server.adapter.output.transport.ssh;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.failure.FailureHintMatcher;
 import com.nexora.server.adapter.output.transport.CommandRequest;
 import com.nexora.server.adapter.output.transport.CommandResult;
 import com.nexora.server.adapter.output.transport.ConnectionProbeResult;
@@ -328,24 +329,33 @@ public class SshTransport implements ServerTransport {
      * @param ex 异常
      * @return 分类
      */
+    /**
+     * 按消息措辞归类的规则表（{@code TD-6}：机制在 Core，词汇表在本模块）。
+     *
+     * <p>⚠️ <b>顺序即优先级</b>：提示词天然重叠（{@code "timeout"} ⊂ {@code "connection timed out"}），
+     * 谁先判谁赢。改成散落的 {@code if} 后，加一条规则时很容易插错位置而<b>不报错</b>。
+     */
+    private static final java.util.List<FailureHintMatcher.Rule<ConnectionProbeResult.FailureReason>>
+            HINT_RULES = java.util.List.of(
+                    new FailureHintMatcher.Rule<>(
+                            java.util.List.of("connection refused"),
+                            ConnectionProbeResult.FailureReason.CONNECTION_REFUSED),
+                    new FailureHintMatcher.Rule<>(
+                            java.util.List.of("timed out", "timeout"),
+                            ConnectionProbeResult.FailureReason.TIMEOUT),
+                    new FailureHintMatcher.Rule<>(
+                            java.util.List.of("unknown host", "name or service"),
+                            ConnectionProbeResult.FailureReason.DNS_FAILURE),
+                    new FailureHintMatcher.Rule<>(
+                            java.util.List.of("auth", "denied"),
+                            ConnectionProbeResult.FailureReason.AUTH_FAILED),
+                    new FailureHintMatcher.Rule<>(
+                            java.util.List.of("key", "host"),
+                            ConnectionProbeResult.FailureReason.HOST_KEY_REJECTED));
+
     private static ConnectionProbeResult.FailureReason classify(IOException ex) {
-        String message = ex.getMessage() == null ? "" : ex.getMessage().toLowerCase(java.util.Locale.ROOT);
-        if (message.contains("connection refused")) {
-            return ConnectionProbeResult.FailureReason.CONNECTION_REFUSED;
-        }
-        if (message.contains("timed out") || message.contains("timeout")) {
-            return ConnectionProbeResult.FailureReason.TIMEOUT;
-        }
-        if (message.contains("unknown host") || message.contains("name or service")) {
-            return ConnectionProbeResult.FailureReason.DNS_FAILURE;
-        }
-        if (message.contains("auth") || message.contains("denied")) {
-            return ConnectionProbeResult.FailureReason.AUTH_FAILED;
-        }
-        if (message.contains("key") || message.contains("host")) {
-            return ConnectionProbeResult.FailureReason.HOST_KEY_REJECTED;
-        }
-        return ConnectionProbeResult.FailureReason.OTHER;
+        return FailureHintMatcher.firstMatch(ex, HINT_RULES)
+                .orElse(ConnectionProbeResult.FailureReason.OTHER);
     }
 
     /**
