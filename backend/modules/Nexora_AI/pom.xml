@@ -21,5 +21,23 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+    <!-- M04 System：5 个上限只读配置（SystemConfigFacade）。⚠️ ObjectProvider 注入 —— M04 缺失时回落默认值 -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_System</artifactId>
+    </dependency>
+    <!-- M17 Database：AI SQL 的**执行**走它的门面（只读检查器 + 只读会话在那边）。
+         ⚠️ 只依赖它的 api 包（DatabaseQueryFacade / QueryResultSnapshot）—— 架构守卫会查 -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Database</artifactId>
+    </dependency>
+    <!-- ⚠️ 新模块第一件事：确认 test starter 在不在（M21 曾因骨架只有 Core 而 @Test 编译失败）。
+         没有它，单测写不出来，而 Maven 会显示 BUILD SUCCESS（只跑了 0 个用例）。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

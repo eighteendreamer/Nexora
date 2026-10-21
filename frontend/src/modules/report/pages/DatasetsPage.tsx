@@ -18,6 +18,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time-format";
+// ⚠️ 跨模块 import：M22 的「AI 起草」按钮（`Nexora_AI/07-ui-pages.md` §五）。
+//    只 import 一个组件，不 import 它的 api/hooks —— 依赖面收窄到「一个 UI 入口」。
+//    ⚠️ 前端模块间 import 目前无守卫（ROADMAP TD-11）。
+import { AiReportDraftButton } from "@/modules/ai/components/AiReportDraftButton";
+import { toDatasetFormValues } from "@/modules/ai/lib/report-draft";
 
 import {
   REPORT_PAGE_SIZE,
@@ -216,6 +221,25 @@ export function DatasetsPage() {
       >
         {(form) => (
           <>
+            {/* ⚠️ AI 起草只预填名称/SQL/描述 —— 维度与图表类型属于「图表」，不属于数据集 */}
+            <div className="flex items-center justify-between rounded-md border border-dashed p-2">
+              <span className="text-xs text-muted-foreground">
+                不知道怎么写？让 AI 起草一版（草稿不会保存，仍要你自己校验）
+              </span>
+              <AiReportDraftButton
+                connectionId={
+                  /^\d+$/.test(form.watch("connectionId"))
+                    ? Number(form.watch("connectionId"))
+                    : null
+                }
+                onDraft={(draft) => {
+                  const values = toDatasetFormValues(draft);
+                  form.setValue("name", values.name, { shouldValidate: true });
+                  form.setValue("sqlText", values.sqlText, { shouldValidate: true });
+                  form.setValue("description", values.description);
+                }}
+              />
+            </div>
             <div className="space-y-2">
               <Label htmlFor="dataset-name">名称</Label>
               <Input id="dataset-name" {...form.register("name")} />
