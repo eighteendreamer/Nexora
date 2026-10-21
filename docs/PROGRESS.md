@@ -2475,6 +2475,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **712**（83 文件） | typecheck 0 error / lint 0 error / format 干净 |
 | 跨模块全链路冒烟 | **154 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
+| 并发冒烟 | **27 项断言 / 6 段** | `.workbuddy-ai/e2e/concurrency_smoke.py`，连跑三遍全绿（见本节之七） |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
@@ -2616,3 +2617,48 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 `PermissionEnforcementIntegrationTest`（运行期）证明的是「**声明了会生效**」（401 / 403 / 粒度）；
 本守卫证明的是「**每一条都声明了**」。两件缺一不可 —— 前者发现不了「压根没声明」的端点。
+
+---
+
+### 七、并发冒烟：**两个请求同时到**时防线还在不在（2026-10-21 新增）
+
+> 前三轮（单模块冒烟 / 全链路 / 权限守卫）全是**单线程**的：它们证明「一次请求做对了」，
+> 但证明不了「两次请求同时来，只有一个生效」。而本项目的历史缺陷里，
+> **累计类校验与状态机闸门恰恰是只在并发下才出问题的**（`MEMORY.md` 4.15：M21 两笔在途退款各自都能过校验）。
+
+**脚本**：`.workbuddy-ai/e2e/concurrency_smoke.py`（**6 段 / 27 项断言**，连跑三遍全绿）
+**手法**：`threading.Barrier(2)` 让两个请求**同一瞬间**出发 —— 顺序发两次也能触发乐观锁，
+但**触发不了**「两个都在读到旧状态之后才写」的窗口，而那正是要测的东西。
+
+**断言口径（每条都问三个问题）**：
+1. **恰好一个成功** —— 两个都成功 = 防线不存在；
+2. **另一个是 4xx** —— 5xx 说明「撞了防线但没翻译成业务错误」；
+3. **错误码是那一个具体的** —— 不是泛化的 `BAD_REQUEST` / `INTERNAL_ERROR`。
+
+| 段 | 场景 | 期望的防线 | 首轮实测 |
+|---|---|---|---|
+| C1 | 同一服务器并发触发两次资源发现 | 应用层 `findRunning` + 库层 `uk_discovery_run_running` | **202 + 500** |
+| C2 | 同一需求并发 `submit` | 状态机 + 乐观锁 | 200 + 409 `REQUIREMENT_CONCURRENT_MODIFICATION` ✅ |
+| C3 | 同一需求并发 `approve` | 乐观锁 | 200 + 409 ✅ |
+| C4 | 同 code 并发建字典类型 | 服务层查重 + `uk_sys_dictionary_type` | **201 + 500** |
+| C5 | 同一邀请令牌并发接受 | 邀请状态机 | **200 + 200** |
+| C6 | 同一 AI 提案并发执行 | 提案状态机 + 乐观锁 | 200 + 409 `AI_VERSION_CONFLICT` ✅ |
+
+#### ⚠️ 抓到的三个真缺陷（都已修）
+
+| # | 缺陷 | 根因 | 处置 |
+|---|---|---|---|
+| **1** | **撞唯一索引 → 500**（M11 发现轮次、M04 字典类型） | 各模块的「查重 + 插入」都是**先查后插**：并发下两个请求都查到「不存在」，第二个 INSERT 撞库层唯一约束。库层防线本身是对的，但 Spring 抛 `DuplicateKeyException` —— 它不是 `NexoraException`，落进 `Exception` 兜底 → **500**。用户看到「服务器内部错误」，真实原因是「别人先建了」 | ① **全局**：`GlobalExceptionHandler` 新增 `DuplicateKeyException → 409 CONFLICT`，消息里只带**约束名**（不带 `Key (...)=(...)` 那段真实数据）；② **模块级精确翻译**：M11 → `RESOURCE_DISCOVERY_IN_PROGRESS`、M04 → `SYS_DICTIONARY_CODE_DUPLICATED` |
+| **2** | **同一邀请令牌并发接受 → 两个 200** | 邀请表**没有 `version` 列**，「先读、内存跃迁、整行 save」在并发下两个请求都读到 `PENDING`、各自写回 `ACCEPTED`，**后写的覆盖先写的** → 两个调用方都以为成功，「令牌一次性」被悄悄绕过 | 新增 `acceptIfPending`：`UPDATE … WHERE status='PENDING'`，**影响 0 行 = 被别人先领走** → `INVITATION_ALREADY_ACCEPTED`（`MEMORY.md` 4.15 的条件更新，不是乐观锁）。⚠️ 用**补丁实体 + ignoreNulls=true**，否则会把其余列刷成 NULL |
+
+> ⚠️ **缺陷 1 的通用面**：这不是两个模块的问题，是**全仓的形态** —— 任何「先查后插」在并发下都靠库层唯一约束兜底，
+> 而兜底抛的异常默认是 500。所以修在**全局处理器**（一处），模块只在有更好错误码时覆盖。
+
+#### ⚠️ 本轮自己造成的一个回归（被脚本当场抓到）
+
+用 Python 改 `InvitationCommandService` 时，`s.replace(旧, 新)` **匹配到了两处同形代码**
+（`acceptInvitation` 与 `sendInvitation` 都以 `save` + `publish` 结尾），把**发出邀请**的
+`save` 也一起删了 → 发邀请返回 **201 但 `id: null`、库里没有行**。
+→ 被 C5 抓到（「发出邀请 → 201 且带令牌」过了，但接下来两次 accept 都 404）。
+→ 教训：`str.replace` 的 `assert 旧串 in 内容` 只证明**存在**，不证明**唯一**；
+批量改文件必须 `assert 内容.count(旧串) == 1`（`MEMORY.md` 六 的补充）。

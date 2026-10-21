@@ -2,6 +2,7 @@ package com.nexora.resource.application;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.tenant.TenantContext;
+import org.springframework.dao.DuplicateKeyException;
 import com.nexora.resource.adapter.output.discovery.ContainerSectionParser;
 import com.nexora.resource.adapter.output.discovery.ComposeProjectParser;
 import com.nexora.resource.adapter.output.discovery.DiscoveryCommandCatalog;
@@ -179,7 +180,19 @@ public class DiscoveryService {
                     new InProgressSnapshot(running.get().id(), running.get().startedAt()));
         }
 
-        DiscoveryRun run = runRepository.insert(new DiscoveryRun(tenantId, serverId, source, operator));
+        // ⚠️⚠️ 「先查后插」在并发下必然漏：两个请求都查到「没有进行中的轮次」，
+        //    第二个 INSERT 撞 `uk_discovery_run_running`（库层部分唯一索引）。
+        //    库层防线是对的，但异常是 DuplicateKeyException —— 不翻译就落到 500
+        //    （2026-10-21 并发冒烟实测：202 + 500）。
+        //    翻译成**应用层同一句**业务错误，用户才知道「别人已经在跑了」。
+        DiscoveryRun run;
+        try {
+            run = runRepository.insert(new DiscoveryRun(tenantId, serverId, source, operator));
+        } catch (DuplicateKeyException conflict) {
+            throw new NexoraException(
+                    ResourceErrorCode.RESOURCE_DISCOVERY_IN_PROGRESS,
+                    "这台服务器上已有一次发现在进行中");
+        }
 
         // ⚠️ 提交异步任务：SSH 最多 120s，**不能占住 HTTP 线程**
         // ⚠️⚠️ 执行线程**没有** HTTP 的租户上下文（拦截器只作用于请求线程）——

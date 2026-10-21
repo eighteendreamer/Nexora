@@ -138,7 +138,7 @@ public class InvitationCommandService {
                         OrganizationErrorCode.INVITATION_NOT_FOUND,
                         "邀请不存在，id=" + invitationId));
         invitation.revoke(operatorId);
-        invitation = invitationRepository.save(invitation);
+        // ⚠️ 状态已在上面**条件更新**过，这里不再整行 save（整行写回会覆盖并发窗口里的其它列）
         publish(invitation.pullDomainEvents());
         CommandSupport.audit(
                 auditPublisher,
@@ -180,6 +180,23 @@ public class InvitationCommandService {
                         OrganizationErrorCode.INVITATION_NOT_FOUND, "邀请令牌无效或已被清理"));
         invitation.accept(command.userId(), operatorId);
 
+        // ⚠️⚠️ **条件更新立刻做**（邀请自身的状态跃迁先于员工侧写入 —— 与聚合的校验顺序一致）。
+        //
+        //    为什么不能留到最后 `save(invitation)`：并发下两个请求读到的是同一个 PENDING，
+        //    各自把内存对象改成 ACCEPTED 再整行写回，**后写的覆盖先写的** →
+        //    两个调用方都拿到 200，而「这张邀请已经被用过了」这条规则被悄悄绕过
+        //    （2026-10-21 并发冒烟实测：同一令牌并发接受两次 = 两个 200）。
+        //
+        //    ⚠️ 邀请表没有 version 列，用不了乐观锁 → 用条件更新：
+        //    `WHERE status = 'PENDING'` 影响 0 行 = 被别人先领走了（`MEMORY.md` 4.15）。
+        //    ⚠️ 抢不到就抛业务错误，事务回滚把下面员工侧的写入一起撤掉。
+        if (!invitationRepository.acceptIfPending(
+                invitation.getId(), invitation.getAcceptedAt(), operatorId)) {
+            throw new NexoraException(
+                    OrganizationErrorCode.INVITATION_ALREADY_ACCEPTED,
+                    "这张邀请已经被接受过了（令牌一次性）");
+        }
+
         Long employeeId = invitation.getEmployeeId();
         if (employeeId != null) {
             Employee employee = employeeRepository
@@ -195,7 +212,7 @@ public class InvitationCommandService {
             publish(employee.pullDomainEvents());
         }
 
-        invitation = invitationRepository.save(invitation);
+        // ⚠️ 状态已在上面**条件更新**过，这里不再整行 save（整行写回会覆盖并发窗口里的其它列）
         publish(invitation.pullDomainEvents());
         CommandSupport.audit(
                 auditPublisher,

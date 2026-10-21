@@ -3,6 +3,7 @@ package com.nexora.system.application;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
+import org.springframework.dao.DuplicateKeyException;
 import com.nexora.system.application.command.CreateDictionaryItemCommand;
 import com.nexora.system.application.command.CreateDictionaryTypeCommand;
 import com.nexora.system.application.command.DeleteDictionaryTypeCommand;
@@ -74,7 +75,17 @@ public class DictionaryCommandService {
         }
         DictionaryType type = DictionaryType.of(
                 null, tenantId, code, command.name(), normalize(command.description()), false);
-        DictionaryType saved = dictionaryRepository.saveType(type);
+        // ⚠️⚠️ 「先查后插」在并发下必然漏：两个请求都查到「不存在」，第二个 INSERT 撞
+        //    `uk_sys_dictionary_type`。库层防线是对的，但异常是 DuplicateKeyException，
+        //    不翻译就会落到 500（2026-10-21 并发冒烟实测：201 + 500）。
+        //    翻译成**同一个**业务码，用户才看得到「编码已存在」而不是「服务器内部错误」。
+        DictionaryType saved;
+        try {
+            saved = dictionaryRepository.saveType(type);
+        } catch (DuplicateKeyException conflict) {
+            throw new NexoraException(
+                    SystemErrorCode.DICTIONARY_CODE_DUPLICATED, "字典编码已存在：" + code.value());
+        }
         publish(tenantId, saved.code().value());
         CommandSupport.audit(
                 auditPublisher,

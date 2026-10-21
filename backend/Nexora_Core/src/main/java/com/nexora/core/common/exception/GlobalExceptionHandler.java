@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -149,6 +150,59 @@ public class GlobalExceptionHandler {
         log.warn("参数类型不匹配 {}", detail);
         return ResponseEntity.status(ErrorCode.BAD_REQUEST.httpStatus())
                 .body(Result.failure(ErrorCode.BAD_REQUEST, detail));
+    }
+
+    /**
+     * 唯一约束冲突（并发下「先查后插」必然漏掉的那一半）。
+     *
+     * <h2>⚠️⚠️ 为什么必须有这一条（2026-10-21 并发冒烟实测）</h2>
+     * <p>各模块的「查重 + 插入」都是**先查后插**：两个并发请求都能查到「不存在」，
+     * 然后第二个 INSERT 撞上库层唯一约束。库层防线本身是对的，
+     * 但 Spring 把它抛成 {@code DuplicateKeyException}，而它不属于
+     * {@link NexoraException}，于是落进 {@code Exception} 兜底 → <strong>500</strong>。
+     *
+     * <p>实测两处：{@code uk_discovery_run_running}（M11 并发触发发现）、
+     * {@code uk_sys_dictionary_type}（M04 同 code 并发建字典）。
+     * 用户看到「服务器内部错误」，而真实原因是「别人先建了」—— 这是一句**能按它去行动**的话。
+     *
+     * <p>⚠️ 这一条是**兜底**：有具体错误码的模块应当自己捕获并翻译
+     * （M11 → {@code RESOURCE_DISCOVERY_IN_PROGRESS}、M04 → {@code DICTIONARY_CODE_DUPLICATED}），
+     * 这里只保证「没有模块翻译时也不会是 500」。
+     * <p>⚠️ 只回**约束名**，不回 `Key (tenant_id, code)=(1, RACE...)` 那一段 —— 那里是真实数据。
+     *
+     * @param ex 唯一约束冲突
+     * @return 409 统一响应
+     */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<Result<Void>> handleDuplicateKey(DuplicateKeyException ex) {
+        String constraint = constraintName(ex);
+        String detail = constraint == null
+                ? "唯一约束冲突：目标记录已存在"
+                : "唯一约束冲突：" + constraint + " 上已存在相同记录";
+        log.warn("唯一约束冲突 {}", detail);
+        return ResponseEntity.status(ErrorCode.CONFLICT.httpStatus())
+                .body(Result.failure(ErrorCode.CONFLICT, detail));
+    }
+
+    /**
+     * 从唯一约束异常里取出**约束名**（取不到就返回 {@code null}）。
+     *
+     * <p>⚠️ 只匹配双引号里的标识符，**不碰**后面的 `=(...)`：那是真实数据。
+     *
+     * @param ex 异常
+     * @return 约束名或 {@code null}
+     */
+    private static String constraintName(DuplicateKeyException ex) {
+        String message = ex.getMostSpecificCause() == null
+                ? ex.getMessage()
+                : ex.getMostSpecificCause().getMessage();
+        if (message == null) {
+            return null;
+        }
+        java.util.regex.Matcher matcher =
+                java.util.regex.Pattern.compile("violates unique constraint \"([A-Za-z0-9_]+)\"")
+                        .matcher(message);
+        return matcher.find() ? matcher.group(1) : null;
     }
 
     /** 兜底：未预期异常，必须打印完整堆栈，禁止静默吞掉。 */

@@ -509,6 +509,24 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 `\src\main\` → **后端一个文件都没扫到**，而「扫描范围非空」又被前端几千个文件满足
 → 塞了密钥也绿。修法：归一分隔符 + **逐根**断言（后端 >100 且前端 >100），而不是只看总数。
 
+#### 并发冒烟（2026-10-21 新增）
+
+`./.workbuddy-ai/e2e/concurrency_smoke.py` —— **6 段 / 27 项断言**，验证「两个请求同时到」时防线还在。
+
+```bash
+python .workbuddy-ai/e2e/concurrency_smoke.py          # 全跑
+python .workbuddy-ai/e2e/concurrency_smoke.py --only C4,C5
+```
+
+手法是 `threading.Barrier(2)`：**同一瞬间**发出两个相同意图的请求。顺序发两次也能触发乐观锁，
+但触发不了「两个都在读到旧状态之后才写」的窗口 —— 而那正是要测的东西。
+
+断言口径三条：**恰好一个成功** / **另一个是 4xx（不是 5xx）** / **错误码是那一个具体的**。
+
+⚠️ 首次运行就抓到三个真缺陷：撞唯一索引 → 500（M11 发现轮次、M04 字典类型）、
+同一邀请令牌并发接受 → **两个 200**。已修（全局 `DuplicateKeyException → 409` + 邀请的条件更新）。
+⚠️ **必跑场景**：新增「先查后插」或「状态只能前进一次」的写操作时，先在这里加一段再改代码。
+
 #### 权限点覆盖面的静态守卫（2026-10-21 新增）
 
 `backend/Nexora_App/src/test/java/com/nexora/architecture/EndpointPermissionCoverageTest.java`（**3 例**）：

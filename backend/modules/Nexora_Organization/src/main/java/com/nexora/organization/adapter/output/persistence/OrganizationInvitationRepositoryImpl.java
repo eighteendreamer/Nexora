@@ -41,6 +41,21 @@ public class OrganizationInvitationRepositoryImpl implements OrganizationInvitat
     }
 
     @Override
+    public boolean acceptIfPending(long invitationId, java.time.Instant acceptedAt, String operator) {
+        // ⚠️ 用**补丁实体 + ignoreNulls=true**：只写这四列，不把其余列刷成 NULL
+        //    （`updateByQuery(…, false, …)` 会把实体里为 null 的列显式写进 SET）。
+        OrganizationInvitationEntity patch = new OrganizationInvitationEntity();
+        patch.setStatus(InvitationStatus.ACCEPTED.name());
+        patch.setAcceptedAt(acceptedAt);
+        patch.setUpdatedAt(acceptedAt);
+        patch.setUpdatedBy(operator);
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ORGANIZATION_INVITATION_ENTITY.ID.eq(invitationId))
+                .and(ORGANIZATION_INVITATION_ENTITY.STATUS.eq(InvitationStatus.PENDING.name()));
+        return invitationMapper.updateByQuery(patch, true, wrapper) == 1;
+    }
+
+    @Override
     public Optional<OrganizationInvitation> findById(
             long tenantId, long organizationId, long invitationId) {
         QueryWrapper wrapper = QueryWrapper.create()
