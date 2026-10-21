@@ -1,6 +1,7 @@
 package com.nexora.organization.application;
 
 import com.nexora.core.application.CommandSupport;
+import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.organization.application.command.AddEmployeeDepartmentCommand;
 import com.nexora.organization.application.command.AddEmployeeTeamCommand;
@@ -45,6 +46,7 @@ public class EmployeeAffiliationCommandService {
     private final PrimaryDepartmentPolicy primaryDepartmentPolicy;
     private final EmployeeStatusGuard employeeStatusGuard;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditEventPublisher auditPublisher;
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     public EmployeeAffiliationCommandService(
@@ -55,7 +57,8 @@ public class EmployeeAffiliationCommandService {
             TeamRepository teamRepository,
             PrimaryDepartmentPolicy primaryDepartmentPolicy,
             EmployeeStatusGuard employeeStatusGuard,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            AuditEventPublisher auditPublisher) {
         this.employeeCommandService = employeeCommandService;
         this.employeeDepartmentRepository = employeeDepartmentRepository;
         this.employeeTeamRepository = employeeTeamRepository;
@@ -64,6 +67,7 @@ public class EmployeeAffiliationCommandService {
         this.primaryDepartmentPolicy = primaryDepartmentPolicy;
         this.employeeStatusGuard = employeeStatusGuard;
         this.eventPublisher = eventPublisher;
+        this.auditPublisher = auditPublisher;
     }
 
     // ------------------------------------------------------------ 部门归属
@@ -115,8 +119,16 @@ public class EmployeeAffiliationCommandService {
                 command.isPrimary(),
                 command.joinedAt(),
                 operatorId);
-        employeeDepartmentRepository.save(relation);
+        relation = employeeDepartmentRepository.save(relation);
         CommandSupport.publish(eventPublisher, relation.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.department.add",
+                String.valueOf(employeeId),
+                false,
+                "员工 " + employee.getEmployeeNo().value()
+                        + " 加入部门 " + department.getCode().value());
         return relation;
     }
 
@@ -150,8 +162,17 @@ public class EmployeeAffiliationCommandService {
         primaryDepartmentPolicy.clearOtherPrimary(
                 tenantId, organizationId, employeeId, departmentId, operatorId);
         relation.markPrimary(operatorId);
-        employeeDepartmentRepository.save(relation);
+        relation = employeeDepartmentRepository.save(relation);
         CommandSupport.publish(eventPublisher, relation.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.department.set-primary",
+                String.valueOf(employeeId),
+                false,
+                // ⚠️ 主部门决定数据范围（department 维度可见性），改它比普通归属变更更重要
+                "员工 " + employee.getEmployeeNo().value()
+                        + " 的主部门改为 " + departmentId);
         return relation;
     }
 
@@ -185,6 +206,13 @@ public class EmployeeAffiliationCommandService {
 
         employeeDepartmentRepository.delete(tenantId, organizationId, employeeId, departmentId);
         CommandSupport.publish(eventPublisher, List.of(relation.removedEvent()));
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.department.remove",
+                String.valueOf(employeeId),
+                false,
+                "员工 " + employee.getEmployeeNo().value() + " 移出部门 " + departmentId);
     }
 
     // ------------------------------------------------------------ 团队归属
@@ -230,8 +258,16 @@ public class EmployeeAffiliationCommandService {
                 command.teamRole(),
                 command.joinedAt(),
                 operatorId);
-        employeeTeamRepository.save(relation);
+        relation = employeeTeamRepository.save(relation);
         CommandSupport.publish(eventPublisher, relation.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.team.add",
+                String.valueOf(employeeId),
+                false,
+                "员工 " + employee.getEmployeeNo().value()
+                        + " 加入团队 " + team.getCode().value());
         return relation;
     }
 
@@ -263,6 +299,13 @@ public class EmployeeAffiliationCommandService {
 
         employeeTeamRepository.delete(tenantId, organizationId, employeeId, teamId);
         CommandSupport.publish(eventPublisher, List.of(relation.removedEvent()));
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.team.remove",
+                String.valueOf(employeeId),
+                false,
+                "员工 " + employee.getEmployeeNo().value() + " 移出团队 " + teamId);
     }
 
     // ------------------------------------------------------------ 内部

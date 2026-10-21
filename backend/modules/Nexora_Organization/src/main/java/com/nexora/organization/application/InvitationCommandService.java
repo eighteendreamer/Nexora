@@ -1,5 +1,7 @@
 package com.nexora.organization.application;
 
+import com.nexora.core.application.CommandSupport;
+import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.organization.application.command.AcceptInvitationCommand;
 import com.nexora.organization.application.command.SendInvitationCommand;
@@ -47,16 +49,19 @@ public class InvitationCommandService {
     private final EmployeeRepository employeeRepository;
     private final OrganizationInvitationRepository invitationRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditEventPublisher auditPublisher;
 
     public InvitationCommandService(
             OrganizationRepository organizationRepository,
             EmployeeRepository employeeRepository,
             OrganizationInvitationRepository invitationRepository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            AuditEventPublisher auditPublisher) {
         this.organizationRepository = organizationRepository;
         this.employeeRepository = employeeRepository;
         this.invitationRepository = invitationRepository;
         this.eventPublisher = eventPublisher;
+        this.auditPublisher = auditPublisher;
     }
 
     /**
@@ -94,16 +99,24 @@ public class InvitationCommandService {
         int expiresInDays = command.expiresInDays() == null
                 ? DEFAULT_EXPIRES_IN_DAYS
                 : command.expiresInDays();
+        Email inviteeEmail = Email.of(command.email());
         OrganizationInvitation invitation = OrganizationInvitation.create(
                 tenantId,
                 organizationId,
                 command.employeeId(),
-                Email.of(command.email()),
+                inviteeEmail,
                 newToken(),
                 expiresInDays,
                 operatorId);
-        invitationRepository.save(invitation);
+        invitation = invitationRepository.save(invitation);
         publish(invitation.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.invitation.send",
+                String.valueOf(invitation.getId()),
+                false,
+                "发出邀请 " + maskEmail(inviteeEmail.value()));
         return invitation;
     }
 
@@ -125,8 +138,16 @@ public class InvitationCommandService {
                         OrganizationErrorCode.INVITATION_NOT_FOUND,
                         "邀请不存在，id=" + invitationId));
         invitation.revoke(operatorId);
-        invitationRepository.save(invitation);
+        invitation = invitationRepository.save(invitation);
         publish(invitation.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.invitation.revoke",
+                String.valueOf(invitation.getId()),
+                // ⚠️ 高危：撤销会让已发出的链接立即失效（外部已持有凭据），属于需要留痕的破坏性动作
+                true,
+                "撤销邀请 " + maskEmail(invitation.getEmail().value()));
         return invitation;
     }
 
@@ -174,9 +195,30 @@ public class InvitationCommandService {
             publish(employee.pullDomainEvents());
         }
 
-        invitationRepository.save(invitation);
+        invitation = invitationRepository.save(invitation);
         publish(invitation.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.invitation.accept",
+                String.valueOf(invitation.getId()),
+                false,
+                "接受邀请 " + maskEmail(invitation.getEmail().value()));
         return invitation;
+    }
+
+    /**
+     * 邮箱脱敏（审计明细不写完整邮箱 —— 它是 PII，审计表不是通讯录）。
+     *
+     * @param email 原始邮箱
+     * @return 形如 {@code z***@acme.com}；不含 {@code @} 时返回 {@code ***}
+     */
+    private static String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at <= 0) {
+            return "***";
+        }
+        return email.charAt(0) + "***" + email.substring(at);
     }
 
     /**

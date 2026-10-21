@@ -30,7 +30,7 @@
 | 企业维度 | 除企业本身的接口外，**所有接口都挂在 `/organizations/{organizationId}` 下**，使双层隔离在 URL 上可见 |
 | 校验 | 写接口使用 Jakarta Validation |
 | 权限 | 每个接口声明所需权限，见 `05-permission-matrix.md` |
-| 审计 | 写接口全部审计；删除部门、批量停用员工为高危操作需二次确认 |
+| 审计 | 写接口全部审计（27 处，由 `OrganizationAuditCoverageTest` 守门）；**高危**= 需二次确认的 4 个：`department.move` / `department.disable` / `organization.enable` / `organization.disable`（同一方法的两个动作） / `employee.resign`。⚠️ 原写「删除部门、批量停用员工」——**这两个接口不存在**（见下方端点清单），2026-10-21 按实测改写 |
 | 布尔字段 | **一律用装箱类型 + `@NotNull`**，避免客户端漏传被静默当作 false（M01 教训） |
 | TraceId | 响应头 `X-Trace-Id` 与响应体 `traceId` 一致 |
 

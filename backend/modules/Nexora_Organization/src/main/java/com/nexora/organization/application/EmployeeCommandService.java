@@ -1,6 +1,7 @@
 package com.nexora.organization.application;
 
 import com.nexora.core.application.CommandSupport;
+import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.organization.application.command.CreateEmployeeCommand;
 import com.nexora.organization.application.command.DisableEmployeeCommand;
@@ -43,6 +44,7 @@ public class EmployeeCommandService {
     private final EmployeeNoUniquenessPolicy employeeNoUniquenessPolicy;
     private final EmployeeStatusGuard employeeStatusGuard;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditEventPublisher auditPublisher;
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     public EmployeeCommandService(
@@ -51,13 +53,15 @@ public class EmployeeCommandService {
             PositionRepository positionRepository,
             EmployeeNoUniquenessPolicy employeeNoUniquenessPolicy,
             EmployeeStatusGuard employeeStatusGuard,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            AuditEventPublisher auditPublisher) {
         this.organizationCommandService = organizationCommandService;
         this.employeeRepository = employeeRepository;
         this.positionRepository = positionRepository;
         this.employeeNoUniquenessPolicy = employeeNoUniquenessPolicy;
         this.employeeStatusGuard = employeeStatusGuard;
         this.eventPublisher = eventPublisher;
+        this.auditPublisher = auditPublisher;
     }
 
     /**
@@ -95,8 +99,15 @@ public class EmployeeCommandService {
                 Phone.ofNullable(command.phone()),
                 positionId,
                 operatorId);
-        employeeRepository.save(employee);
+        employee = employeeRepository.save(employee);
         CommandSupport.publish(eventPublisher, employee.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.create",
+                String.valueOf(employee.getId()),
+                false,
+                "创建员工 " + employee.getEmployeeNo().value());
         return employee;
     }
 
@@ -145,8 +156,17 @@ public class EmployeeCommandService {
                     operatorId);
         }
 
-        employeeRepository.save(employee);
+        employee = employeeRepository.save(employee);
         CommandSupport.publish(eventPublisher, employee.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.update",
+                String.valueOf(employeeId),
+                false,
+                // ⚠️ 只记「改了哪几部分」，不记字段值 —— 邮箱/电话是 PII，审计表不是档案表
+                "修改员工档案 " + employee.getEmployeeNo().value()
+                        + "（档案=" + profileProvided + "，岗位=" + (command.positionId() != null) + "）");
         return employee;
     }
 
@@ -169,8 +189,15 @@ public class EmployeeCommandService {
             String operatorId) {
         Employee employee = requireEmployee(tenantId, organizationId, employeeId);
         employee.onboard(command.hiredAt(), operatorId);
-        employeeRepository.save(employee);
+        employee = employeeRepository.save(employee);
         CommandSupport.publish(eventPublisher, employee.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.onboard",
+                String.valueOf(employeeId),
+                false,
+                "办理入职 " + employee.getEmployeeNo().value());
         return employee;
     }
 
@@ -203,8 +230,16 @@ public class EmployeeCommandService {
         }
         Employee employee = requireEmployee(tenantId, organizationId, employeeId);
         employee.resign(command.resignedAt(), command.reason(), operatorId);
-        employeeRepository.save(employee);
+        employee = employeeRepository.save(employee);
         CommandSupport.publish(eventPublisher, employee.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.resign",
+                String.valueOf(employeeId),
+                // ⚠️ 高危：办理离职是终态且需二次确认（与「高危 = 调用了 requireConfirmed」同一判据）
+                true,
+                command.reason());
         return employee;
     }
 
@@ -227,8 +262,15 @@ public class EmployeeCommandService {
             String operatorId) {
         Employee employee = requireEmployee(tenantId, organizationId, employeeId);
         employee.disable(command.reason(), operatorId);
-        employeeRepository.save(employee);
+        employee = employeeRepository.save(employee);
         CommandSupport.publish(eventPublisher, employee.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.disable",
+                String.valueOf(employeeId),
+                false,
+                command.reason());
         return employee;
     }
 
@@ -246,8 +288,15 @@ public class EmployeeCommandService {
             long tenantId, long organizationId, long employeeId, String operatorId) {
         Employee employee = requireEmployee(tenantId, organizationId, employeeId);
         employee.enable(operatorId);
-        employeeRepository.save(employee);
+        employee = employeeRepository.save(employee);
         CommandSupport.publish(eventPublisher, employee.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.employee.enable",
+                String.valueOf(employeeId),
+                false,
+                "启用员工 " + employee.getEmployeeNo().value());
         return employee;
     }
 

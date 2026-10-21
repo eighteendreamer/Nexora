@@ -156,6 +156,13 @@ public class DepartmentCommandService {
 
         departmentRepository.save(department);
         CommandSupport.publish(eventPublisher, department.pullDomainEvents());
+        CommandSupport.audit(
+                auditPublisher,
+                "organization",
+                "organization.department.update",
+                String.valueOf(departmentId),
+                false,
+                "修改部门 " + department.getCode().value());
         return department;
     }
 

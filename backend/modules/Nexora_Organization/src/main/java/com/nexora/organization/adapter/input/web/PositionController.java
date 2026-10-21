@@ -8,7 +8,7 @@ import com.nexora.organization.adapter.input.web.dto.CreatePositionRequest;
 import com.nexora.organization.adapter.input.web.dto.DisablePositionRequest;
 import com.nexora.organization.adapter.input.web.dto.PositionResponse;
 import com.nexora.organization.adapter.input.web.dto.UpdatePositionRequest;
-import com.nexora.organization.application.OrganizationCommandService;
+import com.nexora.organization.application.PositionCommandService;
 import com.nexora.organization.application.OrganizationQueryService;
 import com.nexora.organization.application.command.CreatePositionCommand;
 import com.nexora.organization.application.command.DisablePositionCommand;
@@ -41,12 +41,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/organizations/{organizationId}/positions")
 public class PositionController {
 
-    private final OrganizationCommandService commandService;
+    private final PositionCommandService commandService;
     private final OrganizationQueryService queryService;
     private final CurrentOperatorResolver operatorResolver;
 
     public PositionController(
-            OrganizationCommandService commandService,
+            PositionCommandService commandService,
             OrganizationQueryService queryService,
             CurrentOperatorResolver operatorResolver) {
         this.commandService = commandService;

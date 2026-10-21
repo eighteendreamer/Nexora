@@ -8,7 +8,7 @@ import com.nexora.organization.adapter.input.web.dto.CreateTeamRequest;
 import com.nexora.organization.adapter.input.web.dto.DisableTeamRequest;
 import com.nexora.organization.adapter.input.web.dto.TeamResponse;
 import com.nexora.organization.adapter.input.web.dto.UpdateTeamRequest;
-import com.nexora.organization.application.OrganizationCommandService;
+import com.nexora.organization.application.TeamCommandService;
 import com.nexora.organization.application.OrganizationQueryService;
 import com.nexora.organization.application.command.CreateTeamCommand;
 import com.nexora.organization.application.command.DisableTeamCommand;
@@ -40,12 +40,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/organizations/{organizationId}/teams")
 public class TeamController {
 
-    private final OrganizationCommandService commandService;
+    private final TeamCommandService commandService;
     private final OrganizationQueryService queryService;
     private final CurrentOperatorResolver operatorResolver;
 
     public TeamController(
-            OrganizationCommandService commandService,
+            TeamCommandService commandService,
             OrganizationQueryService queryService,
             CurrentOperatorResolver operatorResolver) {
         this.commandService = commandService;
