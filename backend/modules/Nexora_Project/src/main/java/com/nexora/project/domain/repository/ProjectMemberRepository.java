@@ -116,6 +116,20 @@ public interface ProjectMemberRepository {
      * <p>「某项目因此失去最后一个负责人」<strong>不在这里拒绝</strong>（离职不可拒绝）：
      * 调用方（订阅方）统计后记 WARN 日志 + 指标，由治理者规则提供接管路径。
      *
+     * <h2>⚠️ 本方法<strong>不发</strong> {@code ProjectMemberRemovedEvent}（2026-10-21 核实）</h2>
+     * <p>单条移除（{@code ProjectMemberCommandService.removeMember}）会发该事件，
+     * 而本方法是一次批量 UPDATE —— <b>刻意不发</b>，理由两条：
+     * <ol>
+     *   <li>该事件目前<b>零订阅方</b>（全仓只有发布点与自身定义）。按
+     *       {@code MEMORY.md} 4.13，事件的判据是「订阅方存在」，没有消费者就不该为它付出代价；</li>
+     *   <li>批量路径的调用方<b>不在用户请求上下文里</b>（见上方 D89），
+     *       逐条发事件会把「一次离职」变成 N 个事件，而 N 个事件的订阅方
+     *       多半还需要自己再去查库才能拼出全貌。</li>
+     * </ol>
+     * <p>⚠️ <b>触发条件</b>：一旦出现第一个订阅方，
+     * {@code ProjectMemberRemovedEventCoverageTest} 会<b>立刻变红</b>，
+     * 逼着做决定「批量回收要不要也发」—— 而不是让它静默漏发。
+     *
      * @param tenantId   租户标识
      * @param employeeId 员工标识
      * @param reason     离开原因（离职场景传 {@code RESIGNED}）
