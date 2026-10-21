@@ -142,12 +142,13 @@
   （⚠️ 未命中不解释原因——防**用 webhook 探测配置**）；
 - ⚠️ v1 **无重放防护**（登记 `08`/`02` §九-5）。
 
-### 3.5 错误码 HTTP 映射（**19 个码** —— `02` §七 的落点；⚠️ 由实现期校正：`02` §七 是 **17 行**，其中两行各承载两个码（仓库 NOT_FOUND/DISABLED、SECRET_INVALID/VARIABLE_INVALID）——枚举常量数是 19）
+### 3.5 错误码 HTTP 映射（**20 个码** —— `02` §七 的落点；⚠️ 由实现期校正：`02` §七 是 **17 行**，其中两行各承载两个码（仓库 NOT_FOUND/DISABLED、SECRET_INVALID/VARIABLE_INVALID）；另有**第 20 个** `CI_RUN_TENANT_LIMIT` 是**实现期补**的 —— 原清单漏了「租户并发运行数上限」，而 `submit` 必须有地方拒绝它，否则超限时只能静默排队或抛 500）
 
 | 码 | HTTP | 场景 |
 |---|---|---|
 | `CI_PIPELINE_NOT_FOUND` / `CI_REPOSITORY_NOT_FOUND` / `CI_RUN_NOT_FOUND` / `CI_RUNNER_SERVER_NOT_FOUND` | 404 | 不存在/跨租户/软删（**不区分**） |
 | `CI_PIPELINE_NAME_DUPLICATE` / `CI_REPOSITORY_NAME_DUPLICATE` / `CI_SECRET_KEY_CONFLICT` / `CI_VERSION_CONFLICT` / `CI_RUN_ALREADY_RUNNING` / `CI_RUN_ALREADY_FINISHED` | 409 | 各类冲突（`ALREADY_RUNNING` 带在跑 run id） |
+| `CI_RUN_TENANT_LIMIT`（⚠️ **实现期补**，第 20 个） | 409 | 租户并发运行数达上限（`nexora.cicd.run.max-concurrent-per-tenant`）；message 同时给出「等正在跑的结束」与「调高配置」两条出路 |
 | `CI_PIPELINE_DISABLED` / `CI_REPOSITORY_DISABLED` | 409 | 停用后触发（三种触发共用——webhook 也是 202? ⚠️ **webhook 的停用**：**静默 202 triggered:false**（外部不告知）——**只有界面路径给 409**） |
 | `CI_YAML_INVALID` / `CI_YAML_FORBIDDEN_SYNTAX` / `CI_DEFINITION_INVALID` / `CI_SECRET_INVALID` / `CI_VARIABLE_INVALID` | 400 | 定义/值形状（YAML 带行/列；预检命中给「不支持锚点/别名/标签」） |
 | `CI_STEP_DANGEROUS_COMMAND` | 502 | **步骤命中危险命令**——它发生在**执行期**（不是保存期）：save 时不拦（用户不知道目标机策略变化），**执行到该步时该步 FAILED + 错误码**；message 指「改脚本」，**不指「找管理员确认」**（M14 无确认面） |

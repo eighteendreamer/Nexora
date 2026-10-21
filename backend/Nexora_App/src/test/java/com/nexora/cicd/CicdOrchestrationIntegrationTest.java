@@ -658,6 +658,12 @@ class CicdOrchestrationIntegrationTest extends AbstractIntegrationTest {
         @Test
         @DisplayName("⚠️ 取消 PENDING：未启动即停——0 次门面调用、无步骤段（1227）")
         void 取消待运行() throws Exception {
+            // ⚠️ 本用例要造「池 4 线程全被占满 + 第 5 条只能排队（PENDING）」，
+            //    而**租户并发运行上限默认是 3**（`CI_RUN_TENANT_LIMIT`，实现期补的限制）——
+            //    不放开上限，第 4 条 submit 就会被 409 拒掉，用例连 PENDING 都走不到。
+            //    → 只在本用例把上限抬到 10（**保留原意图**：测的是排队与取消置位，不是上限本身）。
+            when(systemConfigFacade.findInt(eq(TENANT), eq(CiConfigKeys.RUN_MAX_CONCURRENT)))
+                    .thenReturn(Optional.of(ResolvedConfig.ofTenant(10, TENANT)));
             long repo = 建仓库(TENANT, "排队仓库");
             long[] 占位 = new long[4];
             for (int index = 0; index < 占位.length; index++) {

@@ -1,6 +1,5 @@
 package com.nexora.cicd.application;
 
-import com.nexora.cicd.adapter.output.alert.CiNotificationAdapter;
 import com.nexora.cicd.domain.CiErrorCode;
 import com.nexora.cicd.domain.model.CiPipeline;
 import com.nexora.cicd.domain.model.PipelineDefinition;
@@ -9,7 +8,6 @@ import com.nexora.cicd.domain.model.RunLogKind;
 import com.nexora.cicd.domain.model.RunStatus;
 import com.nexora.cicd.domain.model.TriggerKind;
 import com.nexora.cicd.domain.repository.CiRunLogRepository;
-import com.nexora.cicd.domain.repository.GitRepositoryRepository;
 import com.nexora.cicd.domain.repository.PipelineRunRepository;
 import com.nexora.cicd.domain.service.CommandAssembler;
 import com.nexora.cicd.domain.service.LogSanitizer;
@@ -62,8 +60,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 仍是活跃态则落 FAILED（步名用「(internal-error)」哨兵）——**宁可标错步名，不可留僵尸 run**。
  *
  * <h2>⚠️ 协作类（本类只保留「编排」）</h2>
- * <p>{@link RunContextLoader}（定义快照 / 变量 / 秘密装载）与 {@link RunLogWriter}
- * （段编号 + 落库）从本类抽出——「唯一编排点」的语义是**链只有一条**，
+ * <p>{@link RunContextLoader}（定义快照 / 变量 / 秘密装载）、{@link RunLogWriter}
+ * （段编号 + 落库）与 {@link RunFailureHandler}（失败终态 + 通知 + 看门狗）
+ * 从本类抽出——「唯一编排点」的语义是**链只有一条**，
  * 不是「所有代码都堆在一个类里」（500 行的文件长限制也是这条纪律的信号）。
  */
 @Component("ciRunOrchestrationService")
@@ -74,9 +73,6 @@ public class RunOrchestrationService {
     /** M10 门面的输出硬上限（4 MiB——透传；段级截断另由配置夹取）。 */
     private static final int MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 
-    /** 内部错误哨兵步名（看门狗用——≤128 字符）。 */
-    private static final String INTERNAL_ERROR_STEP = "(internal-error)";
-
     /** 命令组装器（无状态纯函数——静态共享）。 */
     private static final CommandAssembler ASSEMBLER = new CommandAssembler();
 
@@ -84,15 +80,13 @@ public class RunOrchestrationService {
 
     private final CiRunLogRepository runLogRepository;
 
-    private final GitRepositoryRepository repositoryRepository;
-
     private final PipelineQueryService pipelineQueryService;
 
     private final RunContextLoader contextLoader;
 
-    private final CiWriteSupport writeSupport;
+    private final RunFailureHandler failureHandler;
 
-    private final CiNotificationAdapter notificationAdapter;
+    private final CiWriteSupport writeSupport;
 
     private final CiSettings settings;
 
@@ -107,11 +101,10 @@ public class RunOrchestrationService {
      *
      * @param runRepository            运行仓储
      * @param runLogRepository         日志仓储
-     * @param repositoryRepository     仓库仓储（失败通知里的仓库名）
      * @param pipelineQueryService     流水线查询（404 语义）
      * @param contextLoader            执行上下文装载（定义快照 / 变量 / 秘密）
+     * @param failureHandler           失败收尾（终态 + 通知 + 看门狗）
      * @param writeSupport             写支持（审计）
-     * @param notificationAdapter      通知适配器（仅 FAILED）
      * @param settings                 配置
      * @param executionFacadeProvider  M10 执行门面（缺失 → 步骤失败）
      * @param commandGateProvider      M10 危险命令闸门（缺失 → 步骤失败——fail-closed）
@@ -120,22 +113,20 @@ public class RunOrchestrationService {
     public RunOrchestrationService(
             PipelineRunRepository runRepository,
             CiRunLogRepository runLogRepository,
-            GitRepositoryRepository repositoryRepository,
             PipelineQueryService pipelineQueryService,
             RunContextLoader contextLoader,
+            RunFailureHandler failureHandler,
             CiWriteSupport writeSupport,
-            CiNotificationAdapter notificationAdapter,
             CiSettings settings,
             ObjectProvider<ServerExecutionFacade> executionFacadeProvider,
             ObjectProvider<CommandGateFacade> commandGateProvider,
             @Qualifier("ciRunExecutor") ExecutorService executor) {
         this.runRepository = runRepository;
         this.runLogRepository = runLogRepository;
-        this.repositoryRepository = repositoryRepository;
         this.pipelineQueryService = pipelineQueryService;
         this.contextLoader = contextLoader;
+        this.failureHandler = failureHandler;
         this.writeSupport = writeSupport;
-        this.notificationAdapter = notificationAdapter;
         this.settings = settings;
         this.executionFacadeProvider = executionFacadeProvider;
         this.commandGateProvider = commandGateProvider;
@@ -323,7 +314,7 @@ public class RunOrchestrationService {
             PipelineDefinition definition = contextLoader.loadDefinition(run).orElse(null);
             if (definition == null) {
                 currentStep = "revision-" + run.revisionNo();
-                failRun(run, currentStep, "定义修订 #" + run.revisionNo() + " 已不可用（无法回溯当时的定义）");
+                failureHandler.failRun(run, currentStep, "定义修订 #" + run.revisionNo() + " 已不可用（无法回溯当时的定义）");
                 finished = true;
                 return;
             }
@@ -334,7 +325,7 @@ public class RunOrchestrationService {
                 secrets = contextLoader.loadSecrets(tenantId, run.pipelineId());
             } catch (NexoraException decryptFailure) {
                 currentStep = RunContextLoader.firstStepName(definition);
-                failRun(run, currentStep, "秘密解密失败——" + decryptFailure.getMessage());
+                failureHandler.failRun(run, currentStep, "秘密解密失败——" + decryptFailure.getMessage());
                 finished = true;
                 return;
             }
@@ -370,7 +361,7 @@ public class RunOrchestrationService {
                     if (gate == null) {
                         String text = "执行通道不可用（M10 模块缺失）——无法进行危险命令判定";
                         segments.write(RunLogKind.STEP_FINISHED, step.name(), "失败：" + text, false);
-                        failRun(run, step.name(), text);
+                        failureHandler.failRun(run, step.name(), text);
                         finished = true;
                         return;
                     }
@@ -384,7 +375,7 @@ public class RunOrchestrationService {
                         writeSupport.audit(
                                 runId, CiWriteSupport.ACTION_STEP_DANGEROUS_COMMAND, true,
                                 "运行 #" + runId + " 步骤 " + step.name() + " 命中规则 " + decision.ruleId());
-                        failRun(run, step.name(), text);
+                        failureHandler.failRun(run, step.name(), text);
                         finished = true;
                         return;
                     }
@@ -394,7 +385,7 @@ public class RunOrchestrationService {
                     if (execution == null) {
                         String text = "执行通道不可用（M10 模块缺失）";
                         segments.write(RunLogKind.STEP_FINISHED, step.name(), "失败：" + text, false);
-                        failRun(run, step.name(), text);
+                        failureHandler.failRun(run, step.name(), text);
                         finished = true;
                         return;
                     }
@@ -411,7 +402,7 @@ public class RunOrchestrationService {
                         if (result.isEmpty()) {
                             String text = "执行器服务器不存在（可能已被删除）";
                             segments.write(RunLogKind.STEP_FINISHED, step.name(), "失败：" + text, false);
-                            failRun(run, step.name(), text);
+                            failureHandler.failRun(run, step.name(), text);
                             finished = true;
                             return;
                         }
@@ -419,7 +410,7 @@ public class RunOrchestrationService {
                     } catch (NexoraException channelError) {
                         String text = channelError.getMessage();
                         segments.write(RunLogKind.STEP_FINISHED, step.name(), "失败：" + text, false);
-                        failRun(run, step.name(), text);
+                        failureHandler.failRun(run, step.name(), text);
                         finished = true;
                         return;
                     }
@@ -437,7 +428,7 @@ public class RunOrchestrationService {
                     if (!outcome.succeeded()) {
                         String text = "退出码 " + outcome.exitCode();
                         segments.write(RunLogKind.STEP_FINISHED, step.name(), "失败：" + text, false);
-                        failRun(run, step.name(), text);
+                        failureHandler.failRun(run, step.name(), text);
                         finished = true;
                         return;
                     }
@@ -455,47 +446,12 @@ public class RunOrchestrationService {
         } finally {
             // 看门狗：链没走完而 run 还活跃（异常逃逸）→ 兜底落 FAILED，不留僵尸 run
             if (!finished) {
-                watchdogFail(tenantId, runId, currentStep);
+                failureHandler.watchdogFail(tenantId, runId, currentStep);
             }
         }
     }
 
     // ────────────────────────── 内部 ──────────────────────────
-
-    /** 失败终态 + 通知（**先落终态、后通知**——06 的顺序纪律）。 */
-    private void failRun(PipelineRun staleRun, String stepName, String metaText) {
-        // 复取新鲜 run：执行线程与用户线程不共享内存——用最新的 cancelRequested 落终态
-        PipelineRun run = runRepository.findById(staleRun.tenantId(), staleRun.id()).orElse(staleRun);
-        if (run.isTerminal()) {
-            return; // 已被取消等——终态不覆盖（取消优先于失败）
-        }
-        Instant now = Instant.now();
-        run.markFailed(stepName, now);
-        runRepository.updateState(run);
-        // 失败通知（仅 FAILED；载荷禁令：不含命令原文与日志内容）
-        String repositoryName = repositoryRepository
-                .findById(run.tenantId(), run.repositoryId())
-                .map(repository -> repository.name().value())
-                .orElse(null);
-        notificationAdapter.notifyRunFailed(
-                run.tenantId(), run.pipelineNameSnapshot(), repositoryName, run.id(), stepName, now);
-    }
-
-    /** 看门狗兜底（异常逃逸时的最后防线）。 */
-    private void watchdogFail(long tenantId, long runId, String currentStep) {
-        try {
-            PipelineRun fresh = runRepository.findById(tenantId, runId).orElse(null);
-            if (fresh == null || fresh.isTerminal()) {
-                return;
-            }
-            log.error(
-                    "运行 #{} 的执行线程异常逃逸（步 {}）——看门狗落 FAILED（租户 {}）",
-                    runId, currentStep, tenantId);
-            failRun(fresh, currentStep == null ? INTERNAL_ERROR_STEP : currentStep, "内部错误——请查看平台日志");
-        } catch (NexoraException fallbackFailure) {
-            log.error("看门狗落 FAILED 失败（运行 #{}，租户 {}）", runId, tenantId, fallbackFailure);
-        }
-    }
 
     private boolean isCancelRequested(long tenantId, long runId) {
         return runRepository.findById(tenantId, runId).map(PipelineRun::cancelRequested).orElse(false);

@@ -31,7 +31,7 @@ class CicdDeclarationGuardTest {
 
     @Test
     @DisplayName("1319：CiErrorCode 恰好 19 个，且 HTTP 码与 04 §3.5 逐条一致")
-    void 错误码恰好十九个且状态码一致() {
+    void 错误码恰好二十个且状态码一致() {
         Map<String, HttpStatus> 契约 = new LinkedHashMap<>();
         // 404（不存在 / 跨租户 / 软删 —— **不区分**）
         for (String code : List.of(
@@ -43,6 +43,8 @@ class CicdDeclarationGuardTest {
         for (String code : List.of(
                 "CI_PIPELINE_NAME_DUPLICATE", "CI_REPOSITORY_NAME_DUPLICATE", "CI_SECRET_KEY_CONFLICT",
                 "CI_VERSION_CONFLICT", "CI_RUN_ALREADY_RUNNING", "CI_RUN_ALREADY_FINISHED",
+                // ⚠️ 第 20 个：实现期补（原契约漏了「租户并发运行数上限」）——已回写 04 §3.5
+                "CI_RUN_TENANT_LIMIT",
                 "CI_PIPELINE_DISABLED", "CI_REPOSITORY_DISABLED")) {
             契约.put(code, HttpStatus.CONFLICT);
         }
@@ -56,7 +58,7 @@ class CicdDeclarationGuardTest {
         契约.put("CI_STEP_DANGEROUS_COMMAND", HttpStatus.BAD_GATEWAY);
         契约.put("CI_WEBHOOK_TOKEN_INVALID", HttpStatus.UNAUTHORIZED);
 
-        assertThat(契约).as("契约表自身必须恰好 19 条（改这里要同步 04 §3.5）").hasSize(19);
+        assertThat(契约).as("契约表自身必须恰好 20 条（改这里要同步 04 §3.5）").hasSize(20);
 
         Map<String, HttpStatus> 实现 = new LinkedHashMap<>();
         for (CiErrorCode code : CiErrorCode.values()) {
