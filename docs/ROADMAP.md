@@ -481,6 +481,24 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 ⚠️ **排除的只是「执行」，不是「覆盖」**：用例都还在，集成命令在上面。
 ⚠️ **新增需要外部服务的用例不用改 pom** —— 继承 `AbstractIntegrationTest` 就自动带 `@Tag("integration")`。
 
+#### 整站 UI 巡检（2026-10-21 新增）
+
+单元/集成测试证明不了「整个系统在浏览器里能用」——这是本文件反复强调的「全绿 ≠ 能用」。
+`./.workbuddy-ai/e2e/app_sweep.mjs` 逐个打开**全部 57 个导航路由**，记录：页面是否渲染、
+console error、HTTP ≥ 400、以及是否卡在「加载中」。
+
+```bash
+# 前置：后端 8086 + 前端 5173 + headless Chrome 开 CDP 9333，先登录建立会话
+node C:/Users/32734/.workbuddy-ai/skills/web-app-integration-check/scripts/ui-check.mjs \
+     http://localhost:5173 1 <username> <password>
+MSYS_NO_PATHCONV=1 node .workbuddy-ai/e2e/app_sweep.mjs http://localhost:5173
+```
+
+**2026-10-21 实测**：57 个路由**全部渲染正常、无 4xx/5xx、无 console error**；
+抽查 10 个数据页确认有真实内容（审计日志 20 行、CI 运行 4 行、AI 8 行、插件 2 行、系统参数 3 行），
+项目/任务/需求三个列表页是**正常空态**（该 e2e 库无对应数据），没有卡加载。
+⚠️ 它是**冒烟**不是功能回归：只证明「打得开、不报错、有数据」，不覆盖每个按钮的交互。
+
 ---
 
 ## 六、与其它文档的关系
