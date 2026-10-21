@@ -13,6 +13,7 @@ import com.nexora.task.application.query.TaskSummaryView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import jakarta.validation.constraints.Positive;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -85,7 +86,7 @@ public class TaskProjectController {
     @RequiresPermission("task:view")
     @GetMapping("/tasks")
     public Result<PageResult<TaskSummaryResponse>> list(
-            @PathVariable long projectId,
+            @PathVariable @Positive long projectId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String taskType,
             @RequestParam(required = false) Long assigneeEmployeeId,
@@ -127,7 +128,7 @@ public class TaskProjectController {
     @RequiresPermission("task:view")
     @GetMapping("/issues")
     public Result<PageResult<TaskSummaryResponse>> issues(
-            @PathVariable long projectId,
+            @PathVariable @Positive long projectId,
             @RequestParam(required = false) String taskType,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long assigneeEmployeeId,
@@ -170,7 +171,7 @@ public class TaskProjectController {
     @RequiresPermission("task:view")
     @GetMapping("/tasks/tree")
     public Result<TaskTreeResponse> tree(
-            @PathVariable long projectId,
+            @PathVariable @Positive long projectId,
             @RequestParam(required = false) Long rootTaskId,
             @RequestParam(required = false) String taskType,
             @RequestParam(required = false) Integer maxDepth) {
@@ -201,7 +202,7 @@ public class TaskProjectController {
     @RequiresPermission("task:view")
     @GetMapping("/tasks/board")
     public Result<TaskBoardResponse> board(
-            @PathVariable long projectId,
+            @PathVariable @Positive long projectId,
             @RequestParam(required = false) Long cycleId,
             @RequestParam(required = false) Long assigneeEmployeeId,
             @RequestParam(defaultValue = "1") int pageNumber,

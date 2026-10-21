@@ -13,6 +13,7 @@ import com.nexora.requirement.application.query.RequirementTreeView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.LocalDate;
+import jakarta.validation.constraints.Positive;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -89,7 +90,7 @@ public class RequirementProjectController {
     @RequiresPermission("requirement:view")
     @GetMapping
     public Result<PageResult<RequirementSummaryResponse>> list(
-            @PathVariable long projectId,
+            @PathVariable @Positive long projectId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String requirementType,
             @RequestParam(required = false) String priority,
@@ -146,7 +147,7 @@ public class RequirementProjectController {
     @RequiresPermission("requirement:view")
     @GetMapping("/tree")
     public Result<RequirementTreeResponse> tree(
-            @PathVariable long projectId,
+            @PathVariable @Positive long projectId,
             @RequestParam(required = false) Long rootId,
             @RequestParam(required = false) Integer maxDepth) {
         RequirementTreeView tree = hierarchyQueryService.tree(projectId, rootId, maxDepth);
