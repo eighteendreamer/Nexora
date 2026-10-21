@@ -1,0 +1,201 @@
+package com.nexora.architecture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.nexora.core.security.RequiresPermission;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+/**
+ * <strong>跨模块</strong>守卫：每一个 HTTP 端点都必须声明权限点。
+ *
+ * <h2>⚠️⚠️ 为什么需要这个类（它补的是一个<u>覆盖缺口</u>，不是重复）</h2>
+ * <p>截至 2026-10-21，只有 **4 个模块**（M18 报表 / M21 计费 / M22 AI / M23 插件）在各自的
+ * 架构测试里断言了「每条端点都有 {@code @RequiresPermission}」。
+ * 其余 **20 个模块**没有这道静态守卫 —— 也就是说：
+ *
+ * <blockquote>
+ * 谁在某个 {@code *Controller} 上加一个 {@code @PostMapping} 却忘了 {@code @RequiresPermission}，
+ * <strong>全仓没有任何一个测试会红</strong>；而后果是<strong>任何登录用户都能调这个端点</strong>。
+ * </blockquote>
+ *
+ * <p>这正是本项目反复栽的那一类：<strong>「声明了」与「声明漏了」看起来一模一样</strong>
+ * （{@code MEMORY.md} 1.5 / 2.12：六类守卫里「路由注册」与「权限」两类的交集）。
+ * 运行期也测不出来 —— 冒烟脚本用的是 {@code TENANT_OWNER}，它本来就什么都能调。
+ *
+ * <h2>⚠️ 为什么是「一条覆盖全部模块」而不是每模块各写一份</h2>
+ * <p>每模块一份的写法<strong>天然漏模块</strong>（上面 20 个就是证据：写了 4 份就停了）。
+ * 一条全局规则 + 一份**显式白名单**，新增模块时<strong>默认被覆盖</strong>，
+ * 而不是「记得去加一份测试」。
+ *
+ * <h2>⚠️ 白名单的纪律</h2>
+ * <ul>
+ *   <li>每条都必须写<strong>理由</strong>（为什么这个端点不该有业务权限点）；</li>
+ *   <li>白名单里的方法必须<strong>真实存在</strong> —— 否则改名后白名单会静默失效，
+ *       掩盖掉「新端点没权限点」；</li>
+ *   <li>白名单条数<strong>恰好</strong>等于预期 —— 新增例外必须显式改这里（评审可见）。</li>
+ * </ul>
+ */
+class EndpointPermissionCoverageTest {
+
+    /** 所有 HTTP 映射注解（含类级 {@code @RequestMapping} 不计，只算方法级）。 */
+    private static final List<Class<? extends java.lang.annotation.Annotation>> MAPPINGS = List.of(
+            GetMapping.class, PostMapping.class, PutMapping.class,
+            PatchMapping.class, DeleteMapping.class, RequestMapping.class);
+
+    /**
+     * 豁免清单：**没有业务权限点**的端点（逐条带理由）。
+     *
+     * <p>⚠️ 只收「本来就不属于任何租户权限点」的端点。任何「暂时没想好权限点」的端点
+     * <strong>不许</strong>进这张表 —— 那等于把它永久开放。
+     */
+    /**
+     * 豁免清单：**本来就不该有业务权限点**的端点 —— 「端点标识 → 理由」。
+     *
+     * <p>⚠️ 只收「身份/归属由别的东西保证」的端点（会话、令牌、收件人过滤）。
+     * 任何「暂时没想好权限点」的端点<strong>不许</strong>进这张表 —— 那等于把它永久开放。
+     */
+    private static final Map<String, String> EXEMPT = new LinkedHashMap<>();
+
+    static {
+        // ── 登录 / 登出 / 自助（身份来自会话本身，谈不上「权限点」）──────────
+        EXEMPT.put("AuthController#login", "会话正是在这里建立；此时还没有身份");
+        EXEMPT.put("AuthController#logout", "只影响自己的会话");
+        EXEMPT.put("AuthController#me", "只返回当前登录用户自己");
+        EXEMPT.put("AuthController#changePassword", "只改当前登录用户自己的密码");
+
+        // ── 外部回调（token 即鉴权，无会话）─────────────────────────────
+        EXEMPT.put("CiWebhookController#handle",
+                "M14 外部 webhook：token 即鉴权，已在 PUBLIC_ENDPOINTS 放行");
+
+        // ── 契约明写「仅需登录」───────────────────────────────────────
+        EXEMPT.put("InvitationController#accept",
+                "契约 §九「仅需登录」；⚠️ userId 取自请求体是 M03 接入前的临时形态，"
+                        + "存在「把员工绑到别人的 userId」的风险 —— 已登记 O-57");
+
+        // ── 收件箱：归属由「收件人过滤」保证（不是权限点）────────────────
+        EXEMPT.put("NotificationInboxController#list", "只返回自己的（recipient_user_id 过滤）");
+        EXEMPT.put("NotificationInboxController#detail", "只返回自己的（recipient_user_id 过滤）");
+        EXEMPT.put("NotificationInboxController#markRead", "只能标记自己的");
+        EXEMPT.put("NotificationInboxController#markAllRead", "只能标记自己的");
+        EXEMPT.put("NotificationInboxController#unreadCount", "只数自己的");
+
+        // ── 平台元信息（不含租户数据）──────────────────────────────────
+        EXEMPT.put("PlatformInfoController#ping", "存活探针，已在 PUBLIC_ENDPOINTS 放行");
+        EXEMPT.put("PlatformInfoController#modules",
+                "平台模块目录（artifact / 显示名 / 启停），不含任何租户数据；"
+                        + "菜单渲染依赖它，而菜单只按**模块启用**过滤、不按权限（O-52）");
+
+        // ── 会话自身的租户（不是某个租户的业务数据）──────────────────────
+        EXEMPT.put("TenantController#current", "当前租户取自会话");
+        EXEMPT.put("TenantController#mine", "只列自己所属的租户");
+        EXEMPT.put("TenantController#switchTenant",
+                "切换自己的会话租户；越权防线在控制器内逐行校验「只能切到自己所属的租户」");
+    }
+
+    private static List<JavaMethod> allEndpoints() {
+        var classes = new ClassFileImporter()
+                .withImportOption(new ImportOption.DoNotIncludeTests())
+                .importPackages("com.nexora");
+        return classes.stream()
+                .filter(JavaClass::isTopLevelClass)
+                // ⚠️ 只按**类名**过滤，**不按包名**：`PlatformInfoController` 就在
+                //    `com.nexora`（Nexora_App）下，不在任何模块的 `adapter.input.web` 里 ——
+                //    按包名过滤会让它静默逃出这道守卫（`MEMORY.md` 2.1 的空匹配）。
+                .filter(item -> item.getSimpleName().endsWith("Controller"))
+                .flatMap(item -> item.getMethods().stream())
+                .filter(method -> MAPPINGS.stream().anyMatch(method::isAnnotatedWith))
+                .toList();
+    }
+
+    private static String describe(JavaMethod method) {
+        return method.getOwner().getSimpleName() + "#" + method.getName();
+    }
+
+    @Test
+    @Tag("architecture")
+    @DisplayName("⚠️⚠️ 每个端点都有 @RequiresPermission（白名单之外一条都不许漏）")
+    void 每个端点都有权限点() {
+        List<JavaMethod> endpoints = allEndpoints();
+
+        // ⚠️ 先断言「扫到了东西」：包名/过滤器写错时 0 条端点，
+        //    而「没有一条缺注解」对空集合**恒真**（`MEMORY.md` 2.1 的空匹配静默通过）
+        assertThat(endpoints)
+                .as("端点一条都没扫到 —— 过滤器写错了？这道守卫会静默变绿")
+                .hasSizeGreaterThan(200);
+
+        List<String> missing = endpoints.stream()
+                .filter(method -> !method.isAnnotatedWith(RequiresPermission.class))
+                .map(EndpointPermissionCoverageTest::describe)
+                .filter(name -> !EXEMPT.containsKey(name))
+                .sorted()
+                .toList();
+
+        assertThat(missing)
+                .as("这些端点没有权限点 —— **任何登录用户都能调**。"
+                        + "要么加 @RequiresPermission，要么进 EXEMPT 并写明理由")
+                .isEmpty();
+    }
+
+    @Test
+    @Tag("architecture")
+    @DisplayName("⚠️ 豁免清单里每一条都真实存在（改名后不许静默失效）")
+    void 豁免清单不过期() {
+        Set<String> existing = new TreeSet<>(
+                allEndpoints().stream().map(EndpointPermissionCoverageTest::describe).toList());
+
+        List<String> stale = EXEMPT.keySet().stream().filter(name -> !existing.contains(name)).toList();
+
+        assertThat(stale)
+                .as("白名单里的端点已不存在 —— 它掩盖的那条真实端点可能正缺权限点")
+                .isEmpty();
+        assertThat(EXEMPT)
+                .as("豁免条数必须恰好是这 16 条：新增例外要显式改这里（并写理由），评审才看得见")
+                .hasSize(16);
+    }
+
+    @Test
+    @Tag("architecture")
+    @DisplayName("⚠️ 权限点命名符合「模块:资源:动作」约定（前缀必须是已注册模块）")
+    void 权限点命名有模块前缀() {
+        // 22 个注册了业务权限点的模块前缀（M00/M03 不在其中：它们不发业务权限点，
+        // M03 的 iam:* 也在下表里 —— 见 M03 的 05-permission-matrix）
+        Set<String> modulePrefixes = Set.of(
+                "ai", "artifact", "audit", "billing", "ci", "database", "deployment", "iam",
+                "log", "monitor", "notification", "organization", "plugin", "project",
+                "report", "requirement", "resource", "server", "storage", "system",
+                "task", "tenant", "testcase");
+
+        List<String> bad = allEndpoints().stream()
+                .filter(method -> method.isAnnotatedWith(RequiresPermission.class))
+                .flatMap(method -> java.util.Arrays.stream(
+                                method.getAnnotationOfType(RequiresPermission.class).value())
+                        .map(point -> new String[] {describe(method), point}))
+                .filter(pair -> !modulePrefixes.contains(pair[1].split(":")[0]))
+                .map(pair -> pair[0] + " → " + pair[1])
+                .distinct()
+                .sorted()
+                .toList();
+
+        assertThat(bad)
+                .as("权限点的前缀必须是已注册的模块 —— 写错前缀等于声明了一个**永远不生效**的权限点"
+                        + "（拦截器按字符串匹配，没人持有它 → 连管理员也 403）")
+                .isEmpty();
+    }
+}

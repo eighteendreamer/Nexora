@@ -2471,19 +2471,19 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 | 层 | 数量 | 说明 |
 |---|---|---|
-| 后端单元 + 架构 | **2246**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
+| 后端单元 + 架构 | **2249**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **712**（83 文件） | typecheck 0 error / lint 0 error / format 干净 |
 | 跨模块全链路冒烟 | **154 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
-⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2246），原因是「数法」而不是「少了几十条」**：
+⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2249），原因是「数法」而不是「少了几十条」**：
 `2265` 那次是 `mvn install`（**不带 `clean`**）后数 `TEST-*.xml`，而 `target/surefire-reports/`
 **会累积历史报告** —— 同一会话里先跑过集成测试（`-Dgroups=integration`），
 那些报告就留在目录里被一起数进去了。
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
-**2246 条 / 215 个测试类 / 0 失败 / 5 跳过**（2026-10-21 15:01 实测；比 14:26 多的 3 条是字典项守卫）。
+**2249 条 / 216 个测试类 / 0 失败 / 5 跳过**（2026-10-21 15:30 实测；比 14:26 多的 6 条 = 字典项守卫 3 + 权限覆盖守卫 3）。
 ⚠️ 这与 `MEMORY.md` 1.2「先怀疑数法」是同一条纪律 —— 这次是**目录累积**这种新形态。
 
 ### 三、本轮（2026-10-20 ~ 21）清掉的缺陷
@@ -2559,3 +2559,60 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
   但它同时返回 `allowedActions: ["submit","cancel"]` —— **两个动作都要求 `version`**。
   → 调用方「创建后立刻流转」必须多一次 GET。M08 的创建响应是完整详情（含 `version`），
   M09 的三个创建端点返回**裸标识** —— **三个模块三个答案**。本脚本按契约走（先 GET 再流转），未改契约。
+
+---
+
+### 六、权限点覆盖面：一条**跨模块**守卫（2026-10-21 新增）
+
+> 前两轮全在验证「接口跑得通」。这一轮换一个维度：**「声明了权限点」与「漏声明了」看起来一模一样** ——
+> 而漏声明的后果是**任何登录用户都能调这个端点**。运行期也测不出来：冒烟脚本用的是 `TENANT_OWNER`，
+> 它本来就什么都能调。
+
+#### 发现：24 个模块里只有 4 个有这道静态守卫
+
+`AiArchitectureTest` / `PluginArchitectureTest` / `ReportArchitectureTest` / `BillingArchitectureTest`
+各自断言了「每条端点都有 `@RequiresPermission`」。**其余 20 个模块没有任何东西能发现漏注解** ——
+谁加一个 `@PostMapping` 忘了注解，**全仓没有一个测试会红**。
+
+#### 处置：`EndpointPermissionCoverageTest`（**3 例**，跨模块一条规则）
+
+| 断言 | 守什么 |
+|---|---|
+| 每个端点都有 `@RequiresPermission`（白名单之外一条不许漏） | 漏注解 = 静默开放 |
+| 豁免清单**每一条都真实存在** + 条数**恰好 16** | 端点改名后白名单静默失效，掩盖「新端点没权限点」 |
+| 权限点前缀必须是**已注册模块**（22 个） | 前缀写错 = 声明了一个永远不生效的点（没人持有 → 连管理员也 403） |
+
+⚠️ **只按类名过滤，不按包名**：第一版按 `package.contains(".adapter.input.web")` 过滤，
+而 `PlatformInfoController` 在 `com.nexora`（Nexora_App）下 → **它逃出了这道守卫**
+（放宽过滤后立刻多出 `PlatformInfoController#modules` 这一条）。这是 `MEMORY.md` 2.1 的「空匹配静默通过」的变体。
+⚠️ **先断言「扫到了端点」**（`hasSizeGreaterThan(200)`）：过滤器写错时 0 条，而「没有一条缺注解」对空集合**恒真**。
+
+#### 实测：14 个端点没有权限点 —— 逐个判定，15 条豁免**逐条写理由**
+
+| 端点 | 判定 | 依据（都去代码里核过，不是猜） |
+|---|---|---|
+| `AuthController#{login,logout,me,changePassword}` | 豁免 | 身份来自会话本身，谈不上业务权限点 |
+| `CiWebhookController#handle` | 豁免 | 外部 webhook，**token 即鉴权**，已在 `PUBLIC_ENDPOINTS` 放行 |
+| `InvitationController#accept` | 豁免 | 契约 §九明写「**仅需登录**」；⚠️ 但发现了一个真风险 → **O-57** |
+| `NotificationInboxController#{list,detail,markRead,markAllRead,unreadCount}` | 豁免 | 归属由**收件人过滤**保证：`NotificationAccessGuard.requireUserId()` + SQL `recipient_user_id = ?`，另有 **6 条跨用户集成用例**守着 |
+| `PlatformInfoController#{ping,modules}` | 豁免 | 存活探针 / 平台模块目录（不含租户数据），菜单只按**模块启用**过滤（O-52） |
+| `TenantController#{current,mine,switchTenant}` | 豁免 | 会话自身的租户；`switchTenant` 在控制器内**逐行校验「只能切到自己所属的租户」** |
+
+#### ⚠️ 顺带发现一个真风险（已登记 **O-57**，本轮未改）
+
+`POST /invitations/{token}/accept` 的 `userId` **取自请求体**，服务层直接
+`employee.bindUser(command.userId())` —— **没有校验它等于当前会话用户**。
+该端点需要登录（不在 `PUBLIC_ENDPOINTS`），会话身份是现成的，不用它是多余的；
+后果是拿到令牌的人可以把员工绑到**别人的** `userId` 上。
+⚠️ 但这是**已知的临时形态**：前端 `AcceptInvitationPage` 让用户**手填**「你的账号标识」，
+页面上就写着「账号绑定与后续登录流程由 M03 提供，当前尚未接入」。
+→ 改成取会话用户会让这个页面失效，属跨模块行为变更，**须先拍板**（三条备选见 `OPEN-DECISIONS.md`）。
+
+#### 红验证
+
+去掉 `EXEMPT` 里的 `AuthController#me` 一条 → 该用例**精确列出** `["AuthController#me"]`；加回去 → 全绿。
+
+#### 与既有测试的分工
+
+`PermissionEnforcementIntegrationTest`（运行期）证明的是「**声明了会生效**」（401 / 403 / 粒度）；
+本守卫证明的是「**每一条都声明了**」。两件缺一不可 —— 前者发现不了「压根没声明」的端点。
