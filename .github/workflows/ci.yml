@@ -3,9 +3,10 @@
 # 依据实施文档 §50 的门禁顺序，用 needs 严格串联，任一环节失败即阻断后续环节：
 #   Lint → Compile → Unit Test → Architecture Test → Integration Test → Frontend Test → Build
 #
-# E2E Smoke 本轮为占位（仅 workflow_dispatch 手动触发），不参与 needs 链：
-# §49 的 E2E 主流程从「登录」开始，而 M03 IAM 尚未实现、操作人恒为 anonymous，
-# 核心闭环无法覆盖，故本轮只留入口，待 M03 落地后补 Playwright 主流程。
+# E2E Smoke 仍是占位（仅 workflow_dispatch 手动触发），不参与 needs 链：
+# ⚠️ 2026-10-21 更正：原理由「M03 IAM 尚未实现、操作人恒为 anonymous」**已不成立**（M03 早已交付）。
+# 真实缺口是「端到端需要 PG + 前端 dev server + 无头浏览器」，仓库已有整站巡检脚本
+# （.workbuddy-ai/e2e/app_sweep.mjs，57 个路由）但依赖本地三件套，尚未容器化进 CI。
 
 name: CI
 
@@ -93,9 +94,12 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      # ⚠️ 父 pom 的 surefire 已默认 `excludedGroups=${nexora.test.excludedGroups}=integration`
+      #    → 这里**不需要**再传 `-DexcludedGroups`（pom 的显式配置会覆盖命令行同名属性，
+      #    传了也只是看着像在起作用）。
       - name: Run unit tests
         working-directory: backend
-        run: ./mvnw -B test -DexcludedGroups=integration
+        run: ./mvnw -B test
 
   # ------------------------------------------------------- Architecture Test
   architecture-test:
@@ -129,9 +133,25 @@ jobs:
           cache: maven
       # ubuntu-latest 自带 Docker，Testcontainers 可直接使用，无需 services 段。
       # 容器镜像为 postgres:18（见 TestcontainersConfiguration）。
+      # ⚠️⚠️ `-Dnexora.test.excludedGroups=` **必须传**：父 pom 默认排除 `integration`，
+      #    而 surefire 里「同时被 groups 选中、又被 excludedGroups 排除」时**排除优先** →
+      #    只写 `-Dgroups=integration` 会跑 **0 个用例**并 **BUILD SUCCESS**（假绿）。
+      #    实测：2026-10-21 加默认排除后，CI 原样的 `-Dgroups=integration` 跑出 0 个用例。
       - name: Run integration tests (Testcontainers)
         working-directory: backend
-        run: ./mvnw -B test -Dgroups=integration
+        run: ./mvnw -B test -Dgroups=integration -Dnexora.test.excludedGroups=
+
+      # ⚠️ 守卫：上面那条假绿的形态是「什么都没跑，但退出码 0」。
+      #    这里直接数 surefire 报告，跑不到用例就让 job 失败。
+      - name: Guard - integration tests actually ran
+        working-directory: backend
+        run: |
+          ran=$(grep -rl 'tests="[1-9]' --include='TEST-*.xml' . | wc -l)
+          echo "有测试用例的报告文件数：$ran"
+          if [ "$ran" -eq 0 ]; then
+            echo "::error::集成测试一个都没跑 —— 检查 groups / excludedGroups 是否互相抵消"
+            exit 1
+          fi
 
   # ---------------------------------------------------------- Frontend Test
   frontend-test:
@@ -195,6 +215,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Placeholder
         run: |
-          echo "E2E Smoke 本轮为占位。"
-          echo "§49 的 E2E 主流程从「登录」开始，M03 IAM 未实现、操作人恒为 anonymous，"
-          echo "核心流程无法覆盖。待 M03 落地后再补 Playwright 主流程。"
+          echo "E2E Smoke 仍为占位，但**理由已变**（2026-10-21 更正）："
+          echo "  M03 IAM 早已交付，登录与会话可用 —— 原来的「操作人恒为 anonymous」不再成立。"
+          echo "  真实缺口是：端到端需要 PG + 前端 dev server + 无头浏览器，"
+          echo "  而仓库现有的整站巡检脚本（.workbuddy-ai/e2e/app_sweep.mjs，57 个路由）"
+          echo "  依赖本地已起的三件套，尚未容器化到 CI。"
+          echo "  → 要接进 CI，先得把「后端 + 前端 + 浏览器」做成 docker compose 或 service 组合。"

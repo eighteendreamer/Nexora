@@ -485,6 +485,14 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 ⚠️ **排除的只是「执行」，不是「覆盖」**：用例都还在，集成命令在上面。
 ⚠️ **新增需要外部服务的用例不用改 pom** —— 继承 `AbstractIntegrationTest` 就自动带 `@Tag("integration")`。
 
+⚠️⚠️ **`-Dnexora.test.excludedGroups=` 那一段不能省**（CI 里同样）：surefire 遇到「同时被
+`groups` 选中、又被 `excludedGroups` 排除」时**排除优先** → 只写 `-Dgroups=integration`
+会跑 **0 个用例**并 **BUILD SUCCESS**。
+**实测（2026-10-21）**：加默认排除后，`.github/workflows/ci.yml` 原来那句
+`./mvnw -B test -Dgroups=integration` 跑出 **0 个用例**、退出码 0 —— 一个典型的假绿。
+→ CI 已改为 `-Dgroups=integration -Dnexora.test.excludedGroups=`，并加了一步
+「数 surefire 报告，跑不到用例就失败」的守卫。
+
 #### 整站 UI 巡检（2026-10-21 新增）
 
 单元/集成测试证明不了「整个系统在浏览器里能用」——这是本文件反复强调的「全绿 ≠ 能用」。
