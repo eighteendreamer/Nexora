@@ -299,6 +299,13 @@ class EffectivePermissionResolverTest {
         }
 
         @Override
+        public Optional<Role> findOwnedByCode(long tenantId, RoleCode code) {
+            // ⚠️ 新增接口方法必须同步补桩 —— 否则**编译期**就红（这是好事：
+            //    接口加方法时，所有桩都会提醒你「还有实现没跟上」）
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public boolean existsByCode(long tenantId, RoleCode code) {
             throw new UnsupportedOperationException();
         }

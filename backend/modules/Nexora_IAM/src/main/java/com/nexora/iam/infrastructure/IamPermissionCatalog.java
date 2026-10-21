@@ -268,6 +268,33 @@ public final class IamPermissionCatalog {
                     new PermissionPoint(
                             "billing:payment",
                             "确认支付 / 发起退款（⚠️ MANUAL 渠道的确认 = 纯声明「钱已到账」）",
+                            true),
+                    // ── M22 Nexora_AI（**第 11 次**注册，2026-10-20）────────────────────
+                    // ⚠️ 4 个点 / 3 个高危。论证见 Nexora_AI/05-permission-matrix.md §一。
+                    // ⚠️⚠️ invoke 与 sql:execute **必须分开**（岗位分离）：合并 = 同一个人可以
+                    //   「让 AI 生成一条 select * from 员工表，然后自己点执行」——
+                    //   只读白名单挡得住写操作，挡不住 PII 被读出来。
+                    new PermissionPoint(
+                            "ai:view", "查看模型配置 / 分析历史 / SQL 提案 / 调用记录 / 用量", false),
+                    new PermissionPoint(
+                            "ai:manage",
+                            "建改模型配置（含密钥）（⚠️ 改 baseUrl = 把全部租户的数据导到另一个地址）",
+                            true),
+                    new PermissionPoint(
+                            "ai:invoke", "发起 AI 调用（分析 / 生成 SQL / 起草报表）—— 数据外发 + 按次花钱",
+                            true),
+                    new PermissionPoint(
+                            "ai:sql:execute", "执行 AI 生成的 SQL（真的读库，可能拉出敏感数据）", true),
+                    // ── M23 Nexora_Plugin_API（**第 12 次**注册，2026-10-20）────────────────
+                    // ⚠️ 2 个点 / 1 个高危。论证见 Nexora_Plugin/05-permission-matrix.md §一。
+                    // ⚠️ 只 2 个点：v1 的「启用」不影响运行时（01 D2308），
+                    //   拆 validate/enable 出来只是让权限表变长而没有对应的危险面差异。
+                    //    ⚠️ 将来做运行时装载时，必须把「启用」拆成独立高危点（05 §1.1）。
+                    new PermissionPoint(
+                            "plugin:view", "查看扩展点目录 / 插件登记 / 校验结果", false),
+                    new PermissionPoint(
+                            "plugin:manage",
+                            "登记/改/校验/启停/删除插件（⚠️ 登记 = 声明平台有一个能力来自这个实现）",
                             true));
 
     private static final List<String> ALL_IAM =
@@ -359,7 +386,17 @@ public final class IamPermissionCatalog {
                     // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
                     //   只表现为「租户所有者/管理员进不去计费页、所有接口 403」，且无从排查。
                     // ⚠️ 这是**第十次**。计费是**商业域**，与 report:（数据消费）并列而不重叠。
-                    "billing:");
+                    "billing:",
+                    // M22 Nexora_AI 交付时新增（Nexora_AI/05-permission-matrix.md §二 第 2 处）：
+                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去 AI 页、所有接口 403」，且无从排查。
+                    // ⚠️ 这是**第十一次**。AI 是**平台能力**（§32 第一句），与 report:（报表）并列而不重叠。
+                    "ai:",
+                    // M23 Nexora_Plugin_API 交付时新增（Nexora_Plugin/05-permission-matrix.md §二 第 2 处）：
+                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
+                    //   只表现为「租户所有者/管理员进不去插件页、所有接口 403」，且无从排查。
+                    // ⚠️ 这是**第十二次**。插件是**平台治理域**，与 billing:/ai:（商业与智能）并列而不重叠。
+                    "plugin:");
 
     /**
      * 租户所有者额外获得的数据外带能力。
@@ -589,7 +626,19 @@ public final class IamPermissionCatalog {
                                     //   （给前缀 = 成员默认能改价 + 出账 + 确认收款）。
                                     // ⚠️ 给 view 是**账单透明**：成员要知道「我们的套餐是什么、欠多少钱」。
                                     //   论证见 Nexora_Billing/05-permission-matrix.md §四。
-                                    "billing:view"),
+                                    "billing:view",
+                                    // M22 Nexora_AI 交付时新增：
+                                    // ⚠️⚠️ **只给 ai:view** —— **绝不能给 "ai:" 前缀**
+                                    //   （给前缀 = 成员默认能发数据给第三方 + 花钱 + 执行 SQL）。
+                                    // ⚠️ 给 view 是**成本透明**：成员要能看「平台配了哪些模型、我们花了多少」。
+                                    //   论证见 Nexora_AI/05-permission-matrix.md §四。
+                                    "ai:view",
+                                    // M23 Nexora_Plugin_API 交付时新增：
+                                    // ⚠️⚠️ **只给 plugin:view** —— **绝不能给 "plugin:" 前缀**
+                                    //   （给前缀 = 成员默认能登记插件）。
+                                    // ⚠️ 给 view 是**能力透明**：成员要能看「平台支持哪些扩展点」。
+                                    //   论证见 Nexora_Plugin/05-permission-matrix.md §四。
+                                    "plugin:view"),
                             List.of()),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",

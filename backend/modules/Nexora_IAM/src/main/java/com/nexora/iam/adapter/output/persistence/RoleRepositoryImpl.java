@@ -56,8 +56,33 @@ public class RoleRepositoryImpl implements RoleRepository {
 
     @Override
     public Optional<Role> findByCode(long tenantId, RoleCode code) {
+        // ⚠️⚠️ **本租户优先，其次平台模板**（{@code PROGRESS.md} §M03 写明的语义：
+        //    「本租户已配置权限点的角色以本租户为准（保住 D16 裁剪语义），其余回退平台默认」）。
+        //
+        //    为什么不能一条 SQL 查完：`visibleTenants` 会同时匹配「本租户副本」与「模板」两行，
+        //    而 `selectOneByQuery` 返回哪一行是**实现细节** ——
+        //    那意味着「同一个用户的有效权限」可能随行顺序变化（不确定的权限集本身就是安全问题），
+        //    且拿模板行去写授权会污染模板（越权面）。
+        //    → 显式两步：先查自己的，没有再回退模板。顺序在代码里看得见。
+        Optional<Role> owned = findOwnedByCode(tenantId, code);
+        if (owned.isPresent()) {
+            return owned;
+        }
+        if (tenantId == Role.PLATFORM_TENANT_ID) {
+            return Optional.empty();
+        }
         QueryWrapper wrapper = QueryWrapper.create()
-                .where(ROLE_ENTITY.TENANT_ID.in(visibleTenants(tenantId)))
+                .where(ROLE_ENTITY.TENANT_ID.eq(Role.PLATFORM_TENANT_ID))
+                .and(ROLE_ENTITY.CODE.eq(code.value()));
+        return Optional.ofNullable(roleMapper.selectOneByQuery(wrapper))
+                .map(RoleRepositoryImpl::toDomain);
+    }
+
+    @Override
+    public Optional<Role> findOwnedByCode(long tenantId, RoleCode code) {
+        // ⚠️ 只查 tenant_id = 本租户（**不**回落平台模板）—— 见接口注释
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ROLE_ENTITY.TENANT_ID.eq(tenantId))
                 .and(ROLE_ENTITY.CODE.eq(code.value()));
         return Optional.ofNullable(roleMapper.selectOneByQuery(wrapper))
                 .map(RoleRepositoryImpl::toDomain);

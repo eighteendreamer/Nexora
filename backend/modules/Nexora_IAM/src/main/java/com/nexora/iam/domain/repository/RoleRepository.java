@@ -47,6 +47,27 @@ public interface RoleRepository {
     Optional<Role> findByCode(long tenantId, RoleCode code);
 
     /**
+     * ⚠️ 查**本租户自己的**角色副本（不含平台模板回落）。
+     *
+     * <h2>为什么必须与 {@link #findByCode} 分开</h2>
+     * <p>{@code findByCode} 的语义是「<b>可见的</b>角色」——查询范围是
+     * {@code {本租户, 平台模板 0}}。当「本租户有自己的副本」且「平台也有模板」时，
+     * 它会匹配到 <b>2 行</b>，返回哪一行是<b>实现细节</b>。
+     *
+     * <p>对「读」没问题（两者对租户都可见）；但对「<b>写</b>」是灾难：
+     * 拿到模板行的 id 再按租户写授权，会往<b>模板角色</b>上插本租户的行 ——
+     * 同一个角色被多个租户共享，比「403」更糟的越权面。
+     *
+     * <p>→ 「可见的」与「自己拥有的」是<b>两个不同的问题</b>，名字必须分开
+     * （{@code MEMORY.md} 1.8②：形状相同 ≠ 概念相同）。
+     *
+     * @param tenantId 租户标识
+     * @param code     角色编码
+     * @return 本租户自己的副本（没有 → 空）
+     */
+    Optional<Role> findOwnedByCode(long tenantId, RoleCode code);
+
+    /**
      * 判断编码在租户内是否已被占用（含平台内置角色的编码）。
      *
      * @param tenantId 租户标识

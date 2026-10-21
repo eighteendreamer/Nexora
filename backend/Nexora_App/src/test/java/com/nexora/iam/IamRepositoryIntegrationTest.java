@@ -344,4 +344,37 @@ class IamRepositoryIntegrationTest extends AbstractIntegrationTest {
         // 兜底：非法编码不该被静默接受
         assertThatThrownBy(() -> Username.of("1bad")).isInstanceOf(NexoraException.class);
     }
+
+    @Test
+    @DisplayName("⚠️ findByCode：本租户副本优先于平台模板（确定性，不是「谁先被查到」）")
+    void 角色解析优先本租户副本() {
+        // ⚠️ 背景（O-55）：`visibleTenants` 会同时匹配「本租户副本」与「模板」两行。
+        //    修之前，`selectOneByQuery` 返回哪一行是实现细节 —— 同一用户的有效权限
+        //    可能随行顺序变化（不确定的权限集本身就是安全问题）。
+        //    权威语义见 PROGRESS.md：「本租户已配置权限点的角色以本租户为准，其余回退平台默认」。
+        roleRepository.save(Role.createBuiltInForTenant(
+                TENANT,
+                RoleCode.of("TENANT_OWNER"),
+                RoleName.of("租户所有者（本租户副本）"),
+                RoleScope.TENANT,
+                "集成测试",
+                OPERATOR));
+
+        Role resolved = roleRepository.findByCode(TENANT, RoleCode.of("TENANT_OWNER")).orElseThrow();
+        assertThat(resolved.getTenantId())
+                .as("⚠️ 解析到的必须是本租户自己的副本，而不是平台模板（tenant 0）")
+                .isEqualTo(TENANT);
+        assertThat(roleRepository.findOwnedByCode(TENANT, RoleCode.of("TENANT_OWNER")))
+                .as("findOwnedByCode 与 findByCode 在本租户有副本时结果一致")
+                .isPresent();
+
+        // 对照：没有副本的租户 → 回退平台模板；findOwnedByCode 为空
+        assertThat(roleRepository.findByCode(OTHER_TENANT, RoleCode.of("TENANT_OWNER"))
+                        .orElseThrow().getTenantId())
+                .as("没有副本时回退模板（新模块权限靠模板刷新自动到达）")
+                .isEqualTo(Role.PLATFORM_TENANT_ID);
+        assertThat(roleRepository.findOwnedByCode(OTHER_TENANT, RoleCode.of("TENANT_OWNER")))
+                .as("⚠️ 这一步是 sync 端点判「有没有自己的副本」的依据")
+                .isEmpty();
+    }
 }

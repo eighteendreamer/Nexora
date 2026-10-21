@@ -431,7 +431,9 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                         "deployment:view",
                         "artifact:view",
                         "report:view",
-                        "billing:view");
+                        "billing:view",
+                        "ai:view",
+                        "plugin:view");
     }
 
     @Test
@@ -522,7 +524,17 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
                             //    Nexora_Billing/05-permission-matrix.md §二 第 4 处：
                             //    计费是商业域，企业级角色（HR/行政）一条都不给。
                             //    ⚠️ 这已是**第十次**（唯一「漏了不报错、也没有现象」的一处）。
-                            || code.startsWith("billing:"));
+                            || code.startsWith("billing:")
+                            // ⚠️ 2026-10-20（M22 注册时）补上 **`ai:`** ——
+                            //    Nexora_AI/05-permission-matrix.md §二 第 4 处：
+                            //    AI 是平台能力（数据外发 + 花钱），企业级角色（HR/行政）一条都不给。
+                            //    ⚠️ 这已是**第十一次**（唯一「漏了不报错、也没有现象」的一处）。
+                            || code.startsWith("ai:")
+                            // ⚠️ 2026-10-20（M23 注册时）补上 **`plugin:`** ——
+                            //    Nexora_Plugin/05-permission-matrix.md §二 第 4 处：
+                            //    插件是平台治理域，企业级角色（HR/行政）一条都不给。
+                            //    ⚠️ 这已是**第十二次**（唯一「漏了不报错、也没有现象」的一处）。
+                            || code.startsWith("plugin:"));
         }
     }
 
