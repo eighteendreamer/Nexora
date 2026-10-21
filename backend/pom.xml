@@ -21,6 +21,14 @@
 
   <properties>
     <java.version>21</java.version>
+    <!--
+      测试分组排除（2026-10-21 加，见下方 surefire 注释）：
+      **默认排除 `integration`** —— `mvn install` 只跑单元 + 架构测试，不依赖 PG / Loki。
+      要跑集成：`-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local`
+      ⚠️ 用属性而不是 profile：profile 里要清空继承来的 `excludedGroups` 得靠
+      `combine.self="override"`，而属性覆盖没有这层合并语义，行为更可预测。
+    -->
+    <nexora.test.excludedGroups>integration</nexora.test.excludedGroups>
     <spring-modulith.version>2.0.8</spring-modulith.version>
     <spring-cloud.version>2025.1.3</spring-cloud.version>
     <spring-cloud-alibaba.version>2025.1.0.0</spring-cloud-alibaba.version>
@@ -455,6 +463,30 @@
     </pluginManagement>
 
     <plugins>
+      <!--
+        ⚠️⚠️ **测试分组：默认不跑集成测试**（2026-10-21 补）。
+
+        ## 为什么
+        父 pom 此前**没有** `excludedGroups` → `mvn install` 会把 `@Tag("integration")` 的用例
+        一起跑，而这些用例需要**外部服务**（PG + Loki）→ **没起 Loki 的全量构建永远是红的**
+        （M13 有 5 个用例连 `127.0.0.1:3100`，报 `Nexora Loki 不可达`）。
+        门禁红了，人就会习惯性加 `-Dcheckstyle.skip` / 不看输出 —— 那比没有门禁更糟。
+
+        ## 两个命令
+        - 日常 / 提交前：`mvn install`（单元 + 架构，秒级、无外部依赖）
+        - 集成：`mvn install -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local`
+
+        ⚠️ 排除的只是**执行**，不是覆盖：用例仍在，命令在上面。
+        ⚠️ 新增「需要外部服务」的用例**不需要改这里**，只要 `@Tag("integration")`（基类已带）。
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <excludedGroups>${nexora.test.excludedGroups}</excludedGroups>
+        </configuration>
+      </plugin>
+
       <!--
         代码规范门禁（实施文档 §51「禁止屎山」工程规则）。
 

@@ -35,8 +35,26 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 | **P1** | **M10 Server** | ✅ **已完成（2026-10-03）** —— 设计 9/9 + 后端（32 端点）+ 前端 4 页 |
 | **P1** | **M11 Resource** | ✅ **已完成（2026-10-05）** —— 设计 9/9 + 后端（17 端点）+ 前端 6 页 + **集成测试 15 例 + 架构测试 8 条** |
 | P2 | M12 Monitor ～ M20 Notification | 🟡 **已开工：M19 与 M20 均已交付**（M19 2026-10-06 设计、2026-10-09 后端全链；**M20 2026-10-09 设计 + 2026-10-10 后端/前端/联调全部完成**，见 §4.2 与 `INTEGRATION-CHECK-M20.md`） |
-| P3 | M21 Billing / M22 AI / M23 Plugin | ✅ **M21 设计 9 份已定稿**（2026-10-20）：`00`–`09`（7 聚合 / 9 表 / 22 错误码 / 4 状态机 / `V2100` **真插一条 29/29**）；✅ **§34 已回写**（新增 `## 计费`）+ **M03 第 10 次注册**（member 15 → **16**）+ **领域层已开工**（`Money`/`PercentBp`/`MoneyMath` + `SubscriptionStatus`/`InvoiceStatus`/`PaymentStatus`/`RefundStatus` 四个转移表 + `BillingPeriod` + `Subscription`/`Invoice`/`InvoiceLine`/`Payment`/`Refund`/`Product`/`Plan`/`Coupon`/`UsageRecord` **九个聚合 + 全部值对象**；单测 **59** 全绿）。✅ **领域层已完成**；✅ **持久化已开工**（9 实体 + 9 Mapper + 4 仓储：订阅/账单/支付/退款，含 5 条库层闸门的 409 翻译与 jsonb 明细）。✅ 商品/套餐仓储 + ✅ **持久化集成 8 例**（真库：部分唯一索引「只挡活跃态」/ 外部流水号唯一 /同周期唯一 / 乐观锁 / 跨租户 / 退款累计只算成功）。✅ **`PaymentProvider` 端口 + `MANUAL` 实现 + 注册表**（缺渠道 502 / 重复 code 启动期炸）；✅ **架构守卫 4 例**（⚠️ 含「渠道实现恰好 1 个」—— **红验证已做**：临时加 Stripe 实现 → 精确变红 → 复原）。✅ **应用层（命令侧）**：订阅 / 账单（出账幂等）/ 支付（确认连带改账单+激活订阅）/ 退款（累计校验）；✅ 券仓储 + 配置读取（3 键）。⚠️ **实现期补第 23 个错误码 `VERSION_CONFLICT`**（原 22 个漏了乐观锁冲突，最初误借 `AMOUNT_INVALID` 400）。⚠️ 实现待续：查询服务 / 19 端点 / 前端 3 页 / 冒烟。⚠️ **v1 不接真实支付渠道**（只有 `MANUAL`）；**没有自动续费/定时出账**（无调度器）；**用量只记不扣**。⚠️ §34 **没有计费段**（第三次同型缺口）→ 需新增 `## 计费` |
+| P3 | M21 Billing / M22 AI / M23 Plugin | ✅ **M21 设计 9 份已定稿**（2026-10-20）：`00`–`09`（7 聚合 / 9 表 / 22 错误码 / 4 状态机 / `V2100` **真插一条 29/29**）；✅ **§34 已回写**（新增 `## 计费`）+ **M03 第 10 次注册**（member 15 → **16**）+ **领域层已开工**（`Money`/`PercentBp`/`MoneyMath` + `SubscriptionStatus`/`InvoiceStatus`/`PaymentStatus`/`RefundStatus` 四个转移表 + `BillingPeriod` + `Subscription`/`Invoice`/`InvoiceLine`/`Payment`/`Refund`/`Product`/`Plan`/`Coupon`/`UsageRecord` **九个聚合 + 全部值对象**；单测 **59** 全绿）。✅ **领域层已完成**；✅ **持久化已开工**（9 实体 + 9 Mapper + 4 仓储：订阅/账单/支付/退款，含 5 条库层闸门的 409 翻译与 jsonb 明细）。✅ 商品/套餐仓储 + ✅ **持久化集成 8 例**（真库：部分唯一索引「只挡活跃态」/ 外部流水号唯一 /同周期唯一 / 乐观锁 / 跨租户 / 退款累计只算成功）。✅ **`PaymentProvider` 端口 + `MANUAL` 实现 + 注册表**（缺渠道 502 / 重复 code 启动期炸）；✅ **架构守卫 4 例**（⚠️ 含「渠道实现恰好 1 个」—— **红验证已做**：临时加 Stripe 实现 → 精确变红 → 复原）。✅ **应用层（命令侧）**：订阅 / 账单（出账幂等）/ 支付（确认连带改账单+激活订阅）/ 退款（累计校验）；✅ 券仓储 + 配置读取（3 键）。⚠️ **实现期补第 23 个错误码 `VERSION_CONFLICT`**（原 22 个漏了乐观锁冲突，最初误借 `AMOUNT_INVALID` 400）。✅ **M21 后端 + 前端已交付**（2026-10-20）：查询服务 / **23 端点**（⚠️ 契约原写 19 条，实现期补了 4 条：`GET /usage` 用量读、`GET /payments/{id}/refunds` 已退/可退、`GET /limits` 让 `maxGraceDays` 有读者、`POST /coupons` —— **没有它「用券」永远没有券可用**，`createCoupon` 是零调用方）/ 6 控制器 + `BillingWebConfiguration`；前端 3 页 + 3 菜单项 + lib 三件（`formatMoney` **按币种小数位**，不硬编码 ÷100）。✅ **测试**：单测 63 + 架构守卫 **6**（含端点条数 == 23 + 动钱 6 条端点的权限点精确映射，红验证已做）+ MockMvc **11**（2159–2169）+ 持久化集成 **8**；前端 **649** 全绿（含 O-33 守卫新增 `BILLING_` 前缀 23 条差异）。✅ **真实 HTTP 冒烟 31/31**（`.workbuddy-ai/e2e/m21_smoke.py`：商品→套餐→订阅→出账幂等→建券→用券→开单→支付→确认→退款累计→用量→取消→重新订阅）。⚠️ **实现期抓到一个真缺陷**：退款累计原先只算 `SUCCEEDED`，两笔在途全额退款各自都能过校验 → 都确认后**退款额 > 收款额**；已改为「已占用 = `PENDING` + `SUCCEEDED`」（`sumReservedByPayment`）。⚠️ **v1 不接真实支付渠道**（只有 `MANUAL`）；**没有自动续费/定时出账**（无调度器）；**用量只记不扣**。⚠️ §34 **没有计费段**（第三次同型缺口）→ ✅ 已新增 `## 计费`；✅ **M22 AI 设计与后端骨架已交付**（2026-10-20）：9 份文档 + `V2200`（4 表 / 5 条库层闸门，**真插一条 24/24**）+ 领域层（5 聚合 / 3 值对象组 / 3 个裁判：`PromptBudget`/`ReadOnlySqlGuard`/`JsonContract`）+ 持久化（4 实体 + 4 仓储）+ `OpenAiCompatibleClient`（**唯一实现**，JDK HttpClient，不引 SDK）+ 应用层（5 服务 + `AiInvoker`）+ **15 端点**（⚠️ 契约原写 14，实现期补 `GET /ai/usage` —— 概览页要今日调用数，而调用记录是分页的）+ `AiWebConfiguration`；**M03 第 11 次注册**（member 16 → **17**）。✅ 测试：领域单测 **54** + 架构守卫 **9**（⚠️ 含「端口实现恰好 1 个」「`ProviderView` 没有 apiKey」「草稿枚举与 M18 相等」—— **前两条红验证已做**）；checkstyle 0 violation。⚠️ **v1 边界**：只做 **OpenAI 兼容**协议、**无流式**、**无工具调用**、**无 RAG/会话**、**无调度器**、AI Report 只产出草稿（不落库）；✅ **MockMvc 11 例**（2223–2232，含「桩返回坏 JSON → 502 且不产生结论」「重复执行 → 409」「成员 403」）；
+✅ **前端 3 页**（`/ai`、`/ai/ops`、`/ai/sql`）+ 3 菜单项 + `NAV_PERMISSIONS` 三条 + lib 三件（含 16 条错误文案与 O-33 守卫的 `AI_` 前缀）；
+✅ **真实 HTTP 冒烟 24/24**（`.workbuddy-ai/e2e/m22_smoke.py`，**本地假上游**按 JSON Schema 属性名分辨三种用途：
+分析 → 坏 JSON(502 且不产生结论) → 生成提案 → **真 M17 执行读到 demo_user 3 行** → 重复执行 409 → DROP TABLE 被 400 拦 → 报表草稿 → 调用记录含失败）。
+⚠️ **实现期抓到一个真缺陷**：`execute` 原先**先判版本、后判状态** → 用户在自己那次「执行失败」之后重试会拿到
+「数据已被他人修改」（而没人改过它）→ 已改为**状态先判**（`04` 已回写）。
+✅ **M18 的「AI 起草」按钮已补**（2026-10-20）：组件在 `modules/ai/components/AiReportDraftButton.tsx`，
+M18 只 import 一个组件 + 一个纯函数（`modules/ai/lib/report-draft.ts`）—— **不 import `aiApi`**，跨模块依赖面收窄到一个 UI 入口。
 
+✅ **M23 Nexora_Plugin_API 已交付（后端）**（2026-10-20）：9 份文档 + `V2300`（2 表 / 8 条库层闸门，**真插一条 17/17**）
++ 领域层（2 聚合 / 8 值对象 / **0 状态机** —— 两个布尔维度都不是状态机，`02` §三）
++ 持久化（2 实体 + 2 仓储）+ 应用层（5 服务）+ **9 端点** + `PluginWebConfiguration`；**M03 第 12 次注册**（member 17 → **18**）。
+✅ 测试：领域 **18** + 架构 **8**（⚠️ 含「**pom 里没有 pf4j**」—— **红验证已做**：加依赖 → 精确变红 → 复原）+ MockMvc **11**；checkstyle 0 violation。
+⚠️⚠️ **v1 的核心边界：不做运行时装载插件代码** —— JDK 21 已废弃并默认禁用 `SecurityManager`（JEP 411），
+同 JVM 装载外部 jar = 把服务器交给它；因此 §33 的「Upload → Verify Signature → Load」三步**没有实现**，
+插件的 `permissions` 是**声明式**的（只用于审核，不是运行时边界）。→ v1 只有「登记 + 校验 + 治理意义的启停」。
+⚠️ **§33 的 9 类扩展点收敛为 7 个**（SMS/Email 并入 `notification.provider` —— M20 的渠道枚举实测已含两者）。
+✅ **前端 2 页已交付**（`/plugins`、`/plugins/extension-points`）+ lib 三件 + 4 个测试文件；O-33 守卫纳入 `PLUGIN_` 前缀 **11 条**差异。
+⚠️ 真实 HTTP 冒烟**刻意不做**（理由见 `09` §七：写路径全在 MockMvc 里，无跨模块调用/外部系统）。
+⚠️ §34 **没有插件段**（**第 5 次**同型缺口）→ ✅ 已新增 `## 插件`。⚠️ §34 **没有智能段**（**第 4 次**同型缺口）→ ✅ 已新增 `## 智能` |
 **进度：12 / 24 模块**（**P0 + P1 全部完成 12/12**）。
 
 > ⚠️ **状态类信息一律实测**（`OPEN-DECISIONS` / `CHECKLIST` / `ROADMAP` 三者会互相脱节）：
@@ -103,9 +121,9 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 | 形态 | 编号 | 本质 |
 |---|---|---|
 | **两份来源**（同一事实两处实现、无同步机制） | O-24、O-25、O-33、**O-1** | 违反硬约束 2 |
-| **没有守门人**（功能在，但无测试/调用方保证不被改坏） | O-30、O-37、O-39 | 违反验证规则 |
+| **没有守门人**（功能在，但无测试/调用方保证不被改坏） | O-30、~~O-37~~、~~O-39~~ | 违反验证规则 |
 | **文档与实现不一致** | O-34（三处文档说该占位、实现没做）、O-35、O-19 | 违反「先设计后编码」的闭环 |
-| **静默故障**（不报错，但结果是错的） | O-18、O-26、O-30、O-37、**O-1** | 违反「禁止吞错、静默降级」 |
+| **静默故障**（不报错，但结果是错的） | O-18、O-26、O-30、~~O-37~~、**O-1** | 违反「禁止吞错、静默降级」 |
 | **缺入口**（功能有，但没有路径能到达） | O-17、O-21 | 交付物不完整 |
 | **错误消息不准确** | O-22、O-26、O-27、O-32 | 违反「错误信息必须说明操作、输入和上下文」 |
 | **校验缺位**（有规则，但不在服务端） | **O-1** | 违反「默认不信任外部输入」 |
@@ -330,7 +348,7 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
       —— M08 的设计文档就因为**没查骨架**而给出了错误建议）
 - [ ] **要复用的既有机制列全了吗？**（可见性 Facade、`CommandSupport`、`allowedActions`、
       物化路径、乐观锁、租户上下文拦截器……**逐条写明「复用 X，不另实现」**）
-- [ ] **这个模块要发/订阅哪些领域事件？**（**订阅方必须真实存在** —— O-37 就是
+- [ ] **这个模块要发/订阅哪些领域事件？**（**订阅方必须真实存在** —— O-37 就是（已修，2026-10-20）
       「事件发了但零订阅者」）
 - [ ] **设计里所有「应该这样」的断言，有对应的验收用例吗？**（O-34 的形态：
       三处文档都说该占位，实现没做，没人发现）
@@ -389,7 +407,7 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 | **TD-8** | **「容器属于哪个应用」的匹配规则** | **2 份**（**M11 新增**）<br>⚠️ **规则分叉已修（2026-10-06）；「两份实现」仍未合并** | ① Java 读路径：`ResourceViewAssembler.countContainers`（按 `compose:<项目>` / `container:<名>` 现算）；② SQL 写路径：`ResourceInventoryRepositoryImpl.relinkContainersToApplications`（把同一规则**物化**进 `resource_container.application_id`） | ⚠️⚠️ **原记录写的是「两者规则逐字相同」—— 这句话本身是错的，已于 2026-10-06 更正。**<br>实际是：Java 侧是 **`if/else`**（`isComposeManaged() ? compose:<项目> : container:<名>`），而 SQL 侧写成了 **`OR`**（`app_key = 'compose:'\|\|compose_project OR app_key = 'container:'\|\|name`）。<br>**后果（已修）**：Compose 容器的 `name` 与 `compose_project` **都非空** → 同时匹配两个键 → `UPDATE … FROM` 多行匹配时结果**不可预测**。实测：容器 `name=beta` 属于项目 `beta`，库里只有 `container:beta` 时，旧 SQL 把它**挂到了那个普通容器应用上**，而读路径算出来是「不归属任何应用」。<br>✅ **已修**：SQL 补上判别条件（`compose_project IS NOT NULL` / `IS NULL`），与 Java 逐字一致；回归测试 `ResourcePersistenceIntegrationTest.Compose容器不会被误挂到同名普通容器应用上`（**已验证它在旧 SQL 下会红**）。<br>⚠️ **仍未合并的仍是「两份实现」本身**：`application_id` **只写不读**（装配类注释即写明），而 Java 那侧算容器数是**免费的**（容器列表本来就已加载）。<br>**建议（需你定）**：删掉物化列 + 那段 SQL（则 Java 成为唯一实现，且去掉死重量），或让读路径改读 `application_id`。**本期只修了分叉，没有合并** |
 | ~~**TD-9**~~ | ~~**「乐观锁缺 `version` 参数」的状态码跨模块不一致**~~ | ✅ **已修复（2026-10-06）** —— M10 的 **8 个**写端点全部改为 400 | ① 走 **query 参数**的 3 个端点（`DELETE /servers/{id}`、`DELETE /server-groups/{id}`、`POST /server-credentials/{id}/retire`）→ `version` 改**必填** → 平台 `GlobalExceptionHandler` 统一给 **400 `BAD_REQUEST`**<br>② 走**请求体**的 5 个端点（`PATCH /servers/{id}`、`PATCH /server-groups/{id}`、`PUT /servers/{id}/credential`、`PUT /servers/{id}/group`、`POST /server-credentials/{id}/rotate`）→ `version` 加 `@NotNull` → **400 `VALIDATION_ERROR`** | **判据不是「取更严的那个」，而是「标准与平台都已经定过」**：<br>① `409 Conflict` 的语义是「请求与目标资源的**当前状态**冲突」，而缺 `version` 时服务器**还没有机会看资源状态** —— 它是「请求不完整」（客户端错误），语义上是 **400**；<br>② 平台的 `GlobalExceptionHandler` **本来就**把「缺必填参数」映射成 `400 BAD_REQUEST`、把「请求体校验失败」映射成 `400 VALIDATION_ERROR` —— **M10 是绕过它的那个**；<br>③ Spring 对必填 `@RequestParam` 的默认行为也是 400。<br>⚠️ **真正的坑在请求体那 5 个端点**：命令里 `version` 是**原始类型 `long`**，缺字段会被 Jackson **静默填成 0**，再走「版本不匹配」报 409 并提示「服务器已被他人修改，请刷新后重试」——**而根本没有人修改过**。<br>✅ 回归测试：`ServerApiIntegrationTest.缺少版本号返回400`（同时锁住「修复前是 409」这条回归）。<br>⚠️ **`SERVER_VERSION_CONFLICT` 仍然保留 409** —— 它现在只表示「版本**确实过期**」 |
 | ~~**TD-10**~~ | ~~**JSX 文本里的 markdown 强调标记（`**`）**~~ | ✅ **已修复（2026-10-05）** —— 全仓 **34 处**（M11 10 + task 11 + server 9 + testcase 1 + requirement 1 + audit 1… 见下） | 全部 `.tsx`（**排除 5 处合法例外**，见下） | ✅ **已清零**，并有**全仓**守卫 `frontend/src/jsx-text-hygiene.test.ts`（**已验证它会红**）。<br>⚠️⚠️ **原来的 grep 是个陷阱**：它报 29 处，但其中 **5 处是合法的**，盲改会**破坏语义**：<br>① `已替换为 ***`（**脱敏占位符**，不是 markdown）；<br>② `<code>**加粗**</code>` ×2（M07/M08 的评论编辑器 —— 它在**告诉用户「这里不支持 Markdown」**，改成 `<strong>` 会从「展示语法」变成「应用语法」）；<br>③ 多行 JSX 注释 ×2（不渲染）。<br>⚠️ 因此守卫的匹配式是「`**` + **非星号内容** + `**`」并豁免 `<code>` 行与注释块 —— **不要简化成「文件里不许出现 `**`」**（那会误报上面三处，而误报的守卫会被删掉） |
-| **TD-11** | **前端模块之间「可以互相 import 到什么」没有约定，也没有守卫** | **多处**（实测：`task → project` **11**、`requirement → project` **6**、`testcase → project/requirement/task` **各 2**、`resource → project` / `requirement → organization` / `project → organization` …） | `frontend/src/modules/*/` 之间直接 `import … from "@/modules/<别的模块>/…"`（hooks / types / context / 组件都有） | ⚠️ **2026-10-11 发现（做 TD-3 时）**：后端有 `NexoraModulithTest` + ArchUnit 守着「只能通过 `api` / 事件 / 适配器通信」，而**前端什么都没有** —— 因此 TD-3 那类「从别的模块的目录导入」**不会被任何测试发现**。⚠️ **但不要照搬后端规则**：前端的复用面天然更大（一个 `useProjectMembers` 钩子被三个模块用是合理的），**一律禁止会制造大量无意义改动**。<br>**建议（需你定）**：① 给每个模块一个**显式的出口**（如 `modules/<x>/index.ts` 或 `public.ts`），守卫只允许「跨模块 import 出口」；② 或者只在 `AGENTS.md` 写一条约定 + 加**守卫测试**（扫描 `modules/*/` 里的 `@/modules/<别的>/` import，对照一张**已登记的白名单**）。⚠️ **当前不做** —— 它需要先定「哪些算公开出口」，那是设计决定 |
+| ~~**TD-11**~~ | **前端模块之间「可以互相 import 到什么」没有约定，也没有守卫** | **多处**（实测：`task → project` **11**、`requirement → project` **6**、`testcase → project/requirement/task` **各 2**、`resource → project` / `requirement → organization` / `project → organization` …） | `frontend/src/modules/*/` 之间直接 `import … from "@/modules/<别的模块>/…"`（hooks / types / context / 组件都有） | ⚠️ **2026-10-11 发现（做 TD-3 时）**：后端有 `NexoraModulithTest` + ArchUnit 守着「只能通过 `api` / 事件 / 适配器通信」，而**前端什么都没有** —— 因此 TD-3 那类「从别的模块的目录导入」**不会被任何测试发现**。⚠️ **但不要照搬后端规则**：前端的复用面天然更大（一个 `useProjectMembers` 钩子被三个模块用是合理的），**一律禁止会制造大量无意义改动**。<br>**建议（需你定）**：① 给每个模块一个**显式的出口**（如 `modules/<x>/index.ts` 或 `public.ts`），守卫只允许「跨模块 import 出口」；② 或者只在 `AGENTS.md` 写一条约定 + 加**守卫测试**（扫描 `modules/*/` 里的 `@/modules/<别的>/` import，对照一张**已登记的白名单**）。⚠️ **当前不做** —— 它需要先定「哪些算公开出口」，那是设计决定 ✅ **已实现方案 ②（2026-10-20）**：`frontend/src/guard/module-boundaries.test.ts`（4 例）—— 扫描 `modules/*/` 里所有 `@/modules/<别的模块>/` import，对照一张**已登记的白名单**（21 对）；① 扫到未登记的 → 红（报出具体文件）；② 登记了但已不存在的 → 红（防台账变化石）；③ 每条登记必须有理由；④ 扫描范围非空。⚠️ **红验证已做**：临时加 `billing -> ai` 的 import → 精确报出 `billing\probe-boundary.ts` → 复原回绿。⚠️ **登记表是债务台账，不是背书**：21 对里大部分是历史遗留，**没有逐条核实过「为什么需要」**；要清理某条时从表里删掉、修好 import、跑测试即可。⚠️ 未做：方案①（每模块显式出口 `public.ts`）—— 那会改动 21 处 import 的路径，且需要先定「哪些算公开出口」。 |
 | ~~**TD-12**~~ | ~~**出站地址策略（SSRF 防护）**~~ | ✅ **已解决（2026-10-11）：1 份** —— `Nexora_Core/common/net/`（`OutboundAddressPolicy` + `HostResolver` + `SystemHostResolver`）；M20 的 Webhook 出站改为**直接依赖 Core** | `backend/Nexora_Core/src/main/java/com/nexora/core/common/net/`（+ `OutboundAddressPolicyTest`） | **已上提到 Core**。⚠️ 原状：M20 有一份 **package-private** 的实现（注释写着「它不是领域概念」——**在那个时点是对的**，只有 M20 用），而 **M12 的探测也要打用户给的 URL** → 即将变成 2 份。✅ 处置：**连 `HostResolver` / `SystemHostResolver` 一起上提** —— 因为 `HostResolver` 的 javadoc 里带着一条**安全要求**（「域名**只解析一次**，且连接用**已校验的那个 IP**」），各写一份会让第二份**丢掉它**（丢掉的后果是静默的）。⚠️ M20 的「经 transport 注入桩 resolver」用例**留在 M20**（它们测的是「transport 有没有真的调用策略」，不是策略本身）。⚠️ **探针已验证**：把 Core 的策略改成恒返回 `false` → **M20 的 transport 用例红 2 条**（证明真的在委托）|
 | ~~**TD-13**~~ | ~~**`varchar[]` 列的类型处理器**（`StringArrayTypeHandler`）~~ | ✅ **已解决（2026-10-12）：1 份** —— `Nexora_Core/common/persistence/StringArrayTypeHandler`；M20 的 `NotificationWorkflowEntity` 改为 import Core 的那一份 | `backend/Nexora_Core/src/main/java/com/nexora/core/common/persistence/StringArrayTypeHandler.java` | **已上提到 Core**（与 `JsonbStringTypeHandler` 同包 —— **「形状的家」是现成的**）。⚠️ 原状：M20 有一份，且**它自己的 javadoc 就写明了这条路**：「⚠️ 若第二个模块也需要数组列，那时再提升到 `Nexora_Core`（与 `JsonbStringTypeHandler` 的处境相同）」。⚠️ **M12 就是那个第二个模块**（`observability.alert_rule.channels` 也是 `varchar(16)[]`）→ 不处理就会写出第二份（违反 `AGENTS.md`「同一规则只能有一个可信实现」）。✅ **没有改动任何公开 API**：M20 只换了 import，行为一字不变（`MEMORY.md` 1.8：公开 API 一字不改 ⇒ 调用方零改动）。✅ **验证**：`mvn -pl Nexora_Core,modules/Nexora_Notification,modules/Nexora_Monitor install` → 三个模块 SUCCESS；**M20 的单测全绿**。⚠️ **与 TD-12 同一手法** —— 都是「趁第 2 份还没写出来时上提，成本最低」|
 
@@ -445,6 +463,23 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 | 1 | **「A 阻塞 B」「某处也有同样问题」这类判断，必须读原文核实** | 本会话 **6 次**这类判断全部被核实推翻 |
 | 2 | **`grep` 命中后回到原文看它出现在什么位置**（代码/注释/引用） | **5 次**把注释当代码、把引用当状态、把枚举标签当错误消息 |
 | 3 | **不要反复转述未经核实的「已知问题」** | 它们会固化成「事实」并挡住真相（「部门移动快照」一半是错的，另一半底下是 P1） |
+
+### 5.6 构建与测试的**两条命令**（2026-10-21 起）
+
+父 pom 的 surefire 现在**默认排除 `@Tag("integration")`**（属性 `nexora.test.excludedGroups`）。
+
+| 目的 | 命令 | 需要什么 |
+|---|---|---|
+| 日常 / 提交前 | `mvn install`（在 `backend/`，可加 `-Dcheckstyle.config.location=config/checkstyle/checkstyle.xml`） | 什么都不用 |
+| 集成测试 | `mvn install -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` | **PG（5432）+ Loki（3100）** |
+
+**为什么改成默认排除**：此前父 pom 没有 `excludedGroups` → `mvn install` 把集成测试一起跑，
+而 M13 有 5 个用例连 `127.0.0.1:3100` → **没起 Loki 的全量构建永远是红的**
+（实测：`Nexora Loki 不可达：null`）。门禁长期红，人就会习惯性跳过输出 —— 那比没有门禁更糟。
+实测收益：全量 install 从 **7m42s → 3m15s**，且 `BUILD SUCCESS`。
+
+⚠️ **排除的只是「执行」，不是「覆盖」**：用例都还在，集成命令在上面。
+⚠️ **新增需要外部服务的用例不用改 pom** —— 继承 `AbstractIntegrationTest` 就自动带 `@Tag("integration")`。
 
 ---
 

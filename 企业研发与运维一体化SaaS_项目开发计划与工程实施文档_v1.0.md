@@ -1720,6 +1720,31 @@ Enable
 > 路由：`/billing`（计费概览）/ `/billing/catalog`（商品与套餐）/ `/billing/invoices`（账单与支付）。
 > ⚠️ 本平台 **v1 不接真实支付渠道**（只有 `MANUAL` 线下确认）—— 见 `Nexora_Billing/00-scope.md` §三。
 
+## 智能
+
+- AI Overview
+- AI Ops
+- AI SQL
+
+> ⚠️ **M22 补充（2026-10-20）**：本段为 **M22 AI 首次定义** —— §34 原先**没有智能段**
+> （缺口由 M22 `00-scope.md` §六 逐行核出；**第四次同型缺口**，前三次是 M13 日志、M16 制品、M21 计费）。
+> 路由：`/ai`（概览：Provider 状态 + 调用记录 + 用量）/ `/ai/ops`（运维分析）/ `/ai/sql`（自然语言 → SQL 提案）。
+> ⚠️ **AI Report 没有独立页面**：它是 M18 新建数据集对话框上的一个「AI 起草」按钮
+> （草稿不落库，只预填 M18 的表单）—— 见 `Nexora_AI/00-scope.md` §3.4。
+> ⚠️ §32 的第一句是「**AI 不是独立聊天窗口，而是平台能力**」→ 本模块**没有**会话/聊天页。
+
+## 插件
+
+- Plugins
+- Extension Points
+
+> ⚠️ **M23 补充（2026-10-20）**：本段为 **M23 Plugin 首次定义** —— §34 原先**没有插件段**
+> （缺口由 M23 `00-scope.md` §六 逐行核出；**第五次同型缺口**，前四次是 M13 日志、M16 制品、M21 计费、M22 AI）。
+> 路由：`/plugins`（插件登记）/ `/plugins/extension-points`（扩展点目录）。
+> ⚠️ **v1 不装载插件代码**（`Nexora_Plugin/01-module-design.md` D2301）：JDK 21 已移除 SecurityManager（JEP 411），
+> 同 JVM 装载外部 jar 等于把服务器交给它。→ v1 只有「登记 + 校验 + 治理意义上的启停」，**没有上传/装载**。
+> ⚠️ 插件的 `permissions` 是**声明式**的（用于审核），**不是**运行时边界。
+
 ## 系统
 
 - Users

@@ -7,7 +7,7 @@
  *
  * | 契约文档 | 后端实现 | 本文件取值 |
  * |---|---|---|
- * | `GET /projects/{id}` 响应含 `governor`（§8 对齐点 3） | **已补齐**（缺陷 O-25 的修复）：`myRole` 仍是「真实成员角色」（治理者非成员时为 `null`），治理者由独立的 `governor` 字段表达 | 含 `governor`，见 {@link ProjectDetail}。**列表项没有该字段**（只有详情返回），见 {@link ProjectListItem} |
+ * | `GET /projects/{id}` 响应含 `governor`（§8 对齐点 3） | **已补齐**（缺陷 O-25 的修复）：`myRole` 仍是「真实成员角色」（治理者非成员时为 `null`），治理者由独立的 `governor` 字段表达 | 含 `governor`，见 {@link ProjectDetail}；**列表项也带它**（2026-10-21 核实：后端 `ProjectListItemResponse` 有该字段、`ProjectQueryService` 在循环外取一次），见 {@link ProjectListItem} |
  * | `GET /projects/{id}` 响应含 `limits`（决策 D113 依赖它，Q10） | **没有该字段** | 上限值只能硬编码，见 {@link PROJECT_LIMITS} |
  * | `GET /projects` 接受 `leadEmployeeId` | 接受参数但**显式抛 400**（查询模型未暴露该维度） | 前端不放该筛选项，见 {@link ProjectListParams} |
  * | `GET /projects` 接受 `labelCode`（§2.2） | **不接受该参数**（标签项目内私有，决策 D59） | 前端不放该筛选项 |

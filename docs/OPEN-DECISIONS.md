@@ -28,10 +28,10 @@
 | **O-15** | **允许** `CUSTOM` 数据范围 | ✅ **已完成**（2026-09-26）。原描述「改为折叠为仅本人」只说了 IAM 一侧 —— 见 §O-15 的「实施记录」。CUSTOM 的**最终语义**仍待定 |
 | **O-22** | 错误里带上具体状态值 | **已实现** |
 | **O-28** | 新建项目表单**改成选择器** | ✅ **已完成一半（2026-09-26）**：**负责人**改为可搜索选择器；**归属企业刻意未改** —— 经查证 M02 无「可见企业列表」接口（Q9），做不成下拉。见 §O-28 的「实施记录」 |
-| **O-25 遗留** | **给可见项目列表项也加 `governor`** | ⬜ 待做 |
+| **O-25 遗留** | **给可见项目列表项也加 `governor`** | ✅ **已完成**（核实于 2026-10-21，非本轮实现）：`ProjectListItemResponse` 有 `governor`、`ProjectQueryService` 在循环外取一次（`guard.governor()`，与写路径同一判定）；前端 `ProjectListItem.governor` 必填，`RequirementFormDialog` / `TaskFormDialog` 已改用它；**列表用例两条已存在且通过**（`ProjectDetailGovernorIntegrationTest`：全量=true / 普通成员=false）。⚠️ 本行原写「⬜ 待做」是**过时的** —— 与 §O-25「如实报告的遗留」那段一起更正 |
 | **O-32** | 改消息即可 | **已实现** |
 | **O-34 / O-35 / O-36** | M08 联调查实的 3 个真缺陷 | ✅ **已完成（2026-09-26）**。处置方向是**改代码向契约靠拢**（不是「回改设计稿」——见下方说明） |
-| **M08 契约** | **4 处不一致都接受**（回改设计稿） | ⬜ 待做。**指 `CHECKLIST.md` 第二节那 4 处子代理报告**（子路由条数/变更类型限 TODO/看板缺筛选/分页形状），与 O-34～O-36 **不是同一批**：那 4 处是「实现合理、文档该改」，O-34～O-36 是「实现有错、代码该改」 |
+| **M08 契约** | **4 处不一致都接受**（回改设计稿） | ✅ **已完成（2026-09-26，核实于 2026-10-21）**：`CHECKLIST.md` 第二节 4 条**全部 `[x]`**（子路由 2→3 条 / 变更类型限 `TODO` 的 UI 前置条件 / 看板缺 `reporterEmployeeId` / 分页 `PageResult` 而非 `PageSlice`）。⚠️ 回写时**逐条核实发现原清单 3 条描述本身不准确**（例如「§2.4 只列 2 条」实际分散在 4 处；「变更类型设计稿未写」实际契约写了、缺的是 UI 文档；「不渲染我负责的/我提的」里只有后者不可行）。→ **照子代理汇报直接改会改出一个新的错误文档**。⚠️ 本行原写「⬜ 待做」是**过时的**；抽查证据：`07-ui-pages.md` §2.4 已含 `tasks/tree`、§5.2.1 已存在、`04-api-contract.md` §5.4 已写明「本接口没有 `reporterEmployeeId`」 |
 
 **其余（无 √ 的）按助手建议执行**：
 - **O-33** 前端错误消息副本 → 按建议**删除副本、统一用后端 `message`**（守卫测试保留）
@@ -611,7 +611,7 @@ GET /api/v1/requirements?page=1&pageSize=5   （X-Tenant-Id: 0）
 | 租户 0 下项目/需求/任务读接口返回 500 | ✅ 已消除（现返回 200 + 空集） |
 | M06 控制器与门面对租户 0 行为不一致 | ✅ 已消除（两者都接受） |
 | 4 份重复的 `requirePositive` | ✅ 已消除（上提 Core） |
-| `*_API_DEPENDENCY_MISSING` 错误码语义错位 | ⬜ **仍存在**——租户 0 现在不再触发它，但其它入参非法（如 `projectId <= 0`）仍用它配 500。改成 400 + 语义正确的错误码属**契约变更**，需契约先行 |
+| `*_API_DEPENDENCY_MISSING` 错误码语义错位 | ✅ **已解决（2026-10-21）**，但**结论与原描述不同**：① **实测爆炸半径只有 2 个端点**（不是「所有入参非法」）——`GET /projects/0/tasks` 与 `GET /projects/0/requirements` 回 500，其余 10 个同族端点本来就正确 404（详情/成员/任务详情/需求详情/工时/流水线…）；② **门面的 500 是对的**：跨模块调用方传 `projectId = 0` 说明**它自己**有 bug，那确实是服务端问题 —— 错的是「HTTP 边界没先拦住用户输入」；③ **修在边界**：两个控制器的 `@PathVariable projectId` 加 `@Positive` → 400 `VALIDATION_ERROR`（`GlobalExceptionHandler` 已有 `HandlerMethodValidationException` 分支），**门面的错误码与状态码一个字没动**；④ **反向也钉住**：`/projects/999999999/tasks`（正数但不存在）仍是 **404** —— `@Positive` 只该拦「语法非法」，不该把「找不到」也变成 400；⑤ 回归：`NonPositiveIdContractTest`（3 例 / **12 个端点**），修前实测 2 个 500，修后全 <500 |
 
 **核对依据**：`Role.java:30`、`TenantContext.requireId()`、`IamPermissionCatalog`、
 `PlatformAdminBootstrapInitializer`、`VisibleProjects`（记录类 Javadoc 明确「空集合是正常结果」）。
@@ -1012,15 +1012,23 @@ POST /api/v1/projects/1/members  {"employeeIds":[1],"role":"MEMBER"}
   的成员提示、`ProjectSettingsPage` 的危险操作说明、`ProjectOverviewPage` 的「我的身份」
   现在直接显示治理者「是 / 否」）。
 
-*如实报告的遗留（未接上，且**按方案 A 无法**接上）*：
+*曾如实报告的遗留（**已于后续补齐，2026-10-21 核实**）*：
 
-- `RequirementFormDialog`（`selectedProjectRoleInsufficient`）用**可见项目列表**的
-  `ProjectListItem.myRole` 判断「选中的项目里我是不是成员」，不是成员时显示一条
-  红色提示「后端会拒绝创建」。对治理者（数据范围为 `ALL`）这条提示是**误报**。
-  但它**不是门禁**（只提示、不禁用提交按钮），且方案 A 只给**详情**接口加
-  `governor`，列表响应里没有该字段。**若要修，需要把 `governor` 也加到
-  `GET /projects` 的列表项**（那会把「治理者是用户级事实」重复到每一条列表项上，
-  属另一处契约变更），故本次未动，如实登记在此。
+- 原文：`RequirementFormDialog` 用**可见项目列表**的 `ProjectListItem.myRole` 判断
+  「选中的项目里我是不是成员」，对治理者（数据范围为 `ALL`）会**误报**「后端会拒绝创建」；
+  方案 A 只给详情接口加了 `governor`，列表响应里没有该字段，故当时未修。
+- ✅ **现状（实测）**：**列表项已带 `governor`**，该误报已消除 ——
+  - 后端：`ProjectListItemResponse.governor` 存在；`ProjectQueryService` 在**循环外**取一次
+    `guard.governor()`（注释写明「治理者是用户级事实，与具体项目无关」），
+    与写路径 `requireWritableProject` 是**同一个判定**，不可能分叉；
+  - 前端：`ProjectListItem.governor` 是**必填**字段；`RequirementFormDialog` 与
+    `TaskFormDialog` 都改走 `roleAtLeastOrGovernor(myRole, "MEMBER", governor)`；
+  - 测试：`ProjectDetailGovernorIntegrationTest` 有**两条列表用例**
+    （全量 → 每项 `true` 且 `myRole` 仍为 `null`；普通成员 `SELF` → 每项 `false`）。
+- ⚠️ **本轮做的是「验证 + 更正文档」，不是新实现**：原先索引写「⬜ 待做」是**过时的**。
+- ⚠️ **红验证（本轮补做）**：把 `ProjectQueryService` 里列表那处临时改成 `boolean governor = false;`
+  → `ProjectDetailGovernorIntegrationTest` **5 例中精确红 1 例**（`治理者列表每项都带标记`），
+  详情那几条仍绿 → 复原回绿。说明「有测试」确实是「测试在守门」，不是摆设。
 
 *测试*：
 
@@ -1410,6 +1418,69 @@ M07 的 `V701` **已应用**，改它会破坏 Flyway 校验和（子代理已�
 
 **需要你定**：无（这是缺陷）。**建议直接修。**
 
+### ✅ 处置（2026-10-20）
+
+**已补订阅者**：`backend/modules/Nexora_Project/src/main/java/com/nexora/project/infrastructure/OrganizationEventListener.java`
+（`@ApplicationModuleListener`，bean 名 `projectOrganizationEventListener` 以避开跨模块同名冲突）。
+
+⚠️ **核实期发现本条其实有「两半」，原描述只写了第一半**：
+
+| 事件 | 动作 | 不做的后果 |
+|---|---|---|
+| `DepartmentMoved` | 按旧前缀重写整棵子树 | 移动后按**旧路径**过滤 → 整棵子树**漏见**项目 |
+| `EmployeeDepartmentChanged` | 覆盖该员工在所有项目的快照 | 换部门后仍按**原部门**过滤 → **越权可见** |
+| `EmployeeResigned` / `EmployeeDisabled` | 回收全部成员身份 | 离职者仍算项目成员 → **越权可见** |
+
+**证据**：`refreshDepartmentPathByPrefix` / `refreshDepartmentSnapshotByEmployee` /
+`deactivateByEmployee` 三个方法**在仓储之外零调用方**，且 `EmployeeDepartmentChangedEvent`
+与 `EmployeeDisabledEvent` **全仓零订阅者**。三者的 javadoc 都写明了预期调用方
+（`deactivateByEmployee` 甚至写明「调用方（订阅方）统计后记 WARN 日志 + 指标」）——
+按 `MEMORY.md` 2.22 的形状判断，这是**没接线**，不是设计缺口。
+
+⚠️ **为什么只操作仓储、不调命令服务**：决策 **D89** 已写明 —— 命令服务会走审计
+（读 `TenantContext` ThreadLocal）与业务前置校验，而订阅方不在请求上下文里，
+硬调会把审计落到「未解析租户 0」。
+
+⚠️ **`EmployeeDepartmentChangedEvent` 不带旧部门** → 用「读 M02 当前主部门后**覆盖写**」，
+天然幂等，也不会因为漏了某次换部门而漂移。
+
+⚠️ **离职不拒绝**：仓储契约写明「离职不可拒绝」，这里只统计「项目因此没有负责人」并记 WARN
+（在订阅方抛异常会让事件反复重投，而员工已经离职这个事实不会变）。
+
+**验证**：`backend/Nexora_App/src/test/java/com/nexora/project/DepartmentMoveSnapshotRefreshIntegrationTest.java`
+（**6 例**，真实浏览器之外的真链路）：
+
+| 用例 | 钉住什么 |
+|---|---|
+| 部门自身移动后快照刷新 | 旧路径 → 新路径 |
+| 子树移动后子孙快照刷新 | 整棵子树（不只是被移动的那个节点） |
+| 相邻编号部门不被误改 | `/1/5/` 与 `/1/50/` 不能互串（前缀必须带尾斜杠） |
+| 无快照成员不受影响 | NULL 不能被前缀匹配命中 |
+| 员工换部门后快照刷新 | 走 M02 真实命令（`addEmployeeDepartment` → 事件） |
+| 员工离职后成员身份被回收 | 状态变 `INACTIVE` 且 `leftReason = RESIGNED` |
+
+⚠️ **本类刻意不加 `@Transactional`**：`@ApplicationModuleListener` 是**提交后**执行，
+在事务测试里一次都不会跑，用例会以「什么都没发生」通过（`MEMORY.md` 2.10）。
+→ 改为 `@BeforeEach`/`@AfterEach` 显式删数据（按外键反序，且「准备」与「删数据」拆成两个方法）。
+
+⚠️ **红验证做了两轮**（分别停掉部门侧与员工侧）：
+- 停 `refreshDepartmentPathByPrefix` → **4 例精确变红**，员工侧 2 例仍绿；
+- 停 `refreshDepartmentSnapshotByEmployee` + `deactivateByEmployee` → **2 例精确变红**，部门侧 4 例仍绿。
+→ 两组用例各钉各的逻辑，没有互相掩盖。
+
+⚠️ **范围核实**：全仓只有 M06 存**部门**路径快照（M07 的 `requirement.path`、M08 的 `task.path`
+是它们自己的层级，不受部门移动影响）→ 本次修复范围完整。
+
+✅ **`ProjectMemberRemovedEvent` 的批量漏发已加守门人（2026-10-21）**：
+该事件**零订阅方**，按「判据是订阅方存在」批量路径刻意不发（理由写进
+`ProjectMemberRepository#deactivateByEmployee` 的 javadoc）。
+真正的风险是「将来有了订阅方，批量路径静默漏发」—— 那与 O-37 是同一族（两条路径只接了一条）。
+→ `backend/Nexora_App/src/test/java/com/nexora/architecture/ProjectMemberRemovedEventCoverageTest.java`（**2 例**）：
+扫全仓源码找该事件的**订阅方**（监听注解 + 方法参数），一旦出现订阅方而批量路径不发 → **红**，
+并在报错里点名订阅方文件、给出两个选项（让批量也发 / 写明为什么不需要）。
+⚠️ **红验证**：临时加一个订阅方 → 精确红（报出 `TempProbeListener.java`）→ 删除后回绿。
+⚠️ 本守卫<b>不</b>要求现在就去发事件（那是过度设计）—— 它只要求「有订阅方时必须做决定」。
+
 > **同类问题值得扫一遍**：M01–M07 里有没有别的「`Boolean` 直接拆箱」？
 > `null` 拆箱抛 NPE 是**静默的类型陷阱** —— 编译期不报错，只有真实请求漏传字段才暴露。
 
@@ -1719,7 +1790,7 @@ M08 任务树、M07 需求树各一条，每条都含
 
 ---
 
-### O-36　工时 `PATCH` 返回过期的 `version`　✅ 已解决（2026-09-26）
+### O-36　工时 `PATCH` 返回过期的 `version`　✅ 已解决（2026-09-26，测试缺口 2026-10-21 补齐）
 
 **现状**（2026-09-25 M08 联调）：
 
@@ -1753,17 +1824,40 @@ M08 任务树、M07 需求树各一条，每条都含
   断言的是 **DB 行**的 `version == 1`（`TaskPersistenceIntegrationTest.java:652`），
   而当时库里的值本来就对（是仓储自增的），**错的是响应**。
   这正是 M08 联调报告 P3 的结论：「断言应当打在响应上，而不是只打在 DB 行上」。
-- **本轮未新增「断言响应 version」的端到端用例**，因为工时接口的端到端测试
-  目前不在 `Nexora_App` 的既有覆盖里（写工时的 REST 用例缺失，属另一个缺口）。
-  **已用既有用例保证不回归**：`工时更新与删除` 仍然全绿——
-  它断言的 `row.version() == 1` 与「旧版本再更新失败」在本次改动后**仍然成立**，
+- **当时未新增「断言响应 version」的端到端用例**，因为工时接口的端到端测试
+  不在 `Nexora_App` 的既有覆盖里（写工时的 REST 用例缺失）。
+  既有 `工时更新与删除` 断言的 `row.version() == 1` 与「旧版本再更新失败」在改动后**仍然成立**，
   说明「领域自增 + 仓储不自增」与「领域不自增 + 仓储自增」在**库**这一侧等价，
-  差别只在**响应**。**这就是为什么必须有一条打在响应上的测试**——
-  **⬜ 该用例待补，已登记在此，不假装已覆盖。**
+  差别只在**响应**。**这就是为什么必须有一条打在响应上的测试。**
+
+### ✅ 缺口已补（2026-10-21）
+
+`backend/Nexora_App/src/test/java/com/nexora/task/TaskWorkLogApiIntegrationTest.java`（**2 例**，走 HTTP + 真登录 + 真库）：
+
+| 用例 | 钉住什么 |
+|---|---|
+| 修改后版本号可直接复用 | PATCH 响应 `version` = 旧 +1，**并用它再改一次必须 200**（O-36 之前必然 409） |
+| 过期版本被拒且数据未变 | 409 + **回读**确认冲突那次没写进去（只断言 409 不够） |
+
+⚠️ **断言的是后果，不是字段值**：`version == 1` 只是中间量，真正伤人的是
+「前端把响应里的 version 存起来、下一次修改 409」。所以主用例一路走到第二次修改成功。
+
+⚠️⚠️ **红验证是这条用例存在的全部理由**（对比实验，一次做全）：
+把 O-36 的修法**回退**成「领域不自增 + 仓储自增」——
+
+| 用例集 | 回退后结果 |
+|---|---|
+| `TaskPersistenceIntegrationTest`（旧，断言 DB 行） | **17/17 仍全绿** ← 它发现不了 |
+| `TaskWorkLogApiIntegrationTest`（新，断言响应） | **1/2 变红** ← 它抓到了 |
+
+⚠️ **这次红验证差点自己骗自己**：第一次回退时 `mvn install` **失败**（我的替换误伤了
+`toEntity` 里的同名行），于是测试跑的是**旧 jar**，两套用例全绿 ——
+看起来像「新用例也没用」。判据：**`install` 的退出码必须为 0，否则后面跑的测试证明的是旧代码**。
+改成只改 `update` 方法那一处后，才得到上表的结果。
 
 ---
 
-### O-37　【P1】部门移动后项目可见性静默错位（快照不刷新）
+### ~~O-37　【P1】部门移动后项目可见性静默错位（快照不刷新）~~　✅ **已解决（2026-10-20）**
 
 **现状**（2026-09-25 M02 联调，已复现）：
 
@@ -1793,7 +1887,7 @@ M08 任务树、M07 需求树各一条，每条都含
 
 ---
 
-### O-38　M02 的审计严重不对称，与契约冲突
+### ~~O-38　M02 的审计严重不对称，与契约冲突~~　✅ **已解决（2026-10-21）**
 
 **现状**（2026-09-25 M02 联调）：
 
@@ -1815,9 +1909,64 @@ M02 **只有 7 处 `audit` 调用**，而以下**写操作完全没有审计**�
 > **核实后是我记错了**：M05 走 `CommandSupport.audit` 端口（同步调用），
 > 不是事件订阅。**这是本会话第六次「没核实就下结论」。**
 
+### ✅ 处置（2026-10-21）
+
+**现状复核**：文档记的「7 处」是对的（部门 3 + 企业 4）。**已补到 27 处**（+20）：
+
+| 服务 | 补的动作 |
+|---|---|
+| `EmployeeCommandService` | `employee.create` / `.update` / `.onboard` / `.resign` / `.disable` / `.enable`（6） |
+| `EmployeeAffiliationCommandService` | `employee.department.add` / `.set-primary` / `.remove`、`employee.team.add` / `.remove`（5） |
+| `InvitationCommandService` | `invitation.send` / `.revoke` / `.accept`（3） |
+| `OrganizationCommandService` | `organization.update`（1） |
+| `DepartmentCommandService` | `department.update`（1） |
+| 团队 / 岗位（拆出的两个服务） | `team.create` / `.update`、`position.create` / `.update`（4） |
+
+⚠️ **`highRisk` 的判据是客观的**：与「该方法是否调用 `CommandSupport.requireConfirmed`」一一对应
+（既有 4 处 `highRisk=true` 正好是 4 处 `requireConfirmed`）。所以只有 `employee.resign` 新增为高危；
+`employee.disable` 是**可逆**的（有 `enable`）→ 非高危。⚠️ 若将来给某个动作加二次确认，
+必须同时把它的 `highRisk` 改成 `true`，否则审计表会把「需要确认的高危动作」记成普通操作。
+
+⚠️ **明细不写 PII**：
+- 邀请：邮箱脱敏成 `z***@acme.com`（`maskEmail`）—— 审计表不是通讯录；
+- 员工档案修改：只记「改了哪几部分」（`档案=true/false`、`岗位=...`），**不记字段值**。
+
+⚠️ **拆分（不是重构癖）**：补完审计后 `OrganizationCommandService` 到 **503 行**，
+越过 `*Service.java ≤ 500 行` 的门禁。那道门禁的意图就是「服务要聚焦」——
+把审计压成一行骗过门禁等于让门禁失效。→ 按**聚合边界**拆出
+`TeamCommandService` / `PositionCommandService`（与 `EmployeeCommandService` 同一模式：
+复用 `requireActiveOrganization`，不复制「企业必须可用」这条规则）。
+⚠️ 拆分判据写进了原类的 javadoc：它早就写着「按聚合边界拆」，只是团队/岗位没拆。
+
+**守门人**（`O-38` 的真正交付物）：
+`backend/Nexora_App/src/test/java/com/nexora/architecture/OrganizationAuditCoverageTest.java`（**3 例**）：
+① 扫描范围非空（≥5 个 `*CommandService`，防路径写错导致空匹配）；
+② **每个写事务方法（裸 `@Transactional`）体内必须有 `CommandSupport.audit`**，漏了报出 `文件#方法()`；
+③ 审计动作名唯一（两个不同操作不能共用一个 action）。
+⚠️ **判据是「裸 `@Transactional`」**：查询服务用类级 `@Transactional(readOnly = true)`，
+读操作不该写审计（写多了会让审计表被查询淹没，高危动作反而查不出来）。
+
+⚠️ **红验证**：删掉 `employee.enable` 的审计 → 精确报出
+`EmployeeCommandService.java#enableEmployee()` → 复原回绿。
+⚠️ 第一版**假绿**：源文件是 **CRLF**，而正则按 `
+` 分界 → 「一个方法都扫不到」，
+守卫以「0 个方法」通过。这正是本类那两条「扫描范围非空 / 写方法数 ≥ 20」断言存在的原因 ——
+**守卫自己也需要守卫**。
+
+**可观察结果**（证明「真的落库了」，不只是「源码里有调用」）：
+`backend/Nexora_App/src/test/java/com/nexora/organization/OrganizationAuditIntegrationTest.java`（**3 例**）：
+建团队 / 改部门 / 发邀请各断言 `audit.audit_log` 里有一行，且 `resource_id`、`high_risk`、
+脱敏后的 `detail` 都对。⚠️ 审计写入走**独立事务**（`PersistentAuditEventPublisher` → `record`），
+**不随测试事务回滚** → `@AfterEach` 显式删。⚠️ 红验证：删掉 `team.create` 的审计 →
+3 例中精确红 1 例（另 2 例仍绿，说明三条用例各钉各的）。
+
+⚠️ **未做（做不到）**：O-38 存续期间**已经发生**的写操作无法补审计 —— 那些动作当时就没留痕。
+⚠️ **未做（本次范围外）**：`01-module-design.md` §9 写「批量停用员工需二次确认」，
+但 `disableEmployee` 并没有 `requireConfirmed` —— 那是另一条**契约与实现的漂移**，登记在此。
+
 ---
 
-### O-39　【P1】`CUSTOM` 数据范围的安全边界零测试覆盖
+### ~~O-39　【P1】`CUSTOM` 数据范围的安全边界零测试覆盖~~　✅ **已解决（2026-10-20）**
 
 **现状**（2026-09-25 核实「已知问题清单」时发现）：
 
@@ -1839,6 +1988,29 @@ O-15 把 `CUSTOM` 数据范围修复为 fail-closed
 M04 的权限点前缀缺失、M05 的授权缺失）。
 
 **需要你定**：无（这是缺陷）。**建议直接修。**
+
+### ✅ 处置（2026-10-20）
+
+**已补守门人**：`backend/modules/Nexora_IAM/src/test/java/com/nexora/iam/domain/service/DataScopeResolverTest.java`（**8 例**）：
+
+| 用例 | 钉住什么 |
+|---|---|
+| `CUSTOM折叠为SELF而不是ALL` | ⚠️ **O-39 的全部意义** —— 断言 `CUSTOM → SELF`，并**显式排除 `ALL`** |
+| `无分配时给SELF` | 「失败方向指向最小可见范围」 |
+| `六种类型的映射` | 逐个类型钉住（改任何一个都会红） |
+| `合并取最宽` | `SELF + ALL → ALL`（多授予一个角色不能缩小可见范围） |
+| `CUSTOM不拉窄其他范围` | `CUSTOM + DEPARTMENT → DEPARTMENT`（CUSTOM 被忽略，而不是把整体拉窄） |
+| `企业级分配需要企业上下文` | `organizationId=0` 时企业级分配**不生效**（`UserRole#effectiveIn` 注释里的静默越权面） |
+| `企业级部门子树展开` | `DEPARTMENT_AND_SUB` 真的走 `DepartmentSubtreePort` |
+| `枚举顺序必须是从宽到窄` | ⚠️ **新增的结构守卫**：`resolve` 用 `min(ordinal)` 取最宽 → **枚举声明顺序就是语义**，重排会让「取最宽」静默反转 |
+
+⚠️ **红验证已做**：把 `case CUSTOM -> DataScope.self(userId)` 临时改成 `DataScope.all()` →
+**精确红 2 条**（`CUSTOM折叠为SELF而不是ALL` + `六种类型的映射`），复原回绿。
+→ 也就是说：**「谁把它改回 `all()` 都不会有人知道」这件事已经不存在了**。
+
+⚠️ 顺带发现（**未处理**）：`min(Comparator.comparingInt(Enum::ordinal))` 让「最宽」依赖枚举顺序 ——
+虽然已加守卫，但更稳的写法是给每个枚举值一个显式的 `width()` 权重（顺序无关）。
+本轮不改（会动 `DataScopeType` 的公开形状），登记在此。
 
 > **这是「上轮 P1 同款形态」的第二次**：**功能都在，但没有守门人。**
 > 上轮是 M06 的刷新方法「存在但零调用方」，
@@ -2140,6 +2312,7 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 | ~~**O-53**~~ | ✅ **已解决（2026-10-20）：17 个模块全部注册**，并新增源码扫描守卫 `ModuleGuardRegistrationTest`。⚠️ **守卫比 O-53 的清单多抓了 4 个**（M09 TestCase / M15 Deployment / M16 Artifact / M18 Report —— 原文只列了 M10–M17）。⚠️ 原状：**模块启停守卫（`ModuleGuardInterceptor`）在 M10–M17 七个模块里<u>没有注册</u>** —— 「停用模块」对这些模块的写接口**不生效** | 实测（2026-10-13，M14 写 Web 层时逐模块核对）：Core 的 `ModuleGuardInterceptor` javadoc 明说是「平台统一实现」（禁用后**读放行、写拒绝** `MODULE_DISABLED`），且「各模块在**自己的 Web 配置**里注册、路径限定本模块前缀」。**M01–M04、M06–M08 六个早期模块注册了**（各自 `*WebConfiguration`）；**M10（Server）/ M11 / M12 / M13 / M17 一个都没有** —— 后果：`nexora.modules.<x>.enabled=false` 后这些模块的**写接口照常可用**（「停用」名不副实）。⚠️ M14 **按文档模式注册**（`CiWebConfiguration`），**不复制缺口** | **需要你定**：① 给 M10/M11/M12/M13/M17 各补一个 `*WebConfiguration`（照 M14/早期模块的形状，每模块 ~20 行 + 一条路由守卫测试）；② 或接受现状并把「停用 = 只影响菜单与平台管理页」写进文档 |
 | ~~**O-52**~~ | ✅ **已解决（2026-10-20，选①实现）**：`module-registry.ts` 加 `NAV_PERMISSIONS`（路由→权限，**集中一处**）+ `filterNavItemsByPermission`，`useModules` 两层过滤（模块启用 → 用户权限）；守卫 `nav-permissions.test.ts` 6 例（含「每个 navItem 都有映射」）。⚠️ **边界**：`/profile` 与三个未核实权限点的 system 页**刻意不映射**（猜错会藏掉本该显示的菜单）。⚠️ 原状：**「无权限 → 菜单不显示」在代码里<u>不存在</u>** —— M13 与 M17 的文档都这么写，实际只有「模块启用」过滤 | 实测（2026-10-13，M14 写 `07` 时逐行核实）：`ModuleNavItem` = `{to, label, icon}`（**没有权限字段**）；`resolveNavItems` 只按**模块启用**过滤（`enabled` 来自 `/platform/modules` 的热插拔状态，与用户权限无关）；`AppLayout` 直接摊平渲染——**没有任何按权限隐藏的实现，也没有测试固定这种行为**。M13 `07-ui-pages.md` §六 的「无权限 → 菜单不显示」与 M17 `module.ts` 头注释的「`resolveNavItems` 会按权限过滤 → 侧栏不出现数据库入口」都是**对机制的误述**（隐藏的意图可能是真的，但代码没做）。**实际行为**：菜单恒显示（模块启用即可）→ 点进去由页面级 `RequirePermission` 给 **403** | **需要你定**：① **实现「按权限隐藏」**（给 `ModuleNavItem` 加 `permission?`，`useModules`/`AppLayout` 过滤——与 M17 的意图一致，但这是**全平台 UX 变化**：成员将不再看到 `database:*` 等模块的菜单，需跨模块回归）；② **维持现状**（显示、点进去 403）并**回写 M13/M17 的误述**。⚠️ M14 **按现状（②）设计**、且**不复制这句误述**（M14 `07` §十一 逐字写明）；⚠️ 不阻塞 M14（成员有 `ci:pipeline:view`，菜单与页面都对得上） |
 | ~~**O-54**~~ | ✅ **已接线（2026-10-20，选①）**：`PipelineRunRepository.countActiveByTenant` + `submit` 在落库前检查（超限 → **409 `CI_RUN_TENANT_LIMIT`**）+ `04`/`02` 回写。⚠️ **有意的竞态**：计数与插入之间不加锁 —— 资源帽允许偶尔多一个；「绝不多」的是 D107 本体（库层唯一索引）。⚠️ 原状：**`nexora.cicd.run.max-concurrent-per-tenant`（租户级并发 run 上限）键已登记但<u>无执行点</u>** —— `CiSettings.maxConcurrentRuns` **没有任何调用方** | 实测（2026-10-13，M14 写编排集成测试时全仓 grep）：`02` §八 第 3 行写着「D107 的同族闸门——**待 03 时确认是否需要**；先登记」，而 `03` 未定型；`RunExecutorConfiguration` 的类注释却声称「超出部分在**提交前**被闸门挡住」——**与代码不符**（没有任何地方读这个上限）。⚠️ D107 **本体**（同一 pipeline 至多 1 个活跃 run——部分唯一索引 `uk_ci_run_active`）**已实现且已测**；缺的只是**租户级**这一层资源帽 | **需要你定**：① **接线**（提交前数该租户活跃 run → 超限拒绝——需新错误码 + `04`/`02` 回写 + 一条集成用例）；② 或**删键**（`CiSettings.maxConcurrentRuns` + 键 + 相关注释一并删——「登记即止」）。⚠️ **不阻塞 M14**：D107 本体是 fail-safe 的正确性防线；租户级上限是**资源帽**，不是正确性防线。⚠️ 已把 `RunExecutorConfiguration` 的失实注释改为如实描述（`MEMORY.md` 1.3：状态类一律实测） |
+| ~~**O-55**~~ | ✅ **已实现方案 ②（2026-10-20）**，并**更正了本条的前提**（见右栏）。⚠️⚠️ **真实情况比我原先写的窄**：<br>① **新建租户没有租户级角色副本** —— `ensureForTenant` 用 `findByCode`（查询范围含平台模板 0）判「已存在」，而模板永远可见 → 它**跳过**，副本根本没建（实测：`nexora_test` 里 tenant 7/8/41… 有副本，是**老代码**留下的；而本轮测试租户 9_240_101 建会话后 `findOwnedByCode` 为空）。→ 新租户直接吃「模板 + 启动刷新」，**新模块权限点会自动到达**（所以 M21 冒烟那次其实不需要授权）。<br>② 真正命中 O-55 的是**有副本的老租户**：副本一旦存在就**冻在旧权限集**上，启动刷新只刷 `tenant_id = 0`，→ 它们的所有者进不去新模块、接口 **403 且不报错**。<br>③ ⚠️ **本条 2026-10-20 第二次更正（我先前的「D16 从未可用」是错的）**：D16 走的是**权限覆盖行**，不是角色副本 —— `RolePermissionRepositoryImpl.findByRoles` 的实现就是「本租户有该角色的行 → 用本租户的；否则回退平台模板」，且**已有通过用例** `IamRepositoryIntegrationTest#内置角色权限裁剪不回并平台默认值（决策 D16）`（在**模板角色 id** 上写租户级覆盖行 → 租户只看到裁剪后的集合，模板本身不变）。→ **D16 可用**；**角色副本是更早一代的机制**（`nexora_test` 里 tenant 7/8/41… 的副本就是它留下的），两代机制并存：用户挂在**副本**上的租户会冻结（O-55 命中），挂在**模板**上的租户靠模板刷新自动更新。| 实测（2026-10-20，M21 冒烟 + M23 收尾时的集成测试）：`BuiltInRoleProvisioner.ensure()` 刻意「角色已存在则跳过」；`refreshPlatformTemplatePermissions()` **只刷 `tenant_id = 0`**（O-13 的边界）。⚠️ 关键细节：`RoleRepositoryImpl.findByCode` 的查询范围是 `visibleTenants` = `{本租户, 0}`，而 `selectOneByQuery` 在「本租户副本 + 模板同时存在」时匹配 **2 行**、返回哪行是实现细节 —— **拿模板行的 id 再按租户写授权 = 往模板上插租户行**（同一角色被多租户共享，比 403 更糟的越权面）。| ✅ **已实现**：`POST /api/v1/iam/platform/tenants/{tenantId}/roles/sync-builtin`（`iam:platform:manage`，平台租户上下文）—— **默认 dry-run**（缺省值选安全的一侧）、执行需二次确认、**只增不减**、写审计（`iam.role.sync-builtin`，明细列出加了哪些点）。⚠️ 同步**只碰本租户自己的副本**（新增 `RoleRepository.findOwnedByCode`，严格 `tenant_id = ?`）；没有副本时返回 `roleMissing=true` 并**不创建**（那是 provision 的职责）。⚠️ 执行会**加回租户刻意删掉的点**（库里无法区分「没给过」与「被删了」，那是方案 ① 才有的能力）→ 所以默认 dry-run。⚠️ **同时修掉的二义（本轮）**：`RoleRepositoryImpl.findByCode` 原为「一条 SQL 查 `{本租户, 0}`」，两行都存在时返回哪行是**实现细节** → 同一用户的有效权限可能随行顺序变化（不确定的权限集本身就是安全问题）。→ 改为**显式两步**：先 `findOwnedByCode`，没有再回退模板（与 `PROGRESS.md` §M03 的语义一致：「本租户已配置权限点的角色以本租户为准，其余回退平台默认」）。用例见 `IamRepositoryIntegrationTest#角色解析优先本租户副本`。⚠️ **仍需要你定的一件事**：要不要把**老租户从「角色副本」迁回「模板 + 覆盖行」**（re-point `iam_user_role.role_id` 到模板 id，再删副本）—— 那会**消除两代机制并存**，让所有租户统一靠「模板刷新 + 覆盖行」自动拿到新权限，O-55 从此不再出现。⚠️ 代价：一次性数据迁移（改的是用户的角色分配，出错会影响登录后的权限），且要处理「副本上已有裁剪」的租户（需把裁剪结果搬成覆盖行，否则裁剪丢失）。→ 本轮**不动**，只提供 `sync-builtin` 作为过渡手段。⚠️ 前端界面也未做（平台运维工具，先走 API/curl）。 |
 > ## ✅ O-48（**已结案 2026-10-10**）：**我的引用有误** —— §54 从未说 Novu 是 AGPL-3.0
 >
 > ### ⚠️⚠️ 根因
