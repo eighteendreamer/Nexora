@@ -237,6 +237,18 @@ class EffectivePermissionResolverTest {
         private final List<UserRole> roles = new ArrayList<>();
 
         @Override
+        public List<UserRole> findByRole(long tenantId, long roleId) {
+            // ⚠️ 接口新增方法必须同步补桩 —— 否则**编译期**就红（这是好事：
+            //    接口加方法时，所有实现都会被提醒「还有一处没跟上」）
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int updateRoleId(long tenantId, long id, long newRoleId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<UserRole> findByUser(long tenantId, long userId) {
             return List.copyOf(roles);
         }

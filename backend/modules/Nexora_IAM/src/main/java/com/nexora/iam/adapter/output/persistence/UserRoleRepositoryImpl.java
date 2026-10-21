@@ -67,6 +67,17 @@ public class UserRoleRepositoryImpl implements UserRoleRepository {
     }
 
     @Override
+    public List<UserRole> findByRole(long tenantId, long roleId) {
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(USER_ROLE_ENTITY.TENANT_ID.eq(tenantId))
+                .and(USER_ROLE_ENTITY.ROLE_ID.eq(roleId))
+                .orderBy(USER_ROLE_ENTITY.ID.asc());
+        return userRoleMapper.selectListByQuery(wrapper).stream()
+                .map(UserRoleRepositoryImpl::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<UserRole> findByUserAndScope(
             long tenantId, long userId, RoleScope scope, long scopeId) {
         QueryWrapper wrapper = QueryWrapper.create()
@@ -78,6 +89,16 @@ public class UserRoleRepositoryImpl implements UserRoleRepository {
         return userRoleMapper.selectListByQuery(wrapper).stream()
                 .map(UserRoleRepositoryImpl::toDomain)
                 .toList();
+    }
+
+    @Override
+    public int updateRoleId(long tenantId, long id, long newRoleId) {
+        UserRoleEntity patch = new UserRoleEntity();
+        patch.setRoleId(newRoleId);
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(USER_ROLE_ENTITY.ID.eq(id))
+                .and(USER_ROLE_ENTITY.TENANT_ID.eq(tenantId));
+        return userRoleMapper.updateByQuery(patch, true, wrapper);
     }
 
     @Override
