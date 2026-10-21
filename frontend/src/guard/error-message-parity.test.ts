@@ -52,6 +52,9 @@ import { DATABASE_ERROR_MESSAGES } from "@/modules/database/lib/database-error-m
 import { CI_ERROR_MESSAGES } from "@/modules/cicd/lib/ci-error-messages";
 import { DEPLOY_ERROR_MESSAGES } from "@/modules/deployment/lib/deploy-error-messages";
 import { ARTIFACT_ERROR_MESSAGES } from "@/modules/artifact/lib/artifact-error-messages";
+import { BILLING_ERROR_MESSAGES } from "@/modules/billing/lib/billing-error-messages";
+import { AI_ERROR_MESSAGES } from "@/modules/ai/lib/ai-error-messages";
+import { PLUGIN_ERROR_MESSAGES } from "@/modules/plugin/lib/plugin-error-messages";
 import { REPORT_ERROR_MESSAGES } from "@/modules/report/lib/report-error-messages";
 import { LOG_ERROR_MESSAGES } from "@/modules/log/lib/log-error-messages";
 import { PROJECT_ERROR_MESSAGES } from "@/modules/project/types";
@@ -73,6 +76,9 @@ const MODULE_PREFIXES = [
   "DEPLOY_",
   "ARTIFACT_",
   "REPORT_",
+  "BILLING_",
+  "AI_",
+  "PLUGIN_",
 ];
 
 /** 后端错误码枚举：默认文案是枚举常量的**第二个**构造参数。 */
@@ -88,6 +94,9 @@ const BACKEND_ENUMS = [
   "backend/modules/Nexora_Deployment/src/main/java/com/nexora/deployment/domain/DeployErrorCode.java",
   "backend/modules/Nexora_Artifact/src/main/java/com/nexora/artifact/domain/ArtifactErrorCode.java",
   "backend/modules/Nexora_Report/src/main/java/com/nexora/report/domain/ReportErrorCode.java",
+  "backend/modules/Nexora_Billing/src/main/java/com/nexora/billing/domain/BillingErrorCode.java",
+  "backend/modules/Nexora_AI/src/main/java/com/nexora/ai/domain/AiErrorCode.java",
+  "backend/plugins/Nexora_Plugin_API/src/main/java/com/nexora/plugin/domain/PluginErrorCode.java",
 ];
 
 /**
@@ -145,6 +154,9 @@ function collectFrontendMessages(): Map<string, string> {
     DEPLOY_ERROR_MESSAGES,
     ARTIFACT_ERROR_MESSAGES,
     REPORT_ERROR_MESSAGES,
+    BILLING_ERROR_MESSAGES,
+    AI_ERROR_MESSAGES,
+    PLUGIN_ERROR_MESSAGES,
   ];
   for (const source of sources) {
     for (const [code, message] of Object.entries(source)) {
@@ -917,6 +929,174 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
   REPORT_DATABASE_UNAVAILABLE: [
     "数据库模块不可用（平台侧问题，不是你填错了）—— 请联系平台管理员。",
     "数据库模块当前不可用（平台侧问题，请联系管理员）",
+  ],
+  // ── M21 Nexora_Billing（2026-10-20 加入守卫）────────────────────────
+  // ⚠️ 23 个码**全部映射**（含实现期补的 BILLING_VERSION_CONFLICT）。
+  // ⚠️ 本模块的差异几乎都是「补一句接下来点哪里」——
+  //    计费的错误几乎都发生在**操作链的中间**（草稿 → 开单 → 支付 → 退款），
+  //    只说「不在可收款状态」等于让用户自己去找那一步。
+  BILLING_PRODUCT_NOT_FOUND: ["商品不存在。刷新列表；它可能已被删除。", "商品不存在"],
+  BILLING_PRODUCT_NAME_DUPLICATE: [
+    "已存在同名商品。换个名字，或编辑已有的那个。",
+    "已存在同 code 的商品",
+  ],
+  BILLING_PLAN_NOT_FOUND: ["套餐不存在。刷新列表；它可能已被删除。", "套餐不存在"],
+  BILLING_PLAN_DISABLED: [
+    "这个套餐已停用，不能再建订阅。换一个启用中的套餐。",
+    "该套餐已停用（请选一个启用的套餐）",
+  ],
+  BILLING_PLAN_PRICE_IMMUTABLE: [
+    "价格不可修改。要调价请新建套餐（老订阅继续按老价）—— 改价会让已订阅客户的钱对不上。",
+    "套餐价格建后不可改（调价请新建套餐）",
+  ],
+  BILLING_SUBSCRIPTION_NOT_FOUND: ["订阅不存在。刷新页面查看最新状态。", "订阅不存在"],
+  BILLING_SUBSCRIPTION_EXISTS: [
+    "本租户已有生效中的订阅。先取消它，再建新的。",
+    "该租户已有活跃订阅（一个租户至多一个）",
+  ],
+  BILLING_ILLEGAL_TRANSITION: [
+    "当前状态不允许这一步。刷新页面看最新状态后再操作。",
+    "当前状态不允许这个操作",
+  ],
+  BILLING_INVOICE_NOT_FOUND: ["账单不存在。刷新列表；它可能已被删除。", "账单不存在"],
+  BILLING_INVOICE_NOT_OPEN: [
+    "只有「待支付」的账单能收款。先点「开单」。",
+    "该账单不在可收款状态（需要先开单）",
+  ],
+  BILLING_PAYMENT_NOT_FOUND: ["支付记录不存在。刷新账单详情。", "支付记录不存在"],
+  BILLING_PAYMENT_DUPLICATE: [
+    "这笔支付已经登记过了。刷新账单看支付列表。",
+    "该渠道的这个外部流水号已存在",
+  ],
+  BILLING_PROVIDER_UNAVAILABLE: [
+    "支付渠道不可用（平台侧问题，不是你填错了）—— 请联系平台管理员。",
+    "该支付渠道当前不可用（平台侧问题，请联系管理员）",
+  ],
+  BILLING_REFUND_NOT_FOUND: ["退款记录不存在。刷新账单详情。", "退款记录不存在"],
+  BILLING_REFUND_EXCEEDS_PAID: [
+    "退款金额超过这笔支付还能退的额度（含在途退款）。改小金额，或先确认/作废在途的那笔。",
+    "退款金额超过已付金额（按累计计算）",
+  ],
+  BILLING_COUPON_NOT_FOUND: ["优惠券不存在。核对券码。", "优惠券不存在"],
+  BILLING_COUPON_EXPIRED: ["这张券已过期。换一张，或不用券。", "优惠券不在有效期内"],
+  BILLING_COUPON_EXHAUSTED: ["这张券已用完（达到总量上限）。换一张。", "优惠券已发完"],
+  BILLING_COUPON_ALREADY_REDEEMED: [
+    "这张券已经在这张账单上用过了，不能重复使用。",
+    "该券已在这张账单上使用过",
+  ],
+  BILLING_AMOUNT_INVALID: [
+    "金额不合法（必须大于 0，且币种正确）。",
+    "金额或折扣配置不合法（金额非负、百分比 0–10000 万分比）",
+  ],
+  BILLING_CURRENCY_MISMATCH: [
+    "币种不一致（套餐 / 账单 / 支付必须是同一币种）。",
+    "币种不一致（不能跨币种运算）",
+  ],
+  BILLING_TENANT_NOT_BILLABLE: [
+    "这个租户不能计费（平台租户或已归档）。换一个租户。",
+    "平台租户不参与订阅计费",
+  ],
+  BILLING_VERSION_CONFLICT: [
+    "数据已被他人修改。刷新页面拿到最新版本号后重试。",
+    "数据已被他人修改（刷新后重试）",
+  ],
+  // ── M22 Nexora_AI（2026-10-20 加入守卫）────────────────────────────
+  // ⚠️ 16 个码**全部映射**。本模块的差异集中在两类：
+  //    ① 429/504 必须写「重试没用，该改什么」（否则用户会一直点重试）；
+  //    ② 「平台侧问题，不是你填错了」—— AI 失败大多是平台/上游的错，不能让人去改自己的输入。
+  AI_PROVIDER_NOT_FOUND: ["模型配置不存在。刷新列表；它可能已被删除。", "模型配置不存在"],
+  AI_PROVIDER_DUPLICATE: [
+    "已存在同编码的模型配置。换个 code，或编辑已有的那个。",
+    "已存在同 code 的模型配置",
+  ],
+  AI_PROVIDER_DISABLED: [
+    "这个模型配置已停用，不能发起调用。启用它，或换一个。",
+    "该模型配置已停用（请启用或换一个）",
+  ],
+  AI_PROVIDER_UNAVAILABLE: [
+    "平台还没有可用的模型（平台侧问题，不是你填错了）—— 请联系平台管理员。",
+    "平台尚未配置可用的模型（请联系平台管理员）",
+  ],
+  AI_INVOCATION_NOT_FOUND: ["调用记录不存在。刷新列表。", "调用记录不存在"],
+  AI_ANALYSIS_NOT_FOUND: ["分析结果不存在。刷新列表；它可能已被删除。", "分析结果不存在"],
+  AI_SQL_PROPOSAL_NOT_FOUND: ["SQL 提案不存在。刷新列表。", "SQL 提案不存在"],
+  AI_CALL_LIMIT_EXCEEDED: [
+    "今日 AI 调用次数已达上限。⚠️ 重试不会成功 —— 请明天再来，或请管理员调整上限。",
+    "今日 AI 调用次数已达上限（明天再来，或请管理员调整上限）",
+  ],
+  AI_CONTEXT_TOO_LARGE: [
+    "上下文太长了。删减后再分析（提示：输入框下方有字符数上限）。",
+    "上下文太长（请删减后重试）",
+  ],
+  AI_UPSTREAM_ERROR: [
+    "模型服务暂时不可用（平台侧问题）。稍后重试；反复失败请联系管理员。",
+    "模型服务暂时不可用（稍后重试）",
+  ],
+  AI_TIMEOUT: [
+    "模型响应超时。⚠️ 直接重试大概率还会超时 —— 请先减少上下文，或换更快的模型。",
+    "模型响应超时（可减少上下文或换更快的模型）",
+  ],
+  AI_OUTPUT_INVALID: [
+    "模型返回的内容无法解析（不是你的输入问题）。可以重试一次；持续出现请联系管理员。",
+    "模型返回的内容无法解析（可重试）",
+  ],
+  AI_SQL_NOT_READ_ONLY: [
+    "只允许执行只读 SQL（SELECT / WITH / EXPLAIN）。这条提案不能执行。",
+    "只允许执行只读 SQL（SELECT / WITH / EXPLAIN）",
+  ],
+  AI_SQL_EXECUTION_FAILED: [
+    "SQL 执行失败（语法 / 权限 / 超时）。看返回信息里的原因，或换一条连接。",
+    "SQL 执行失败（语法 / 权限 / 超时，详见返回信息）",
+  ],
+  AI_ILLEGAL_TRANSITION: [
+    "当前状态不允许这一步。刷新页面看最新状态（终态不能重来）。",
+    "当前状态不允许这个操作",
+  ],
+  AI_VERSION_CONFLICT: [
+    "数据已被他人修改。刷新页面拿到最新版本号后重试。",
+    "数据已被他人修改（刷新后重试）",
+  ],
+  // ── M23 Nexora_Plugin_API（2026-10-20 加入守卫）──────────────────────
+  // ⚠️ 11 个码**全部映射**。本模块的差异集中在两类：
+  //    ① 428（未校验）要说「先点校验」，而不是「前置条件不满足」；
+  //    ② 409（被依赖）要说「先停用依赖方」—— 否则用户不知道被谁挡住。
+  PLUGIN_INVALID_METADATA: [
+    "插件元数据不合法（编码小写字母开头、版本以数字开头、实现类要带包名、权限写成 资源:动作）。",
+    "插件元数据不合法（字段形状见接口文档）",
+  ],
+  PLUGIN_NOT_FOUND: ["插件登记不存在。刷新列表；它可能已被删除。", "插件登记不存在"],
+  PLUGIN_EXTENSION_POINT_NOT_FOUND: [
+    "扩展点不存在。从下拉里选一个（扩展点不能手填）。",
+    "扩展点不存在",
+  ],
+  PLUGIN_ID_DUPLICATE: [
+    "已存在同 pluginId 的登记。换个 id，或编辑已有的那个。",
+    "已存在同 pluginId 的插件登记",
+  ],
+  PLUGIN_ILLEGAL_STATE: [
+    "有启用的插件依赖它。先把那些依赖方停用，再来停用/删除它。",
+    "当前状态不允许这个操作（可能有启用的插件依赖它）",
+  ],
+  PLUGIN_VERSION_CONFLICT: [
+    "数据已被他人修改。刷新页面拿到最新版本号后重试。",
+    "数据已被他人修改（刷新后重试）",
+  ],
+  PLUGIN_NOT_VALIDATED: [
+    "还没校验通过。先点「校验」，通过后才能登记为可用。",
+    "请先校验通过，再登记为可用",
+  ],
+  PLUGIN_API_VERSION_UNSUPPORTED: [
+    "不支持的契约版本（当前只支持 1）。",
+    "不支持的 apiVersion（当前只支持 1）",
+  ],
+  PLUGIN_IMPLEMENTATION_NOT_FOUND: [
+    "实现类不在 classpath 上。核对全限定名（含包名），或先把这个类部署上来。",
+    "实现类不在 classpath 上",
+  ],
+  PLUGIN_DEPENDENCY_MISSING: ["有依赖的插件还没登记。先登记被依赖的那个。", "有依赖的插件尚未登记"],
+  PLUGIN_DEPENDENCY_DISABLED: [
+    "有依赖的插件未登记为可用。先把被依赖的那个登记为可用。",
+    "有依赖的插件已停用",
   ],
 };
 

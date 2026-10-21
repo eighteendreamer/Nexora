@@ -21,5 +21,13 @@
       <groupId>com.nexora</groupId>
       <artifactId>Nexora_Core</artifactId>
     </dependency>
+    <!-- ⚠️ 新模块第一件事：确认 test starter 在不在（M21 曾因骨架只有 Core 而 @Test 编译失败）。
+         ⚠️ 本模块**没有** Nexora_System 依赖：v1 有 0 个配置键（01 D2310），别照抄 M21/M22。
+         ⚠️ 也**没有** pf4j：v1 不做运行时装载（01 D2301），09 的 2314 守卫会盯住这一点。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 </project>

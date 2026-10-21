@@ -14,6 +14,9 @@ import { artifactRoutes } from "@/modules/artifact/routes";
 import { reportRoutes } from "@/modules/report/routes";
 import { deploymentRoutes } from "@/modules/deployment/routes";
 import { databaseRoutes } from "@/modules/database/routes";
+import { billingRoutes } from "@/modules/billing/routes";
+import { aiRoutes } from "@/modules/ai/routes";
+import { pluginRoutes } from "@/modules/plugin/routes";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import { iamRoutes, loginRoute } from "@/modules/iam/routes";
 import { notificationRoutes } from "@/modules/notification/routes";
@@ -98,6 +101,9 @@ function AuthenticatedApp() {
             {monitorRoutes}
             {notificationRoutes}
             {databaseRoutes}
+            {billingRoutes}
+            {aiRoutes}
+            {pluginRoutes}
             <Route
               path="*"
               element={<div className="text-sm text-muted-foreground">页面不存在（404）</div>}

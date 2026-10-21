@@ -1,6 +1,9 @@
 import type { ComponentType, ReactElement } from "react";
 
+import { aiModule } from "@/modules/ai/module";
+import { pluginModule } from "@/modules/plugin/module";
 import { auditModule } from "@/modules/audit/module";
+import { billingModule } from "@/modules/billing/module";
 import { cicdModule } from "@/modules/cicd/module";
 import { artifactModule } from "@/modules/artifact/module";
 import { reportModule } from "@/modules/report/module";
@@ -135,6 +138,9 @@ export const REGISTERED_MODULES: FrontendModule[] = [
   reportModule,
   notificationModule,
   databaseModule,
+  billingModule,
+  aiModule,
+  pluginModule,
 ];
 
 /** 后端模块描述符，对应 NexoraModule 的 JSON 形状。 */
@@ -185,8 +191,16 @@ export function resolveNavItems(backendModules: BackendModule[] | undefined): Mo
  * ⚠️ 这条边界登记在 `07` 的模块文档里。
  */
 export const NAV_PERMISSIONS: Readonly<Record<string, string>> = {
+  "/ai": "ai:view",
+  "/plugins": "plugin:view",
+  "/plugins/extension-points": "plugin:view",
+  "/ai/ops": "ai:view",
+  "/ai/sql": "ai:view",
   "/artifacts": "artifact:view",
   "/artifacts/repositories": "artifact:view",
+  "/billing": "billing:view",
+  "/billing/catalog": "billing:view",
+  "/billing/invoices": "billing:view",
   "/audit/logs": "audit:log:view",
   "/audit/login-logs": "audit:log:view",
   "/audit/high-risk-logs": "audit:log:view",
