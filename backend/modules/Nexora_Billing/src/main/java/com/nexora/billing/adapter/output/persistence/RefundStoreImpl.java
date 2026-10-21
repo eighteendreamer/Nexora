@@ -61,12 +61,18 @@ public class RefundStoreImpl implements RefundStore {
     }
 
     @Override
-    public long sumSucceededByPayment(long tenantId, long paymentId) {
+    public long sumReservedByPayment(long tenantId, long paymentId) {
+        // ⚠️⚠️ 必须把 **PENDING 也算进「已占用」** —— 这不是保守，是防一个真实漏口：
+        //   若只累计 SUCCEEDED，两笔 PENDING 各自通过「累计 ≤ 支付额」的校验，
+        //   之后两笔都 CONFIRM → 退款总额 > 收款总额（钱出去了两次）。
+        //   ⚠️ FAILED 不算：那笔钱没出去，额度要还回去。
+        //   （MEMORY.md 4.15 同族：「只能一个人领到」的判据要看**已被占用**，不是「已完成」。）
         QueryWrapper query = QueryWrapper.create()
                 .from(BILLING_REFUND_ENTITY)
                 .where(BILLING_REFUND_ENTITY.TENANT_ID.eq(tenantId))
                 .and(BILLING_REFUND_ENTITY.PAYMENT_ID.eq(paymentId))
-                .and(BILLING_REFUND_ENTITY.STATUS.eq(RefundStatus.SUCCEEDED.name()));
+                .and(BILLING_REFUND_ENTITY.STATUS.in(
+                        RefundStatus.PENDING.name(), RefundStatus.SUCCEEDED.name()));
         long sum = 0L;
         for (BillingRefundEntity entity : mapper.selectListByQuery(query)) {
             sum = Math.addExact(sum, entity.getAmountMinor());

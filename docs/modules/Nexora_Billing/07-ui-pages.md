@@ -23,7 +23,9 @@
 | `/billing/catalog` | 商品与套餐 | `PackageSearch` |
 | `/billing/invoices` | 账单 | `ReceiptText` |
 
-⚠️ `order: 210`（`application.yml` 的 `nexora.modules.billing` —— **实测读出**）；
+⚠️ `order: 220`（`application.yml` 的 `nexora.modules.billing` —— **实测读出**；
+⚠️ 本稿初版写的是 210，实测是 **220**，2026-10-20 更正 ——
+写错 order 的后果只是排序偏一位，但「文档说 210、代码是 220」会让下一个人以为有人改过配置）；
 `name: "billing"` / `artifact: "Nexora_Billing"` / `displayName: "计费"`。
 
 ---
@@ -143,7 +145,7 @@
 |---|---|
 | `lib/billing-keys.ts` | 查询 key（参数进 key） |
 | `lib/billing-display.ts` | `formatMoney`（**按币种小数位**）/ `formatSubscriptionStatus` / `formatInvoiceStatus` / `describeAction`（三种「无订阅」文案） |
-| `lib/billing-error-messages.ts` | `describeBillingError()`（22 个码 → 「然后我该做什么」） |
+| `lib/billing-error-messages.ts` | `describeBillingError()`（**23** 个码 → 「然后我该做什么」；含实现期补的 `BILLING_VERSION_CONFLICT`） |
 
 ⚠️ 时间格式化用 `@/lib/time-format`（`TD-18` 已结清）。
 

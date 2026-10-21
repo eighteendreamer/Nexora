@@ -17,8 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
  * 退款写操作（{@code 04} §2.5 端点 16）。
  *
  * <h2>⚠️⚠️ 累计校验的读侧在仓储</h2>
- * <p>{@code sumSucceededByPayment} 给出「这笔支付已退了多少」——
- * 单次不超不代表累计不超（{@code MEMORY.md} 3.6）。
+ * <p>{@code sumReservedByPayment} 给出「这笔支付已<b>占用</b>了多少退款额度」
+ * （{@code PENDING} + {@code SUCCEEDED}）—— 单次不超不代表累计不超（{@code MEMORY.md} 3.6）。
+ * ⚠️ 只算 {@code SUCCEEDED} 是**漏的**：两笔 {@code PENDING} 各自都能过校验，
+ * 之后都确认 → 退款总额 > 收款总额（本轮由 MockMvc 用例 2166 抓出来的）。
  *
  * <h2>⚠️ v1 的退款也是「人工确认」</h2>
  * <p>没有真渠道，退款同样没有外部系统可问（{@code 00} §三）——
@@ -74,7 +76,7 @@ public class RefundCommandService {
         Payment payment = paymentStore.findById(tenantId, paymentId).orElseThrow(
                 () -> new NexoraException(
                         BillingErrorCode.BILLING_PAYMENT_NOT_FOUND, "支付记录不存在"));
-        long alreadyRefunded = refundStore.sumSucceededByPayment(tenantId, paymentId);
+        long alreadyRefunded = refundStore.sumReservedByPayment(tenantId, paymentId);
         Refund refund = refundStore.insert(
                 Refund.create(payment, amountMinor, alreadyRefunded, reason, now));
         writeSupport.audit(

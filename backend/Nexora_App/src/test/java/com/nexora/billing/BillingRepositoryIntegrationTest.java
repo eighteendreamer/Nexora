@@ -218,7 +218,7 @@ class BillingRepositoryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("⚠️ 退款累计读侧：sumSucceededByPayment 只算已成功的")
+    @DisplayName("⚠️ 退款累计读侧：PENDING + SUCCEEDED 占额度，FAILED 不占")
     void 退款累计读侧() {
         Plan plan = newPlan();
         Subscription subscription = newSubscription(TENANT, plan.id());
@@ -229,12 +229,15 @@ class BillingRepositoryIntegrationTest extends AbstractIntegrationTest {
 
         Refund succeeded = refundStore.insert(Refund.create(confirmed, 300L, 0L, "第一次", NOW));
         refundStore.updateWithVersion(succeeded.confirm(NOW)).orElseThrow();
-        // 一笔失败的退款不计入累计
+        // 一笔失败的退款**不占**额度（钱没出去，额度要还回去）
         Refund failed = refundStore.insert(Refund.create(confirmed, 500L, 300L, "第二次", NOW));
         refundStore.updateWithVersion(failed.fail("渠道拒绝", NOW)).orElseThrow();
+        // ⚠️ 一笔**在途**的退款**要占**额度 —— 这正是旧版（只算 SUCCEEDED）的漏口：
+        //    两笔 PENDING 各自都能过「累计 ≤ 支付额」，之后都确认 → 退的钱多于收的钱。
+        refundStore.insert(Refund.create(confirmed, 200L, 300L, "第三次（在途）", NOW));
 
-        assertThat(refundStore.sumSucceededByPayment(TENANT, confirmed.id()))
-                .as("只有 SUCCEEDED 计入 —— 否则失败过的退款会永久占额度")
-                .isEqualTo(300L);
+        assertThat(refundStore.sumReservedByPayment(TENANT, confirmed.id()))
+                .as("300（已成功）+ 200（在途）= 500；失败的 500 不计")
+                .isEqualTo(500L);
     }
 }

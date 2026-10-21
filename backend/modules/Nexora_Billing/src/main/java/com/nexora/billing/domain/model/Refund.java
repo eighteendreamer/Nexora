@@ -11,7 +11,7 @@ import java.time.Instant;
  * <h2>⚠️⚠️ 校验的是<b>累计</b>，不是单次</h2>
  * <p>{@link #create} 的第三个参数是「这笔支付<b>已退</b>了多少」——
  * 单次不超不代表累计不超（`MEMORY.md` 3.6：单条合法 ≠ 集合合法）。
- * 累计的读侧由仓储提供（{@code sumSucceededByPayment}）。
+ * 累计的读侧由仓储提供（{@code sumReservedByPayment}）。
  */
 public final class Refund {
 

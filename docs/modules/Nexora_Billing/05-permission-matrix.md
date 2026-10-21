@@ -50,12 +50,12 @@
 
 ---
 
-## 三、端点 ↔ 权限点（**19 条全覆盖**）
+## 三、端点 ↔ 权限点（**23 条全覆盖**）
 
 | 端点 | 权限 |
 |---|---|
-| `GET /billing/products`、`GET /billing/plans`、`GET /billing/subscription(s)`、`GET /billing/invoices`、`GET /billing/payments`、`GET /billing/coupons` | `billing:view` |
-| `POST /billing/products`、`POST/PATCH /billing/plans…`、`POST/PATCH /billing/subscriptions…`、`POST /billing/usage` | `billing:manage` |
+| `GET /billing/products`、`GET /billing/plans`、`GET /billing/subscription(s)`、`GET /billing/invoices`、`GET /billing/payments`、`GET /billing/payments/{id}/refunds`、`GET /billing/usage`、`GET /billing/coupons`、`GET /billing/limits` | `billing:view` |
+| `POST /billing/products`、`POST/PATCH /billing/plans…`、`POST/PATCH /billing/subscriptions…`、`POST /billing/usage`、**`POST /billing/coupons`** | `billing:manage` |
 | `POST /billing/subscriptions/{id}/invoices`、`PATCH /billing/invoices/{id}`、`POST /billing/invoices/{id}/coupon` | **`billing:invoice`** |
 | `POST /billing/invoices/{id}/payments`、`PATCH /billing/payments/{id}`、`POST /billing/payments/{id}/refunds` | **`billing:payment`** |
 

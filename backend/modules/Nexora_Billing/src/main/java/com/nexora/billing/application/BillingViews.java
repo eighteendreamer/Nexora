@@ -8,6 +8,7 @@ import com.nexora.billing.domain.model.Plan;
 import com.nexora.billing.domain.model.Product;
 import com.nexora.billing.domain.model.Refund;
 import com.nexora.billing.domain.model.Subscription;
+import com.nexora.billing.domain.model.UsageRecord;
 import java.time.Instant;
 import java.util.List;
 
@@ -303,6 +304,38 @@ public final class BillingViews {
                     coupon.discountValue(), coupon.validFrom(), coupon.validTo(),
                     coupon.redeemedCount(), coupon.maxRedemptions(), coupon.enabled());
         }
+    }
+
+    /**
+     * 用量记录视图（⚠️ <b>只记不扣</b>，{@code 01} D2109 —— v1 不参与出账）。
+     *
+     * @param id         标识
+     * @param metric     指标
+     * @param quantity   数量
+     * @param occurredAt 业务发生时间（不是入库时间）
+     */
+    public record UsageView(long id, String metric, long quantity, Instant occurredAt) {
+
+        /**
+         * 装配。
+         *
+         * @param record 记录
+         * @return 视图
+         */
+        public static UsageView of(UsageRecord record) {
+            return new UsageView(
+                    record.id(), record.metric(), record.quantity(), record.occurredAt());
+        }
+    }
+
+    /**
+     * 限额（{@code 04} §2.6 —— 前端表单不要硬编码上限）。
+     *
+     * @param maxTrialDays 试用天数上限
+     * @param maxGraceDays 宽限期上限
+     * @param pageMaxSize  分页上限
+     */
+    public record LimitsView(int maxTrialDays, int maxGraceDays, int pageMaxSize) {
     }
 
     /**

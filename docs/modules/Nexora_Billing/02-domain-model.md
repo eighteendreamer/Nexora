@@ -161,12 +161,19 @@ AND subtotal_minor >= 0 AND discount_minor >= 0 AND total_minor >= 0
 | 字段 | 约束 |
 |---|---|
 | `payment_id` | FK；⚠️ 只能对 `SUCCEEDED` 支付退款 |
-| `amount_minor` | `> 0` 且 **`<= 已退 + 本次 <= 支付金额`**（`REFUND_EXCEEDS_PAID`） |
+| `amount_minor` | `> 0` 且 **`已占用 + 本次 <= 支付金额`**（`REFUND_EXCEEDS_PAID`） |
 | `status` | `PENDING → {SUCCEEDED, FAILED}` |
 | `reason` | varchar(200)（必填 —— 退款必须有理由） |
 
 ⚠️ **累计校验**：退款可能多次（部分退款）→ 校验的是**累计**，不是单次
 （`MEMORY.md` 3.6 同族：单条合法 ≠ 集合合法）。
+
+⚠️⚠️ **「已占用」= `PENDING` + `SUCCEEDED`**（2026-10-20 更正，由 MockMvc 用例 2166 抓出）：
+本文件与实现原先只累计 `SUCCEEDED`，于是**两笔在途的全额退款各自都能通过校验**，
+之后两笔都 `CONFIRM` → 退款总额 > 收款总额（钱出去了两次）。
+`FAILED` **不占**额度（那笔钱没出去，额度要还回去）。
+读侧方法因此叫 `sumReservedByPayment`（不是 `sumSucceeded…`）——
+**名字必须说出它统计的是「占用」而不是「完成」**（`MEMORY.md` 1.8②：形状相同 ≠ 概念相同）。
 
 ---
 
