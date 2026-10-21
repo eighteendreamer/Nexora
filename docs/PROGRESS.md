@@ -2471,11 +2471,20 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 | 层 | 数量 | 说明 |
 |---|---|---|
-| 后端单元 + 架构 | **2265**（26 模块） | `mvn install`，0 失败；checkstyle 0 violation |
+| 后端单元 + 架构 | **2243**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **712**（83 文件） | typecheck 0 error / lint 0 error / format 干净 |
+| 跨模块全链路冒烟 | **117 项断言 / 18 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，连跑两遍全绿（见本节之五） |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
+
+⚠️⚠️ **后端测试数从 2265 更正为 2243，原因是「数法」而不是「少了 22 条」**：
+`2265` 那次是 `mvn install`（**不带 `clean`**）后数 `TEST-*.xml`，而 `target/surefire-reports/`
+**会累积历史报告** —— 同一会话里先跑过集成测试（`-Dgroups=integration`），
+那些报告就留在目录里被一起数进去了。
+→ 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
+**2243 条 / 214 个测试类 / 0 失败 / 5 跳过**（2026-10-21 14:26 实测）。
+⚠️ 这与 `MEMORY.md` 1.2「先怀疑数法」是同一条纪律 —— 这次是**目录累积**这种新形态。
 
 ### 三、本轮（2026-10-20 ~ 21）清掉的缺陷
 
@@ -2495,3 +2504,47 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 - **O-55 收尾**：是否把老租户从「角色副本」迁回「模板 + 覆盖行」（一次性数据迁移，
   须先把副本上的裁剪搬成覆盖行，否则裁剪会静默丢失）；
 - `TD-4` / `TD-8` 等平台级技术债：均为「本期接受 / 观察 / 需你定」。
+
+---
+
+### 五、跨模块全链路冒烟（2026-10-21 新增）
+
+> **为什么单开一节**：24 个模块各自都有冒烟（`m15/m16/m18/m21/m22_smoke.py` 等），
+> 但那些脚本**结构上只碰一个模块**，而 `ROADMAP.md` §三 的结论是
+> 「39 个问题里没有一个在接口内部，全部在接缝上」。本节补的就是这一段。
+
+**脚本**：`.workbuddy-ai/e2e/full_chain_smoke.py`（真实 HTTP + 真库 `nexora_e2e` + 真 Flyway + 真对象存储）
+**结果**：**117 项断言 / 连跑两遍全绿 / 单轮约 6 秒**（异步段会等终态，最长一轮 24 秒）
+
+**链路（18 段）**：登录 → 权限面 → 组织（企业/部门/员工/入职/挂部门）→ 项目（负责人自动成 OWNER）
+→ 需求（状态机四步）→ **存储附件（两种顺序）** → 任务（关联需求 + 状态机 + 工时）
+→ 测试（项目/套件/用例/关联需求与任务）→ 服务器（凭据/服务器/连接测试）→ 监控（探测项挂服务器 → 执行 → 落库）
+→ CI（仓库/流水线/触发 run → 等终态）→ 制品（`sourceRunId` 指向真 run）→ 部署（目标引用服务器 → 发布 → 4 段阶段时间线）
+→ 数据库（连 e2e 库自身 → 只读查询 → 写语句被拦）→ 报表（数据集真连 M17 → 校验 → 渲染）→ 通知（模板 → 站内信 → 收件箱读回）
+→ 计费（商品/套餐/订阅）→ 插件（登记 → 校验）→ **审计（17 个模块前缀全部留痕）**
+
+**这条脚本证明的两件「机制」**（不是「接口能返回 200」）：
+
+| 机制 | 断言方式 |
+|---|---|
+| M19 的「事件订阅 + 登记时查快照」**两条都要有** | 附件走**两种顺序**：① 先核实后登记 → 直接 `READY`（快照路径）；② 先登记后核实 → `PENDING` → 事件推到 `READY`（订阅路径）。任一缺失都会有一半红 |
+| M05 的审计是**跨模块**的唯一出口 | 断言最近 100 条里**17 个模块前缀全在**（organization/project/requirement/task/testcase/storage/server/monitor/ci/artifact/deployment/database/report/notification/billing/plugin/iam） |
+
+#### ⚠️ 抓到的两个真缺陷（都已修 + 红验证）
+
+| # | 缺陷 | 根因 | 处置 |
+|---|---|---|---|
+| **1** | **M09 除「创建」外<u>每一个</u>写操作都 400** —— 状态流转 / 步骤整组替换 / 标签替换 / 关联需求与任务 / 改字段。报错「变更分类 STATUS 不应携带字段名」 | `TestCaseWriteSupport.changeLogs` 把 `change.fieldName()` **无条件**传给 `TestCaseChangeLog.append`，而 `ChangeType` 的不变式是「只有 `UPDATED` 携带字段名」。**M07 的 `RequirementChangeLogRepositoryImpl` 与 M08 的 `TaskChangeLogRepositoryImpl` 都有 `changeType.carriesFieldName() ? change.fieldName() : null` —— M09 是唯一漏掉的** | 补上三元判断；新增 `TestCaseWriteSupportChangeLogTest`（**4 例**，逐分类断言 + 一条 `UPDATED` 对照）。**红验证**：回退该行 → `STATUS`/`LINK` 两例精确变红、`UPDATED` 那例仍绿（对照项不误报） |
+| **2** | 刚建好的服务器调 `connection-test` **偶发 409「服务器已被他人修改，请刷新后重试」** —— 而没有任何人在改它 | 探测是**数秒**的网络调用（实测 3.6 s），期间 M10 自己的 `ServerHeartbeatTask`（60 秒一轮、**覆盖全部服务器**）已写过这一行；`persist` 用**加载时**的版本 → 必冲突。⚠️ 这句文案会把用户引向「谁在改我的服务器」这个错误方向（`MEMORY.md` 4.5） | `testConnection` 在探测**之后**重新加载再写回；新增 `ServerConnectionTestReloadTest`（**1 例**：断言写回用的是第二次加载的版本）。**红验证**：把 `fresh` 换回 `server` → 精确变红 |
+
+> ⚠️ **为什么这两个缺陷能活到「交付之后」**：
+> ① 它们都在「两个正确的东西之间的那一步」—— 聚合的变更集是对的、`TestCaseChangeLog` 的校验也是对的，
+> 错的是**谁负责把字段名摘掉**；连接测试的逻辑也是对的，错的是**它假设这几秒里没人动那一行**。
+> ② 单模块冒烟**结构上发现不了**第 1 个（它要「建用例 → 流转」才触发，而 M09 的冒烟只建不流转）。
+
+#### 仍需项目方拍板（新增一条）
+
+- **O-56**：M07 的创建响应**刻意不含 `version`**（契约 §3.1 的示例里也没有），
+  但它同时返回 `allowedActions: ["submit","cancel"]` —— **两个动作都要求 `version`**。
+  → 调用方「创建后立刻流转」必须多一次 GET。M08 的创建响应是完整详情（含 `version`），
+  两个模块对「创建响应够不够用」给了**两个答案**。本脚本按契约走（先 GET 再流转），未改契约。

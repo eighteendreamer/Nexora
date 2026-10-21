@@ -149,11 +149,18 @@ public class TestCaseWriteSupport {
         long tenantId = testCase.tenantId();
         List<TestCaseChangeLog> logs = new ArrayList<>(changeSet.changes().size());
         for (ChangeSet.FieldChange change : changeSet.changes()) {
+            // ⚠️⚠️ 只有 UPDATED 携带 field_name（ChangeType.carriesFieldName 是唯一判据）。
+            //    漏掉这个三元判断的后果**不是「字段名多写了一列」**：
+            //    TestCaseChangeLog.append 会以 400 拒绝，于是**除「创建」外每一个写操作都失败**
+            //    （状态流转 / 步骤 / 标签 / 关联需求与任务 / 改字段）。
+            //    M07 的 RequirementChangeLogRepositoryImpl 与 M08 的
+            //    TaskChangeLogRepositoryImpl 都有这一句 —— 本模块是唯一漏掉的。
+            ChangeType changeType = ChangeType.fromFieldName(change.fieldName());
             logs.add(TestCaseChangeLog.append(
                     tenantId,
                     testCase.id(),
-                    ChangeType.fromFieldName(change.fieldName()),
-                    change.fieldName(),
+                    changeType,
+                    changeType.carriesFieldName() ? change.fieldName() : null,
                     change.oldValue(),
                     change.newValue(),
                     operator,

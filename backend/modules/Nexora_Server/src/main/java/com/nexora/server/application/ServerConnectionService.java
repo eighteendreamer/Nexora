@@ -132,15 +132,19 @@ public class ServerConnectionService {
         ConnectionProbeResult probe = transport.probe(connectionFactory.forServer(server));
         long elapsedMs = probe.elapsed() == null ? 0L : probe.elapsed().toMillis();
 
+        // ⚠️⚠️ 探测**之后**重新加载：探测要数秒，期间心跳任务可能已改过这一行 →
+        //    用旧版本 persist 会 409「服务器已被他人修改」，而改它的是平台自己（2026-10-21）。
+        Server fresh = guard.requireServer(serverId);
+
         if (probe.success()) {
             HostKeyFingerprint observed = new HostKeyFingerprint(
                     probe.hostKeyAlgorithm(), probe.observedHostKey(), Instant.now());
-            boolean firstSeen = server.observeHostKey(observed);
+            boolean firstSeen = fresh.observeHostKey(observed);
             List<Object> events = new ArrayList<>();
-            OnlineStatus before = server.onlineStatus();
-            server.recordHeartbeat(true, Instant.now());
-            collectFlip(server, before, events);
-            Server saved = writeSupport.persist(server, server.version(), events);
+            OnlineStatus before = fresh.onlineStatus();
+            fresh.recordHeartbeat(true, Instant.now());
+            collectFlip(fresh, before, events);
+            Server saved = writeSupport.persist(fresh, fresh.version(), events);
             writeSupport.audit(serverId, ACTION_TEST, false,
                     "连接成功，耗时 " + elapsedMs + "ms"
                             + (firstSeen ? "，首次记录主机密钥" : ""));
@@ -151,15 +155,15 @@ public class ServerConnectionService {
 
         boolean hostKeyChanged = probe.reason()
                 == ConnectionProbeResult.FailureReason.HOST_KEY_REJECTED;
-        Server saved = server;
+        Server saved = fresh;
         if (!hostKeyChanged) {
             // ⚠️ 指纹变更时**不动状态** —— 机器可能好好的，是我们不再信任它了。
             //    把它标成 OFFLINE 会让用户以为「服务器挂了」，从而找错方向。
             List<Object> events = new ArrayList<>();
-            OnlineStatus before = server.onlineStatus();
-            server.recordHeartbeat(false, Instant.now());
-            collectFlip(server, before, events);
-            saved = writeSupport.persist(server, server.version(), events);
+            OnlineStatus before = fresh.onlineStatus();
+            fresh.recordHeartbeat(false, Instant.now());
+            collectFlip(fresh, before, events);
+            saved = writeSupport.persist(fresh, fresh.version(), events);
         }
         writeSupport.audit(serverId, ACTION_TEST, false,
                 "连接失败：" + probe.reason() + "，耗时 " + elapsedMs + "ms"
