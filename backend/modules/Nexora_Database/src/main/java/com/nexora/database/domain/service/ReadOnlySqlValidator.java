@@ -10,6 +10,12 @@ import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.StatementFeatures;
 import net.sf.jsqlparser.statement.Statements;
 import net.sf.jsqlparser.statement.StmtFeature;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
+import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.statement.select.Join;
+import net.sf.jsqlparser.statement.select.OrderByElement;
+import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.WithItem;
@@ -78,6 +84,34 @@ public final class ReadOnlySqlValidator {
     /** R6：嵌套形状（WITH 项递归 / 深度上限）。 */
     public static final String RULE_NESTING = "R6";
 
+    /**
+     * R7：<strong>会改变会话 / 事务状态的表达式</strong>（{@code 01} D104 的补充）。
+     *
+     * <h2>⚠️⚠️ 为什么必须有它（2026-10-23 对抗性探针实测）</h2>
+     * <p>本模块的只读防线是<strong>三层</strong>：① 检查器（本类）② 连接初始化时显式发
+     * {@code SET … TRANSACTION READ ONLY} ③ 账号本身只读。
+     * 而下面这些**语法上都是 SELECT**，因此 ① 放行 —— 但它们在<strong>执行时</strong>
+     * 会改会话状态：
+     *
+     * <ul>
+     *   <li>{@code SELECT set_config('default_transaction_read_only','off',false)} ——
+     *       <strong>把 ② 关掉</strong>（同一连接内的后续写会通过）；</li>
+     *   <li>{@code SELECT @@max_execution_time := 0} / {@code SELECT /*+ MAX_EXECUTION_TIME(999999999) *&#47; …} ——
+     *       <strong>把超时兜底关掉 / 拉长</strong>；</li>
+     *   <li>{@code SELECT @x := 1} —— MySQL 用户变量赋值（会话状态）；</li>
+     *   <li>{@code SELECT nextval('s')} —— 推进序列（{@code 01} D104 原话：「会被会话只读拒」，
+     *       这里再显式拒一次，不依赖 ② 是否生效）。</li>
+     * </ul>
+     *
+     * <p>⚠️ 探针实测：原来 27 条对抗输入里<strong>放行了 8 条</strong>，其中 3 条是「拆自己的安全带」。
+     * <p>⚠️ <strong>刻意保持窄</strong>：只拦「执行时产生会话副作用」的**确切形状**
+     * （含副作用的函数调用 / 用户变量赋值 / 语句级提示 / 序列推进）。
+     * 其它函数（{@code pg_read_file} / {@code dblink_exec} / {@code lo_import} /
+     * {@code pg_terminate_backend}）是**账号权限**问题，{@code 01} D104 已明确记为①的边界，
+     * 不在此处扩展 —— 否则规则会膨胀成一份维护不了的黑名单。
+     */
+    public static final String RULE_SESSION_SIDE_EFFECT = "R7";
+
     /** 特性位中「一票否决」的 certain 集合（{@code 04} §3.6 规则 4）。 */
     private static final Set<StmtFeature> FORBIDDEN_CERTAIN = Set.of(
             StmtFeature.MODIFIES_DATA,
@@ -85,6 +119,20 @@ public final class ReadOnlySqlValidator {
             StmtFeature.MODIFIES_SESSION,
             StmtFeature.MODIFIES_TRANSACTION,
             StmtFeature.OPAQUE);
+
+    /**
+     * 执行时会产生<strong>会话级副作用</strong>的函数名（小写，无 schema 前缀）。
+     *
+     * <p>⚠️ 刻意短：只收「改会话 / 事务 / 序列」的，不收「读文件 / 发连接 / 杀会话」那类
+     * （那些靠账号权限兜底，见 {@link #RULE_SESSION_SIDE_EFFECT}）。
+     */
+    private static final Set<String> FORBIDDEN_FUNCTIONS = Set.of(
+            "set_config",
+            "setval",
+            "nextval",
+            "pg_reload_conf",
+            "pg_rotate_logfile",
+            "lastval");
 
     /** 递归深度上限（防恶意深嵌套拖垮解析器；正常 SQL 远不会接近）。 */
     private static final int MAX_DEPTH = 12;
@@ -186,8 +234,165 @@ public final class ReadOnlySqlValidator {
         if (features.isOpaque()) {
             return new Violation(RULE_MODIFIES, "语句特性不可判定（opaque）");
         }
+        // R7：会话级副作用（⚠️ 必须在 R4 之后 —— 它只处理 R4 看不见的那些形状）
+        Violation sideEffect = checkSessionSideEffect(select);
+        if (sideEffect != null) {
+            return sideEffect;
+        }
         // R6：WITH 项递归（双保险：特性位已覆盖 DML-CTE，这里留显式防线）
         return checkWithItems(select, depth);
+    }
+
+    /**
+     * R7：会话级副作用。
+     *
+     * <p>三条判据（任一命中即拒）：
+     * <ol>
+     *   <li><strong>函数</strong>：名字（去参数、去 schema 前缀、小写）落在
+     *       {@link #FORBIDDEN_FUNCTIONS}；</li>
+     *   <li><strong>用户变量赋值</strong>：MySQL 的 {@code @x := 1} / {@code @@var := 0}
+     *       （会话状态；{@code ExpressionVisitorAdapter} 的 {@code UserVariable} 访问点）；</li>
+     *   <li><strong>语句级提示</strong>：{@code /*+ … *&#47;} 形式的 optimizer hint
+     *       （{@code MAX_EXECUTION_TIME(999999999)} 能把超时撑到形同没有）。</li>
+     * </ol>
+     *
+     * <p>⚠️ 表达式扫描用<strong>白名单式的树遍历</strong>（{@code ExpressionVisitorAdapter} + 父访问器），
+     * 而不是正则匹配 SQL 文本 —— 文本匹配会被注释、大小写、schema 前缀、字符串字面量绕过。
+     *
+     * @param select 语句
+     * @return 空 = 通过；否则 = 违规
+     */
+    private static Violation checkSessionSideEffect(Select select) {
+        // ③ 语句级提示（整条语句一处，不必下探）
+        if (select instanceof PlainSelect plain && plain.getOracleHint() != null) {
+            return new Violation(
+                    RULE_SESSION_SIDE_EFFECT,
+                    "含语句级提示（optimizer hint）—— 它可以让超时等兜底失效");
+        }
+        SideEffectFinder finder = new SideEffectFinder();
+        finder.scan(select);
+        return finder.violation;
+    }
+
+    /**
+     * 会话副作用探测器（表达式树 + 子查询遍历）。
+     *
+     * <h2>⚠️⚠️ 为什么不能只靠 {@code ExpressionVisitorAdapter}</h2>
+     * <p>判定实验（2026-10-23）得到两条<strong>与直觉相反</strong>的事实：
+     * <ol>
+     *   <li>{@code SELECT * FROM t WHERE x = (SELECT set_config('a','b',false))}
+     *       在 {@code EqualsTo} 这一层，adapter <strong>既不访问 {@code Function}
+     *       也不访问子查询节点</strong>（探针输出 {@code seen=[]}）——
+     *       即「默认不向下递归」；</li>
+     *   <li>要让它进子查询，必须给它一个 {@code SelectVisitor}
+     *       （构造函数 {@code ExpressionVisitorAdapter(SelectVisitor)}）——
+     *       探针确认：补上之后 {@code SelectVisitor.visit(PlainSelect)} 真的被调到。</li>
+     * </ol>
+     * <p>⚠️ 所以本类的形状是：<strong>自己管两个 visitor 的互相递归</strong>，
+     * 而不是「重写几个 visit 方法就完事」—— 后者会让「藏在子查询里的
+     * {@code set_config}」整条漏掉（实测：最初版本就漏了这一条）。
+     */
+    private static final class SideEffectFinder {
+
+        private Violation violation;
+
+        /** 内层 SelectVisitor：进入子查询后继续扫它的表达式。 */
+        private final net.sf.jsqlparser.statement.select.SelectVisitor<Void> innerSelectVisitor =
+                new net.sf.jsqlparser.statement.select.SelectVisitorAdapter<>() {
+                    @Override
+                    public <S> Void visit(PlainSelect inner, S context) {
+                        scanExpression(inner.getWhere(), context);
+                        scanExpression(inner.getHaving(), context);
+                        if (inner.getSelectItems() != null) {
+                            for (SelectItem<?> item : inner.getSelectItems()) {
+                                scanExpression(item.getExpression(), context);
+                            }
+                        }
+                        return null;
+                    }
+                };
+
+        /** 外层表达式访问器：拿到子查询就交给 {@link #innerSelectVisitor}。 */
+        private final net.sf.jsqlparser.expression.ExpressionVisitorAdapter<Void> expressionVisitor;
+
+        SideEffectFinder() {
+            this.expressionVisitor =
+                    new net.sf.jsqlparser.expression.ExpressionVisitorAdapter<>(innerSelectVisitor) {
+                        @Override
+                        public <S> Void visit(Function function, S context) {
+                            Violation hit = forbiddenFunction(function);
+                            if (hit != null) {
+                                violation = hit;
+                                return null;
+                            }
+                            return super.visit(function, context);
+                        }
+
+                        @Override
+                        public <S> Void visit(
+                                net.sf.jsqlparser.expression.VariableAssignment assignment,
+                                S context) {
+                            violation = new Violation(
+                                    RULE_SESSION_SIDE_EFFECT,
+                                    "变量赋值（会话状态）：" + assignment);
+                            return null;
+                        }
+                    };
+        }
+
+        /** 遍历一条语句里所有可能出现表达式的位置。 */
+        void scan(Select select) {
+            if (!(select.getSelectBody() instanceof PlainSelect plain)) {
+                return;
+            }
+            if (select.getPlainSelect() != null && plain.getOracleHint() != null) {
+                violation = new Violation(
+                        RULE_SESSION_SIDE_EFFECT,
+                        "含语句级提示（optimizer hint）—— 它可以让超时等兜底失效");
+                return;
+            }
+            if (plain.getSelectItems() != null) {
+                for (SelectItem<?> item : plain.getSelectItems()) {
+                    scanExpression(item.getExpression(), null);
+                }
+            }
+            scanExpression(plain.getWhere(), null);
+            scanExpression(plain.getHaving(), null);
+            if (plain.getGroupBy() != null) {
+                scanExpression(plain.getGroupBy().getGroupByExpressionList(), null);
+            }
+            if (plain.getOrderByElements() != null) {
+                for (OrderByElement element : plain.getOrderByElements()) {
+                    scanExpression(element.getExpression(), null);
+                }
+            }
+            if (plain.getJoins() != null) {
+                for (Join join : plain.getJoins()) {
+                    scanExpression(join.getOnExpression(), null);
+                }
+            }
+        }
+
+        private void scanExpression(Expression expression, Object context) {
+            if (expression != null && violation == null) {
+                expression.accept(expressionVisitor, context);
+            }
+        }
+
+        /** 函数名是否在禁止集（去 schema 前缀、小写）。 */
+        private static Violation forbiddenFunction(Function function) {
+            String name = function.getName() == null
+                    ? ""
+                    : function.getName().toLowerCase(java.util.Locale.ROOT);
+            // ⚠️ 去 schema 前缀（`pg_catalog.set_config(...)` 与 `set_config(...)` 是同一个函数）
+            int dot = name.lastIndexOf('.');
+            String bare = dot >= 0 ? name.substring(dot + 1) : name;
+            return FORBIDDEN_FUNCTIONS.contains(bare)
+                    ? new Violation(
+                            RULE_SESSION_SIDE_EFFECT,
+                            "函数 " + bare + " 在<strong>执行时</strong>会改会话 / 事务 / 序列状态")
+                    : null;
+        }
     }
 
     /** R5：锁定子句与写文件（特性位的盲区：MySQL INTO OUTFILE 不在特性位里）。 */

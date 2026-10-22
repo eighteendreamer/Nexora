@@ -119,12 +119,40 @@ POST /database/query
   防止「kind 与 URL 前缀不一致」时静默换驱动；
 - host 值做形状校验（值对象 `HostName`）：**禁止其中出现 `?`/`/`/空白**（防「host 里夹参数」）。
 
-### 2.4 D104　检查器：六条规则 + 用例矩阵（`00` D4 的落点）
+### 2.4 D104　检查器：七条规则 + 用例矩阵（`00` D4 的落点）
 
 `ReadOnlySqlValidator.validate(String sql)` → `Optional<Violation>`（`Violation = 规则号 + 说明`）：
 原文预检（`/*!`）→ 单语句（`parseStatements`，⚠️ **绝不用 `parse()`**）→ 顶层类型（Select / Explain 内层递归 / Values 拒）
-→ 特性位（certain 修饰类位拒）→ 显式项（FOR / SELECT INTO / MySQL INTO OUTFILE/DUMPFILE）→ WITH 递归。
+→ 特性位（certain 修饰类位拒）→ 显式项（FOR / SELECT INTO / MySQL INTO OUTFILE/DUMPFILE）→ **R7 会话副作用** → WITH 递归。
 **57 例矩阵**（E1）直接转为 `09` 的用例清单；规则号进错误信息（用户知道「为什么被拒」）。
+
+#### ⚠️⚠️ R7（2026-10-23 新增）：拦「执行时会改会话状态」的表达式
+
+对抗性探针跑了 27 条在 PG / MySQL 上**真的会改数据或改会话**的输入，原实现放行 **8** 条，
+其中**三条关掉的正是本模块第 ② 层防线自己**：
+
+| 输入 | 后果 |
+|---|---|
+| `SELECT set_config('default_transaction_read_only','off',false)` | **关掉会话只读**（后续写不再被服务器拒） |
+| `SELECT @@max_execution_time := 0` / `/*+ MAX_EXECUTION_TIME(…) */` | **关掉 / 拉长超时兜底** |
+| `SELECT @x := 1` | MySQL 用户变量赋值（会话状态） |
+| `SELECT nextval('s')` | 推进序列（原口径是「靠会话只读拒」，现在显式拒，不依赖第 ② 层） |
+
+**R7 的判据（三条，全在 AST 上，不做文本匹配）**：禁止函数名集合（去 schema 前缀、小写）+
+变量赋值（{@code VariableAssignment}）+ 语句级提示（{@code getOracleHint()}）。
+
+> ⚠️ **刻意保持窄**：只拦「执行时产生会话副作用」的确切形状。
+> `pg_read_file` / `dblink_exec` / `lo_import` / `pg_terminate_backend` 属**账号权限**层，
+> 按本节原口径**不在检查器展开**（已在 `ReadOnlySqlValidatorAdversarialTest` 的
+> 「刻意放行」里逐条登记，避免下一个人当成漏拦）。
+
+> ⚠️⚠️ **实现期两条判定实验结论（都反直觉，别再踩）**：
+> ① `ExpressionVisitorAdapter` **默认不向下递归** ——
+> `WHERE x = (SELECT set_config(…))` 在 `EqualsTo` 层既不访问 `Function` 也不访问子查询；
+> 要进子查询**必须**在构造时给一个 `SelectVisitor`；
+> ② 5.4 的 API 名字与 4.x 不同：括号子查询是 `ParenthesedSelect`、`SelectItem` 自带 `getExpression()`
+> （4.x 的 `SelectExpressionItem` 已并入）、变量赋值是 `VariableAssignment`（**不是** `UserVariable`，
+> 后者只对应无副作用的「读」）。
 
 ### 2.5 D105　限额执行：**不重写 SQL** + 截断≠错误
 

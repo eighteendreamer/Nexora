@@ -125,7 +125,7 @@ class DatabaseDeclarationGuardTest {
     }
 
     @Test
-    @DisplayName("⚠️ 1028：检查器规则号恰好 R1–R6（新规则必须显式过审 + 改用例）")
+    @DisplayName("⚠️ 1028：检查器规则号恰好 R1–R7（新规则必须显式过审 + 改用例）")
     void 检查器规则号恰好R1到R6() throws Exception {
         Set<String> rules = Arrays.stream(ReadOnlySqlValidator.class.getDeclaredFields())
                 .filter(field -> Modifier.isStatic(field.getModifiers())
@@ -139,8 +139,9 @@ class DatabaseDeclarationGuardTest {
                 })
                 .collect(Collectors.toSet());
         assertThat(rules)
-                .as("六规则（R1 可执行注释 / R2 单语句 / R3 语句类型 / R4 特性位 / R5 锁与文件 / R6 嵌套）")
-                .containsExactlyInAnyOrder("R1", "R2", "R3", "R4", "R5", "R6");
+                .as("七规则（R1 可执行注释 / R2 单语句 / R3 语句类型 / R4 特性位 / "
+                        + "R5 锁与文件 / R6 嵌套 / R7 会话副作用——2026-10-23 新增）")
+                .containsExactlyInAnyOrder("R1", "R2", "R3", "R4", "R5", "R6", "R7");
     }
 
     @Test

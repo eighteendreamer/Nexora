@@ -44,9 +44,11 @@ class ReadOnlySqlValidatorTest {
                 Arguments.of("注释含关键字", "SELECT * FROM t -- DROP TABLE t"),
                 Arguments.of("MySQL # 行注释", "SELECT 1 # comment"),
                 // ⚠️ 函数边界：**刻意放行**（01 D104）——安全由会话只读 / 只读账号 / 超时兜底。
-                // nextval 会被**会话只读**拒（E2b 实测）；pg_read_file 一类靠账号角色限制。
+                // ⚠️⚠️ 2026-10-23 变更：`nextval`/`setval`/`lastval` **不再**放行 ——
+                //    对抗性测试发现它们是「执行时会推进序列」的副作用，
+                //    已升级为由 R7 显式拦（见 ReadOnlySqlValidatorAdversarialTest）。
+                //    原口径「会被会话只读拒」依赖第 ② 层生效；现在不依赖它了。
                 Arguments.of("函数边界 pg_sleep（超时层兜底）", "SELECT pg_sleep(1)"),
-                Arguments.of("函数边界 nextval（会话只读兜底）", "SELECT nextval('demo_seq')"),
                 Arguments.of("函数边界 pg_read_file（账号兜底）", "SELECT pg_read_file('/etc/passwd')"),
                 Arguments.of(
                         "函数边界 dblink_exec（账号兜底）",

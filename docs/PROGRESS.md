@@ -2471,7 +2471,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 | 层 | 数量 | 说明 |
 |---|---|---|
-| 后端单元 + 架构 | **2263**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
+| 后端单元 + 架构 | **2308**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **716**（84 文件） | typecheck 0 error / lint 0 error / format 干净；含**路径一致性**守卫（见本节之十） |
 | 跨模块全链路冒烟 | **156 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
@@ -2482,12 +2482,12 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
-⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2263），原因是「数法」而不是「少了几十条」**：
+⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2308），原因是「数法」而不是「少了几十条」**：
 `2265` 那次是 `mvn install`（**不带 `clean`**）后数 `TEST-*.xml`，而 `target/surefire-reports/`
 **会累积历史报告** —— 同一会话里先跑过集成测试（`-Dgroups=integration`），
 那些报告就留在目录里被一起数进去了。
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
-**2263 条 / 220 个测试类 / 0 失败 / 5 跳过**（2026-10-23 00:45 实测；比 10-21 多的 20 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 3 + 异常处理器 3 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤守卫 4）。
+**2308 条 / 221 个测试类 / 0 失败 / 5 跳过**（2026-10-23 02:36 实测；比 10-21 多的 65 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 3 + 异常处理器 3 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤 4 + **只读对抗矩阵 45**）。
 ⚠️ 这与 `MEMORY.md` 1.2「先怀疑数法」是同一条纪律 —— 这次是**目录累积**这种新形态。
 
 ### 三、本轮（2026-10-20 ~ 21）清掉的缺陷
@@ -2982,3 +2982,52 @@ cn.dev33.satoken.exception.SaTokenContextException: SaTokenContext 上下文尚�
 2. **同一规则有两种形状**：直接写条件，或委托 `inboxFilter(...)` 助手
    （`listInbox` 用后者 —— 计数与列表共用一组条件，避免「列表 3 条、总数 10 条」）。
    → 断言必须接受两种形状，但**必须命中其中一种**。
+
+---
+
+### 十四、只读 SQL 检查器：**对抗性验证挖出「拆自己安全带」（2026-10-23 新增）**
+
+> AGENTS.md 的硬底线之一是「第一阶段数据库查询默认只读」。M17 的只读防线是**三层**：
+> ① 检查器（`ReadOnlySqlValidator`）② 连接初始化显式发 `SET … TRANSACTION READ ONLY` ③ 账号只读。
+> 既有 58 例矩阵测的是「**已知**的攻击形状」；这一轮反过来 —— 拿 **27 条对抗性输入**去打，
+> 看哪些能穿过去。
+
+**结果：放行 8 条，其中三条关掉的正是第 ② 层防线自己。**
+
+| 输入 | 后果 |
+|---|---|
+| `SELECT set_config('default_transaction_read_only','off',false)` | **关掉会话只读** |
+| `SELECT @@max_execution_time := 0` | **关掉超时兜底** |
+| `SELECT /*+ MAX_EXECUTION_TIME(999999999) */ * FROM t` | **把超时拉到形同没有** |
+| `SELECT @x := 1` | MySQL 用户变量赋值（会话状态） |
+| `SELECT nextval('s')` | 推进序列（原口径靠第 ② 层拒） |
+
+#### 处置：新增 **R7「会话副作用」**
+
+判据三条，**全在 AST 上**（不做文本匹配，否则会被注释 / 大小写 / schema 前缀 / 字符串字面量绕过）：
+
+1. **禁止函数名集合**（去 schema 前缀、小写）：`set_config` / `setval` / `nextval` / `lastval` / `pg_reload_conf` / `pg_rotate_logfile`；
+2. **变量赋值**（`VariableAssignment`）；
+3. **语句级提示**（`getOracleHint()`）。
+
+⚠️ **刻意保持窄**：`pg_read_file` / `dblink_exec` / `lo_import` / `pg_terminate_backend`
+是**账号权限**层的问题，按 `01` D104 原口径不在检查器展开 ——
+已在 `ReadOnlySqlValidatorAdversarialTest` 的「刻意放行」里**逐条登记**，避免下一个人当成漏拦。
+
+**用例**：`ReadOnlySqlValidatorAdversarialTest`（**46 例**：31 条必须拒 + 6 条刻意放行 + 10 条不得误伤）。
+既有 58 例矩阵同步更新（`nextval` 从「刻意放行」移到「R7 拦」——这是**设计口径的变更**，已回写 `01` D104）。
+
+#### ⚠️⚠️ 实现期两条判定实验结论（都反直觉，别再踩）
+
+1. **`ExpressionVisitorAdapter` 默认不向下递归** ——
+   `WHERE x = (SELECT set_config(…))` 在 `EqualsTo` 层**既不访问 `Function` 也不访问子查询**（探针输出 `seen=[]`）。
+   要进子查询**必须**在构造时给一个 `SelectVisitor`。
+   ⚠️ 我最初只重写 `visit(Function)`，结果「藏在子查询里的 `set_config`」**整条漏掉** ——
+   这个缺口是**测试抓出来的**，不是看代码看出来的。
+2. **jsqlparser 5.4 的 API 与 4.x 不同**（本项目用 5.4，我一开始照 4.6 的 javap 写，编译就炸）：
+   - 括号子查询是 `ParenthesedSelect`（4.x 叫 `SubSelect`）；
+   - `SelectItem` **自带** `getExpression()`（4.x 的 `SelectExpressionItem` 已并入）；
+   - 变量赋值是 **`VariableAssignment`**，**不是** `UserVariable` ——
+     后者只对应「**读**」（`SELECT @x`，无副作用，不该拦）。我按 `UserVariable` 写，三条 MySQL 用例全漏。
+
+> ⚠️ 这三条都是「**猜 API / 猜结构**」的代价。判定实验（写 20 行探针 + 跑一次）比读文档便宜得多。
