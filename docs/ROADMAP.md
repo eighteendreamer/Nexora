@@ -517,9 +517,22 @@ mvn -pl modules/Nexora_Storage test \
 mvn test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local
 ```
 
-→ **3148 例 / 失败 1 / 错误 4**。剩余 5 例**全部依赖 Loki（3100）**：
-`LogLokiIntegrationTest`(3) / `LogIngestIntegrationTest`(1，用例名写明「推真 Loki」) /
-`LogApiIntegrationTest`(1)。**没有 Loki 就必然红** —— 这不是缺陷，是环境缺依赖。
+→ **3148 例 / 0 失败 / 0 跳过**（2026-10-23 起 Loki 就绪后**首次全绿**）。
+⚠️ 此前那 5 例红（`LogLokiIntegrationTest` / `LogIngestIntegrationTest` / `LogApiIntegrationTest`）
+**纯粹是「Loki 没起」**—— 本机起 Loki 后复跑即全绿。
+
+⚠️ **本机跑集成前要先起 Loki**（本机已有容器，**不要再拉镜像**）：
+
+```bash
+docker start nexora-loki          # 已有容器（grafana/loki，3100）
+# 等 /ready 返回 200 —— 刚起来时会先给 503 `Ingester not ready: waiting for 15s`
+until [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/ready)" = "200" ]; do sleep 2; done
+```
+
+⚠️ **CI 里已自动做这两件事**（`integration-test` job 里 `docker run` + 轮询 `/ready`）；
+⚠️ **S3 端点用 rustfs**（`rustfs/rustfs:latest`）而不是 MinIO ——
+MinIO 自 2025-10 已停止分发（Docker Hub 404 / Quay 401 / dl.min.io 410），
+而本项目本来就用 rustfs（见 `Nexora_Storage/09-test-plan` §2.4）。
 
 ⚠️⚠️ **为什么必须定期手动跑这一条**：`mvn install` 只跑单元 + 架构，
 **单元 + 架构全绿 ≠ 系统可用**。2026-10-23 首次手动跑就抓到**三个此前几轮自己引入的回归**

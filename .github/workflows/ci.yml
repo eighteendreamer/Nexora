@@ -123,8 +123,32 @@ jobs:
     name: Integration Test
     needs: architecture-test
     runs-on: ubuntu-latest
+    # ⚠️⚠️ **必须起 Loki**（2026-10-23 补）：M13 有 5 个用例**硬编码**连
+    #    `http://127.0.0.1:3100`（`LogLokiIntegrationTest` / `LogIngestIntegrationTest` /
+    #    `LogApiIntegrationTest`）。不起它，这 5 例在 CI 里**永远红** ——
+    #    而「门禁长期红」的代价是所有人开始习惯性忽略输出，比没有门禁更糟。
+    #    ⚠️ 不加 `services:` 也能跑（Docker 可用），但 Loki 不是「被应用连的数据库」，
+    #    而是**被测组件自己要去连的外部系统**，所以用 step 里 docker run 更直白
+    #    （端口映射与启动等待都由我们控制）。
     steps:
       - uses: actions/checkout@v4
+      - name: Start Loki (for M13 integration tests)
+        run: |
+          # ⚠️ tag 与本地开发环境一致（本机 `nexora-loki` 容器就是 grafana/loki）；
+          #    `-config.file` 用镜像自带的默认配置（**无需额外挂载**）——
+          #    与本机容器实测的启动参数逐字相同。
+          docker run -d --name loki -p 3100:3100 grafana/loki:3.7.1 -config.file=/etc/loki/local-config.yaml
+          # ⚠️ 等它真的能应答：只 sleep 会偶发失败（首次拉镜像 + 初始化较慢）
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3100/ready >/dev/null 2>&1; then
+              echo "Loki 就绪（第 ${i} 次尝试）"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Loki 在 60 秒内没有就绪"
+          docker logs loki || true
+          exit 1
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
@@ -153,10 +177,104 @@ jobs:
             exit 1
           fi
 
+      # ⚠️ 守卫 2：**Loki 那 5 个用例必须真的执行**（而不是被跳过）。
+      #    「Loki 不可达」会让它们以失败告终 —— 那是**可见**的；真正危险的是
+      #    「用例根本没进报告」（例如有人给它们加了 @Disabled）。
+      - name: Guard - Loki-backed tests actually ran
+        working-directory: backend
+        run: |
+          ran=$(grep -rl 'LogLokiIntegrationTest\|LogIngestIntegrationTest\|LogApiIntegrationTest' \
+                  --include='TEST-*.xml' . | wc -l)
+          echo "Loki 相关测试类的报告文件数：$ran"
+          if [ "$ran" -lt 3 ]; then
+            echo "::error::Loki 相关的 3 个测试类没有全部进入报告 —— 它们不该被跳过"
+            exit 1
+          fi
+
+  # ------------------------------------------------- S3 / 对象存储真实端点
+  storage-s3-test:
+    name: Storage S3 (real endpoint)
+    needs: integration-test
+    runs-on: ubuntu-latest
+    # ⚠️⚠️ **这条命令此前从没进过 CI**（2026-10-23 补）：
+    #    `S3CompatibleStorageProviderIntegrationTest` 用 `@EnabledIfSystemProperty`
+    #    **默认跳过**（避免在没有对象存储的机器上红）—— 于是它**从来没有被执行过**，
+    #    直到 2026-10-23 手动补参数跑了一次（5/5 通过）。
+    #
+    #    它验的是**真的发请求**，而不是「URL 里有没有签名」（那证明不了任何事：
+    #    签名可能算错、可能因为 path-style 只设了一处而指向错误路径）：
+    #    预签名上传真的 PUT / 预签名下载真的 GET 回字节 / stat 不存在返回空（不是抛异常）/
+    #    delete 真的删掉 / **真实分片全流程**（预分配 → 逐片 PUT → listParts → complete）。
+    #
+    #    端点容器（rustfs）在 step 里 `docker run` 起 —— 它是「被测组件要去连的外部系统」，
+    #    而不是「应用启动时的数据库」，所以不走 services 段。
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      # ⚠️⚠️ **用 rustfs，不是 MinIO**（2026-10-23 核实）：
+      #    MinIO 自 2025-10 起**停止向 Docker Hub / Quay 与 dl.min.io 发布镜像与二进制**
+      #    （实测：`minio/minio` 仓库 404、`quay.io/v2/minio/minio` 401、
+      #     `dl.min.io/.../minio` **410 Gone**）。
+      #    而本项目的 `Nexora_Storage/09-test-plan` §2.4 早已写明：
+      #    开发环境的 S3 端点是 `bigdata-major` 容器里的 **rustfs**（Rust 实现，
+      #    **实现 MinIO 的健康端点** `GET /minio/health/live`，凭据 `minioadmin`）。
+      #    → CI 与本地用同一个实现，测试结论才可比。
+      - name: Start rustfs (S3-compatible endpoint)
+        run: |
+          docker run -d --name rustfs -p 9000:9000 \
+            -e RUSTFS_ACCESS_KEY=minioadmin -e RUSTFS_SECRET_KEY=minioadmin \
+            rustfs/rustfs:latest
+          # ⚠️ 等它真的能应答：只 sleep 会偶发失败（首次拉镜像 + 初始化较慢）
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
+              echo "rustfs 就绪（第 ${i} 次尝试）"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::rustfs 在 80 秒内没有就绪"
+          docker logs rustfs || true
+          exit 1
+      - name: Run S3 adapter integration tests
+        working-directory: backend
+        run: |
+          ./mvnw -B -pl modules/Nexora_Storage test \
+            -Dtest=S3CompatibleStorageProviderIntegrationTest \
+            -Dnexora.test.excludedGroups= \
+            -Dnexora.test.storage.endpoint=http://127.0.0.1:9000 \
+            -Dnexora.test.storage.access-key=minioadmin \
+            -Dnexora.test.storage.secret-key=minioadmin \
+            -Dnexora.test.storage.bucket=nexora-it
+
+      # ⚠️ 守卫：该测试类**默认被 `@EnabledIfSystemProperty` 跳过** ——
+      #    参数名字打错一个字符，结果是「0 个用例 + 退出码 0」的**假绿**。
+      - name: Guard - S3 tests actually ran
+        working-directory: backend
+        run: |
+          ran=$(grep -rl 'S3CompatibleStorageProviderIntegrationTest' \
+                  --include='TEST-*.xml' modules/Nexora_Storage | wc -l)
+          echo "S3 测试报告文件数：$ran"
+          if [ "$ran" -eq 0 ]; then
+            echo "::error::S3 集成测试一个都没跑 —— 检查 nexora.test.storage.* 参数名是否写对"
+            exit 1
+          fi
+          # 还要断言**不是全跳过**（@EnabledIfSystemProperty 未满足时 skipped=5）
+          tests=$(grep -o 'tests="[0-9]*"' modules/Nexora_Storage/target/surefire-reports/TEST-*S3*.xml | head -1 | grep -o '[0-9]*')
+          echo "S3 用例数：$tests"
+          if [ "${tests:-0}" -lt 5 ]; then
+            echo "::error::S3 用例少于 5 个 —— 可能被条件跳过（需要有真实端点）"
+            exit 1
+          fi
+
   # ---------------------------------------------------------- Frontend Test
   frontend-test:
     name: Frontend Test
-    needs: integration-test
+    needs: storage-s3-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

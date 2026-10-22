@@ -2489,7 +2489,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
 **2313 条 / 221 个测试类 / 0 失败 / 5 跳过**（2026-10-23 04:11 实测；比 10-21 多的 70 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 5 + 异常处理器 3 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤 4 + **只读对抗矩阵 48**）。
 
-⚠️ **集成测试组（全仓，另跑）**：`mvn test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` → **3148 例 / 失败 1 / 错误 4**，剩余 5 例**全是 Loki 缺失**（本机 3100 无监听）。见本节之十六 / 十七。
+⚠️ **集成测试组（全仓，另跑）**：`mvn test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` → **3148 例 / 0 失败 / 0 跳过**（2026-10-23 起 Loki 就绪后**首次全绿**；此前 5 例红是 Loki 没起）。见本节之十六 / 十七 / 十八。
 ⚠️ **S3 真实端点集成（第三条命令，默认跳过）**：5 例 → **5/5 通过**，见本节之十七。
 ⚠️ 这与 `MEMORY.md` 1.2「先怀疑数法」是同一条纪律 —— 这次是**目录累积**这种新形态。
 
@@ -3188,3 +3188,74 @@ mvn test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.dataso
 「没跑过」本身就是一个缺陷类别 —— 它与「跑了但没断言」不同：
 **用例写得好好的、断言很到位，只是永远不执行**。
 判据很简单：**一条命令如果从没在 CI 或本地跑过，它就不算门禁**。
+
+---
+
+### 十八、把三条门禁命令真正接进 CI（2026-10-23 新增）
+
+> 上两节的根因是「**有命令但没人自动跑**」。这一节处理它。
+
+#### 先纠正一个判断：CI **已经有** integration-test job
+
+`.github/workflows/ci.yml` 早就串了
+`Lint → Compile → Unit Test → Architecture Test → Integration Test → Frontend Test → Build`，
+而且 integration job 里**已经有一条防假绿的守卫**（数 surefire 报告，跑 0 个用例就让 job 失败）。
+→ 所以「集成测试没人跑」**不成立**；真正的缺口是下面两条。
+
+#### 缺口 1：CI 里**没有起 Loki** → 那 5 例在 CI 必然红
+
+M13 的 3 个测试类**硬编码**连 `http://127.0.0.1:3100`
+（`LogLokiIntegrationTest` / `LogIngestIntegrationTest` / `LogApiIntegrationTest`）。
+CI 不提供这个端点 → **每次 CI 这 5 例都红** —— 而「门禁长期红」的代价是
+**所有人开始习惯性忽略输出**，比没有门禁更糟。
+
+**修**：在 integration job 里加一步 `docker run` 起 Loki，**并轮询 `/ready` 直到 200**
+（不是 `sleep` —— 实测 Loki 起来时 `/ready` 先返回 **503 `Ingester not ready: waiting for 15s`**，
+只有 `sleep` 会偶发失败）。启动参数与**本机 `nexora-loki` 容器逐字相同**
+（`-config.file=/etc/loki/local-config.yaml`，镜像自带默认配置，无需挂载）。
+
+**验证**：本机起 Loki 后跑那 3 个类 → **26/26 全绿**；
+再跑**全仓集成组 → 3148 例 / 0 失败 / 0 跳过**（此前 5 例红）。
+→ **证实那 5 例的失败纯粹是「Loki 没起」，代码没问题。**
+
+#### 缺口 2：S3 真实端点测试**从没进过 CI**
+
+`S3CompatibleStorageProviderIntegrationTest` 用 `@EnabledIfSystemProperty` 默认跳过 →
+**从来没有被执行过**。新增 `storage-s3-test` job（接在 `integration-test` 之后），
+`frontend-test` 的 `needs` 相应改为 `storage-s3-test`，链条仍是一条。
+
+#### ⚠️⚠️ 选镜像时查到的一手事实：**MinIO 已停止分发**
+
+给 S3 job 选镜像时，我最初按记忆 pin 了 `minio/minio:RELEASE.2024-10-13T13-34-11Z` ——
+**实际核实下来是错的**：
+
+| 渠道 | 实测 |
+|---|---|
+| `minio/minio`（Docker Hub） | **HTTP 404**（仓库不存在） |
+| `quay.io/v2/minio/minio` | **HTTP 401**（拿不到匿名 token） |
+| `dl.min.io/server/minio/release/linux-amd64/minio` | **HTTP 410 Gone** |
+
+→ 与检索到的一手报道一致：**MinIO 自 2025-10 起停止向 Docker Hub / Quay 与 dl.min.io 发布镜像与二进制。**
+
+**改用 `rustfs/rustfs:latest`** —— 理由不只是「它可用」（manifest 实测 **200**），
+而是**项目自己就在用它**：`Nexora_Storage/09-test-plan` §2.4 写明开发环境的 S3 端点是
+`bigdata-major` 容器里的 rustfs，**且它实现 MinIO 的健康端点**
+（`GET /minio/health/live`）—— 所以 CI 与本地跑的是**同一个实现**，测试结论才可比。
+
+#### 新增的第 3 条守卫
+
+S3 job 加了防假绿守卫：不只断言「报告文件存在」，还断言**用例数 ≥ 5** ——
+因为 `@EnabledIfSystemProperty` 未满足时会产出「报告存在但 5 例全 skipped」，
+只数文件**照样绿**。
+
+#### 现状
+
+```
+jobs: lint → compile → unit-test → architecture-test
+      → integration-test   （+ Loki，2 条守卫）
+      → storage-s3-test    （+ rustfs，1 条守卫）
+      → frontend-test → build
+```
+
+⚠️ **YAML 已用 `yaml.safe_load` 校验**（结构 + needs 链 + 每 job 的 step 列表）；
+⚠️ 所有镜像 tag 都经 registry manifest **实测可拉取**后才写进 CI。
