@@ -2471,7 +2471,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 | 层 | 数量 | 说明 |
 |---|---|---|
-| 后端单元 + 架构 | **2313**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
+| 后端单元 + 架构 | **2314**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **716**（84 文件） | typecheck 0 error / lint 0 error / format 干净；含**路径一致性**守卫（见本节之十） |
 | 跨模块全链路冒烟 | **156 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
@@ -2479,15 +2479,16 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 | 跨租户隔离冒烟 | **50 项断言 / 11 段** | `.workbuddy-ai/e2e/cross_tenant_smoke.py`，含**跨模块矩阵**，连跑三遍全绿（见本节之八/九） |
 | 告警流水线冒烟 | **22 项断言 / 8 段** | `.workbuddy-ai/e2e/monitor_alert_smoke.py`，**等两轮调度**，含**通知链路**（模板→工作流→收件人→站内信），见本节之十一/十二 |
 | 跨模块通知冒烟 | **28 项断言 / 7 段** | `.workbuddy-ai/e2e/notification_smoke.py`，**三个生产者**（M12/M14/M15）→ M20，含**收件箱按用户隔离**，见本节之十三 |
+| M08 深链路冒烟 | **39 项断言 / 8 段** | `.workbuddy-ai/e2e/task_deep_smoke.py`，补齐交接文档登记的**六项空白**（评论/附件/树/字段/看板/变更），见本节之十九 |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
-⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2313），原因是「数法」而不是「少了几十条」**：
+⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2314），原因是「数法」而不是「少了几十条」**：
 `2265` 那次是 `mvn install`（**不带 `clean`**）后数 `TEST-*.xml`，而 `target/surefire-reports/`
 **会累积历史报告** —— 同一会话里先跑过集成测试（`-Dgroups=integration`），
 那些报告就留在目录里被一起数进去了。
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
-**2313 条 / 221 个测试类 / 0 失败 / 5 跳过**（2026-10-23 04:11 实测；比 10-21 多的 70 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 5 + 异常处理器 3 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤 4 + **只读对抗矩阵 48**）。
+**2314 条 / 221 个测试类 / 0 失败 / 5 跳过**（2026-10-23 07:22 实测；比 10-21 多的 71 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 5 + 异常处理器 4 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤 4 + **只读对抗矩阵 48**）。
 
 ⚠️ **集成测试组（全仓，另跑）**：`mvn test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` → **3148 例 / 0 失败 / 0 跳过**（2026-10-23 起 Loki 就绪后**首次全绿**；此前 5 例红是 Loki 没起）。见本节之十六 / 十七 / 十八。
 ⚠️ **S3 真实端点集成（第三条命令，默认跳过）**：5 例 → **5/5 通过**，见本节之十七。
@@ -3259,3 +3260,62 @@ jobs: lint → compile → unit-test → architecture-test
 
 ⚠️ **YAML 已用 `yaml.safe_load` 校验**（结构 + needs 链 + 每 job 的 step 列表）；
 ⚠️ 所有镜像 tag 都经 registry manifest **实测可拉取**后才写进 CI。
+
+---
+
+### 十九、M08 深链路：补齐交接文档登记的**六项空白**（2026-10-23 新增）
+
+> `docs/HANDOFF.md` §四「**没走过**的」明确登记：
+> **M08 的评论 / 附件 / 关联需求 / 看板 / 任务树 / 自定义字段 —— API 层完全没跑过**。
+> 而 `full_chain_smoke.py` 的 S6 只走了「建任务 → 关联需求 → 状态机 → 工时」。
+> 这一轮把它补全。
+
+**脚本**：`.workbuddy-ai/e2e/task_deep_smoke.py`（**8 段 / 39 项断言**，连跑三遍全绿）
+
+| 段 | 覆盖的空白 | 结果 |
+|---|---|---|
+| T1 | **任务树 + 父子层级** | ✅ 父子都读回；⚠️**成环被拒**（4xx） |
+| T2 | **评论**（发表 / 列表 / 软删） | ✅ 软删是「占位行」语义（`content` 清空 + `deletedAt`） |
+| T3 | **附件元数据**（登记 / 读回 / 删） | ✅ 删需 `confirmed`（走 body，428） |
+| T4 | **自定义字段**（M08 ← M04 跨模块） | ✅ 写 id 作键、读 `fieldCode` 呈现 |
+| T5 | **关联需求（整体替换）** | ✅⚠️「取消勾选」真的消失（不是只增不减） |
+| T6 | **看板**（扁平列表 + 筛选） | ✅ |
+| T7 | **变更记录**（状态机之后） | ✅ 状态跃迁被留痕 |
+| T8 | ⚠️ **乐观锁**（顺序发、用旧版本） | ✅ **409 + 版本冲突码** |
+
+#### ⚠️ 抓到的真缺陷：请求体缺失 → **500**（应为 400）
+
+`TaskAttachmentController.delete` 的签名含 `@RequestBody DeleteTaskAttachmentRequest` ——
+对一个**要求 body** 的 `DELETE` 不带 body 调用时，Spring 抛
+`HttpMessageNotReadableException`，它**不是** `NexoraException` → 落进 `Exception` 兜底 → **500**。
+
+**这与前两轮修的 405 / 415 是同一族**（「客户端把请求写错了，服务端没坏」）——
+一族里的第三个成员。修：`GlobalExceptionHandler` 补
+`HttpMessageNotReadableException → 400`（消息只给简短提示，不回传 Spring 的解析异常文本 ——
+那里面有请求体片段，可能是 PII）。测试 9 → **10 例**。
+
+#### ⚠️⚠️ 一个「接口 200 但什么都没改」的教训（差一点被当成缺陷）
+
+T1 首跑时「挂父任务」返回 **200**，但库里 `parent_id` 与 `path` **都没变**，
+任务树里子任务也没挂上父。顺着查下去：
+
+- 变更记录显示 `parentId old=new=空`、`path old=new=/62/` —— **聚合根本没变**；
+- 真因是**我的脚本把字段名写成了 `parentTaskId`**，而契约里是 **`parentId`** ——
+  **Jackson 静默忽略未知字段**，于是 `parentId = null` = 「**移到根**」（一个**合法**操作）→ 200。
+
+→ 这是**脚本自己的错**，不是产品缺陷。但它带来的教训是真的：
+**「接口返回 200」≠「数据变了」** —— 修完字段名后，T1 立刻加了「回详情核对 `parentId` 与 `depth`」
+两条断言（不再只看状态码）。
+
+#### 另外两处「我把正确设计判成了缺陷」
+
+| 我的第一版断言 | 事实 |
+|---|---|
+| 「附件列表应读回 `storageKey`」 | `TaskAttachmentResponse` **刻意不含**它（对象键是「去哪取文件」的信息，不该发给前端；下载时去 M19 换 URL） |
+| 「自定义字段读回应按 `field_id` 作键」 | 读侧按 **`fieldCode`** 呈现（写入用 id、读出用 code，这个**不对称是设计**：code 是跨模块稳定标识） |
+
+→ 同上两轮的经验：**守卫报红时先问「是我错了还是它错了」**。
+
+#### 现状
+
+`docs/HANDOFF.md` 登记的六项空白**已全部覆盖**（该文件本身停更于 M08，未回写 —— 见下轮）。

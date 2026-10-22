@@ -7,6 +7,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.core.MethodParameter;
@@ -162,6 +163,20 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody().message())
                 .as("约束名之外的值一律不出现 —— 那是真实数据")
                 .doesNotContain("SECRET-CODE");
+    }
+
+    @Test
+    void 请求体缺失应返回400而不是500() {
+        // 实测现场（2026-10-23 M08 深链路）：对一个**要求 body** 的 DELETE 不带 body 调用
+        // → Spring 抛 HttpMessageNotReadableException → 原先落进 Exception 兜底 → 500。
+        // 与 405 / 415 同族：客户端把请求写错了，服务端没坏。
+        ResponseEntity<Result<Void>> response = handler.handleMessageNotReadable(
+                new HttpMessageNotReadableException(
+                        "Required request body is missing", (org.springframework.http.HttpInputMessage) null));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo("BAD_REQUEST");
     }
 
     /** 用于断言的现状快照（与 M08 的冲突快照同构）。 */

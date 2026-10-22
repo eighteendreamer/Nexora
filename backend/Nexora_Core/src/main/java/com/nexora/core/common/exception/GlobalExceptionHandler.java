@@ -13,6 +13,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -251,6 +252,33 @@ public class GlobalExceptionHandler {
         log.warn("请求体类型不支持 {}", detail);
         return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
                 .body(Result.failure(ErrorCode.UNSUPPORTED_MEDIA_TYPE, detail));
+    }
+
+    /**
+     * 请求体缺失或无法解析（例如对一个**要求 body** 的 {@code DELETE} 没传 body）。
+     *
+     * <h2>⚠️ 为什么必须单列（2026-10-23 M08 深链路实测）</h2>
+     * <p>{@code TaskAttachmentController.delete} 的签名是
+     * {@code (long, long, @RequestBody DeleteTaskAttachmentRequest)} ——
+     * 不带 body 调用时 Spring 抛 {@code HttpMessageNotReadableException}，
+     * 它**不是** {@link NexoraException} → 原先落进 {@code Exception} 兜底 → <strong>500</strong>。
+     *
+     * <p>与 {@code HttpRequestMethodNotSupportedException}（405）、
+     * {@code HttpMediaTypeNotSupportedException}（415）是<strong>同一族</strong>：
+     * 「客户端把请求写错了，服务端没坏」。语义是 <strong>400</strong>。
+     *
+     * <p>⚠️ 消息里只给「哪个参数缺了」的<b>简短</b>提示，不回传 Spring 的完整解析异常文本 ——
+     * 那里面有请求体片段（可能是 PII）。
+     *
+     * @param ex 异常
+     * @return 400 统一响应
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Result<Void>> handleMessageNotReadable(
+            HttpMessageNotReadableException ex) {
+        log.warn("请求体缺失或无法解析：{}", ex.getMessage());
+        return ResponseEntity.status(ErrorCode.BAD_REQUEST.httpStatus())
+                .body(Result.failure(ErrorCode.BAD_REQUEST, "请求体缺失或格式无法解析"));
     }
 
     /** 兜底：未预期异常，必须打印完整堆栈，禁止静默吞掉。 */
