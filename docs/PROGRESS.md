@@ -2489,7 +2489,8 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
 **2313 条 / 221 个测试类 / 0 失败 / 5 跳过**（2026-10-23 04:11 实测；比 10-21 多的 70 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 5 + 异常处理器 3 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤 4 + **只读对抗矩阵 48**）。
 
-⚠️ **集成测试组（另跑）**：`mvn -pl Nexora_App test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` → **1031 例 / 失败 1 / 错误 4**，剩余 5 例**全是 Loki 缺失**（本机 3100 无监听）。见本节之十六。
+⚠️ **集成测试组（全仓，另跑）**：`mvn test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` → **3148 例 / 失败 1 / 错误 4**，剩余 5 例**全是 Loki 缺失**（本机 3100 无监听）。见本节之十六 / 十七。
+⚠️ **S3 真实端点集成（第三条命令，默认跳过）**：5 例 → **5/5 通过**，见本节之十七。
 ⚠️ 这与 `MEMORY.md` 1.2「先怀疑数法」是同一条纪律 —— 这次是**目录累积**这种新形态。
 
 ### 三、本轮（2026-10-20 ~ 21）清掉的缺陷
@@ -3136,3 +3137,54 @@ R7 扫描 JOIN 的 ON 表达式时调了 `Join#getOnExpression()` ——
 （`LogApiIntegrationTest` / `LogIngestIntegrationTest` / `LogLokiIntegrationTest`，
 本机 3100 端口无监听）。
 ⚠️ 这与 `MEMORY.md` 2.4 记的「集成测试需 PG + Loki」一致，**不是我引入的问题**，如实登记。
+
+---
+
+### 十七、两条**从未被执行过**的验证命令（2026-10-23 新增）
+
+> 上一节的教训是「集成组是盲区」。这一节把它彻底摊开：
+> 不只是「没跑过集成组」，而是**有两条门禁命令从来没被执行过**。
+
+#### ① 全仓集成组（含所有模块，不只 `Nexora_App`）
+
+```bash
+mvn test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local
+```
+
+**实测：3148 例 / 失败 1 / 错误 4** —— 剩余 5 例**全部依赖 Loki（3100）**：
+
+| 类 | 例数 | 失败原因 |
+|---|---|---|
+| `LogLokiIntegrationTest` | 4 | 3 例 `Loki 不可达：null` |
+| `LogIngestIntegrationTest` | 5 | 1 例「期望 2 得到 0」；用例名写明「**推真 Loki** + 游标推进」 |
+| `LogApiIntegrationTest` | 16 | 1 例 `Loki 不可达：null` |
+
+**没有 Loki 就必然红** —— 这不是缺陷，是环境缺依赖（`MEMORY.md` 2.4 与 `ROADMAP` §5.6 早已登记）。
+
+⚠️ 集成分组是**通过基类 `AbstractIntegrationTest` 集中携带** `@Tag("integration")` 的
+（子类自动继承）—— 这个设计是对的，避免每个类各写一遍。
+
+#### ② S3 适配器的**真实端点**集成测试（`@EnabledIfSystemProperty` 默认跳过）
+
+`Nexora_Storage` 的 `S3CompatibleStorageProviderIntegrationTest`（**5 例**）用
+`@EnabledIfSystemProperty(named = "nexora.test.storage.endpoint", matches = ".+")` **默认跳过**
+（避免在没有对象存储的机器上红）—— 于是它**从来没有被执行过**。
+
+本机 MinIO 在 9000 跑着 → 补上四个 `-Dnexora.test.storage.*` 参数后**首次运行：5/5 通过**。
+
+**它验的不是「URL 里有没有签名」**（那证明不了任何事 —— 签名可能算错、
+可能因为 **path-style 只设了一处**而指向错误路径），而是：
+
+1. 预签名上传 URL **真的 PUT 上去**，然后 `stat` 能看见；
+2. 预签名下载 URL **真的 GET 回来**，字节一致；
+3. `stat` 对不存在的 key 返回**空**（不是抛异常）；
+4. `delete` 真的删掉（删完 `stat` 为空）；
+5. **真实分片全流程**：预分配 → 逐片 PUT → `listParts` → `complete`。
+
+→ 已把这条命令补进 `ROADMAP` §5.6，成为**第三条门禁命令**。
+
+#### ⚠️ 本节的结论
+
+「没跑过」本身就是一个缺陷类别 —— 它与「跑了但没断言」不同：
+**用例写得好好的、断言很到位，只是永远不执行**。
+判据很简单：**一条命令如果从没在 CI 或本地跑过，它就不算门禁**。

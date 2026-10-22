@@ -488,6 +488,43 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 ⚠️⚠️ **`-Dnexora.test.excludedGroups=` 那一段不能省**（CI 里同样）：surefire 遇到「同时被
 `groups` 选中、又被 `excludedGroups` 排除」时**排除优先** → 只写 `-Dgroups=integration`
 会跑 **0 个用例**并 **BUILD SUCCESS**。
+
+#### ⚠️⚠️ 第三条命令（2026-10-23 补）：S3 适配器的**真实端点**集成测试
+
+`S3CompatibleStorageProviderIntegrationTest`（M19，5 例）用
+`@EnabledIfSystemProperty(named = "nexora.test.storage.endpoint", matches = ".+")`
+**默认跳过**（避免在没有对象存储的机器上红）：
+
+```bash
+mvn -pl modules/Nexora_Storage test \
+    -Dtest=S3CompatibleStorageProviderIntegrationTest \
+    -Dnexora.test.excludedGroups= \
+    -Dnexora.test.storage.endpoint=http://127.0.0.1:9000 \
+    -Dnexora.test.storage.access-key=minioadmin \
+    -Dnexora.test.storage.secret-key=minioadmin \
+    -Dnexora.test.storage.bucket=nexora-it
+```
+
+**它验什么**：预签名上传 URL **真的 PUT 上去**、预签名下载 **真的 GET 回字节**、
+`stat` 对不存在的 key 返回空（不是抛异常）、`delete` 真的删掉、**真实分片全流程**。
+⚠️ 只断言「URL 里含 `X-Amz-Signature`」证明不了任何事 —— 签名可能算错、
+可能因为 **path-style 只设了一处**而指向错误路径。所以必须真发请求。
+**实测（2026-10-23，MinIO 在 9000）**：**5/5 通过**。
+
+#### ⚠️ 全仓集成组的基线（2026-10-23 首次全跑）
+
+```bash
+mvn test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local
+```
+
+→ **3148 例 / 失败 1 / 错误 4**。剩余 5 例**全部依赖 Loki（3100）**：
+`LogLokiIntegrationTest`(3) / `LogIngestIntegrationTest`(1，用例名写明「推真 Loki」) /
+`LogApiIntegrationTest`(1)。**没有 Loki 就必然红** —— 这不是缺陷，是环境缺依赖。
+
+⚠️⚠️ **为什么必须定期手动跑这一条**：`mvn install` 只跑单元 + 架构，
+**单元 + 架构全绿 ≠ 系统可用**。2026-10-23 首次手动跑就抓到**三个此前几轮自己引入的回归**
+（跨租户判据过窄 / 邀请撤销的 `save` 被误删 / 无 ON 的 JOIN 让校验器抛异常成 500）——
+**三个都是单元测试发现不了的**（要真库、真会话、真请求）。
 **实测（2026-10-21）**：加默认排除后，`.github/workflows/ci.yml` 原来那句
 `./mvnw -B test -Dgroups=integration` 跑出 **0 个用例**、退出码 0 —— 一个典型的假绿。
 → CI 已改为 `-Dgroups=integration -Dnexora.test.excludedGroups=`，并加了一步
