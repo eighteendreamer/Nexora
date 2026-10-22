@@ -509,6 +509,32 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 `\src\main\` → **后端一个文件都没扫到**，而「扫描范围非空」又被前端几千个文件满足
 → 塞了密钥也绿。修法：归一分隔符 + **逐根**断言（后端 >100 且前端 >100），而不是只看总数。
 
+#### 跨租户隔离冒烟（2026-10-22 新增）
+
+`./.workbuddy-ai/e2e/cross_tenant_smoke.py` —— **10 段 / 33 项断言**：
+开一个新租户 → 建第一个账号 → 两边各建数据 → 双向验证「别人的 id 一律 404」。
+
+```bash
+python .workbuddy-ai/e2e/cross_tenant_smoke.py
+python .workbuddy-ai/e2e/cross_tenant_smoke.py --only T3,T6
+```
+
+⚠️ **前置**：需要一个能登录的平台管理员（租户 0）。引导只在「一个用户都没有」时创建它，
+e2e 库里早有用户 → 引导跳过、密码未知。一次性重置（**只对 e2e 库**）：
+
+```sql
+UPDATE core.iam_user
+   SET password_hash = (SELECT password_hash FROM core.iam_user WHERE username='notify'),
+       status='ACTIVE'
+ WHERE username='admin';
+```
+
+⚠️⚠️ **首跑就抓到一个高危越权**：租户 A 的所有者一个请求就把租户 B **停用**了
+（`POST /tenants/{B}/disable` → 200），还能读 B 的配置、写 B 的开关、列出**全部**租户。
+根因不是缺权限点，而是**缺作用域判定**（`tenant:disable` 没回答「管理哪个租户」）。
+已修：`TenantScopeGuard`（平台级 = 会话租户 0 可跨租户；租户级只能碰自己，跨租户 **404**）。
+**任何形如 `/xxx/{tenantId}/...` 的新端点，都必须过这道守卫。**
+
 #### 并发冒烟（2026-10-21 新增）
 
 `./.workbuddy-ai/e2e/concurrency_smoke.py` —— **7 段 / 32 项断言**，验证「两个请求同时到」时防线还在。

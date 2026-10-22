@@ -2471,20 +2471,21 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 | 层 | 数量 | 说明 |
 |---|---|---|
-| 后端单元 + 架构 | **2250**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
+| 后端单元 + 架构 | **2253**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **712**（83 文件） | typecheck 0 error / lint 0 error / format 干净 |
 | 跨模块全链路冒烟 | **154 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
 | 并发冒烟 | **32 项断言 / 7 段** | `.workbuddy-ai/e2e/concurrency_smoke.py`，连跑三遍全绿（见本节之七） |
+| 跨租户隔离冒烟 | **33 项断言 / 10 段** | `.workbuddy-ai/e2e/cross_tenant_smoke.py`，连跑三遍全绿（见本节之八） |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
-⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2250），原因是「数法」而不是「少了几十条」**：
+⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2253），原因是「数法」而不是「少了几十条」**：
 `2265` 那次是 `mvn install`（**不带 `clean`**）后数 `TEST-*.xml`，而 `target/surefire-reports/`
 **会累积历史报告** —— 同一会话里先跑过集成测试（`-Dgroups=integration`），
 那些报告就留在目录里被一起数进去了。
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
-**2250 条 / 217 个测试类 / 0 失败 / 5 跳过**（2026-10-22 13:46 实测；比 10-21 多的 7 条 = 字典项守卫 3 + 权限覆盖守卫 3 + 退款行锁守卫 1）。
+**2253 条 / 218 个测试类 / 0 失败 / 5 跳过**（2026-10-22 14:09 实测；比 10-21 多的 10 条 = 字典项守卫 3 + 权限覆盖守卫 3 + 退款行锁守卫 1 + 租户作用域守卫 3）。
 ⚠️ 这与 `MEMORY.md` 1.2「先怀疑数法」是同一条纪律 —— 这次是**目录累积**这种新形态。
 
 ### 三、本轮（2026-10-20 ~ 21）清掉的缺陷
@@ -2671,3 +2672,64 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 → 被 C5 抓到（「发出邀请 → 201 且带令牌」过了，但接下来两次 accept 都 404）。
 → 教训：`str.replace` 的 `assert 旧串 in 内容` 只证明**存在**，不证明**唯一**；
 批量改文件必须 `assert 内容.count(旧串) == 1`（`MEMORY.md` 六 的补充）。
+
+---
+
+### 八、跨租户隔离冒烟：**A 能停用 B**（2026-10-22 新增）
+
+> 前四条脚本（单模块 / 全链路 / 权限守卫 / 并发）**全部只用一个租户**（`tenant 1`）。
+> 也就是说，这个 SaaS 最重要的那条不变量 ——「A 看不到也动不了 B 的数据」——
+> 从来没有被端到端验证过。而它坏掉时的表现是**最坏的一种**：不报错、不告警，只是悄悄生效。
+
+**脚本**：`.workbuddy-ai/e2e/cross_tenant_smoke.py`（**10 段 / 33 项断言**，连跑三遍全绿）
+**前置**：需要一个能登录的平台管理员（租户 0）。⚠️ 引导只在「系统里一个用户都没有」时创建它，
+而 e2e 库里早有用户 → 引导被跳过、密码未知，因此**一次性重置**（只对 e2e 库）：
+
+```sql
+UPDATE core.iam_user
+   SET password_hash = (SELECT password_hash FROM core.iam_user WHERE username = 'notify'),
+       status = 'ACTIVE'
+ WHERE username = 'admin';
+```
+
+**它验证的十件事**：开租户（M01）→ 在新租户里建第一个 `TENANT_OWNER`（M03 平台级建号）→
+新账号登录且**会话租户就是新租户** → 两边各建自己的数据 →
+**A 读/改 B 的项目与需求 = 404**、**B 读 A 的 = 404** → 列表互不含 →
+**伪造 `X-Tenant-Id` 头无效** → **A 读/写 B 的租户配置与开关 = 404** → 审计互不含。
+
+#### ⚠️⚠️ 抓到的缺陷：M01 的租户管理接口没有「作用域」概念
+
+| 实测 | 结果 |
+|---|---|
+| A（租户 1 的所有者）`GET /api/v1/tenants?page=1&pageSize=5` | **200，列出全部 2 个租户** |
+| A `GET /api/v1/tenants/{B}` | **200，读到 B 的编码 / 名称 / 状态** |
+| A `POST /api/v1/tenants/{B}/disable` | **200 —— B 立刻变成 `DISABLED`** |
+| A `PUT /api/v1/tenants/{B}/settings/{key}` | **200，写进了 B 的配置** |
+| A `GET /api/v1/tenants/{B}/features` | **200，读到 B 的开关** |
+
+**根因不是「缺权限点」**（`tenant:view` / `tenant:setting:update` / `tenant:disable` 都是有的、也是对的）——
+缺的是**作用域判定**：这些权限点**租户所有者都持有**，而路径里的 `{tenantId}`
+被直接当成操作目标，**没有和会话租户比对**。
+> 一句话：`tenant:disable` 这个权限点的语义是「管理租户」，
+> 但它没有回答「管理**哪个**租户」—— 而答案显然是「自己的」。
+
+**处置**：新增 `TenantScopeGuard`（M01 web 层，**一处实现**）：
+
+- **平台级**（会话租户 = `0`）→ 允许跨租户。依据是 O-19 的结论：
+  平台管理员是**归属租户 0 的真实账号**，所以「会话租户是 0」就等价于「平台级调用」，
+  不必再查角色（M01 也不该依赖 M03 的角色模型）；
+- **租户级** → 路径租户必须等于会话租户，否则 **404**（不是 403 —— 403 等于确认「这个 id 存在」）；
+- `GET /tenants` 对租户级调用者**只返回自己那一条**（否则「列出租户」就是一份跨租户名录）。
+
+覆盖 **11 个端点**：`TenantController` 的 `detail` / `update` / `enable` / `disable` / `archive`
+（后三个共用私有 `changeStatus`，守卫只写一次）+ `TenantConfigurationController` 的
+`settings` 4 个 + `features` 3 个。
+守卫单测 `TenantScopeGuardTest`（3 例：平台放行 / 同租户放行 / 跨租户 404）；
+**红验证**：把判定改成恒真 → 跨租户那例立刻红。
+
+#### ⚠️ 两个「测不到」的坑（值得记）
+
+1. **缺 `version` 的 PATCH 会先被 Jakarta Validation 拦成 400** ——
+   400 只证明「请求体不合法」，**证明不了跨租户被挡住**。给 `version: 0` 才真正走到业务层拿到 404。
+2. **企业编码是 `^[a-z][a-z0-9-]{1,31}$`**（小写开头、不许大写）——
+   大写编码会 400，脚本会误以为「建企业失败」。

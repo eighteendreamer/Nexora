@@ -60,6 +60,7 @@ public class TenantConfigurationController {
     @RequiresPermission("tenant:setting:view")
     @GetMapping("/settings")
     public Result<List<ResolvedSettingResponse>> listSettings(@PathVariable long tenantId) {
+        TenantScopeGuard.requireAccessible(tenantId);
         return Result.success(queryService.listSettings(tenantId).stream()
                 .map(ResolvedSettingResponse::from)
                 .toList());
@@ -80,6 +81,7 @@ public class TenantConfigurationController {
             @PathVariable long tenantId,
             @PathVariable String key,
             @Valid @RequestBody PutSettingRequest request) {
+        TenantScopeGuard.requireAccessible(tenantId);
         return Result.success(SettingResponse.from(commandService.putSetting(
                 tenantId,
                 new PutTenantSettingCommand(key, request.value(), request.valueType()),
@@ -98,6 +100,7 @@ public class TenantConfigurationController {
     @DeleteMapping("/settings/{key}")
     public Result<Boolean> deleteSetting(
             @PathVariable long tenantId, @PathVariable String key) {
+        TenantScopeGuard.requireAccessible(tenantId);
         return Result.success(
                 commandService.deleteSetting(tenantId, key, operatorResolver.resolve()));
     }
@@ -114,6 +117,7 @@ public class TenantConfigurationController {
     @GetMapping("/settings/{key}/resolved")
     public Result<ResolvedSettingResponse> resolveSetting(
             @PathVariable long tenantId, @PathVariable String key) {
+        TenantScopeGuard.requireAccessible(tenantId);
         return Result.success(
                 ResolvedSettingResponse.from(queryService.resolveSetting(tenantId, key)));
     }
@@ -130,6 +134,7 @@ public class TenantConfigurationController {
     @RequiresPermission("tenant:feature:view")
     @GetMapping("/features")
     public Result<List<ResolvedFeatureResponse>> listFeatures(@PathVariable long tenantId) {
+        TenantScopeGuard.requireAccessible(tenantId);
         return Result.success(queryService.listFeatures(tenantId).stream()
                 .map(ResolvedFeatureResponse::from)
                 .toList());
@@ -150,6 +155,7 @@ public class TenantConfigurationController {
             @PathVariable long tenantId,
             @PathVariable String featureKey,
             @Valid @RequestBody PutFeatureRequest request) {
+        TenantScopeGuard.requireAccessible(tenantId);
         return Result.success(FeatureResponse.from(commandService.putFeature(
                 tenantId,
                 new PutTenantFeatureCommand(featureKey, request.enabled(), request.config()),
@@ -168,6 +174,7 @@ public class TenantConfigurationController {
     @GetMapping("/features/{featureKey}/resolved")
     public Result<ResolvedFeatureResponse> resolveFeature(
             @PathVariable long tenantId, @PathVariable String featureKey) {
+        TenantScopeGuard.requireAccessible(tenantId);
         return Result.success(
                 ResolvedFeatureResponse.from(queryService.resolveFeature(tenantId, featureKey)));
     }

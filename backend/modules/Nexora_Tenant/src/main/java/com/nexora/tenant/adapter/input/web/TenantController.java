@@ -6,6 +6,7 @@ import com.nexora.core.common.response.PageResult;
 import com.nexora.core.common.response.Result;
 import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.security.RequiresPermission;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.core.tenant.TenantSession;
 import com.nexora.tenant.adapter.input.web.dto.ChangeTenantStatusRequest;
 import com.nexora.tenant.adapter.input.web.dto.CreateTenantRequest;
@@ -101,6 +102,13 @@ public class TenantController {
         TenantStatus statusFilter = (status == null || status.isBlank())
                 ? null
                 : TenantStatus.valueOf(status);
+        // ⚠️ 非平台级调用者**只能看到自己的租户**（`tenant:view` 租户所有者也有）——
+        //    否则「列出租户」就是一份跨租户名录。
+        if (TenantScopeGuard.scopedToOwnTenant()) {
+            Tenant own = queryService.getTenant(TenantContext.requireId());
+            return Result.success(
+                    PageResult.of(List.of(TenantResponse.from(own)), 1, 1, 1));
+        }
         PageSlice<Tenant> slice =
                 queryService.listTenants(statusFilter, keyword, page, pageSize);
 
@@ -120,6 +128,7 @@ public class TenantController {
     @RequiresPermission("tenant:view")
     @GetMapping("/{id}")
     public Result<TenantDetailResponse> detail(@PathVariable long id) {
+        TenantScopeGuard.requireAccessible(id);
         Tenant tenant = queryService.getTenant(id);
         TenantDetailResponse response = new TenantDetailResponse(
                 tenant.getId(),
@@ -149,6 +158,7 @@ public class TenantController {
     @PatchMapping("/{id}")
     public Result<TenantResponse> update(
             @PathVariable long id, @Valid @RequestBody UpdateTenantRequest request) {
+        TenantScopeGuard.requireAccessible(id);
         Tenant tenant = commandService.updateTenant(
                 id,
                 new UpdateTenantCommand(request.name(), request.expiredAt()),
@@ -271,6 +281,9 @@ public class TenantController {
     private Tenant changeStatus(
             long id, ChangeTenantStatusCommand.TenantStatusAction action,
             ChangeTenantStatusRequest request) {
+        // ⚠️ 一处实现：enable / disable / archive 三个端点共用这道判定 ——
+        //    2026-10-22 实测「A 的所有者一个请求把 B 停用」正是缺了它。
+        TenantScopeGuard.requireAccessible(id);
         return commandService.changeStatus(
                 id,
                 new ChangeTenantStatusCommand(action, request.reason(), request.confirmed()),
