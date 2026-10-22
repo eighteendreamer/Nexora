@@ -10,6 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -203,6 +206,51 @@ public class GlobalExceptionHandler {
                 java.util.regex.Pattern.compile("violates unique constraint \"([A-Za-z0-9_]+)\"")
                         .matcher(message);
         return matcher.find() ? matcher.group(1) : null;
+    }
+
+    /**
+     * 请求方法不被该路径支持（例如对只接受 {@code PATCH} 的端点发 {@code GET}）。
+     *
+     * <h2>⚠️ 为什么必须单列（2026-10-22 跨租户矩阵实测）</h2>
+     * <p>Spring 抛的是 {@code HttpRequestMethodNotSupportedException}，它**不是**
+     * {@link NexoraException}，原先落进 {@code Exception} 兜底 → <strong>500</strong>。
+     * 于是「客户端方法写错」被记成了「服务端炸了」：
+     * <ul>
+     *   <li>5xx 告警被这种请求污染，真正的事故淹没在噪声里；</li>
+     *   <li>调用方看到「服务器内部错误」，会去查服务端，而正确动作是<strong>改方法</strong>。</li>
+     * </ul>
+     * <p>语义上这就是 <strong>405</strong>（`Allow` 头由 Spring 自己写）。
+     *
+     * @param ex 异常
+     * @return 405 统一响应
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Result<Void>> handleMethodNotSupported(
+            HttpRequestMethodNotSupportedException ex) {
+        String detail = "该路径不支持 " + ex.getMethod() + " 方法"
+                + (ex.getSupportedHttpMethods() == null
+                        ? ""
+                        : "，支持：" + ex.getSupportedHttpMethods());
+        log.warn("方法不被支持 {}", detail);
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(Result.failure(ErrorCode.METHOD_NOT_ALLOWED, detail));
+    }
+
+    /**
+     * 请求体类型不支持（例如把表单发给只接受 JSON 的端点）。
+     *
+     * <p>同上一类：客户端问题不该是 500，语义是 <strong>415</strong>。
+     *
+     * @param ex 异常
+     * @return 415 统一响应
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<Result<Void>> handleMediaTypeNotSupported(
+            HttpMediaTypeNotSupportedException ex) {
+        String detail = "不支持的请求体类型：" + ex.getContentType();
+        log.warn("请求体类型不支持 {}", detail);
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(Result.failure(ErrorCode.UNSUPPORTED_MEDIA_TYPE, detail));
     }
 
     /** 兜底：未预期异常，必须打印完整堆栈，禁止静默吞掉。 */

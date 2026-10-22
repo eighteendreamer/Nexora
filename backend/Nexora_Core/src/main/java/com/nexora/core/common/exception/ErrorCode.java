@@ -35,6 +35,19 @@ public enum ErrorCode implements NexoraError {
     /** 资源状态冲突。 */
     CONFLICT("CONFLICT", "资源状态冲突", HttpStatus.CONFLICT),
 
+    /**
+     * 该路径不支持这个 HTTP 方法。
+     *
+     * <p>⚠️ 语义是 <strong>405</strong>：客户端把方法写错了，服务端没坏。
+     * 若不单列，Spring 的 {@code HttpRequestMethodNotSupportedException} 会落进
+     * {@code Exception} 兜底变成 <strong>500</strong> —— 5xx 告警被这类请求污染。
+     */
+    METHOD_NOT_ALLOWED("METHOD_NOT_ALLOWED", "该路径不支持此 HTTP 方法", HttpStatus.METHOD_NOT_ALLOWED),
+
+    /** 不支持的请求体类型（语义 <strong>415</strong>，同上：客户端问题不该是 500）。 */
+    UNSUPPORTED_MEDIA_TYPE(
+            "UNSUPPORTED_MEDIA_TYPE", "不支持的请求体类型", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+
     /** 目标模块已被禁用（实施文档 §4.3 热插拔）。 */
     MODULE_DISABLED("MODULE_DISABLED", "目标模块已被禁用", HttpStatus.SERVICE_UNAVAILABLE),
 

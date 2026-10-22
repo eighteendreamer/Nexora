@@ -511,8 +511,9 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 
 #### 跨租户隔离冒烟（2026-10-22 新增）
 
-`./.workbuddy-ai/e2e/cross_tenant_smoke.py` —— **10 段 / 33 项断言**：
-开一个新租户 → 建第一个账号 → 两边各建数据 → 双向验证「别人的 id 一律 404」。
+`./.workbuddy-ai/e2e/cross_tenant_smoke.py` —— **11 段 / 50 项断言**：
+开一个新租户 → 建第一个账号 → 两边各建数据 → 双向验证「别人的 id 一律 404」→
+**跨模块矩阵**（8 个模块各抽一个资源，B 造 A 碰）→ **错误方法必须 405 而不是 500**。
 
 ```bash
 python .workbuddy-ai/e2e/cross_tenant_smoke.py
@@ -534,6 +535,10 @@ UPDATE core.iam_user
 根因不是缺权限点，而是**缺作用域判定**（`tenant:disable` 没回答「管理哪个租户」）。
 已修：`TenantScopeGuard`（平台级 = 会话租户 0 可跨租户；租户级只能碰自己，跨租户 **404**）。
 **任何形如 `/xxx/{tenantId}/...` 的新端点，都必须过这道守卫。**
+⚠️ 矩阵还抓到 **HTTP 方法写错 → 500**（应为 405）：`HttpRequestMethodNotSupportedException`
+不是 `NexoraException`，落进兜底变 500，污染 5xx 告警。已补 405/415 两条处理器。
+⚠️ **500 不等于越权** —— 探针拿 500 时先确认「我调对了没有」，再谈「系统有没有洞」。
+⚠️ M22 的 provider 是**平台级资产**（`tenant_id = 0`），跨租户共享是设计如此（见 O-58）。
 
 #### 并发冒烟（2026-10-21 新增）
 

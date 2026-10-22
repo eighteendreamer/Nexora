@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.nexora.core.common.response.Result;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -113,6 +117,51 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().code()).isEqualTo("BAD_REQUEST");
+    }
+
+    // ── 以下三条：**客户端错误不该是 500**（2026-10-21/22 两轮实测各抓到一处）────────
+
+    @Test
+    void 方法不支持应返回405而不是500() {
+        // 实测现场：GET 一个只有 PATCH 的路径 → 原先落进 Exception 兜底 → 500。
+        // 后果：5xx 告警被「客户端方法写错」污染，而调用方会去查服务端（正确动作是改方法）。
+        ResponseEntity<Result<Void>> response = handler.handleMethodNotSupported(
+                new HttpRequestMethodNotSupportedException("GET"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo("METHOD_NOT_ALLOWED");
+    }
+
+    @Test
+    void 请求体类型不支持应返回415而不是500() {
+        ResponseEntity<Result<Void>> response = handler.handleMediaTypeNotSupported(
+                new HttpMediaTypeNotSupportedException("text/plain"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo("UNSUPPORTED_MEDIA_TYPE");
+    }
+
+    @Test
+    void 唯一约束冲突应返回409且只带约束名不带数据值() {
+        // 实测现场：并发「先查后插」撞 uk_* → 500。PG 的消息里带着
+        // `Key (tenant_id, code)=(1, SECRET-CODE)` —— 那是真实数据，不能进响应。
+        DuplicateKeyException conflict = new DuplicateKeyException(
+                "### Error updating database.",
+                new RuntimeException("ERROR: duplicate key value violates unique constraint "
+                        + "\"uk_sys_dictionary_type\"\n"
+                        + "  详细：Key (tenant_id, code)=(1, SECRET-CODE) already exists."));
+
+        ResponseEntity<Result<Void>> response = handler.handleDuplicateKey(conflict);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo("CONFLICT");
+        assertThat(response.getBody().message()).contains("uk_sys_dictionary_type");
+        assertThat(response.getBody().message())
+                .as("约束名之外的值一律不出现 —— 那是真实数据")
+                .doesNotContain("SECRET-CODE");
     }
 
     /** 用于断言的现状快照（与 M08 的冲突快照同构）。 */

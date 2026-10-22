@@ -2471,21 +2471,21 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 | 层 | 数量 | 说明 |
 |---|---|---|
-| 后端单元 + 架构 | **2253**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
+| 后端单元 + 架构 | **2256**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **712**（83 文件） | typecheck 0 error / lint 0 error / format 干净 |
 | 跨模块全链路冒烟 | **154 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
 | 并发冒烟 | **32 项断言 / 7 段** | `.workbuddy-ai/e2e/concurrency_smoke.py`，连跑三遍全绿（见本节之七） |
-| 跨租户隔离冒烟 | **33 项断言 / 10 段** | `.workbuddy-ai/e2e/cross_tenant_smoke.py`，连跑三遍全绿（见本节之八） |
+| 跨租户隔离冒烟 | **50 项断言 / 11 段** | `.workbuddy-ai/e2e/cross_tenant_smoke.py`，含**跨模块矩阵**，连跑三遍全绿（见本节之八/九） |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
-⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2253），原因是「数法」而不是「少了几十条」**：
+⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2256），原因是「数法」而不是「少了几十条」**：
 `2265` 那次是 `mvn install`（**不带 `clean`**）后数 `TEST-*.xml`，而 `target/surefire-reports/`
 **会累积历史报告** —— 同一会话里先跑过集成测试（`-Dgroups=integration`），
 那些报告就留在目录里被一起数进去了。
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
-**2253 条 / 218 个测试类 / 0 失败 / 5 跳过**（2026-10-22 14:09 实测；比 10-21 多的 10 条 = 字典项守卫 3 + 权限覆盖守卫 3 + 退款行锁守卫 1 + 租户作用域守卫 3）。
+**2256 条 / 218 个测试类 / 0 失败 / 5 跳过**（2026-10-22 14:35 实测；比 10-21 多的 13 条 = 字典项守卫 3 + 权限覆盖守卫 3 + 退款行锁守卫 1 + 租户作用域守卫 3 + 异常处理器 3）。
 ⚠️ 这与 `MEMORY.md` 1.2「先怀疑数法」是同一条纪律 —— 这次是**目录累积**这种新形态。
 
 ### 三、本轮（2026-10-20 ~ 21）清掉的缺陷
@@ -2733,3 +2733,51 @@ UPDATE core.iam_user
    400 只证明「请求体不合法」，**证明不了跨租户被挡住**。给 `version: 0` 才真正走到业务层拿到 404。
 2. **企业编码是 `^[a-z][a-z0-9-]{1,31}$`**（小写开头、不许大写）——
    大写编码会 400，脚本会误以为「建企业失败」。
+
+---
+
+### 九、跨模块隔离**矩阵**：M01 的越权是一类，不是一处（2026-10-22 新增）
+
+> 上一节只测了 M01。而「路径里的 id 不按租户过滤」是**一类**缺陷 ——
+> 只测一处会给人「隔离已验证」的错觉。这一节把它做成矩阵：**每个模块抽一个资源，
+> 用 B 的 token 造，用 A 的 token 去碰**。
+
+**脚本**：`.workbuddy-ai/e2e/cross_tenant_smoke.py` 的 `T4b` / `T4c`（整条脚本 **11 段 / 50 项断言**）
+
+| 模块 | B 造的资源 | A 的探针 | 结果 |
+|---|---|---|---|
+| M04 系统 | 自定义字段 | `PATCH /system/custom-fields/{id}` | **404** ✅ |
+| M10 服务器 | 服务器 + 凭据 | `GET /servers/{id}` | **404** ✅ |
+| M14 CI | 仓库 | `PATCH /ci/repositories/{id}`（无 GET-by-id，用改） | **404** ✅ |
+| M15 部署 | 环境 | `PATCH /deployment/environments/{id}` | **404** ✅ |
+| M17 数据库 | 连接 | `POST /database/query`（**拿它查库**） | **404** ✅ |
+| M13 日志 | 日志源 | `PATCH /log/sources/{id}` | **404** ✅ |
+| M19 存储 | 预分配的对象 key | `GET /storage/objects/download-url?key=…` | **404** ✅ |
+| M22 AI | provider | `GET /ai/providers`（看 A 能否看到 B 的） | **200 —— 能看到** ⚠️ 设计如此 |
+
+#### ⚠️ 抓到的缺陷：**HTTP 方法写错 → 500**
+
+矩阵第一版用了 `GET /ci/repositories/{id}`，而该路径只有 `PATCH`/`DELETE` —— 返回的是
+**500 INTERNAL_ERROR**，日志里是 `HttpRequestMethodNotSupportedException`。
+
+- **根因**：它**不是** `NexoraException`，落进 `Exception` 兜底 → 500。
+- **为什么这算缺陷**（不只是状态码不好看）：
+  ① 5xx 告警被「客户端方法写错」污染，真正的事故淹没在噪声里；
+  ② 调用方看到「服务器内部错误」会去查服务端，而**正确动作是改方法**。
+- **处置**：`GlobalExceptionHandler` 补两条 —— `HttpRequestMethodNotSupportedException → 405`、
+  `HttpMediaTypeNotSupportedException → 415`（`ErrorCode` 补 `METHOD_NOT_ALLOWED` / `UNSUPPORTED_MEDIA_TYPE`）。
+  断言写进 `T4c`：`GET /ci/repositories/1` → **405 `METHOD_NOT_ALLOWED`**。
+
+> ⚠️ **同一个坑在本轮出现两次**：我先按「应该有 GET」写探针，两次拿到 500 都以为是跨租户泄漏。
+> **500 不等于越权** —— 它只说明「这个请求把服务端弄炸了」。
+> 判据必须落到**具体状态码 + 错误码**，否则会把「我调错了」当成「系统有洞」。
+
+#### ⚠️ M22 的「共享」不是漏了隔离，是**设计取舍**（登记 O-58）
+
+`platform.ai_provider` 是**平台级资产**（`tenant_id = 0`，库里有 `ck_ai_provider_platform` 钉住），
+设计原话是「租户看到的是『平台配了哪些模型』」。所以脚本**反过来断言**：A 也能看到 B 建的那条 ——
+把设计口径钉在脚本里，避免下一个人误以为漏了隔离。
+
+⚠️ 但这意味着：**任何持有 `ai:manage` 的租户所有者都能改全平台的模型端点**
+（设计文档自己写了「换 `base_url` = 把所有租户的数据导到另一个地址」）。
+这不是实现 bug，是**权限点归属**的取舍 → **O-58**，三条备选见 `OPEN-DECISIONS.md`，本轮未改。
