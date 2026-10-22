@@ -2471,22 +2471,22 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 | 层 | 数量 | 说明 |
 |---|---|---|
-| 后端单元 + 架构 | **2257**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
+| 后端单元 + 架构 | **2259**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **716**（84 文件） | typecheck 0 error / lint 0 error / format 干净；含**路径一致性**守卫（见本节之十） |
 | 跨模块全链路冒烟 | **156 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
 | 并发冒烟 | **32 项断言 / 7 段** | `.workbuddy-ai/e2e/concurrency_smoke.py`，连跑三遍全绿（见本节之七） |
 | 跨租户隔离冒烟 | **50 项断言 / 11 段** | `.workbuddy-ai/e2e/cross_tenant_smoke.py`，含**跨模块矩阵**，连跑三遍全绿（见本节之八/九） |
-| 告警流水线冒烟 | **17 项断言 / 7 段** | `.workbuddy-ai/e2e/monitor_alert_smoke.py`，**等两轮调度**（约 90–200 秒），见本节之十一 |
+| 告警流水线冒烟 | **22 项断言 / 8 段** | `.workbuddy-ai/e2e/monitor_alert_smoke.py`，**等两轮调度**，含**通知链路**（模板→工作流→收件人→站内信），见本节之十一/十二 |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
-⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2257），原因是「数法」而不是「少了几十条」**：
+⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2259），原因是「数法」而不是「少了几十条」**：
 `2265` 那次是 `mvn install`（**不带 `clean`**）后数 `TEST-*.xml`，而 `target/surefire-reports/`
 **会累积历史报告** —— 同一会话里先跑过集成测试（`-Dgroups=integration`），
 那些报告就留在目录里被一起数进去了。
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
-**2257 条 / 218 个测试类 / 0 失败 / 5 跳过**（2026-10-22 15:21 实测；比 10-21 多的 14 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 3 + 异常处理器 3 + 告警规则装箱 1）。
+**2259 条 / 219 个测试类 / 0 失败 / 5 跳过**（2026-10-22 19:48 实测；比 10-21 多的 16 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 3 + 异常处理器 3 + 告警规则装箱 1 + 后台操作人 2）。
 ⚠️ 这与 `MEMORY.md` 1.2「先怀疑数法」是同一条纪律 —— 这次是**目录累积**这种新形态。
 
 ### 三、本轮（2026-10-20 ~ 21）清掉的缺陷
@@ -2870,3 +2870,69 @@ UPDATE core.iam_user
 
 → 该路径由**单元测试**覆盖（`AlertRuleEvaluator` 的 `FIRING + NOT_SATISFIED → RESOLVED`，含 4 条非法边不可达）；
 → 脚本里改为断言**防线本身**（`TARGET_BLOCKED`），并把这个环境限制写在段注释里 —— **不假装测过**。
+
+---
+
+### 十二、事件驱动通知：**配了也发不出去**（2026-10-22 新增）
+
+> `NotificationFacade.sendByEvent(eventCode, variables)` 是所有模块「出事通知人」的**唯一出口**：
+> M12 告警、M14 CI 失败、M15 发布失败都调它。而它的机制（事件码 → 工作流 → 模板 → 渠道 → 收件人）
+> **从来没有被验证过** —— 因为没有任何 HTTP 入口能触发它。
+
+**验证方式**：把告警脚本的 S2b 段改成「先配模板 + 工作流（带收件人）」，再跑一遍完整告警链路。
+**结果**：配好之后**依然收不到** → 顺着查，挖出两个实现缺陷。
+
+#### ⚠️⚠️ 缺陷 1：工作流**根本没有收件人字段**
+
+`sendByEvent` 的判定是：工作流不存在 → `noWorkflow`；停用 → `disabled`；
+**启用但没配收件人 → `recipientsMissing`（明确拒绝，不静默跳过）**。
+
+而收件人配不上：
+
+| 层 | 有没有收件人 |
+|---|---|
+| `UpsertWorkflowRequest`（DTO） | **没有** |
+| `UpsertWorkflowCommand`（命令） | **没有** |
+| `NotificationCommandService.upsertWorkflow` | **没调** `updateRecipients` |
+| `NotificationWorkflow.updateRecipients`（领域） | 有，但**零调用方**（只有单测调） |
+| `NotificationWorkflowResponse`（响应） | **没有**（配了也读不回来） |
+
+→ 于是每条工作流都恒为「启用但没配收件人」→ `recipientsMissing` → **静默不发**。
+这正是 `MEMORY.md` 2.19 那类「**交付了但不可用**」：领域能力齐了，入口没接。
+
+**修**：三层都补 `recipientUserIds`（`null` = 不改、空列表 = 清空、重复 id 去重），
+服务在 create/update 后调 `updateRecipients`；响应把收件人读回来。
+
+#### ⚠️⚠️ 缺陷 2：后台线程里 `resolve()` 直接抛异常，**把整个求值循环打断**
+
+补上收件人后**仍然**收不到。查库：告警 `state = FIRING` 但 `notified_at` **为空**，
+而日志里没有任何 M12 的 WARN —— 只有一个：
+
+```
+ERROR o.s.s.s.TaskUtils$LoggingErrorHandler - Unexpected error occurred in scheduled task
+cn.dev33.satoken.exception.SaTokenContextException: SaTokenContext 上下文尚未初始化
+  at ... CurrentOperatorResolver.resolve(CurrentOperatorResolver.java:38)
+  at ... NotificationFacadeImpl.sendByEvent(NotificationFacadeImpl.java:94)
+  at ... AlertEvaluationService.notify(AlertEvaluationService.java:243)
+```
+
+- **根因**：Sa-Token 的上下文**依附于请求**。在 `@Scheduled` 线程里调 `StpUtil` 不返回 `null`，
+  而是**抛** `SaTokenContextException`。`CurrentOperatorResolver.resolve()` 没有判这一层。
+- **后果**比「通知没发出去」更重：异常从 `notify()` 冒出去（它只 catch 领域/DB 两类），
+  **整个 `evaluateAll()` 循环被打断** —— 同一轮里后面的规则全部不评。
+  而且**下一轮也不会补发**：状态已经是 FIRING，不再产生 `PENDING → FIRING` 的转换（`firesOn` 只认这一条边）。
+- **修**：`resolve()` / `userId()` 先判「当前线程有没有请求上下文」，
+  没有就返回 `anonymous` / 空。⚠️ 判据用**事实**（有没有请求）而不是 `catch` Sa-Token 的异常 ——
+  后者会连带吞掉「请求里 token 解析失败」这类真问题（那本该是 401）。
+- **守卫**：`CurrentOperatorResolverBackgroundTest`（2 例：无请求 → `anonymous` / 空）。
+  顺带记一条：**单测里塞 `ServletRequestAttributes` 并不会初始化 Sa-Token 的上下文**，
+  那样测出来的是脚手架假象 —— 已从测试里删掉并注明。
+
+#### 验证
+
+`monitor_alert_smoke.py` **22/22**（7 → 8 段）：模板 → 工作流（带收件人）→ 告警 `PENDING` → `FIRING`
+→ **站内信到达** → 变量已渲染（不残留 `${`）。回归：全链路 156、并发 32、跨租户 50 全绿。
+
+> ⚠️ 这两个缺陷**任何一个单测都发现不了**：第一个是「入口没接」（领域测试全绿），
+> 第二个是「线程模型」（单测在测试线程里跑，没有请求上下文的问题只在真调度里暴露）。
+> 只有**把整条链在真实调度里跑一遍**才会现形 —— 这正是这一轮的价值。

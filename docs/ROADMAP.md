@@ -522,7 +522,12 @@ python .workbuddy-ai/e2e/monitor_alert_smoke.py --only S1,S2
 把等待换成直调 `evaluateAll()` 就测不到「调度器有没有接上」—— 而这条链断掉时
 求值器全绿、探测结果也在库里，**只是告警永远不出现**。
 ⚠️ 状态机是**两步**：`OK → PENDING → FIRING`，即使 `consecutiveBreaches=1` 也要走两轮调度。
-⚠️ **告警开箱即用不通知任何人**（未配工作流）→ 已登记 **O-59**，脚本 S4 故意断言「现在不发」。
+⚠️ **告警开箱即用不通知任何人**（未配工作流）→ 见 **O-59**。
+⚠️⚠️ 2026-10-22 已修掉背后两个实现缺陷：**工作流没有收件人字段**（`updateRecipients` 零调用方）+
+**后台线程里 `resolve()` 抛 `SaTokenContextException` 把求值循环打断**。
+现在脚本 S2b 会配好模板+工作流（带收件人），S4 断言**站内信真的到达且变量已渲染**。
+⚠️ **凡是「后台线程调 `CurrentOperatorResolver`」的地方都要记住这一条**：
+Sa-Token 在没有请求的线程里**抛异常**（不是返回 null）。
 ⚠️ 恢复路径（`FIRING → RESOLVED`）需要一次**成功**的探测，而 `OutboundAddressPolicy`
 拒绝所有环回/私网地址（本沙箱连公网都被解析到内网）→ **端到端测不了**，由单测覆盖；
 脚本改断言防线本身（`TARGET_BLOCKED`），**不假装测过**。

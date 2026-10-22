@@ -235,6 +235,16 @@ public class NotificationCommandService {
             saved = update(workflow);
             action = "update";
         }
+        // ⚠️⚠️ **收件人必须能从这里配**（2026-10-22 实测的缺口）：
+        //    领域层早就有了 `updateRecipients`，但**没有任何调用方** ——
+        //    API 的请求体里也没有这个字段。于是工作流建出来永远是「启用但没配收件人」，
+        //    而 `sendByEvent` 对这种情况是**明确拒绝**的（`recipientsMissing`）→
+        //    M12 告警 / M14 CI 失败 / M15 发布失败的通知**全部发不出去**，且不报错。
+        //    ⚠️ `null` = 不改（PATCH 语义）；空列表 = 清空。
+        if (command.recipientUserIds() != null) {
+            saved.updateRecipients(command.recipientUserIds(), operator, now);
+            saved = update(saved);
+        }
         // ⚠️ enabled 只在**更新**时生效 —— 新建的工作流恒为启用
         //    （与 Provider 同一条约定：新建时忽略 enabled）
         if ("update".equals(action) && command.enabled() != null) {

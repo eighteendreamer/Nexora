@@ -35,8 +35,37 @@ public class CurrentOperatorResolver {
      * @return 登录用户标识；未登录时返回 {@link #ANONYMOUS}
      */
     public String resolve() {
+        if (!inRequestThread()) {
+            return ANONYMOUS;
+        }
         Object loginId = StpUtil.getLoginIdDefaultNull();
         return loginId == null ? ANONYMOUS : String.valueOf(loginId);
+    }
+
+    /**
+     * 当前线程是否处在一次 HTTP 请求里。
+     *
+     * <h2>⚠️⚠️ 为什么必须判（2026-10-22 告警通知实测）</h2>
+     * <p>Sa-Token 的上下文<strong>依附于请求</strong>。在<strong>没有请求</strong>的线程里
+     * （{@code @Scheduled} 定时任务、异步执行器）调 {@code StpUtil} 不会返回 {@code null}，
+     * 而是抛 <strong>{@code SaTokenContextException: SaTokenContext 上下文尚未初始化</strong>。
+     *
+     * <p>实测现场：M12 的告警评估在定时任务里走到「该发通知了」→
+     * {@code NotificationFacadeImpl.sendByEvent} → {@code resolve()} → 抛异常 →
+     * <strong>整个求值循环被打断</strong>（Spring 的调度器记一条 ERROR 后继续下一轮），
+     * 于是「告警触发了但没人收到通知」，且<strong>下一轮也不会补发</strong>
+     * （状态已经是 FIRING，不再产生 {@code PENDING → FIRING} 的转换）。
+     *
+     * <p>⚠️ 判据用「有没有请求上下文」而不是「catch 住 Sa-Token 的异常」：
+     * 前者是<strong>事实</strong>（这个线程本来就没有请求），后者会连带吞掉
+     * 「请求里 token 解析失败」这类<strong>真问题</strong>（那本该是 401）。
+     *
+     * @return {@code true} = 当前线程在处理一次 HTTP 请求
+     */
+    private static boolean inRequestThread() {
+        return org.springframework.web.context.request.RequestContextHolder
+                        .getRequestAttributes()
+                != null;
     }
 
     /**
@@ -60,6 +89,11 @@ public class CurrentOperatorResolver {
      * @return 账号 id；未登录或登录 id 不是数值时返回空
      */
     public OptionalLong userId() {
+        if (!inRequestThread()) {
+            // ⚠️ 同 {@link #resolve()}：后台线程没有请求上下文，直接判「没有当前用户」，
+            //    而不是让 Sa-Token 抛 SaTokenContextException 把调用方打断。
+            return OptionalLong.empty();
+        }
         Object loginId = StpUtil.getLoginIdDefaultNull();
         if (loginId == null) {
             return OptionalLong.empty();

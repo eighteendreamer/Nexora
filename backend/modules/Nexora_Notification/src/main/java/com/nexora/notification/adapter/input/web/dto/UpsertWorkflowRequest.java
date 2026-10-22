@@ -18,5 +18,18 @@ public record UpsertWorkflowRequest(
         @NotEmpty(message = "工作流至少要有一个渠道") List<String> channels,
         /** ⚠️ 是否启用；{@code null} = **不改**（新建时忽略）。 */
         Boolean enabled,
+        /**
+         * 收件人账号 id（{@code null} = **不改**；空列表 = 清空）。
+         *
+         * <p>⚠️⚠️ 这个字段曾经**根本不存在**（2026-10-22 告警流水线实测）：
+         * 工作流能在 API 里建出来，但没有任何办法配置收件人 ——
+         * 而 {@code sendByEvent} 对「启用但没配收件人」是**明确拒绝**的
+         * （`recipientsMissing`，不静默跳过）。结果就是
+         * <strong>M12 告警 / M14 CI 失败 / M15 发布失败的通知全部发不出去</strong>，
+         * 而且不报错 —— 只有看日志里的 WARN 才会发现。
+         *
+         * <p>⚠️ 重复的 id 会被去重（重复会让同一个人收到两条）。
+         */
+        List<Long> recipientUserIds,
         Long version) {
 }

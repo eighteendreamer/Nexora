@@ -24,5 +24,7 @@ public record UpsertWorkflowCommand(
         TemplateCode templateCode,
         List<String> channels,
         Boolean enabled,
+        /** 收件人账号 id；{@code null} = 不改，空列表 = 清空。 */
+        List<Long> recipientUserIds,
         Long version) {
 }

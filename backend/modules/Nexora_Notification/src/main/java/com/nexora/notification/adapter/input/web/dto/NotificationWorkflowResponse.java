@@ -22,6 +22,13 @@ public record NotificationWorkflowResponse(
         String eventCode,
         String templateCode,
         List<String> channels,
+        /**
+         * 收件人账号 id。
+         *
+         * <p>⚠️ 这个字段原先**没有**（2026-10-22）：能配、能存，但**读不回来** ——
+         * 前端没法显示「谁收这条通知」，排查时也只能去翻库。
+         */
+        List<Long> recipientUserIds,
         boolean enabled,
         long version,
         Instant createdAt,
@@ -39,6 +46,7 @@ public record NotificationWorkflowResponse(
                 workflow.eventCode().value(),
                 workflow.templateCode().value(),
                 workflow.channels().stream().map(NotificationChannel::name).toList(),
+                workflow.recipientUserIds(),
                 workflow.enabled(),
                 workflow.version(),
                 workflow.createdAt(),
