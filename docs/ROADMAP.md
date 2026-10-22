@@ -511,7 +511,7 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 
 #### 并发冒烟（2026-10-21 新增）
 
-`./.workbuddy-ai/e2e/concurrency_smoke.py` —— **6 段 / 27 项断言**，验证「两个请求同时到」时防线还在。
+`./.workbuddy-ai/e2e/concurrency_smoke.py` —— **7 段 / 32 项断言**，验证「两个请求同时到」时防线还在。
 
 ```bash
 python .workbuddy-ai/e2e/concurrency_smoke.py          # 全跑
@@ -525,6 +525,9 @@ python .workbuddy-ai/e2e/concurrency_smoke.py --only C4,C5
 
 ⚠️ 首次运行就抓到三个真缺陷：撞唯一索引 → 500（M11 发现轮次、M04 字典类型）、
 同一邀请令牌并发接受 → **两个 200**。已修（全局 `DuplicateKeyException → 409` + 邀请的条件更新）。
+⚠️⚠️ **C7 是唯一「钱」的场景**：同一笔支付并发两笔退款，实测在 9900 的支付上退出了 **11882**（120%）——
+check-then-act 的「已占用」是读出来的，不加锁两个请求都读到旧值。已修为 `SELECT … FOR UPDATE` 锁支付行。
+**新增「累计类校验」（退款 / 额度 / 配额）时，必须先在这里加一段。**
 ⚠️ **必跑场景**：新增「先查后插」或「状态只能前进一次」的写操作时，先在这里加一段再改代码。
 
 #### 权限点覆盖面的静态守卫（2026-10-21 新增）

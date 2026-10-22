@@ -73,7 +73,10 @@ public class RefundCommandService {
         if (amountMinor == null) {
             throw new NexoraException(ErrorCode.BAD_REQUEST, "必须指定退款金额（amountMinor）");
         }
-        Payment payment = paymentStore.findById(tenantId, paymentId).orElseThrow(
+        // ⚠️⚠️ 必须是**带锁的读**：下面这句 `sumReservedByPayment` 是 check-then-act 里的「读」，
+        //    不加锁时两个并发退款都读到同一个旧值 → 都能通过校验 → 实测 9900 的支付退出了 11882。
+        //    锁加在**支付**这一行（被累计的对象），并且与读累计值在**同一事务**里。
+        Payment payment = paymentStore.lockById(tenantId, paymentId).orElseThrow(
                 () -> new NexoraException(
                         BillingErrorCode.BILLING_PAYMENT_NOT_FOUND, "支付记录不存在"));
         long alreadyRefunded = refundStore.sumReservedByPayment(tenantId, paymentId);

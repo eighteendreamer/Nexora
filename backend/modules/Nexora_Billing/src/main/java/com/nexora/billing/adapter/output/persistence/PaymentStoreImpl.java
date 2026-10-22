@@ -59,6 +59,18 @@ public class PaymentStoreImpl implements PaymentStore {
     }
 
     @Override
+    public Optional<Payment> lockById(long tenantId, long id) {
+        // ⚠️ `forUpdate()` 与 M06 的 `countActiveOwnersForUpdate` 同一手法：
+        //    把「读 → 校验 → 写」串行化在**被累计的那一行**上。
+        QueryWrapper query = QueryWrapper.create()
+                .from(BILLING_PAYMENT_ENTITY)
+                .where(BILLING_PAYMENT_ENTITY.ID.eq(id))
+                .and(BILLING_PAYMENT_ENTITY.TENANT_ID.eq(tenantId))
+                .forUpdate();
+        return Optional.ofNullable(mapper.selectOneByQuery(query)).map(this::toDomain);
+    }
+
+    @Override
     public List<Payment> findByInvoice(long tenantId, long invoiceId) {
         QueryWrapper query = QueryWrapper.create()
                 .from(BILLING_PAYMENT_ENTITY)
