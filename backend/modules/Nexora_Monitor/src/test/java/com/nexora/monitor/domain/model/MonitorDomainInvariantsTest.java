@@ -9,6 +9,8 @@ import com.nexora.monitor.domain.service.MetricCatalog;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import com.nexora.monitor.domain.model.AlertRule;
+import com.nexora.monitor.domain.model.AlertSeverity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,35 @@ class MonitorDomainInvariantsTest {
 
     private static final Instant NOW = Instant.parse("2026-10-11T04:05:00Z");
     private static final String OPERATOR = "tester";
+
+    @Nested
+    @DisplayName("AlertRule：PROBE 规则缺 probeId")
+    class AlertRuleProbeBinding {
+
+        @Test
+        @DisplayName("⚠️ probeId 为 null → 领域错误（400），**不是** NPE（500）")
+        void probeRuleWithoutProbeIdIsRejected() {
+            // 2026-10-22 实测：构造器参数曾是**原始类型 long**，
+            // 应用层传 null 时在**调用点**就拆箱 NPE 了 → 500，
+            // 而「PROBE 规则必须绑定探测项」这条不变式（applyConditions 的 probeShaped）
+            // 根本没机会执行。改成装箱 Long 之后，null 能进到领域层被拒。
+            assertThatThrownBy(
+                            () ->
+                                    new AlertRule(
+                                            1L,
+                                            "无探测项的规则",
+                                            (Long) null,
+                                            1,
+                                            AlertSeverity.CRITICAL,
+                                            0,
+                                            List.of("INBOX"),
+                                            "tester",
+                                            Instant.now()))
+                    .as("可空的东西必须装箱：原始类型会把「缺参数」变成 500")
+                    .isInstanceOf(com.nexora.core.common.exception.NexoraException.class)
+                    .hasMessageContaining("不匹配");
+        }
+    }
 
     @Nested
     @DisplayName("Probe（用例 331–335）")

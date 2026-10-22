@@ -160,7 +160,11 @@ public class AlertRule {
     public AlertRule(
             long tenantId,
             String name,
-            long probeId,
+            // ⚠️⚠️ 必须是**装箱** `Long`（2026-10-22 实测）：写成 `long` 时，
+            //    调用方传 null 会在**调用点**抛 NPE → 500，
+            //    而「PROBE 规则必须绑定探测项」这条不变式在 `applyConditions` 里**根本没机会执行**。
+            //    装箱之后 null 能传进去，由领域层抛 MONITOR_RULE_SOURCE_MISMATCH（**400**）。
+            Long probeId,
             int consecutiveBreaches,
             AlertSeverity severity,
             int silenceMinutes,

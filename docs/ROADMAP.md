@@ -509,6 +509,24 @@ M21 Billing、M22 AI、M23 Plugin。**建议最后做**（原文即 P3）。
 `\src\main\` → **后端一个文件都没扫到**，而「扫描范围非空」又被前端几千个文件满足
 → 塞了密钥也绿。修法：归一分隔符 + **逐根**断言（后端 >100 且前端 >100），而不是只看总数。
 
+#### 告警流水线冒烟（2026-10-22 新增）
+
+`./.workbuddy-ai/e2e/monitor_alert_smoke.py` —— **7 段 / 17 项断言**，约 90–200 秒。
+
+```bash
+python .workbuddy-ai/e2e/monitor_alert_smoke.py
+python .workbuddy-ai/e2e/monitor_alert_smoke.py --only S1,S2
+```
+
+⚠️ **慢是刻意的**：M12 的告警**只有定时任务**（60 秒一轮、`initialDelay` 90 秒），
+把等待换成直调 `evaluateAll()` 就测不到「调度器有没有接上」—— 而这条链断掉时
+求值器全绿、探测结果也在库里，**只是告警永远不出现**。
+⚠️ 状态机是**两步**：`OK → PENDING → FIRING`，即使 `consecutiveBreaches=1` 也要走两轮调度。
+⚠️ **告警开箱即用不通知任何人**（未配工作流）→ 已登记 **O-59**，脚本 S4 故意断言「现在不发」。
+⚠️ 恢复路径（`FIRING → RESOLVED`）需要一次**成功**的探测，而 `OutboundAddressPolicy`
+拒绝所有环回/私网地址（本沙箱连公网都被解析到内网）→ **端到端测不了**，由单测覆盖；
+脚本改断言防线本身（`TARGET_BLOCKED`），**不假装测过**。
+
 #### 前端 → 后端 路径守卫（2026-10-22 新增）
 
 `frontend/src/guard/api-path-parity.test.ts`（**4 例**，纯文本比对，不启后端）：
