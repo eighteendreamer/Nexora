@@ -125,6 +125,13 @@ class ReadOnlySqlValidatorAdversarialTest {
                 Arguments.of("列名里含 nextval 字样", "SELECT nextval_count FROM t"),
                 Arguments.of("子查询", "SELECT * FROM t WHERE id IN (SELECT id FROM u)"),
                 Arguments.of("JOIN 条件", "SELECT * FROM t JOIN u ON t.id = u.id WHERE t.a > 1"),
+                // ⚠️⚠️ 无 ON 的 JOIN：2026-10-23 实测 `Join#getOnExpression()` 会抛
+                //    IndexOutOfBoundsException（它内部取 onExpressions.get(0)，列表为空）→
+                //    异常冒到控制器成 **500**，而这是**完全合法**的只读查询。
+                //    「不得误伤」这一组的存在意义就是抓这类实现崩溃。
+                Arguments.of("CROSS JOIN（无 ON）", "SELECT * FROM t CROSS JOIN u"),
+                Arguments.of("JOIN USING（无 ON）", "SELECT * FROM t JOIN u USING (id)"),
+                Arguments.of("逗号连接（无 ON）", "SELECT * FROM t, u WHERE t.id = u.id"),
                 Arguments.of("HAVING", "SELECT a FROM t GROUP BY a HAVING count(*) > 1"),
                 Arguments.of("ORDER BY 表达式", "SELECT a FROM t ORDER BY lower(a)"),
                 Arguments.of("WITH 只读 CTE", "WITH x AS (SELECT 1 AS a) SELECT * FROM x"),

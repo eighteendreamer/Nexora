@@ -80,6 +80,24 @@ public final class IamPermissionCatalog {
                             "iam:platform:manage",
                             "平台级：在指定租户内创建账号（跨租户高危操作）",
                             true),
+                    // ── M01 Nexora_Tenant：**跨租户**的租户管理 ──────────────
+                    //
+                    // ⚠️⚠️ 为什么必须有这一条（2026-10-23 回归修复）：
+                    //   M01 的 `TenantScopeGuard` 要判「当前会话是不是平台级」。
+                    //   原先只认「会话租户 = 0」，但会话里**只存了租户、没存角色**
+                    //   （`TenantSession` 只写 `nexora.iam.tenantId`）——
+                    //   于是「持有 PLATFORM_ADMIN 且归属非 0 租户」的会话被误判为租户级，
+                    //   平台管理员读不到自己租户的详情（`TenantApiIntegrationTest` 报 404）。
+                    //
+                    //   判据改为「会话租户 = 0 **或** 持有本权限点」。
+                    //   ⚠️ 与 `iam:platform:manage` 同款：**只有 PLATFORM_ADMIN 持有**
+                    //   （它按 `tenant:` 前缀拿到全部 tenant:*），
+                    //   而租户所有者不会拿到 —— 否则等于把跨租户能力发给了每个租户。
+                    new PermissionPoint(
+                            "tenant:platform:manage",
+                            "平台级：跨租户管理租户（读/改/启停/归档任意租户）",
+                            true),
+
                     // ── M11 Nexora_Resource（资源发现）─────────────────────
                     //
                     // ⚠️⚠️ 为什么**必须**在这里列一遍（而不是靠自动扫描）：

@@ -30,6 +30,13 @@ class TenantScopeGuardTest {
     private static final long TENANT_A = 1L;
     private static final long TENANT_B = 2L;
 
+    /** 会话是否持有平台级权限点（由用例按需切换）。 */
+    private boolean platformPermissionGranted;
+
+    /** 守卫（注入一个可切换的权限检查桩）。 */
+    private final TenantScopeGuard guard = new TenantScopeGuard(
+            permission -> platformPermissionGranted);
+
     @AfterEach
     void clearContext() {
         TenantContext.clear();
@@ -40,10 +47,10 @@ class TenantScopeGuardTest {
     void 平台级可跨租户() {
         TenantContext.set(String.valueOf(PLATFORM));
 
-        TenantScopeGuard.requireAccessible(TENANT_B);
+        guard.requireAccessible(TENANT_B);
 
-        assertThat(TenantScopeGuard.isPlatform()).isTrue();
-        assertThat(TenantScopeGuard.scopedToOwnTenant()).isFalse();
+        assertThat(guard.isPlatform()).isTrue();
+        assertThat(guard.scopedToOwnTenant()).isFalse();
     }
 
     @Test
@@ -51,10 +58,10 @@ class TenantScopeGuardTest {
     void 租户级同租户放行() {
         TenantContext.set(String.valueOf(TENANT_A));
 
-        TenantScopeGuard.requireAccessible(TENANT_A);
+        guard.requireAccessible(TENANT_A);
 
-        assertThat(TenantScopeGuard.isPlatform()).isFalse();
-        assertThat(TenantScopeGuard.scopedToOwnTenant()).isTrue();
+        assertThat(guard.isPlatform()).isFalse();
+        assertThat(guard.scopedToOwnTenant()).isTrue();
     }
 
     @Test
@@ -63,12 +70,40 @@ class TenantScopeGuardTest {
         TenantContext.set(String.valueOf(TENANT_A));
 
         NexoraException error = catchThrowableOfType(
-                () -> TenantScopeGuard.requireAccessible(TENANT_B), NexoraException.class);
+                () -> guard.requireAccessible(TENANT_B), NexoraException.class);
 
         assertThat(error).as("跨租户必须被拒 —— 否则 A 能停用 B").isNotNull();
         assertThat(error.getErrorCode().code()).isEqualTo("TENANT_NOT_FOUND");
         assertThat(error.getErrorCode().httpStatus().value())
                 .as("404 而不是 403：403 等于确认「这个 id 存在」")
                 .isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("⚠️⚠️ 会话租户非 0 但持有平台级权限点 → 放行（2026-10-23 回归修复）")
+    void 持有平台权限点的租户级会话可跨租户() {
+        // 现场：会话里**只存了租户、没存角色**（TenantSession 只写 nexora.iam.tenantId），
+        // 所以「持有 PLATFORM_ADMIN 且归属非 0 租户」的会话在第一版判据下被误判为租户级 →
+        // 平台管理员读不到自己租户的详情（TenantApiIntegrationTest 报 404）。
+        TenantContext.set(String.valueOf(TENANT_A));
+        platformPermissionGranted = true;
+
+        guard.requireAccessible(TENANT_B);
+
+        assertThat(guard.isPlatform()).isTrue();
+        assertThat(guard.scopedToOwnTenant()).isFalse();
+    }
+
+    @Test
+    @DisplayName("⚠️ 租户所有者（无平台权限点、租户非 0）仍不得跨租户")
+    void 无平台权限点仍被拦() {
+        TenantContext.set(String.valueOf(TENANT_A));
+        platformPermissionGranted = false;
+
+        NexoraException error = catchThrowableOfType(
+                () -> guard.requireAccessible(TENANT_B), NexoraException.class);
+
+        assertThat(error).as("放开平台级不能把租户级也一起放开").isNotNull();
+        assertThat(error.getErrorCode().code()).isEqualTo("TENANT_NOT_FOUND");
     }
 }

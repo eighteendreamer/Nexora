@@ -2471,7 +2471,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 | 层 | 数量 | 说明 |
 |---|---|---|
-| 后端单元 + 架构 | **2308**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
+| 后端单元 + 架构 | **2313**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **716**（84 文件） | typecheck 0 error / lint 0 error / format 干净；含**路径一致性**守卫（见本节之十） |
 | 跨模块全链路冒烟 | **156 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
@@ -2482,12 +2482,14 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
-⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2308），原因是「数法」而不是「少了几十条」**：
+⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2313），原因是「数法」而不是「少了几十条」**：
 `2265` 那次是 `mvn install`（**不带 `clean`**）后数 `TEST-*.xml`，而 `target/surefire-reports/`
 **会累积历史报告** —— 同一会话里先跑过集成测试（`-Dgroups=integration`），
 那些报告就留在目录里被一起数进去了。
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
-**2308 条 / 221 个测试类 / 0 失败 / 5 跳过**（2026-10-23 02:36 实测；比 10-21 多的 65 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 3 + 异常处理器 3 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤 4 + **只读对抗矩阵 45**）。
+**2313 条 / 221 个测试类 / 0 失败 / 5 跳过**（2026-10-23 04:11 实测；比 10-21 多的 70 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 5 + 异常处理器 3 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤 4 + **只读对抗矩阵 48**）。
+
+⚠️ **集成测试组（另跑）**：`mvn -pl Nexora_App test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` → **1031 例 / 失败 1 / 错误 4**，剩余 5 例**全是 Loki 缺失**（本机 3100 无监听）。见本节之十六。
 ⚠️ 这与 `MEMORY.md` 1.2「先怀疑数法」是同一条纪律 —— 这次是**目录累积**这种新形态。
 
 ### 三、本轮（2026-10-20 ~ 21）清掉的缺陷
@@ -3031,3 +3033,106 @@ cn.dev33.satoken.exception.SaTokenContextException: SaTokenContext 上下文尚�
      后者只对应「**读**」（`SELECT @x`，无副作用，不该拦）。我按 `UserVariable` 写，三条 MySQL 用例全漏。
 
 > ⚠️ 这三条都是「**猜 API / 猜结构**」的代价。判定实验（写 20 行探针 + 跑一次）比读文档便宜得多。
+
+---
+
+### 十五、密钥不外泄：**动态**契约守卫（2026-10-23 新增）
+
+> AGENTS.md 的硬底线之一：「所有 Secrets 禁止明文进入代码、日志、审计、示例」。
+> 而这类缺陷的形态**特别难发现**：① **不报错**（多带一个字段，状态码与现有测试全不受影响）；
+> ② **不可撤销**（一旦进了响应体/日志/审计表，可能已被缓存、采集、截图 —— 只能轮换）；
+> ③ 多为「顺手」造成（为排查把实体直接返回）。
+
+**新增**：`Nexora_App/src/test/java/com/nexora/contract/SecretLeakContractTest.java`（**3 例**）
+
+**做法**：**真的调一次会写凭据的端点**（`POST /server-credentials`，提交一段独特的明文），
+然后在**整段响应报文**里断言三样都不出现：
+
+1. 刚提交的**明文**；
+2. 凭据**密文**列名（`encryptedSecret` / `encryptedKey` / `ciphertext` / `cipherText` / `privateKeyPem` / `secretBase64`）。
+
+⚠️ **为什么扫「整段报文」而不是逐字段**：逐字段只能覆盖**你以为会出现的字段**，
+而缺陷恰恰来自「多了一个你没想到的字段」—— 扫整段对新增字段天然免疫。
+
+⚠️ **反过来也要防「断言太松」**：`doesNotContain(secret)` 在 **secret 为空**时**恒真**（等于没测）。
+所以用例先断言「明文非空」，再断言「确实写入成功（2xx）」，最后才断言不回显。
+另有 **1 例专门自检「至少观察到一段非空报文」** —— 防止守卫退化成「什么都没扫」。
+
+**红验证**：往 `ServerCredentialResponse` 里注入一个 `encryptedSecret` 字段 →
+守卫**立刻红**并指出是哪个 token、在哪个响应里；恢复后即绿。
+
+#### ⚠️ 首跑的一次误报（值得记：守卫也会「对着正确的设计报错」）
+
+第一版把 **`keyVersion`** 也列进了禁止词 —— 它出现在建凭据的响应里（`"keyVersion":"v1"`），
+于是守卫红了。但**那是设计明确要求的**：
+`04-api-contract` §173 要求返回它、DTO 注释写明「**版本号不是密钥材料**」，
+`01-module-design` §317 的审计口径也记它（轮换运维需要知道「这条凭据用的哪版主密钥」）。
+
+→ 已收窄断言，并把判据写进注释：**「能不能据此还原/定位密钥材料」**，
+而不是「名字里有没有 key」。
+> ⚠️ 这条与 `MEMORY.md` 1.10 同族：**守卫报红时先问「是我错了还是它错了」** ——
+> 把正确的设计判成缺陷，会让下一个人去「修」对的东西。
+
+---
+
+### 十六、⚠️⚠️ **第一次跑集成测试组，挖出我自己引入的三个回归**（2026-10-23）
+
+> **触发点**：这一轮新增的 `SecretLeakContractTest` 属于 `@Tag("integration")` 组 ——
+> 而父 pom **默认排除**它（`mvn install` 只跑单元 + 架构，不需要 PG / Loki）。
+> 为了验证新守卫，第一次手动跑了完整集成组：
+>
+> ```
+> mvn -pl Nexora_App test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local
+> ```
+>
+> **结果：840 例里 13 例失败 —— 其中 7 例是我这几轮改动引入的回归。**
+
+#### 回归 1（第六轮引入）：平台级判据太窄，平台管理员读不到自己租户
+
+`TenantScopeGuard` 第一版把「平台级」定义成**会话租户 = 0**。
+但**会话里只存了租户、没存角色**（`TenantSession` 只写 `nexora.iam.tenantId`）——
+于是「持有 `PLATFORM_ADMIN` 且归属**非 0** 租户」的会话被误判为租户级，
+`TenantApiIntegrationTest` 报 **404**（读自己租户的详情/配置都被拦）。
+
+**修**：判据改成「会话租户 = 0 **或** 持有 `tenant:platform:manage`」（新注册的平台级权限点，
+只有 `PLATFORM_ADMIN` 持有）。守卫从静态工具类改成 Spring bean 以注入 `PermissionChecker`。
+⚠️ **两个条件取「或」**：只靠会话租户会漏掉上面的合法形态；只靠权限点则让跨租户兜底依赖 M03 的配置。
+
+#### 回归 2（第四轮引入）：`revokeInvitation` 的落库被误删
+
+第四轮改 `acceptInvitation` 时用 `str.replace` 删掉了「不再整行 save」的那一行 ——
+但那次替换**同时命中了 `revokeInvitation` 里同形的 `save`**（与当时 `sendInvitation` 那次误删同族）。
+后果：**撤销只改内存、不落库** → 接口返回 `REVOKED` 而库里仍是 `PENDING` →
+**接受已撤销的邀请照样成功**（`撤销邀请` 用例期望 409 得到 200）。
+
+**修**：补回 `save`。⚠️ 与 accept 不同：accept 有 `acceptIfPending` 做条件更新，
+**revoke 没有对应的条件更新方法**，所以它的落库只能靠 save。
+
+#### 回归 3（本轮引入）：无 ON 的 JOIN 让校验器抛 `IndexOutOfBoundsException`
+
+R7 扫描 JOIN 的 ON 表达式时调了 `Join#getOnExpression()` ——
+而 jsqlparser 5.4 的这个方法内部是 `onExpressions.get(0)`：
+**没有 ON 子句时（`CROSS JOIN` / `JOIN … USING`）列表为空 → 抛异常 → 冒到控制器成 500**，
+而那是**完全合法**的只读查询。
+
+**修**：先看 `getOnExpressions()` 是否为空再取。新增 **3 条「不得误伤」回归用例**
+（`CROSS JOIN` / `JOIN USING` / 逗号连接）。
+
+> ⚠️ 回归 3 是**「不得误伤」那一组抓出来的** —— 如果只写「必须拒」的用例，
+> 这个崩溃永远发现不了（它不影响任何攻击面）。
+
+#### ⚠️ 教训（两条，都已进 `MEMORY.md`）
+
+1. **「改一个方法的实现」时要扫同形代码** —— `str.replace` 的 `assert 旧串 in 内容` **只证明存在、
+   不证明唯一**。第 4 轮那次误删已经抓过一个牺牲品（`sendInvitation`），
+   **这是第二个（`revokeInvitation`）**；当时没做全量排查，代价是一轮之后才发现。
+2. **默认被排除的测试组要定期手动跑** —— 单元 + 架构全绿**不等于**系统可用。
+   这次三个回归（跨租户判据、邀请撤销、JOIN 崩溃）**单元测试全都发现不了**：
+   前两个要真库 + 真会话，第三个要真发请求。
+
+#### 现状
+
+集成组 **1031 例 / 失败 1 / 错误 4** —— 剩余 5 例**全部是 Loki 缺失**
+（`LogApiIntegrationTest` / `LogIngestIntegrationTest` / `LogLokiIntegrationTest`，
+本机 3100 端口无监听）。
+⚠️ 这与 `MEMORY.md` 2.4 记的「集成测试需 PG + Loki」一致，**不是我引入的问题**，如实登记。

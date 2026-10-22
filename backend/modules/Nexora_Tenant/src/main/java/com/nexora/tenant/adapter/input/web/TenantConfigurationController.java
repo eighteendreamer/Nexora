@@ -39,13 +39,18 @@ public class TenantConfigurationController {
     private final TenantQueryService queryService;
     private final CurrentOperatorResolver operatorResolver;
 
+    /** 作用域守卫（平台级可跨租户；租户级只能碰自己的）。 */
+    private final TenantScopeGuard scopeGuard;
+
     public TenantConfigurationController(
             TenantCommandService commandService,
             TenantQueryService queryService,
-            CurrentOperatorResolver operatorResolver) {
+            CurrentOperatorResolver operatorResolver,
+            TenantScopeGuard scopeGuard) {
         this.commandService = commandService;
         this.queryService = queryService;
         this.operatorResolver = operatorResolver;
+        this.scopeGuard = scopeGuard;
     }
 
     // ------------------------------------------------------------ 配置
@@ -60,7 +65,7 @@ public class TenantConfigurationController {
     @RequiresPermission("tenant:setting:view")
     @GetMapping("/settings")
     public Result<List<ResolvedSettingResponse>> listSettings(@PathVariable long tenantId) {
-        TenantScopeGuard.requireAccessible(tenantId);
+        this.scopeGuard.requireAccessible(tenantId);
         return Result.success(queryService.listSettings(tenantId).stream()
                 .map(ResolvedSettingResponse::from)
                 .toList());
@@ -81,7 +86,7 @@ public class TenantConfigurationController {
             @PathVariable long tenantId,
             @PathVariable String key,
             @Valid @RequestBody PutSettingRequest request) {
-        TenantScopeGuard.requireAccessible(tenantId);
+        this.scopeGuard.requireAccessible(tenantId);
         return Result.success(SettingResponse.from(commandService.putSetting(
                 tenantId,
                 new PutTenantSettingCommand(key, request.value(), request.valueType()),
@@ -100,7 +105,7 @@ public class TenantConfigurationController {
     @DeleteMapping("/settings/{key}")
     public Result<Boolean> deleteSetting(
             @PathVariable long tenantId, @PathVariable String key) {
-        TenantScopeGuard.requireAccessible(tenantId);
+        this.scopeGuard.requireAccessible(tenantId);
         return Result.success(
                 commandService.deleteSetting(tenantId, key, operatorResolver.resolve()));
     }
@@ -117,7 +122,7 @@ public class TenantConfigurationController {
     @GetMapping("/settings/{key}/resolved")
     public Result<ResolvedSettingResponse> resolveSetting(
             @PathVariable long tenantId, @PathVariable String key) {
-        TenantScopeGuard.requireAccessible(tenantId);
+        this.scopeGuard.requireAccessible(tenantId);
         return Result.success(
                 ResolvedSettingResponse.from(queryService.resolveSetting(tenantId, key)));
     }
@@ -134,7 +139,7 @@ public class TenantConfigurationController {
     @RequiresPermission("tenant:feature:view")
     @GetMapping("/features")
     public Result<List<ResolvedFeatureResponse>> listFeatures(@PathVariable long tenantId) {
-        TenantScopeGuard.requireAccessible(tenantId);
+        this.scopeGuard.requireAccessible(tenantId);
         return Result.success(queryService.listFeatures(tenantId).stream()
                 .map(ResolvedFeatureResponse::from)
                 .toList());
@@ -155,7 +160,7 @@ public class TenantConfigurationController {
             @PathVariable long tenantId,
             @PathVariable String featureKey,
             @Valid @RequestBody PutFeatureRequest request) {
-        TenantScopeGuard.requireAccessible(tenantId);
+        this.scopeGuard.requireAccessible(tenantId);
         return Result.success(FeatureResponse.from(commandService.putFeature(
                 tenantId,
                 new PutTenantFeatureCommand(featureKey, request.enabled(), request.config()),
@@ -174,7 +179,7 @@ public class TenantConfigurationController {
     @GetMapping("/features/{featureKey}/resolved")
     public Result<ResolvedFeatureResponse> resolveFeature(
             @PathVariable long tenantId, @PathVariable String featureKey) {
-        TenantScopeGuard.requireAccessible(tenantId);
+        this.scopeGuard.requireAccessible(tenantId);
         return Result.success(
                 ResolvedFeatureResponse.from(queryService.resolveFeature(tenantId, featureKey)));
     }

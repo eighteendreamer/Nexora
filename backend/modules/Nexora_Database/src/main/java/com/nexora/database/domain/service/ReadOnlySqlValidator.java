@@ -368,9 +368,30 @@ public final class ReadOnlySqlValidator {
             }
             if (plain.getJoins() != null) {
                 for (Join join : plain.getJoins()) {
-                    scanExpression(join.getOnExpression(), null);
+                    // ⚠️⚠️ **`getOnExpression()` 在「没有 ON 子句」时会抛
+                    //    `IndexOutOfBoundsException`**（jsqlparser 5.4 的 `Join` 里
+                    //    它取的是 `onExpressions.get(0)`，而列表为空）——
+                    //    实测：MySQL 家族的「超时中止」用例（一条普通 JOIN 查询）
+                    //    走到这里直接炸，异常冒到控制器成 500，而不是「校验通过」。
+                    //    → 没有 ON 就是**没有表达式可扫**，跳过即可（合法形态：
+                    //      `CROSS JOIN`、`JOIN … USING (…)`）。
+                    scanExpression(safeOnExpression(join), null);
                 }
             }
+        }
+
+        /**
+         * 取 JOIN 的 ON 表达式；<strong>没有 ON 子句时返回 {@code null}</strong>。
+         *
+         * <p>⚠️ 不要直接调 {@code Join#getOnExpression()}：它在 {@code onExpressions} 为空时
+         * 抛 {@code IndexOutOfBoundsException}（2026-10-23 实测，见调用处注释）。
+         * 这里用「先看列表长度」的方式拿，避开那个实现细节。
+         */
+        private static Expression safeOnExpression(Join join) {
+            if (join.getOnExpressions() == null || join.getOnExpressions().isEmpty()) {
+                return null;
+            }
+            return join.getOnExpression();
         }
 
         private void scanExpression(Expression expression, Object context) {

@@ -138,7 +138,14 @@ public class InvitationCommandService {
                         OrganizationErrorCode.INVITATION_NOT_FOUND,
                         "邀请不存在，id=" + invitationId));
         invitation.revoke(operatorId);
-        // ⚠️ 状态已在上面**条件更新**过，这里不再整行 save（整行写回会覆盖并发窗口里的其它列）
+        // ⚠️⚠️ 这里**必须整行 save**（2026-10-23 修一个我自己引入的回归）：
+        //    上一轮的批量替换把「acceptIfPending 之后不再整行 save」的注释与
+        //    **删除动作**一起误加到了 revoke 上 —— 于是撤销**只改内存、不落库**，
+        //    接口返回 `REVOKED` 而库里仍是 `PENDING`，
+        //    接受已撤销的邀请**照样成功**（`OrganizationApiIntegrationTest.撤销邀请` 期望 409 得到 200）。
+        //    ⚠️ 与 accept 不同：accept 有 `acceptIfPending` 做条件更新，
+        //    revoke **没有**对应的条件更新方法 —— 所以它的落库只能靠 save。
+        invitation = invitationRepository.save(invitation);
         publish(invitation.pullDomainEvents());
         CommandSupport.audit(
                 auditPublisher,

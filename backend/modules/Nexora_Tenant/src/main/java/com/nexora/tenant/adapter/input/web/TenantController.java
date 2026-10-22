@@ -52,13 +52,18 @@ public class TenantController {
     private final TenantQueryService queryService;
     private final CurrentOperatorResolver operatorResolver;
 
+    /** 作用域守卫（平台级可跨租户；租户级只能碰自己的）。 */
+    private final TenantScopeGuard scopeGuard;
+
     public TenantController(
             TenantCommandService commandService,
             TenantQueryService queryService,
-            CurrentOperatorResolver operatorResolver) {
+            CurrentOperatorResolver operatorResolver,
+            TenantScopeGuard scopeGuard) {
         this.commandService = commandService;
         this.queryService = queryService;
         this.operatorResolver = operatorResolver;
+        this.scopeGuard = scopeGuard;
     }
 
     // ------------------------------------------------------------ 生命周期
@@ -104,7 +109,7 @@ public class TenantController {
                 : TenantStatus.valueOf(status);
         // ⚠️ 非平台级调用者**只能看到自己的租户**（`tenant:view` 租户所有者也有）——
         //    否则「列出租户」就是一份跨租户名录。
-        if (TenantScopeGuard.scopedToOwnTenant()) {
+        if (this.scopeGuard.scopedToOwnTenant()) {
             Tenant own = queryService.getTenant(TenantContext.requireId());
             return Result.success(
                     PageResult.of(List.of(TenantResponse.from(own)), 1, 1, 1));
@@ -128,7 +133,7 @@ public class TenantController {
     @RequiresPermission("tenant:view")
     @GetMapping("/{id}")
     public Result<TenantDetailResponse> detail(@PathVariable long id) {
-        TenantScopeGuard.requireAccessible(id);
+        this.scopeGuard.requireAccessible(id);
         Tenant tenant = queryService.getTenant(id);
         TenantDetailResponse response = new TenantDetailResponse(
                 tenant.getId(),
@@ -158,7 +163,7 @@ public class TenantController {
     @PatchMapping("/{id}")
     public Result<TenantResponse> update(
             @PathVariable long id, @Valid @RequestBody UpdateTenantRequest request) {
-        TenantScopeGuard.requireAccessible(id);
+        this.scopeGuard.requireAccessible(id);
         Tenant tenant = commandService.updateTenant(
                 id,
                 new UpdateTenantCommand(request.name(), request.expiredAt()),
@@ -283,7 +288,7 @@ public class TenantController {
             ChangeTenantStatusRequest request) {
         // ⚠️ 一处实现：enable / disable / archive 三个端点共用这道判定 ——
         //    2026-10-22 实测「A 的所有者一个请求把 B 停用」正是缺了它。
-        TenantScopeGuard.requireAccessible(id);
+        this.scopeGuard.requireAccessible(id);
         return commandService.changeStatus(
                 id,
                 new ChangeTenantStatusCommand(action, request.reason(), request.confirmed()),
