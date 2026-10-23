@@ -311,6 +311,9 @@ public class DiscoveryService {
             if (run.isPresent()) {
                 DiscoveryRun entity = run.get();
                 entity.finish(succeeded, failed, inventory.counts());
+                // ⚠️ 这是**领域仓储接口**的自定义 `update(entity)`（不是 MyBatis-Flex 的
+                //    `BaseMapper.update`）—— 它内部自己处理 null 语义，**不要**多传参数。
+                //    ⚠️ 2026-10-23 的批量替换曾误伤这一行（同形不同源）。
                 runRepository.update(entity);
             }
             return changes;

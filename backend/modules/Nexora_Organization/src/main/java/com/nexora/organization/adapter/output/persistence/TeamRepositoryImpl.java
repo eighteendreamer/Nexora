@@ -35,7 +35,7 @@ public class TeamRepositoryImpl implements TeamRepository {
             teamMapper.insert(entity);
             team.assignId(entity.getId());
         } else {
-            teamMapper.update(entity);
+            teamMapper.update(entity, false);
         }
         return team;
     }

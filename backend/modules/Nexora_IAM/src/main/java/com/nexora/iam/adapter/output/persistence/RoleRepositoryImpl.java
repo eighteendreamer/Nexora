@@ -40,7 +40,7 @@ public class RoleRepositoryImpl implements RoleRepository {
             roleMapper.insert(entity);
             role.assignId(entity.getId());
         } else {
-            roleMapper.update(entity);
+            roleMapper.update(entity, false);
         }
         return role;
     }

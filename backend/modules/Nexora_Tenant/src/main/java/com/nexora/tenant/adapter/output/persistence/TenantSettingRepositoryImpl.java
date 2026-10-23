@@ -31,7 +31,7 @@ public class TenantSettingRepositoryImpl implements TenantSettingRepository {
             tenantSettingMapper.insert(entity);
             setting.assignId(entity.getId());
         } else {
-            tenantSettingMapper.update(entity);
+            tenantSettingMapper.update(entity, false);
         }
         return setting;
     }

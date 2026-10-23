@@ -43,7 +43,7 @@ public class UserRepositoryImpl implements UserRepository {
         } else {
             // version 列由 @Column(version = true) 声明，
             // MyBatis-Flex 在更新时自动附加 version 条件并递增
-            userMapper.update(entity);
+            userMapper.update(entity, false);
         }
         return user;
     }

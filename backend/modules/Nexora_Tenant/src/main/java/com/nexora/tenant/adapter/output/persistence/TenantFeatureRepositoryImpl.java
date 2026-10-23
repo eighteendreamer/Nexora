@@ -29,7 +29,7 @@ public class TenantFeatureRepositoryImpl implements TenantFeatureRepository {
             tenantFeatureMapper.insert(entity);
             feature.assignId(entity.getId());
         } else {
-            tenantFeatureMapper.update(entity);
+            tenantFeatureMapper.update(entity, false);
         }
         return feature;
     }

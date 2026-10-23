@@ -35,7 +35,7 @@ public class OrganizationInvitationRepositoryImpl implements OrganizationInvitat
             invitationMapper.insert(entity);
             invitation.assignId(entity.getId());
         } else {
-            invitationMapper.update(entity);
+            invitationMapper.update(entity, false);
         }
         return invitation;
     }

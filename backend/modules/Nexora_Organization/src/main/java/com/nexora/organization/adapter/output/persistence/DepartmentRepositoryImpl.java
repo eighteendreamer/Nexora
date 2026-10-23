@@ -41,7 +41,15 @@ public class DepartmentRepositoryImpl implements DepartmentRepository {
             departmentMapper.insert(entity);
             department.assignId(entity.getId());
         } else {
-            departmentMapper.update(entity);
+            // ⚠️⚠️ **必须显式传 `false`**（= 不忽略 null），2026-10-23 实测修复：
+            //    `BaseMapper.update(entity)` 是 MyBatis-Flex 的**默认重载**，语义是
+            //    **只更新非 null 字段** —— 于是「移动部门到根」（`parent_id` 要置 null）
+            //    会**静默无效**：`updated_at` 变了（说明 UPDATE 真执行了）、
+            //    但 `parent_id` / `path` / `level` 一个都没写，接口却返回 200。
+            //    现场证据：审计记 `SUCCEEDED`、库里 `parent_id` 仍是旧值、
+            //    部门树里子部门仍挂在原来的父下。
+            //    判据：**任何可能置空的列**都必须走 `ignoreNulls=false`。
+            departmentMapper.update(entity, false);
         }
         return department;
     }

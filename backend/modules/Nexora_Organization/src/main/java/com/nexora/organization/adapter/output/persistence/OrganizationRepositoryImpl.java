@@ -42,7 +42,7 @@ public class OrganizationRepositoryImpl implements OrganizationRepository {
         } else {
             // version 列由 @Column(version = true) 声明，
             // MyBatis-Flex 在更新时自动附加 version 条件并递增
-            organizationMapper.update(entity);
+            organizationMapper.update(entity, false);
         }
         return organization;
     }

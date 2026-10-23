@@ -35,7 +35,7 @@ public class PositionRepositoryImpl implements PositionRepository {
             positionMapper.insert(entity);
             position.assignId(entity.getId());
         } else {
-            positionMapper.update(entity);
+            positionMapper.update(entity, false);
         }
         return position;
     }

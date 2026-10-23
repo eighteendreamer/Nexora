@@ -72,7 +72,9 @@ public class PermissionRepositoryImpl implements PermissionRepository {
                 existing.setDescription(permission.description());
                 existing.setHighRisk(permission.highRisk());
                 existing.setUpdatedAt(now);
-                permissionMapper.update(existing);
+                // ⚠️ 显式 `false`（不忽略 null）：`description` 可空，
+                //    用默认重载会把「清空描述」静默丢掉（同 `DepartmentRepositoryImpl.save`）。
+                permissionMapper.update(existing, false);
             }
         }
     }

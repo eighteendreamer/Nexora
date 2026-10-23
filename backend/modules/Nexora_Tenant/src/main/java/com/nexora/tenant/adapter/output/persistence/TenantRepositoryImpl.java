@@ -40,7 +40,7 @@ public class TenantRepositoryImpl implements TenantRepository {
         } else {
             // version 列由 @Column(version = true) 声明，
             // MyBatis-Flex 在更新时自动附加 version 条件并递增
-            tenantMapper.update(entity);
+            tenantMapper.update(entity, false);
         }
         return tenant;
     }

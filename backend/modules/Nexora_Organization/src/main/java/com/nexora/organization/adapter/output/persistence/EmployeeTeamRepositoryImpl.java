@@ -33,7 +33,7 @@ public class EmployeeTeamRepositoryImpl implements EmployeeTeamRepository {
             employeeTeamMapper.insert(entity);
             relation.assignId(entity.getId());
         } else {
-            employeeTeamMapper.update(entity);
+            employeeTeamMapper.update(entity, false);
         }
         return relation;
     }

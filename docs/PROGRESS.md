@@ -2471,7 +2471,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 
 | 层 | 数量 | 说明 |
 |---|---|---|
-| 后端单元 + 架构 | **2314**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
+| 后端单元 + 架构 | **2315**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **716**（84 文件） | typecheck 0 error / lint 0 error / format 干净；含**路径一致性**守卫（见本节之十） |
 | 跨模块全链路冒烟 | **156 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
@@ -2480,15 +2480,16 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 | 告警流水线冒烟 | **22 项断言 / 8 段** | `.workbuddy-ai/e2e/monitor_alert_smoke.py`，**等两轮调度**，含**通知链路**（模板→工作流→收件人→站内信），见本节之十一/十二 |
 | 跨模块通知冒烟 | **28 项断言 / 7 段** | `.workbuddy-ai/e2e/notification_smoke.py`，**三个生产者**（M12/M14/M15）→ M20，含**收件箱按用户隔离**，见本节之十三 |
 | M08 深链路冒烟 | **39 项断言 / 8 段** | `.workbuddy-ai/e2e/task_deep_smoke.py`，补齐交接文档登记的**六项空白**（评论/附件/树/字段/看板/变更），见本节之十九 |
+| M02/M03 深链路冒烟 | **18 项断言 / 5 段** | `.workbuddy-ai/e2e/organization_deep_smoke.py`，部门移动 + 子树重建 + 数据范围实时性，**挖出跨 5 模块 16 处的裸 update**，见本节之二十 |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
-⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2314），原因是「数法」而不是「少了几十条」**：
+⚠️⚠️ **后端测试数从 2265 更正为 2243（现 2315），原因是「数法」而不是「少了几十条」**：
 `2265` 那次是 `mvn install`（**不带 `clean`**）后数 `TEST-*.xml`，而 `target/surefire-reports/`
 **会累积历史报告** —— 同一会话里先跑过集成测试（`-Dgroups=integration`），
 那些报告就留在目录里被一起数进去了。
 → 现在的口径是 **`mvn clean install` 之后**数 `<testsuite tests="...">`：
-**2314 条 / 221 个测试类 / 0 失败 / 5 跳过**（2026-10-23 07:22 实测；比 10-21 多的 71 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 5 + 异常处理器 4 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤 4 + **只读对抗矩阵 48**）。
+**2315 条 / 222 个测试类 / 0 失败 / 5 跳过**（2026-10-23 09:07 实测；比 10-21 多的 72 条 = 字典项 3 + 权限覆盖 3 + 退款行锁 1 + 租户作用域 5 + 异常处理器 4 + 告警规则装箱 1 + 后台操作人 2 + 收件箱过滤 4 + **只读对抗矩阵 48** + **Mapper 置空守卫 1**）。
 
 ⚠️ **集成测试组（全仓，另跑）**：`mvn test -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` → **3148 例 / 0 失败 / 0 跳过**（2026-10-23 起 Loki 就绪后**首次全绿**；此前 5 例红是 Loki 没起）。见本节之十六 / 十七 / 十八。
 ⚠️ **S3 真实端点集成（第三条命令，默认跳过）**：5 例 → **5/5 通过**，见本节之十七。
@@ -3319,3 +3320,85 @@ T1 首跑时「挂父任务」返回 **200**，但库里 `parent_id` 与 `path` 
 #### 现状
 
 `docs/HANDOFF.md` 登记的六项空白**已全部覆盖**（该文件本身停更于 M08，未回写 —— 见下轮）。
+
+---
+
+### 二十、⚠️⚠️ **系统性缺陷：MyBatis-Flex 裸 `update(entity)` 静默丢掉「置空」**（2026-10-23）
+
+> 这一轮从 `HANDOFF.md` 登记的「**M02 的部门移动 / 部门事件订阅 —— 已知未接线，未验**」出发，
+> 结果挖到一个**跨 5 个模块、16 处**的系统性问题。
+
+#### 现场：接口 200、审计 SUCCEEDED、`updated_at` 变了 —— 但数据没变
+
+新建 `.workbuddy-ai/e2e/organization_deep_smoke.py`（**5 段 / 18 项断言**）验证
+「部门移动 → 子树重建」。D2 首跑失败：
+
+```
+移动 B 到根 → 200
+移动后：A 子树=['73','74','75']   ← B/C 仍挂在 A 下
+```
+
+顺着查，**四条证据逐级收紧**：
+
+| 证据 | 结论 |
+|---|---|
+| 接口返回 200 | 请求被受理 |
+| 审计记 `organization.department.move` / **`SUCCEEDED`** | 服务方法**跑完了** |
+| 库里 `71.updated_at` **真的变了** | UPDATE 语句**确实执行了** |
+| 但 `parent_id` 仍是 70、`path` 仍是 `/70/71/`、`level` 仍是 2 | **这三列一个都没写** |
+
+#### 根因：`BaseMapper.update(entity)` 的默认语义是「只更新非 null 字段」
+
+MyBatis-Flex 的 `BaseMapper` 有两个重载（`javap` 核实）：
+
+```
+public default int update(T);                  ← 默认方法：**忽略 null 字段**
+public abstract int update(T, boolean ignoreNulls);
+```
+
+「**移动到根**」正是要把 `parent_id` 置 **null** —— 于是它被静默丢掉；
+而 `path` / `level` 也是同一个 `entity` 上的字段，同一次 UPDATE 一起没写。
+
+#### ⚠️ 本项目其实「知道」这个坑 —— 所以才更该有守卫
+
+至少 **4 个模块**已经写了专门用例钉它：
+`DatabasePersistenceIntegrationTest`（「清空默认库真写 NULL」）、
+`DeploymentRepositoryIntegrationTest`（「拒绝时把 approved_by 写成 NULL」）、
+`LogPersistenceIntegrationTest`（「重触发真的清空 resolved_at」）、
+`TaskPersistenceIntegrationTest`（「`ignoreNulls = false` 的验证点」）。
+
+→ 但那些都是**散落的、按模块发现一个补一个**的用例。
+**一次全仓扫描就找出 16 处裸调用** —— 说明「靠人记得」不够。
+
+#### 修：16 处 + 一条**架构守卫**
+
+| 模块 | 处数 |
+|---|---|
+| M02 Organization | 8（部门 / 员工 / 员工部门 / 员工团队 / 组织 / 邀请 / 岗位 / 团队） |
+| M01 Tenant | 4（租户 / 成员 / 特性 / 设置） |
+| M03 IAM | 3（角色 / 用户 / **权限**） |
+| 合计 | **16**（含守卫自己抓到的 `PermissionRepositoryImpl` 一处） |
+
+**新增守卫** `Nexora_App/src/test/java/com/nexora/architecture/MapperUpdateNullSemanticsGuardTest.java`：
+
+- 判据：`\b\w*Mapper\.update(\w+);` —— **只针对 Mapper**（领域仓储接口的 `update(entity)`
+  语义由各自实现决定，不在范围内）；
+- ⚠️ **先断言「扫描到的文件数 > 50」** —— 路径匹配写错时守卫会假绿
+  （Windows 分隔符坑，`SecretHygieneGuardTest` 踩过）；
+- **红验证已做**：注入一处裸调用 → 守卫立红并点名文件与行；恢复即绿。
+
+#### ⚠️ 两个过程教训
+
+1. **守卫第一次跑就抓到一个我漏掉的**：`permissionMapper.update(existing)` ——
+   变量名不是 `entity`，我的批量替换（按 `update(entity)` 匹配）根本没覆盖它。
+   → **人按模式改，机器按规则查** —— 这是守卫优于人眼的直接例证。
+2. ⚠️ **批量替换又误伤一处**：`DiscoveryService` 里的
+   `runRepository.update(entity)` 是**领域仓储接口的自定义方法**（不是 MyBatis-Flex 的），
+   多传 `false` 编译立刻炸。
+   → 与 `MEMORY.md` 3.3 同族：**「同形不同源」在批量替换里反复出现**，
+   本次靠编译器兜住（因为签名不同），但**不能指望总有编译器兜**。
+
+#### 验证
+
+- 深链路 `organization_deep_smoke.py`：**18/18 全绿**（此前 D2 稳定失败）；
+- `mvn clean install`：26 模块 BUILD SUCCESS（见基线行）。

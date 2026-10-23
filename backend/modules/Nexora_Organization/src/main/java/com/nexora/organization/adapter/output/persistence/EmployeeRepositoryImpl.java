@@ -59,7 +59,7 @@ public class EmployeeRepositoryImpl implements EmployeeRepository {
             employeeMapper.insert(entity);
             employee.assignId(entity.getId());
         } else {
-            employeeMapper.update(entity);
+            employeeMapper.update(entity, false);
         }
         return employee;
     }

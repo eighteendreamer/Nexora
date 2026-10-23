@@ -35,7 +35,7 @@ public class TenantMemberRepositoryImpl implements TenantMemberRepository {
             tenantMemberMapper.insert(entity);
             member.assignId(entity.getId());
         } else {
-            tenantMemberMapper.update(entity);
+            tenantMemberMapper.update(entity, false);
         }
         return member;
     }

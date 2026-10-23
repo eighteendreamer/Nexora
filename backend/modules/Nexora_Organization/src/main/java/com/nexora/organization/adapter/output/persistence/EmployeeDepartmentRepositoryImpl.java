@@ -35,7 +35,7 @@ public class EmployeeDepartmentRepositoryImpl implements EmployeeDepartmentRepos
             employeeDepartmentMapper.insert(entity);
             relation.assignId(entity.getId());
         } else {
-            employeeDepartmentMapper.update(entity);
+            employeeDepartmentMapper.update(entity, false);
         }
         return relation;
     }
