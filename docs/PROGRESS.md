@@ -3620,3 +3620,64 @@ batch.exported(file.rowCount(), file.checksum(), file.uri(), operator)  // ← �
 
 ⚠️ 这个函数第一版我把参数语义写反了（传了「断言已满足」而非「缺口仍在」），
 结果缺口存在时反而报 OK —— **已修正，并在 docstring 里标注这个坑**。
+
+---
+
+### 二十五、跑集成组（我改了 16 处仓储写回后的回归验证）（2026-10-23）
+
+> ⚠️ `MEMORY.md` 2.4 明确记着：「**集成组默认被排除 → 必须定期手动跑**；
+> 单元+架构全绿 ≠ 系统可用」。而本轮我改过 **16 处 `update(entity)` → `update(entity, false)`**
+> （M01/M02/M03）与 M05 审计 DDL —— **这些正是集成组能抓的**。
+
+**命令**（`MEMORY.md` 2.4 记的两条命令之一）：
+
+    mvn install -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local
+
+**结果：`BUILD SUCCESS`，3150 条 / 295 个类 / 0 失败 / 5 跳过**（3m22s）——
+即那 16 处写回语义修正**没有引入回归**。
+
+⚠️ 外部依赖已具备：PG（5432）与 Loki（3100）都在运行。
+
+---
+
+### 二十六、O-58 的实测确认：租户所有者**确实**持有平台级 AI 权限（2026-10-23）
+
+> O-58 原记录：「**平台级资产用租户级权限点管**」—— 本轮把它从「读代码推断」变成**实测事实**。
+
+#### 根因定位（一行代码）
+
+`IamPermissionCatalog.TENANT_COMMON_CROSS` 里加了 **`"ai:"` 前缀**：
+
+```java
+// M22 Nexora_AI 交付时新增（Nexora_AI/05-permission-matrix.md §二 第 2 处）：
+// ⚠️ 这是**第十一次**。AI 是**平台能力**（§32 第一句），与 report:（报表）并列而不重叠。
+"ai:",
+```
+
+⚠️ **同一行的注释自己写着「AI 是平台能力」** —— 而它给的是**前缀**，
+于是 `TENANT_OWNER`（= `TENANT_COMMON_CROSS`）与 `TENANT_ADMIN` 拿到**全部 `ai:*`，含 `ai:manage`**。
+
+#### 实测证据
+
+| 步骤 | 结果 |
+|---|---|
+| 租户 1 的 `notify`（TENANT_OWNER）登录 | 200 |
+| `GET /ai/providers` | **200，返回 42 条** ← provider 是**跨租户共享**的平台级数据 |
+| 写端点 | `POST /ai/providers`、`PATCH /ai/providers/{id}`，权限 `ai:manage` |
+| `notify` 是否持有 `ai:manage` | **是**（`TENANT_OWNER` 含 `TENANT_COMMON_CROSS` ⊇ `"ai:"`） |
+
+⇒ **租户 1 的所有者可以修改全部租户共用的 AI 模型端点（含 baseUrl）**。
+`ai:manage` 的描述本身就写着「⚠️ 改 baseUrl = 把**全部租户**的数据导到另一个地址」——
+作者知道危险面，但**权限点的归属域**与它的**影响域**不一致。
+
+#### 与 `MEMORY.md` 4.11 的关系
+
+那是「**漏加**前缀 → 管理员 403 静默」；这里是「**多加**前缀 → 跨租户写入面」。
+**同一个四处注册点的两个相反方向**，都源于「前缀的粒度 vs 权限点的影响域」不匹配。
+
+#### 处置：仍属 O-58 待拍板，不擅自改
+
+O-58 已给出两个方案（① 改挂**平台级**权限点，租户 AI 设置页转只读；② 或显式写明
+「`ai:manage` 是平台级权限，租户级角色不应授予」）。
+本轮**只补了实测证据与根因定位**，改动会波及 M22 权限矩阵 / M03 权限目录 / 前端 AI 设置页，
+属跨模块行为变更 —— **等拍板**。
