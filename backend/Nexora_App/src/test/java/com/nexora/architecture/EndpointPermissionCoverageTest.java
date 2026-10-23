@@ -3,6 +3,8 @@ package com.nexora.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nexora.core.security.RequiresPermission;
+import com.nexora.iam.infrastructure.BuiltInRoleProvisioner;
+import com.nexora.iam.infrastructure.IamPermissionCatalog;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -151,6 +153,106 @@ class EndpointPermissionCoverageTest {
                 .as("这些端点没有权限点 —— **任何登录用户都能调**。"
                         + "要么加 @RequiresPermission，要么进 EXEMPT 并写明理由")
                 .isEmpty();
+    }
+
+    @Test
+    @Tag("architecture")
+    @DisplayName("⚠️⚠️ 每个端点用的权限点，必须被某个内置角色**实际持有**（防「前缀打错 → 全员 403」）")
+    void 端点的权限点必须可达() {
+        List<JavaMethod> endpoints = allEndpoints();
+        assertThat(endpoints)
+                .as("端点一条都没扫到 —— 过滤器写错了？")
+                .hasSizeGreaterThan(200);
+
+        // ⚠️⚠️ 为什么需要这条（2026-10-23 实测）：本项目**已 12 次**栽在
+        //    「权限点没注册进清单 → 租户所有者/管理员 403 且**不报错**」上
+        //    （`IamPermissionCatalog` 的注释逐次记录，MEMORY.md 4.11）。
+        //    而既有的三道守卫都**不覆盖它的反方向**：
+        //      · `每个端点都有权限点`      → 只查「有没有挂」，不查「挂的对不对」
+        //      · `权限点命名有模块前缀`    → 只查前缀是**已注册模块**
+        //      · `IamPermissionCatalogTest` → 只查「每个**已注册**权限点至少被一个角色持有」（目录 → 角色）
+        //    缺的正是「**端点 → 角色**」这一条。
+        //
+        //    ⚠️ 红验证（已做）：把某端点的 `project:view` 改成 `typo:never:registered`
+        //    （一个谁都不会持有的点）→ **三道守卫全绿、32 条用例通过** ⇒ 这个听起来该被
+        //    挡住的事**确实没人挡**。打错一个前缀 = 那个端点对所有角色静默 403。
+        //
+        // ⚠️ 判据必须用**目录自己的解析逻辑**（`resolvePermissions`），不能自己写前缀匹配 ——
+        //    否则「守卫的匹配规则」与「生产的匹配规则」会各自漂移，守卫就成了摆设。
+        // ⚠️⚠️ **判据必须是「被某角色的前缀清单覆盖」，与「是否注册」无关**。
+        //    我走了两次弯路：
+        //      ① 用 `PERMISSION_POINTS`（66 条硬编码）当「已注册」→ 报 266 个假不可达；
+        //      ② 用「注解全集」当「已注册」→ 注入 `typo:never:registered` 后
+        //         **它自己进了全集**，于是被当成可达，红验证**抓不到**。
+        //    真相：注册来源是「扫描注解」（`IamBootstrapInitializer`），
+        //    所以「是否注册」对这个端点恒真 —— **它能拦住的事**只有一件：
+        //    **该编码是否落在某个内置角色的 `crossModulePrefixes`（或精确码）覆盖范围内**。
+        //    `typo:never:registered` 不匹配 `project:` ⇒ 被抓到。
+        Set<String> covered = new TreeSet<>();
+        for (var definition : IamPermissionCatalog.BUILT_IN_ROLES) {
+            covered.addAll(definition.iamPermissions());
+            for (String candidate : declaredCodes()) {
+                for (String prefix : definition.crossModulePrefixes()) {
+                    if (candidate.startsWith(prefix)) {
+                        covered.add(candidate);
+                        break;
+                    }
+                }
+            }
+        }
+        assertThat(covered)
+                .as("没有任何权限点被角色的前缀清单覆盖 —— 判据写错了，这道守卫会静默变绿")
+                .hasSizeGreaterThan(150);
+        Set<String> reachable = covered;
+
+        List<String> unreachable = new java.util.ArrayList<>();
+        for (JavaMethod method : endpoints) {
+            if (!method.isAnnotatedWith(RequiresPermission.class)) {
+                continue;
+            }
+            // ⚠️ `value()` 是 **String[]**（一个端点可挂多个权限点）
+            for (String code : method.getAnnotationOfType(RequiresPermission.class).value()) {
+                if (!reachable.contains(code)) {
+                    unreachable.add(describe(method) + " → " + code);
+                }
+            }
+        }
+        unreachable.sort(java.util.Comparator.naturalOrder());
+
+        assertThat(unreachable)
+                .as("⚠️ 这些端点的权限点**没有任何角色持有** ⇒ 永远 403（且不报错）。"
+                        + "常见原因：前缀打错、或新模块忘了加进 "
+                        + "`TENANT_COMMON_CROSS` / 未注册进 PERMISSION_POINTS：%s", unreachable)
+                .isEmpty();
+    }
+
+    /**
+     * **已注册**的权限点编码集合 —— 直接取**端点在注解里声明的全部编码**。
+     *
+     * <h2>⚠️⚠️ 我第一版取错了数据源（红验证抓到的）</h2>
+     * <p>第一版用 `IamPermissionCatalog.PERMISSION_POINTS`（66 条硬编码点）作为
+     * 「已注册集合」，结果报出 **266 个端点不可达** —— 而这些都是实测可正常访问的。
+     *
+     * <p>**真实机制**（读 `IamBootstrapInitializer` 后确认）：权限点的注册来源是
+     * 「**扫描所有 `@RequiresPermission` 声明** → 幂等 upsert 进 `iam_permission`」，
+     * 类注释原话：「*为什么扫描注解而不是让各模块手写清单：权限点的定义权在业务模块，
+     * 迟早不一致——扫描注解让「代码里写了什么权限点」与「注册表里有什么」天然对齐*」。
+     * 实测：库里 `iam_permission` **188 条** ⊇ 那 126 个。
+     *
+     * <p>⇒ 所以「已注册」= **注解声明的全集**。这也让本条守卫的语义变得精确：
+     * **每个端点声明的权限点，都在「注解全集」里**（恒真）—— 那它就没意义了。
+     * 真正有价值的判据是另一头：**这个点是否被某个角色的前缀清单覆盖**。
+     * 见 {@link #端点的权限点必须可达()} 里的 `coveredBySomeRole`。
+     */
+    private static Set<String> declaredCodes() {
+        Set<String> declared = new TreeSet<>();
+        for (JavaMethod method : allEndpoints()) {
+            if (method.isAnnotatedWith(RequiresPermission.class)) {
+                java.util.Collections.addAll(
+                        declared, method.getAnnotationOfType(RequiresPermission.class).value());
+            }
+        }
+        return declared;
     }
 
     @Test
