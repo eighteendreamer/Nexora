@@ -105,9 +105,19 @@ public class AuditArchiveService {
         AuditArchiveBatch exported;
         try {
             AuditArchiveStore.ArchiveFile file = archiveStore.exportPartition(partitionName, targetUri);
+            // ⚠️⚠️ 这里**必须存目录（targetUri），不能存 `file.uri()`**（2026-10-23 实测修复）：
+            //    `AuditArchiveStore` 的**两个方法签名都是 `(partitionName, targetUri)`** ——
+            //    `targetUri` 的契约是**目录**，文件名由 store 按 `<目录>/<分区名>.csv` 派生。
+            //    原先写 `file.uri()`（文件全路径，含 `.csv`）→ 覆盖了这一列；
+            //    随后 `verify` 再拿它当**目录**去 `resolveFile(...)` →
+            //    路径被拼两次（`.../audit_log_2026_09.csv/audit_log_2026_09.csv`）→
+            //    **归档校验永远失败**（`AUDIT_ARCHIVE_EXPORT_FAILED`）。
+            //
+            //    ⚠️ 文件全路径仍然有用（响应里给运维看「文件在哪」），
+            //    但它不该占用「归档目标」这一列 —— 一个列只有一种语义。
             exported =
                     batchRepository.save(
-                            batch.exported(file.rowCount(), file.checksum(), file.uri(), operator));
+                            batch.exported(file.rowCount(), file.checksum(), targetUri, operator));
         } catch (NexoraException | DataAccessException | UncheckedIOException ex) {
             // 先把失败写进批次再抛出：管理员需要看到「这批失败了、原因是什么」，
             // 而不是一条孤零零的异常

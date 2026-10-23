@@ -176,9 +176,45 @@ public class PostgresAuditArchiveStore implements AuditArchiveStore {
 
     @Override
     public void detach(ArchivePartitionName partitionName) {
-        // DETACH 不删数据：分区变成一张独立的普通表，仍可 ATTACH 回来（可回滚窗口）
+        // DETACH 不删数据：分区变成一张独立的普通表，仍可 ATTACH 回来（可回滚窗口）。
+        //
+        // ⚠️⚠️ **必须先判断「它还是个分区吗」**（2026-10-23 实测修复）：
+        //    `ALTER TABLE ... DETACH PARTITION` 对一个**已经不是分区**的表
+        //    （例如上一轮已解挂过）会抛 `BadSqlGrammarException`
+        //    （PostgreSQL 报「xxx is not a partition」）→ 它是 `DataAccessException`，
+        //    落进全局兜底 → **500**。而这是一个**可预期的状态**，不是服务端故障。
+        //    ⚠️ 对照同文件的 {@link #drop}：它用了 `DROP TABLE IF EXISTS`，
+        //    注释还专门写了「重复 purge 不该失败」—— detach 此前漏了同一处理，
+        //    同一族问题两种做法。
+        if (!isAttachedPartition(partitionName)) {
+            // 已经不挂在父表下（已解挂 / 从来不是分区）—— 目标状态已达成，直接成功
+            return;
+        }
         jdbcTemplate.execute(
                 "ALTER TABLE audit.audit_log DETACH PARTITION audit." + partitionName.value());
+    }
+
+    /**
+     * 该表当前是否作为分区挂在 {@code audit.audit_log} 下。
+     *
+     * <p>用 {@code pg_inherits} 判「是不是某个表的分区」，而不是靠 `to_regclass` 判存在 ——
+     * 解挂后表**仍然存在**，只是不再是分区。
+     *
+     * @param partitionName 分区名（已由值对象的严格正则卡死，无注入面）
+     * @return {@code true} = 仍是 audit_log 的分区
+     */
+    private boolean isAttachedPartition(ArchivePartitionName partitionName) {
+        Boolean attached = jdbcTemplate.queryForObject(
+                "SELECT EXISTS ("
+                        + "  SELECT 1 FROM pg_inherits i"
+                        + "  JOIN pg_class c ON c.oid = i.inhrelid"
+                        + "  JOIN pg_class p ON p.oid = i.inhparent"
+                        + "  JOIN pg_namespace n ON n.oid = c.relnamespace"
+                        + " WHERE n.nspname = 'audit' AND c.relname = ?"
+                        + "   AND p.relname = 'audit_log')",
+                Boolean.class,
+                partitionName.value());
+        return Boolean.TRUE.equals(attached);
     }
 
     @Override

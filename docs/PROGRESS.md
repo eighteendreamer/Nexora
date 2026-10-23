@@ -2481,6 +2481,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 | 跨模块通知冒烟 | **28 项断言 / 7 段** | `.workbuddy-ai/e2e/notification_smoke.py`，**三个生产者**（M12/M14/M15）→ M20，含**收件箱按用户隔离**，见本节之十三 |
 | M08 深链路冒烟 | **39 项断言 / 8 段** | `.workbuddy-ai/e2e/task_deep_smoke.py`，补齐交接文档登记的**六项空白**（评论/附件/树/字段/看板/变更），见本节之十九 |
 | M02/M03 深链路冒烟 | **18 项断言 / 5 段** | `.workbuddy-ai/e2e/organization_deep_smoke.py`，部门移动 + 子树重建 + 数据范围实时性，**挖出跨 5 模块 16 处的裸 update**，见本节之二十 |
+| M05 审计深链路冒烟 | **19 项断言 / 6 段** | `.workbuddy-ai/e2e/audit_deep_smoke.py`，归档五步生命周期 + 平台级审计 + 统计，**挖出 `target_uri` 语义漂移与 detach 非幂等**，见本节之二十一 |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
@@ -3402,3 +3403,69 @@ public abstract int update(T, boolean ignoreNulls);
 
 - 深链路 `organization_deep_smoke.py`：**18/18 全绿**（此前 D2 稳定失败）；
 - `mvn clean install`：26 模块 BUILD SUCCESS（见基线行）。
+
+---
+
+### 二十一、M05 审计深链路：归档生命周期 + 平台级审计 + 统计（2026-10-23）
+
+> `docs/HANDOFF.md` 登记：「**M05 的归档 / 平台级审计 / 统计**（O-26 修完后只跑了测试）
+> —— 未在真实环境复验」。而完成度表里 M05 是「**浅**」。
+> **归档是审计系统里唯一会动历史数据的动作，却从没在真实环境走过。**
+
+**脚本**：`.workbuddy-ai/e2e/audit_deep_smoke.py`（**6 段 / 19 项断言**，连跑三遍全绿）
+
+#### ⚠️ 抓到的两个真缺陷
+
+**① `target_uri` 被文件全路径覆盖 → 归档校验永远失败**
+
+`AuditArchiveService` 建批次时存的是**目录**（`targetUri`），但导出后写回时用了
+`file.uri()`（**文件全路径，含 `.csv`**）：
+
+```java
+batch.exported(file.rowCount(), file.checksum(), file.uri(), operator)  // ← 覆盖成文件路径
+```
+
+而 `verify` 仍按**目录**语义用它：`resolveFile(partitionName, batch.targetUri())` →
+路径被拼两次（`.../audit_log_2026_09.csv/audit_log_2026_09.csv`）→
+`AUDIT_ARCHIVE_EXPORT_FAILED`（**500**）→ **归档流程永远走不到 VERIFIED**。
+
+**判据依据**：`AuditArchiveStore` 的**两个方法签名都是 `(partitionName, targetUri)`**，
+且 `ArchiveTargetPolicy.resolveFile` 注释写明「文件名由分区名派生，不接受调用方指定」——
+所以 `target_uri` 的契约**就是目录**。修：`exported(..., targetUri, ...)`。
+> ⚠️ 设计文档对 `target_uri` 只写了「归档目标（`file:///...`）」，**没说目录还是文件** ——
+> 这正是漂移的空间。**契约没写清「按什么语义用」时，实现就会各自理解**（`MEMORY.md` 4.7 同族）。
+
+**② `detach` 不幂等 → 重复解挂 500**
+
+`ALTER TABLE … DETACH PARTITION` 对**已经不是分区**的表抛 `BadSqlGrammarException`
+（它是 `DataAccessException`，落进兜底 → **500**）。
+⚠️ 对照**同一文件**的 `drop()`：用了 `DROP TABLE IF EXISTS`，注释还专门写了
+「重复 purge 不该失败」—— **detach 漏了同族处理**。
+修：先查 `pg_inherits` 判「还是不是分区」，不是则直接成功（幂等）。
+
+#### ⚠️ 归档的四条**前置条件**（都是正确的合规设计，逐条撞出来）
+
+| # | 条件 | 撞出的现象 |
+|---|---|---|
+| 1 | 需**平台级**权限（`audit:archive:manage` / `audit:platform:view`） | 租户身份的 `notify` 全 **403** |
+| 2 | 只能归档**已过在线保留期**的分区（默认 180 天） | `409 AUDIT_ARCHIVE_NOT_ELIGIBLE` |
+| 3 | 目标 URI 必须落在 **`archiveRoot` 之内** | `400 AUDIT_ARCHIVE_TARGET_INVALID` —— 「防归档到生产目录」那道防线 |
+| 4 | **同一分区只能有一个活动批次** | `409 AUDIT_ARCHIVE_IN_PROGRESS` |
+
+⚠️ 第 3 条在 **Windows** 上还叠了一个坑：`/tmp/...` 被解析成 `G:/tmp/...`（当前盘符），
+而后端的 `/tmp` 是 `%TEMP%` —— **两边不是同一个目录**，`startsWith(archiveRoot)` 必然失败。
+报错文本把两边都打了出来，照着对齐即可。
+
+#### 顺带验证到的几条**好设计**（不是缺陷）
+
+- **缺字段 vs 显式 `false` 是两种语义**：`@NotNull` 缺失 → `400 VALIDATION_ERROR`；
+  显式 `false` → `428 CONFIRMATION_REQUIRED`（前端据前者提示、后者弹确认框）；
+- **批次状态机不可逆向**：`DETACHED` 后再 `verify` → 4xx；
+- **库层 CHECK 要求 `FAILED` 必须带 `failure_reason`** —— 不允许无声失败
+  （我清理 e2e 残留时就撞到它，被迫补上原因）；
+- **空时间窗的统计是 200**（「正常但没数据」不是错误）。
+
+#### 验证
+
+- 深链路 **19/19，连跑三遍全绿**；
+- `mvn clean install`：26 模块 BUILD SUCCESS，**2315 条 / 222 个类 / 0 失败**。
