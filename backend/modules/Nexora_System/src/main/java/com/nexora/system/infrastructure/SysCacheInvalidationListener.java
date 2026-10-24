@@ -6,6 +6,7 @@ import com.nexora.system.domain.event.DictionaryChangedEvent;
 import com.nexora.system.domain.event.FeatureFlagChangedEvent;
 import com.nexora.system.domain.event.MenuCatalogChangedEvent;
 import com.nexora.system.domain.event.ModuleToggledEvent;
+import com.nexora.system.domain.event.ThemeChangedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -118,6 +119,23 @@ public class SysCacheInvalidationListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onModuleToggled(ModuleToggledEvent event) {
         evict(SysCacheKeys.moduleList(), "模块注册", event.moduleName());
+    }
+
+    /**
+     * 主题变更：失效该租户该主题编码。
+     *
+     * <p>⚠️ **本方法是 O-6 的另一半**：{@code ThemeChangedEvent} 此前**零订阅方**
+     * ——「主题变更」发出去没有任何人响应，读的仍是数据库。
+     * 加上 {@code CachedThemeRepository} 之后，「读缓存 + 变更精确失效」这条链才闭合。
+     *
+     * <p>平台级主题（{@code tenantId = 0}）变更只失效平台那一个键 ——
+     * 租户级缓存里不冗余存平台默认值（见 {@code SysRedisCache}），这是键格式本身保证的。
+     *
+     * @param event 主题变更事件
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onThemeChanged(ThemeChangedEvent event) {
+        evict(SysCacheKeys.theme(event.tenantId(), event.themeCode()), "主题", event.themeCode());
     }
 
     private void evict(String key, String type, String subject) {

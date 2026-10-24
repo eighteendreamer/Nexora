@@ -2301,7 +2301,7 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 |---|---|---|---|
 | O-4 | 角色配置页菜单树的权限缺口 | 该页调 `/system/menus/tree`（需 `system:menu:view`）；只有 `PLATFORM_ADMIN`/`TENANT_OWNER` 有，而它们恰好也是仅有的持有 `iam:role:manage` 的角色。但只有 `iam:role:view` 的角色（如 `TENANT_ADMIN`）打开该 Tab 会加载失败 | **按 `role:manage` 控制 Tab 显隐**（看不到就不点，比给权限点保守） |
 | O-5 | M04 的国际化 / 文件配置接口未交付 | 契约 §9 有 `GET/PUT /system/i18n` 与 `/system/file-configs`，但只建了表与实体，**没有 Controller** | 补齐，或从契约里删掉并标注「后续交付」 |
-| O-6 | M04 的主题读缓存未做 | 主题变更会发 `ThemeChangedEvent`，但**没有订阅者**，读的仍是数据库 | 按「平台默认变更要影响未覆盖租户」那条设计补缓存与失效 |
+| ~~**O-6**~~ | ✅ **已解决（2026-10-25）** —— 原事项：M04 的主题读缓存未做 | 主题变更会发 `ThemeChangedEvent`，但**没有订阅者**，读的仍是数据库 | ✅ **已落地**：新增 `CachedThemeRepository`（**`@Primary` 装饰器**，照 `CachedSystemConfigRepository` 同形）+ `SysCacheInvalidationListener.onThemeChanged`（**补上那个缺失的订阅方**）+ `SysCacheKeys.theme(...)`。⚠️ **这不是新决策** —— `01-module-design.md` §8 的「读缓存 + 变更时精确失效」模式早已写明，缺的是**把一个漏掉的读路径接进现成模式**（该模块已有 4 个 `Cached*Repository`）。守卫 `ThemeCacheWiringGuardTest`（3 条，**红验证已做**）；`01` 已补 §8.1 回写 |
 | O-7 | 部门移动/停用事件订阅未接线 | M03 的 `EffectivePermissionResolver` **尚无缓存**，订阅了是空转 | 先做缓存，再接订阅；否则是假接线 |
 | **O-47** | ⚠️⚠️ **三个消费方对「附件响应要不要暴露 `storageKey`」给了<u>三个不同答案</u>** —— 而它现在有**功能后果** | **M07 ✅ 返回**（理由：「返回 `storageKey` 而不是下载 URL」）→ 下载**能**接通；**M08 ❌ 不返回**（理由：「`storageKey` 是**可推断存储布局的**内部标识，暴露它会让**存储实现渗进本模块的契约**」，改用 `downloadable`）；**M09 ❌ 不返回**（理由：「**敏感值**」）。⚠️ 于是**同一件事在三个模块里有三个答案** —— 而 M08/M09 的**前端拿不到 key，因此下载接不上**（M08 的设计说「用 `downloadable` 决定是否显示下载按钮」，却**没说那个按钮做什么**） | **需要你定**（见下）。⚠️ 本轮我已把 **M07 的下载接通**（它本来就返回 key）；**M08/M09 的改动我撤回了** —— 因为它们要改的是**一条写明的设计决定**，不是「方案被规则排除」 |
 | **O-48** | ✅ **已结案（2026-10-10）：<u>不是「两份文档矛盾」，而是我的引用有误</u>** —— 见下行 |

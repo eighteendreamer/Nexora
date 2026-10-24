@@ -85,6 +85,20 @@ final class SysCacheKeys {
         return build("module", PLATFORM_TENANT_ID, "all");
     }
 
+    /**
+     * 主题键（按主题编码，与 {@code ThemeChangedEvent} 的载荷粒度一致）。
+     *
+     * <p>⚠️ **主题读路径此前完全没有缓存**（O-6）：{@code ThemeChangedEvent} 有发布方
+     * 但**零订阅方**，读的仍是数据库。现按本模块既有的「读缓存 + 变更精确失效」模式补齐。
+     *
+     * @param tenantId 租户标识
+     * @param code     主题编码
+     * @return 缓存键
+     */
+    static String theme(long tenantId, String code) {
+        return build("theme", tenantId, code);
+    }
+
     private static String build(String type, long tenantId, String key) {
         return PREFIX + type + ":" + tenantId + ":" + key;
     }
