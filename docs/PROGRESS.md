@@ -4069,3 +4069,54 @@ if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
 
 判据只覆盖**可机械判定**的部分。像「某条其实实现了但文档完全没写」这种，
 要读代码才能判，**本守卫管不了** —— 那要靠人定期复核（已写进两份文档头部）。
+
+---
+
+### 三十四、O-39 的「零覆盖」已解决 —— 但发现一条**假守卫**（2026-10-24）
+
+> `docs/KNOWN-ISSUES-AUDIT.md`（2026-09-25）「新发现 A ★」曾登记：
+> **O-15 的 fail-closed 修复零测试覆盖** —— 把 `DataScopeResolver` 的
+> `case CUSTOM -> DataScope.self(userId)` 改回 `ALL`，当时 **780 个后端测试全绿**。
+
+#### ① 先核实「是否已补上」：✅ **已补，且质量高**
+
+- `Nexora_IAM/src/test/.../DataScopeResolverTest.java` 存在（**8 条用例**），含
+  「⚠️⚠️ CUSTOM 折叠为 SELF（**不是 ALL**）—— O-39 的守门用例」与
+  「六种类型的映射表（**逐个钉住，改任何一个都会红**）」。
+- **红验证（已做）**：把 `CUSTOM` 改成 `ALL` → 该测试 **2 条报红** ⇒ 守门**真实有效**。
+
+#### ② ⚠️⚠️ 但发现 `Nexora_App` 侧的契约测试**抓不到这次越权回归**
+
+`Nexora_App/src/test/java/com/nexora/project/DataScopeCustomContractTest.java`
+有一条用例名叫「**O-15：IAM 侧把 CUSTOM 折叠为 SELF**」，看起来正是守这件事的。
+
+**实测（两步都做了）**：把 `CUSTOM` 改成 `ALL` 后 ——
+- 不 `install`：该测试 **3 条全绿**；
+- **`mvn install` 了越权版 IAM 之后**：仍然 **3 条全绿**。
+
+**根因**：那条用例**从不调用 `DataScopeResolver`** —— 它写的是
+`var folded = DataScope.self(USER_ID);` 然后断言 `folded.type() == SELF`，
+**自己构造 SELF 再断言是 SELF**，是**同义反复**。
+（它确实调了 `resolve(...)`，但那是 **M06 侧的 `ProjectVisibilityResolver`** —— 一个纯函数，
+用**手工构造**的快照测「M06 对不同 type 的反应」，与 IAM 的折叠逻辑无关。）
+
+⇒ 这是「**守卫覆盖的是扫的那些文件，不是那类缺陷**」的又一例（`MEMORY.md` 5.11）：
+真守卫在 **IAM 模块内**（只跑 IAM 时生效），而平台级契约测试**让人以为它守住了**。
+
+#### ③ 修：加一条**跨界源码守卫**（与既有源码守卫同一做法）
+
+在同一个测试类里新增：
+`IAM的CUSTOM折叠在源码层必须是SELF()` —— **直接读 IAM 源码**断言
+`case CUSTOM` 之后必须是 `DataScope.self(` 且**不含** `DataScope.all()`。
+
+- ⚠️ **先剥掉注释行** —— 否则 Javadoc 里那句「折叠为 ALL 会让角色拿到全租户数据」
+  会把守卫自己喂绿（`MEMORY.md` 5.1：守卫断言源码先滤注释行）；
+- ⚠️ 先断言「文件存在」+「含 `case CUSTOM`」—— 路径/解析写错时防线会**静默变绿**。
+
+**红验证（已做）**：改成 `ALL` → 报出
+「IAM 对 CUSTOM 的折叠**必须收窄为 SELF**…」+ 实际值 `case CUSTOM -> DataScope.all();`。
+✅ **且这次不需要 `install`** —— 因为它读**源码**，不依赖 jar（比依赖 jar 的做法更可靠）。
+
+#### 验证
+
+`mvn clean install`：**2318 条 / 223 个类 / 0 失败**（+1 本守卫）。

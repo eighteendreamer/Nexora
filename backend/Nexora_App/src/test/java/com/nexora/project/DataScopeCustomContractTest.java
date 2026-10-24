@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.iam.api.DataScopeSnapshot;
 import com.nexora.project.domain.service.ProjectVisibilityResolver;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -126,5 +129,59 @@ class DataScopeCustomContractTest {
         assertThat(((NexoraException) thrown).getErrorCode().code())
                 .as("用 PROJECT_DATA_SCOPE_UNSUPPORTED（403）而不是当作 ALL")
                 .isEqualTo("PROJECT_DATA_SCOPE_UNSUPPORTED");
+    }
+
+    /**
+     * ⚠️⚠️ <strong>跨界守卫</strong>：IAM 侧 {@code CUSTOM} 的折叠**必须是 {@code SELF}}**。
+     *
+     * <h2>为什么需要它（2026-10-24 实测）</h2>
+     *
+     * <p>本类上面的「IAM 侧折叠 CUSTOM 为 SELF」用例，<strong>实际只断言了
+     * {@code DataScope.self(x).type() == SELF}</strong> —— 它自己构造 SELF 再断言是 SELF，
+     * 是<strong>同义反复</strong>，**从不调用 {@code DataScopeResolver}**。
+     *
+     * <p>实测证据：把 {@code DataScopeResolver.java} 的
+     * {@code case CUSTOM -> DataScope.self(userId)} 改成 {@code DataScope.all()}
+     * （即 O-15 警告的那次越权回归），并 {@code mvn install} IAM 后，
+     * <strong>本类 3 条用例全部通过</strong> ⇒ 这个越权回归**跨模块抓不到**。
+     *
+     * <p>真正的守门在 {@code Nexora_IAM} 自己的 {@code DataScopeResolverTest}
+     * （改 {@code ALL} 会让它 2 条报红）—— 但那只在**跑 IAM 模块**时才生效。
+     * 而本类在 {@code Nexora_App}，是**平台级契约测试**，人们会以为它守住了这件事。
+     *
+     * <p>⇒ 这条用例**直接读 IAM 的源码**断言那一行（与
+     * {@code EndpointPermissionCoverageTest} 等源码守卫同一做法）：
+     * 它不依赖 Spring、不依赖模块测试范围，改 {@code ALL} 就会红。
+     *
+     * <p>⚠️ 断言前先剥掉注释行 —— 否则 Javadoc 里那句
+     * 「折叠为 ALL 会让角色拿到全租户数据」会把守卫自己喂绿
+     * （{@code MEMORY.md} 5.1：守卫断言源码先滤注释行）。
+     */
+    @Test
+    @DisplayName("⚠️⚠️ 跨界守卫：IAM 的 CUSTOM 折叠必须是 SELF（读过 ALL 那次越权回归）")
+    void IAM的CUSTOM折叠在源码层必须是SELF() throws IOException {
+        Path source = Path.of("").toAbsolutePath().getParent()
+                .resolve("modules/Nexora_IAM/src/main/java/com/nexora/iam/domain/service/DataScopeResolver.java");
+        assertThat(source)
+                .as("找不到 DataScopeResolver 源文件 —— 路径基准错了？这道守卫会静默变绿")
+                .exists();
+
+        String code = Files.readAllLines(source).stream()
+                .filter(line -> !line.trim().startsWith("*") && !line.trim().startsWith("//"))
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        assertThat(code)
+                .as("源码里应能看到这一行 —— 否则说明解析/过滤写错了")
+                .contains("case CUSTOM");
+
+        // ⚠️ 关键断言：CUSTOM 分支必须折到 self(...)，**不能**是 all()
+        int index = code.indexOf("case CUSTOM");
+        String branch = code.substring(index, Math.min(code.length(), index + 120));
+        assertThat(branch)
+                .as("IAM 对 CUSTOM 的折叠**必须收窄为 SELF**。改成 `DataScope.all()` 是"
+                        + "O-15 明确警告的越权回归（配了自定义范围的角色拿到全租户数据、且静默）；"
+                        + "失败方向应指向『比预期少』。此处若报红，请同时复核 M06 侧行为")
+                .contains("DataScope.self(")
+                .doesNotContain("DataScope.all()");
     }
 }
