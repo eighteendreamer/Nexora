@@ -17,6 +17,12 @@ import java.util.List;
  * 「无项目草稿」下是 {@code OWNER}（创建者被视作草稿的所有者），
  * 这一点由后端统一解释，前端不猜。
  *
+ * <p>⚠️ <strong>{@code version} 必须给出（2026-10-24 补，O-56）</strong>：
+ * 本响应给了 {@code allowedActions}，而 {@code TransitionRequest.version} 是 {@code @NotNull}
+ * —— 也就是说「给了动作清单，却不给执行它所需的字段」。缺了它，前端在创建后想立刻流转
+ * 只能**再 GET 一次详情**（M08 的 {@code POST /tasks} 直接返回含 {@code version} 的完整详情，
+ * 平台内不再有第二种形态）。
+ *
  * @param id              需求标识
  * @param code            需求编码（后端生成，决策 D22）
  * @param title           标题
@@ -31,6 +37,7 @@ import java.util.List;
  * @param dueDate         截止日期，可为 {@code null}
  * @param allowedActions  当前状态允许的动作清单
  * @param myRole          当前用户的项目角色名
+ * @param version         乐观锁版本（流转时必须回传）
  * @param createdAt       创建时间
  */
 @SuppressWarnings("checkstyle:ParameterNumber")
@@ -49,6 +56,7 @@ public record RequirementCreatedResponse(
         LocalDate dueDate,
         List<String> allowedActions,
         String myRole,
+        long version,
         Instant createdAt) {
 
     /**
@@ -76,6 +84,7 @@ public record RequirementCreatedResponse(
                 view.dueDate(),
                 view.allowedActions(),
                 view.myRole(),
+                view.version(),
                 view.createdAt());
     }
 }

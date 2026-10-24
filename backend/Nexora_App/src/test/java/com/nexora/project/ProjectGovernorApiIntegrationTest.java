@@ -80,6 +80,11 @@ class ProjectGovernorApiIntegrationTest extends AuthenticatedApiIntegrationTest 
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.id").isNumber());
+                .andExpect(jsonPath("$.data.id").isNumber())
+                // O-56：创建响应必须给出乐观锁版本 —— 否则「创建后立刻流转」拿不到
+                // TransitionRequest 的必填 field，只能再 GET 一次详情
+                .andExpect(jsonPath("$.data.version").value(0))
+                // 而 allowedActions 说「可以 submit / cancel」—— 两个字段必须同时在场
+                .andExpect(jsonPath("$.data.allowedActions").isArray());
     }
 }

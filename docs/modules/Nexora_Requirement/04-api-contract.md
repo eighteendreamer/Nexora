@@ -369,11 +369,19 @@ POST /api/v1/requirements
     "dueDate": "2026-12-31",
     "allowedActions": ["submit", "cancel"],
     "myRole": "MEMBER",
+    "version": 0,
     "createdAt": "2026-09-20T10:15:30Z"
   },
   "traceId": "a1b2c3d4"
 }
 ```
+
+> ⚠️ **`version` 是本响应必须给出的字段（2026-10-24 补，O-56）**：
+> 本响应给了 `allowedActions`（新建草稿只允许 `submit` / `cancel`），
+> 而 `POST /requirements/{id}/transitions` 的 `version` 是**必填**。
+> 少了它，前端在「创建后立刻流转」时只能**再 GET 一次详情**拿版本号。
+> 🚫 **不要**把「创建后需再读一次详情拿 `version`」当契约 —— 本模块的创建响应
+> 与 M08 的 `POST /tasks`（直接返回含 `version` 的完整详情）应对同一件事给出同一答案。
 
 **「请求里显式给的字段优先」的实现**：用**独立的 DTO**（`CreateRequirementFromTemplateRequest`），
 字段名带 `override` 语义，而不是用 `Optional` 包装（`01-module-design.md` §4.4.1）。

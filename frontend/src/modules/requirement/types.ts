@@ -623,6 +623,8 @@ export interface RequirementCreated {
   dueDate: string | null;
   allowedActions: string[];
   myRole: string;
+  /** 乐观锁版本（流转时必须回传 `TransitionRequest.version`）。 */
+  version: number;
   createdAt: string;
 }
 
