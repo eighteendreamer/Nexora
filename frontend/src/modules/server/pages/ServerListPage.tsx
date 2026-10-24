@@ -21,6 +21,7 @@ import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
 import { DataState } from "@/components/data-state";
 import { Button } from "@/components/ui/button";
+import { ListPagination } from "@/components/list-pagination";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -244,27 +245,19 @@ export function ServerListPage() {
         </Table>
       </DataState>
 
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>共 {data?.total ?? 0} 台</span>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={pageNumber <= 1}
-            onClick={() => setPageNumber((current) => Math.max(1, current - 1))}
-          >
-            上一页
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={data ? pageNumber * data.pageSize >= data.total : true}
-            onClick={() => setPageNumber((current) => current + 1)}
-          >
-            下一页
-          </Button>
-        </div>
-      </div>
+      {/* ⚠️ 统一翻页控件（`AGENTS.md`「同一规则只能有一个可信实现」的落地）。
+          本处是全仓**唯一**能「逐字保真」迁移的一处：文案「共 N 台」= unit="台" + showPage=false，
+          且 disabled 语义与老实现一致（下一页以「本页末尾是否覆盖 total」为判据）。 */}
+      <ListPagination
+        page={pageNumber}
+        pageSize={data?.pageSize ?? 20}
+        total={data?.total ?? 0}
+        onChange={setPageNumber}
+        loading={!data}
+        unit="台"
+        showPage={false}
+        className="flex items-center justify-between text-sm text-muted-foreground"
+      />
 
       <ServerFormDialog
         open={formOpen}
