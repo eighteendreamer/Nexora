@@ -4623,3 +4623,66 @@ if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
 | 新守卫 | **3/3 绿**（红验证 2 条各自报红） |
 | 后端 `mvn clean install` | **2321 条 / 224 类 / 0 失败**（+3 本守卫） |
 | 前端四门禁 | `typecheck` ✅ / `lint` 0 error / `format:check` ✅ / `test` **747/747** |
+
+---
+
+### 四十四、落地 O-6：主题读路径接进现成缓存链（补上 `ThemeChangedEvent` 缺失的订阅方）（2026-10-25）
+
+> 第十轮。延续上一轮的做法（**找「已决策 + 归属明确 + 缺接线」的缺口**），本轮筛了 5 条候选，
+> **4 条实测已落地**（D89 归档后能否加评论、D112 零调用方、`idx_requirement_tenant_status` 索引），
+> 只有 **O-6 真缺**。⚠️ 这个过程本身值得记：**「待决清单」里的条目不能直接当缺口**。
+
+#### 筛掉的 4 条（都**已落地**，只是文档没回写）
+
+| 候选 | 实测 |
+|---|---|
+| D89（项目归档后能否加评论） | ✅ **已落地** —— `RequirementCommentCommandService:122` 走 `requireWritableRequirement`、`:190` 走 `requireProjectNotArchived`，注释里的承诺是真的 |
+| D112（M14 的 `api` 零调用方） | ✅ **有意的设计**（「v1 零调用方 → 声明守卫」），且配了守卫 |
+| `idx_requirement_tenant_status`（设计说「编码时必须加进 `V700`」） | ✅ **已在 `V700:172`** |
+| M09 的 `TestProvider`（零实现零调用方） | ✅ **有意的设计**（实施文档 §19 原文要求留空接口），并配了守卫 |
+
+#### O-6 的三条证据（一致指向「缺接线」）
+
+| # | 证据 |
+|---|---|
+| 1 | `ThemeChangedEvent` **只有发布方、零订阅方**（全仓 `grep` 仅 4 处，全在 M04 自己：发布 + record + 工厂） |
+| 2 | `ThemeQueryService` **每次直读** `themeRepository`（无任何缓存） |
+| 3 | 同模块已有 **4 个 `Cached*Repository`**（config / flag / dictionary / customField / menu / module）+ **`SysCacheInvalidationListener`**（监听 6 个事件）—— **主题是唯一漏的读路径** |
+
+⚠️ **关键判断：这不是「要不要做缓存」的新决策**。`SysRedisCache` 的类注释与
+`01-module-design.md` §8 早已写明该模式（「读缓存 + 变更时**精确失效**」、
+「**平台默认变更只需失效平台那一个键**」）。⇒ 属于**已决策 + 缺接线**，按上轮定的边界可直接做。
+
+#### 改动（照 `CachedSystemConfigRepository` **同形**，不另创机制）
+
+| 文件 | 改动 | 要点 |
+|---|---|---|
+| `SysCacheKeys` | 加 `theme(tenantId, code)` | **键构造仍只有一处**（拼错不报错、只让缓存永远失效不掉） |
+| `CachedThemeRepository`（新） | **`@Primary`** 装饰 `themeRepositoryImpl` | 只缓存 `find`（两级回落热路径）；**空值也缓存**（`putAbsent`）；`findAll` 不缓存（低频）；**写路径自己失效**（启动初始化器不发事件） |
+| `SysCacheInvalidationListener` | 加 `onThemeChanged` | **补上那个缺失的订阅方**（`AFTER_COMMIT` + `fallbackExecution`，与既有 6 个同形） |
+
+#### 新增守卫 `ThemeCacheWiringGuardTest`（3 条，**红验证已做**）
+
+① 事件**确有订阅方**且真的失效主题键（`MEMORY.md` 4.13「判据是订阅方存在」）；
+② 装饰器存在 + `implements ThemeRepository` + **有 `@Primary`**
+（⚠️ 没它时容器里两个同类型 bean，注入的是**无缓存那份**，装饰器形同虚设）；
+③ **缓存键只有一处构造**（装饰器不得自拼 `nexora:sys:` 前缀）。
+⚠️ **用源码守卫而非集成测试**：`AFTER_COMMIT` 的失效在 `@Transactional` 测试里**不会触发**
+⇒ 会得到「测了但测错东西」的假绿（`MEMORY.md` 2.10 同族）。
+**红验证**：撤掉订阅方法 + 撤掉 `@Primary` → **恰好 2 条报红**；复原后复绿、零残留。
+
+#### ⚠️ 被项目自己的门禁抓到一次
+
+新文件缺 `NewlineAtEndOfFile` → **Checkstyle 直接报错**（§51 的 `checkstyle-base` 里的规则）⇒ 已修。
+
+#### 验证（实测）
+
+| 项 | 结果 |
+|---|---|
+| 新守卫 | **3/3 绿**（红验证 2 条各自报红） |
+| 后端 `mvn clean install` | **2324 条 / 225 类 / 0 失败**（+3 本守卫） |
+| 全量集成组 | **842 条 / 0 失败**（其中 `SystemThemeApiIntegrationTest` **6/6**，主题读写未坏） |
+
+#### 待决清单变化
+
+**O-6 → 已解决**。剩余待决：O-58 / O-59 / O-60 / O-61 / e2e 资产归属 / O-33（删不删错误消息副本）。
