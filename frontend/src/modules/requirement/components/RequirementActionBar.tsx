@@ -210,8 +210,8 @@ export function RequirementActionBar({
         因此无法在点击前禁用，只能把规则写在这里 + 失败时给出专门解释。
       */}
       <p className="text-xs text-muted-foreground">
-        批准与驳回不能由需求的创建者本人执行（四眼原则）。
-        若你正是创建者，这两个按钮会<b>提前禁用</b>并说明原因（依据后端返回的
+        批准与驳回不能由需求的创建者本人执行（四眼原则）。 若你正是创建者，这两个按钮会
+        <b>提前禁用</b>并说明原因（依据后端返回的
         <code>canReview</code>，决策 D99）。
       </p>
 
