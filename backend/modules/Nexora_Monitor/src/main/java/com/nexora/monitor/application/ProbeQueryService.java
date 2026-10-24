@@ -1,5 +1,6 @@
 package com.nexora.monitor.application;
 
+import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.core.tenant.TenantContext;
@@ -48,6 +49,7 @@ public class ProbeQueryService {
      * @return 分页结果
      */
     public PageSlice<Probe> list(int page, int pageSize) {
+        requirePage(page, pageSize);
         long tenantId = TenantContext.requireId();
         return new PageSlice<>(
                 probeRepository.findPage(tenantId, offset(page, pageSize), pageSize),
@@ -92,4 +94,35 @@ public class ProbeQueryService {
     private static int offset(int page, int pageSize) {
         return Math.max(0, page - 1) * pageSize;
     }
+
+    /**
+     * 页码与每页条数的下限/上限校验。
+     *
+     * <p>⚠️⚠️ <strong>为什么必须校验（2026-10-24 实测修复）</strong>：
+     * {@code pageSize = -1} 时本模块**直接把它拼进了 SQL 的 {@code LIMIT}** ——
+     * PostgreSQL 报 {@code LIMIT must not be negative} → {@code DataIntegrityViolationException}
+     * → 落进全局兜底 → **500 {@code INTERNAL_ERROR}**。
+     * 这是「**客户端错误不该是 500**」那一族的又一例（{@code MEMORY.md} 4.15b）：
+     * 调用方传错参数，却让服务端看起来像崩了。
+     *
+     * <p>⚠️ 口径与本仓既有实现一致（照 {@code Nexora_Task} 的 {@code TaskPaging}）：
+     * **越界即拒绝，不做静默钳制** —— 把 -1 悄悄改成 1 会让调用方无法察觉自己参数写错。
+     * 错误码用**平台级** {@code BAD_REQUEST}（不新造同义码，{@code MEMORY.md} 4.5）。
+     *
+     * @param page     页码（从 1 开始）
+     * @param pageSize 每页条数（1..MAX_PAGE_SIZE）
+     */
+    private static void requirePage(int page, int pageSize) {
+        if (page < 1) {
+            throw new NexoraException(ErrorCode.BAD_REQUEST, "页码必须从 1 开始：" + page);
+        }
+        if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "每页条数必须在 1.." + MAX_PAGE_SIZE + " 之间：" + pageSize);
+        }
+    }
+
+    /** 每页条数上限（与其它模块的列表端点一致）。 */
+    private static final int MAX_PAGE_SIZE = 100;
 }

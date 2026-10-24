@@ -1,5 +1,6 @@
 package com.nexora.organization.application;
 
+import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.organization.application.query.DepartmentTreeNode;
@@ -92,8 +93,36 @@ public class OrganizationQueryService {
             String keyword,
             int pageNumber,
             int pageSize) {
+        requirePage(pageNumber, pageSize);
         return organizationRepository.page(tenantId, status, keyword, pageNumber, pageSize);
     }
+
+    /**
+     * 页码与每页条数的校验（**越界即拒绝，不做静默钳制**）。
+     *
+     * <p>⚠️⚠️ <strong>为什么必须校验（2026-10-24 实测修复）</strong>：
+     * {@code pageSize = -1} 被直接传给仓储 → 拼进 SQL 的 {@code LIMIT -1} →
+     * PostgreSQL 报 {@code LIMIT must not be negative} → {@code DataIntegrityViolationException}
+     * → 落进全局兜底 → **500 {@code INTERNAL_ERROR}**。
+     * 属于「**客户端错误不该是 500**」一族（{@code MEMORY.md} 4.15b）。
+     *
+     * <p>⚠️ 口径与本仓既有实现一致（照 {@code Nexora_Task} 的 {@code TaskPaging}）：
+     * **不做静默钳制** —— 把 -1 悄悄改成 1 会让调用方无法察觉参数写错；
+     * 错误码用**平台级** {@code BAD_REQUEST}（不新造同义码，{@code MEMORY.md} 4.5）。
+     */
+    private static void requirePage(int pageNumber, int pageSize) {
+        if (pageNumber < 1) {
+            throw new NexoraException(ErrorCode.BAD_REQUEST, "页码必须从 1 开始：" + pageNumber);
+        }
+        if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "每页条数必须在 1.." + MAX_PAGE_SIZE + " 之间：" + pageSize);
+        }
+    }
+
+    /** 每页条数上限（与其它模块的列表端点一致）。 */
+    private static final int MAX_PAGE_SIZE = 100;
 
     /**
      * 查询企业。

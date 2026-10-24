@@ -3891,3 +3891,78 @@ out-of-order: true
 守卫解决了「**漂移**」（任一侧改动都会被指出），但**两份来源仍在**。
 按首表决议应删副本；删了会失去「离线兜底」（后端不可达时的文案）。
 **本轮只取数、不删** —— 删 265 条映射会触及 14 个模块的前端调用点，属跨模块改动。
+
+---
+
+### 三十一、性能/分页与大数据量：挖出 **2 处 `pageSize` 引发 500**（2026-10-24）
+
+> `docs/HANDOFF.md` 登记：「**性能 / 并发** | 完全没验」与
+> 「**大数据量** | 未测（分页、树深度、看板 100 条上限）」。
+> ⚠️ 先分辨：「并发正确性」已有 `concurrency_smoke.py`（**32/32 绿**，覆盖状态机与累计校验）；
+> **仍空白的是「分页边界 + 大数据量」**。
+
+**脚本**：`.workbuddy-ai/e2e/pagination_and_size_smoke.py`（**8 段 / 29 项**，全绿）
+
+#### 设计：用**真实已有数据**测，不造数据
+
+库里已有真实量级（实测）：`observability.probe_result` **37475 行**、
+`audit.audit_log_2026_10` **4620 行**、`project.requirement_change_log` 399 行。
+⇒ 直接打这些域的**真实端点**，**不灌数据、不污染 e2e 库**。
+
+#### ⚠️⚠️ 挖出 2 个真缺陷：`pageSize = -1` → **500**
+
+| 域 | 修复前 | 根因 |
+|---|---|---|
+| `monitor/probes` | **500 `INTERNAL_ERROR`** | 直接把 `pageSize` 拼进 SQL → `LIMIT -1` |
+| `organizations` | **500 `INTERNAL_ERROR`** | 同上 |
+
+**实测堆栈**（PostgreSQL 原文）：
+```
+ERROR: LIMIT must not be negative
+### SQL: SELECT ... FROM "observability"."probe" WHERE ... LIMIT -1 OFFSET 0
+→ DataIntegrityViolationException → 落进全局兜底 → 500
+```
+
+⇒ 属于 `MEMORY.md` 4.15b「**客户端错误不该是 500**」那一族的**两个新成员**：
+调用方传错参数，却让服务端看起来像崩了。
+
+#### 全仓实测扫描（12 个域，找出真实受影响面）
+
+| 反应 | 域 |
+|---|---|
+| ✅ **4xx 且错误码具体** | `tasks`（`TASK_PAGE_SIZE_INVALID`）、`requirements` |
+| ✅ 钳制后正常 200 | `projects` / `audit/logs` / `log/sources` / `ci` / `ai` / `servers` / `artifacts` / `reports` |
+| ❌ **500** | **`monitor/probes`、`organizations`** ← 本轮修复 |
+
+> ⚠️ grep 只提示「8 个域有 `Math.max(1, pageSize)`」，**但实测才是判据** ——
+> 目录里那 8 个域都正常，而**出事的两处不在其中**（它们的钳制压根不存在）。
+
+#### 修：照本仓既有范式（`Nexora_Task` 的 `TaskPaging`）
+
+```java
+if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
+    throw new NexoraException(ErrorCode.BAD_REQUEST, "每页条数必须在 1..100 之间：" + pageSize);
+}
+```
+
+- **越界即拒绝，不做静默钳制** —— 与 Task 域同一决策（静默改成 1 会让调用方
+  无法察觉自己参数写错）；
+- 错误码用**平台级** `BAD_REQUEST`，**不新造同义码**（`MEMORY.md` 4.5）；
+- 两处各加 `requirePage` + `MAX_PAGE_SIZE = 100`。
+
+#### 验证
+
+- 复验：两处 **500 → 400 `BAD_REQUEST`**；全仓 `pageSize=-1` 触发 500 的域**归零**；
+- 分页脚本 **29/29**（含「超上限被钳到 ≤100」「深分页不爆炸」「页间不重叠」
+  「`total` ≥ 首页行数」「越界页 200+空」）；
+- `mvn clean install` **2317 条 / 223 类 / 0 失败**；集成组全绿。
+
+#### 实测基线（登记，不判优劣）
+
+| 端点 | 首屏（20 行） | 第 1000 页 |
+|---|---|---|
+| 审计日志（4620 行） | 32ms | 14ms |
+| 监控探针 | 18ms | 12ms |
+| 项目列表 | 113ms | 22ms |
+
+⇒ **深分页没有退化**（索引扫描生效），量级都在几十毫秒。
