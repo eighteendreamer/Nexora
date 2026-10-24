@@ -16,6 +16,7 @@ import com.nexora.requirement.domain.model.RequirementVisibility;
 import com.nexora.requirement.domain.repository.RequirementCommentRepository;
 import com.nexora.requirement.domain.repository.RequirementRepository;
 import com.nexora.requirement.domain.service.RequirementPriorityValidator;
+import com.nexora.requirement.domain.service.RequirementReviewPolicy;
 import com.nexora.requirement.domain.service.RequirementStatusPolicy;
 import com.nexora.requirement.infrastructure.OrganizationFacadeAdapter;
 import com.nexora.requirement.infrastructure.ProjectFacadeAdapter;
@@ -80,6 +81,10 @@ public class RequirementQueryService {
     private final RequirementRepository requirementRepository;
     private final RequirementCommentRepository commentRepository;
     private final RequirementStatusPolicy statusPolicy;
+    /**
+     * 四眼原则的**唯一实现**（决策 D99 的 {@code canReview} 由它推导，不另写一遍判定）。
+     */
+    private final RequirementReviewPolicy reviewPolicy;
     private final RequirementCustomFieldService customFieldService;
     private final ProjectFacadeAdapter projectAdapter;
     private final OrganizationFacadeAdapter organizationAdapter;
@@ -103,6 +108,7 @@ public class RequirementQueryService {
             RequirementRepository requirementRepository,
             RequirementCommentRepository commentRepository,
             RequirementStatusPolicy statusPolicy,
+            RequirementReviewPolicy reviewPolicy,
             RequirementCustomFieldService customFieldService,
             ProjectFacadeAdapter projectAdapter,
             OrganizationFacadeAdapter organizationAdapter,
@@ -111,6 +117,7 @@ public class RequirementQueryService {
         this.requirementRepository = requirementRepository;
         this.commentRepository = commentRepository;
         this.statusPolicy = statusPolicy;
+        this.reviewPolicy = reviewPolicy;
         this.customFieldService = customFieldService;
         this.projectAdapter = projectAdapter;
         this.organizationAdapter = organizationAdapter;
@@ -301,6 +308,9 @@ public class RequirementQueryService {
                 allowedActions(requirement),
                 actor.projectRole().name(),
                 actor.governor(),
+                // ⚠️ 决策 D99：由**四眼原则的唯一实现**推导，不在控制器/前端各写一遍
+                //    （`isSelfReview` 就是「创建者 == 当前员工」，取反即可评审）。
+                !reviewPolicy.isSelfReview(requirement, actor),
                 requirement.version(),
                 requirement.createdAt(),
                 requirement.updatedAt());

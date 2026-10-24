@@ -60,6 +60,7 @@ import java.util.List;
  * @param allowedActions         当前状态允许的动作清单
  * @param myRole                 当前用户的项目角色名
  * @param asGovernor             是否以治理者身份访问
+ * @param canReview              **当前用户是否可以评审**（四眼原则的判定结果，决策 D99）
  * @param version                乐观锁版本
  * @param createdAt              创建时间
  * @param updatedAt              更新时间
@@ -96,6 +97,7 @@ public record RequirementDetailView(
         List<String> allowedActions,
         String myRole,
         boolean asGovernor,
+        boolean canReview,
         long version,
         Instant createdAt,
         Instant updatedAt) {

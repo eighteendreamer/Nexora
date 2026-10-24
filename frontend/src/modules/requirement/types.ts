@@ -8,7 +8,7 @@
  * | # | 契约文档 | 后端实现 | 本文件取值 |
  * |---|---|---|---|
  * | 1 | 分页用 Core 的 `PageSlice`（`items`/`pageNumber`/`pageSize`） | M07 控制器用 `PageResult.of(...)` 转换，**响应是 `records`/`page`/`pageSize`/`total`** | {@link RequirementSummary} 走 `PageResult<T>`（与 `@/lib/api-client` 一致） |
- * | 2 | 详情响应含 `canReview`（§3.3 / 决策 D99） | **没有该字段**（只有 `allowedActions`/`myRole`/`asGovernor`） | 无 `canReview`；四眼原则只能靠「点击后 403」兜底，见 {@link RequirementDetail} |
+ * | 2 | ~~详情响应含 `canReview`（§3.3 / 决策 D99）~~ | ✅ **已解决（2026-10-25）**：后端已补该字段（由 `RequirementReviewPolicy` 推导），契约 §3.3 同步 | 用 `RequirementDetail.canReview` **提前禁用**「批准 / 驳回」，见 {@link RequirementDetail} |
  * | 3 | `GET /requirements/{id}/change-logs` 支持 `changeType` 筛选 | 传了就 **400**（仓储无该维度） | 不放该筛选项，见 {@link RequirementChangeLogParams} |
  * | 4 | 模板列表支持 `enabled=false`（查已停用模板） | 传了就 **400**（仓储 `listAvailable` 恒定过滤 `enabled = TRUE`） | 不放该筛选项，见 {@link RequirementTemplateListParams} |
  * | 5 | 模板更新时 `projectId = null` 表示「改为租户级」 | **领域模型不接受 `projectId`**，传不同值就 **400**（归属不可变更） | 编辑表单里项目归属**只读**，见 {@link SaveTemplatePayload} |
@@ -542,16 +542,18 @@ export interface RequirementSummary {
 /**
  * 需求详情（`RequirementDetailResponse`）。
  *
- * ⚠️ **没有 `canReview` 字段**：`07-ui-pages.md` §4.2 的决策 D99 要求后端补一个
- * 「四眼原则判定结果」布尔字段，但**当前 DTO 里没有它**（只有 `allowedActions` /
- * `myRole` / `asGovernor`）。因此界面**无法在点击前**禁用「批准 / 驳回」按钮。
+ * ✅ **含 `canReview`**（决策 D99，2026-10-25 落地）：四眼原则判定结果 ——
+ * **创建者本人为 `false`**，即「我不能批准/驳回自己创建的需求」。
  *
- * 处理方式（不假装有该字段）：
- * - 按钮照 `allowedActions` 渲染（可点击）；
- * - 收到 403 `REQUIREMENT_SELF_REVIEW_FORBIDDEN` 时，在按钮组上方给出**明确解释**
- *   （不是通用错误提示），文案来自 {@link REQUIREMENT_ERROR_MESSAGES}；
- * - 在按钮组下方常驻一句说明「批准 / 驳回不能由创建者本人执行（四眼原则）」，
- *   让用户即使不知道 `canReview` 也能预期到这条规则。
+ * ⚠️ **它是后端算好的，前端不得自行推断** —— 前端**拿不到**「当前用户的员工 id」
+ * （M03 的 `/auth/me` 不返回员工标识；M02 有 `findEmployeeByUserId` 门面但**无 HTTP 端点**）。
+ * ⇒ 与本模块的 `allowedActions` / `myRole` / `asGovernor` **同一原则**：
+ * 「我能不能做这件事」由后端给出。
+ *
+ * 处理方式：
+ * - `canReview = false` 时，「批准 / 驳回」**提前禁用**并给出 Tooltip 说明原因；
+ * - 仍保留「收到 403 `REQUIREMENT_SELF_REVIEW_FORBIDDEN` 时给明确解释」作为**纵深防御**
+ *   （契约漂移或并发下的兜底）。
  */
 export interface RequirementDetail {
   id: number;
@@ -601,6 +603,13 @@ export interface RequirementDetail {
   myRole: string;
   /** 是否以「治理者」（数据范围不受限）身份操作。 */
   asGovernor: boolean;
+  /**
+   * 当前用户是否可以评审（`approve` / `reject`）——四眼原则判定结果，决策 D99。
+   *
+   * ⚠️ **前端不得自行判断**：它拿不到「当前用户的员工 id」。
+   * 少了它，创建者会看到**可以点**的「批准」按钮，点了才收到 403 —— 那是「看起来像 Bug 的失败」。
+   */
+  canReview: boolean;
   /** 乐观锁版本，更新 / 流转 / 移动 / 取消都必须带上。 */
   version: number;
   createdAt: string;

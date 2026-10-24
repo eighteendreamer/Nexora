@@ -495,6 +495,7 @@ GET /api/v1/requirements/{id}
   "allowedActions": ["start-review", "approve", "reject", "cancel"],
   "myRole": "MEMBER",
   "asGovernor": false,
+  "canReview": true,
   "version": 3,
   "createdAt": "2026-09-17T08:00:00Z",
   "updatedAt": "2026-09-20T10:15:30Z"
@@ -508,6 +509,7 @@ GET /api/v1/requirements/{id}
 | **`allowedActions`** | **当前状态下允许的动作清单**，由 `RequirementStatusPolicy.allowedActions(status)` 生成（`02-domain-model.md` §9.1）。**前端不判断状态** |
 | **`myRole`** | 当前用户在该需求所属项目内的角色。**必须由后端给出，前端不得自行推断**（M06 已就「从成员列表里找自己」的问题立过规矩） |
 | **`asGovernor`** | 当前用户是否以治理者身份访问（数据范围 `ALL`）。前端据此显示「以管理员身份操作」的提示 |
+| **`canReview`** | **当前用户是否可以评审**（`approve` / `reject`）。= 四眼原则判定结果（**创建者本人为 `false`**），由服务端 `RequirementReviewPolicy` 计算。⚠️ **前端不得自行判断** —— 它拿不到「当前用户的员工 id」（M03 的 `/auth/me` 不返回员工标识；M02 有门面但无 HTTP 端点）。<br>⚠️ **本字段是决策 D99 的落地**（`07-ui-pages.md` §4 登记为「必须补进 04 文档」的缺口）：**少了它**，创建者会看到一个**可以点**的「批准」按钮，点了才收到 403 `REQUIREMENT_SELF_REVIEW_FORBIDDEN` —— 而那是「**看起来像 Bug 的失败**」 |
 | **`version`** | 乐观锁版本。**`PATCH` 时必须回传**（§3.4） |
 
 #### 3.3.1 为什么 `customFields` 与 `customFieldDefinitions` 一起返回

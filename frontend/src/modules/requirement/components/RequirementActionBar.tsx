@@ -79,6 +79,17 @@ export interface RequirementActionBarProps {
   refreshing?: boolean;
 }
 
+/**
+ * **评审类动作**（四眼原则只约束这两个）——决策 D99。
+ *
+ * ⚠️ 用 `Set` + 常量而不是在 JSX 里内联 `action === "approve" || action === "reject"`：
+ * 状态机将来若新增评审类动作（如「二审」），这里加一处即可，不需要在禁用逻辑里再找一遍。
+ */
+const REVIEW_ACTIONS: ReadonlySet<RequirementAction> = new Set<RequirementAction>([
+  "approve",
+  "reject",
+]);
+
 export function RequirementActionBar({
   requirement,
   archived,
@@ -130,6 +141,11 @@ export function RequirementActionBar({
     }
     if (!can(REQUIREMENT_ACTION_META[action].permission)) {
       return describeMissingPermission(REQUIREMENT_ACTION_META[action].permission);
+    }
+    // ⚠️ 四眼原则（决策 D99）：`canReview` 由**后端**算好（前端拿不到「当前用户的员工 id」）。
+    //    只影响评审类动作 —— 其余动作不受创建者身份限制。
+    if (!requirement.canReview && REVIEW_ACTIONS.has(action)) {
+      return "不能评审自己创建的需求（四眼原则）。请让其他有评审权限的人处理。";
     }
     return undefined;
   };
@@ -194,8 +210,9 @@ export function RequirementActionBar({
         因此无法在点击前禁用，只能把规则写在这里 + 失败时给出专门解释。
       */}
       <p className="text-xs text-muted-foreground">
-        批准与驳回不能由需求的创建者本人执行（四眼原则）。当前接口未返回「我是否可以评审」
-        的标记，因此按钮不会提前禁用——若你正好是创建者，点击后会收到明确说明。
+        批准与驳回不能由需求的创建者本人执行（四眼原则）。
+        若你正是创建者，这两个按钮会<b>提前禁用</b>并说明原因（依据后端返回的
+        <code>canReview</code>，决策 D99）。
       </p>
 
       {error !== null && error !== undefined ? (

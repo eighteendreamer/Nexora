@@ -51,6 +51,16 @@ import java.util.Map;
  * @param allowedActions         当前状态允许的动作清单
  * @param myRole                 当前用户的项目角色名
  * @param asGovernor             是否以治理者身份访问
+ * @param canReview              **当前用户是否可以评审**（四眼原则判定结果）
+ *
+ * <p><strong>为什么必须有它（决策 D99 / `07-ui-pages.md` §4）</strong>：四眼原则
+ * （需求创建者不能批准/驳回自己创建的需求）的判定在<b>服务端</b>
+ * （{@link com.nexora.requirement.domain.service.RequirementReviewPolicy}），
+ * 而前端**拿不到**「当前用户的员工 id」，无从自行判断。
+ * 少了这个字段，创建者会看到一个<b>可以点</b>的「批准」按钮，点了才收到 403 ——
+ * 而那是一个「<b>看起来像 Bug 的失败</b>」。
+ * ⇒ 与 {@code allowedActions} / {@code myRole} / {@code asGovernor} 同一原则：
+ * <b>「我能不能做这件事」由后端算好，前端不猜</b>。
  * @param version                乐观锁版本
  * @param createdAt              创建时间
  * @param updatedAt              更新时间
@@ -87,6 +97,7 @@ public record RequirementDetailResponse(
         List<String> allowedActions,
         String myRole,
         boolean asGovernor,
+        boolean canReview,
         long version,
         Instant createdAt,
         Instant updatedAt) {
@@ -131,6 +142,7 @@ public record RequirementDetailResponse(
                 view.allowedActions(),
                 view.myRole(),
                 view.asGovernor(),
+                view.canReview(),
                 view.version(),
                 view.createdAt(),
                 view.updatedAt());

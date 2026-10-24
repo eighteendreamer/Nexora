@@ -407,7 +407,12 @@ export const REQUIREMENT_TABS: ProjectTab[] = [
     按钮渲染为禁用 + Tooltip「不能评审自己创建的需求」
 ```
 
-> **`canReview` 是本稿新增的一个响应字段**（`04-api-contract.md` §3.3 **尚未包含它**——
+> ✅ **已落地（2026-10-25）**：`canReview` 已加入 `RequirementDetailResponse` 与契约 `04` §3.3，
+> 取值由 **`RequirementReviewPolicy.isSelfReview(...)`** 推导（**唯一实现**，不另写判定）；
+> 前端 `RequirementActionBar` 据此**提前禁用**「批准 / 驳回」并给出 Tooltip。
+> 守卫：`Nexora_App/architecture/RequirementCanReviewGuardTest`（3 条，**红验证已做**）。
+>
+> **原始登记（保留为背景）**：**`canReview` 是本稿新增的一个响应字段**（`04-api-contract.md` §3.3 **尚未包含它**——
 > **这是一个缺口，必须补进 04 文档**）。理由：四眼原则的判定需要「当前用户的员工 id」
 > 与「创建者的员工 id」，**前者前端拿不到**。
 > **若不补这个字段**，用户会看到可点击的「批准」按钮，点了之后收到 403——
