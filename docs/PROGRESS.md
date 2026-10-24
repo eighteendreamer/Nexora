@@ -3728,3 +3728,70 @@ O-58 已给出两个方案（① 改挂**平台级**权限点，租户 AI 设置
 
 - 红验证：注入 → **精确点名**；恢复 → 转绿；
 - `mvn clean install`：**2316 条 / 222 个类 / 0 失败**（+1 条本守卫）。
+
+---
+
+### 二十八、升级路径验证（`HANDOFF.md` 登记「没验过」）+ 一处孤儿迁移文件（2026-10-24）
+
+> `docs/HANDOFF.md` §「低可信」登记：「**升级路径**（已有数据时跑新迁移）—— **没验过**」。
+> 这是**上线前必验**的一条：迁移在有数据的库上能不能跑。
+
+#### 先纠正一处我的误解（多模块迁移机制）
+
+我最初看到 54 个 `V*.sql` **分散在各模块的 `db/migration/<module>/`**，
+而 `application.yml` 只写 `locations: classpath:db/migration`（一个路径）——
+**怀疑模块迁移根本没被扫到**。实测**相反**：
+
+- 各模块 jar 里的路径是 `db/migration/notification/V2000__...` 等；
+- Flyway 的 `classpath:` 前缀会**聚合所有 jar 的 `db/migration/` 递归内容**；
+- e2e 库 `flyway_schema_history` **53 条**，与文件数吻合 ⇒ **机制正常，是我理解错了**。
+
+配置本身有明确设计说明（`application.yml` 第 34–40 行）：
+
+```
+# 版本号按模块分段（M01 V1xx / M02 V2xx …），于是「某个模块后补一条迁移」
+# 的版本号必然小于已应用的其它模块迁移 → 必须 out-of-order: true
+out-of-order: true
+```
+
+#### 真实验证（在独立库 `nexora_upgrade_probe` 上做，跑完即删）
+
+| 场景 | 结果 |
+|---|---|
+| ① **空库全量迁移** | `Successfully applied 53 migrations`，启动成功 |
+| ② **旧库（停在 V903）+ 新迁移 V2300** | 补跑 **1 条**，53 条，**启动成功** |
+| ③ **乱序补迁移**（已到 V2300，缺中间 V1201） | 日志明确标 **`[out of order]`** 后补跑成功 —— **正是配置声明的设计意图** |
+
+⇒ **升级路径可用**。⚠️ 但有一条**只验到「能跑」**，如实登记未覆盖项：
+**「改了已应用迁移的内容」（校验和不匹配）没验** —— 按 `MEMORY.md` 3.1 那是**禁止行为**（一律新增），
+所以不该有这种场景；真要发生，Flyway 会 `Validate failed` 拒绝启动（这是**期望行为**）。
+
+#### ⚠️ 顺带发现：一处**孤儿迁移文件**
+
+`backend/db/migration/notification/V2000__notification_core.sql`
+—— 与 `modules/Nexora_Notification/src/main/resources/db/migration/notification/V2000__...sql`
+**逐字节相同**（md5 都为 `91e33659…`），且：
+
+- 它**不在任何 classpath**（`Nexora_App/target/classes/db/` 里没有它）；
+- 全仓**零引用**（穷尽 grep：唯一命中是 `.git/index`，即它自己）；
+- 由 M20 集成测试那次提交（`d6cea6c`）引入，之后从未被读取。
+
+⇒ 判为**孤儿文件**（违反「同一规则只有一个可信实现」）。
+**已按项目方选择删除**（`git rm`，可从历史恢复）——删除前复核 md5 相同、
+且确认它不在任何 classpath。
+
+#### ⚠️ 守卫缺口：没有通用的「迁移文件位置」守卫
+
+现有的都是**单模块**的（`AuditSchemaPlacementGuardTest` 只查 audit、
+`NotificationContractGuardTest` 只查 notification、`PluginArchitectureTest` 只查 plugin）。
+⇒ **没有任何守卫能发现「某个迁移被放在了错的地方」** ——
+上面那个孤儿文件正是从这个缺口漏出去的。
+
+**已补守卫**：`MigrationPlacementGuardTest`
+—— 判据「每个 `V*.sql` 必须在 `*/src/main/resources/db/migration/` 之下」
+（⚠️ **必须含 `src/main/resources/`**：只说「路径含 db/migration」会让
+`backend/db/migration/…` 这种孤儿目录照样通过）；先断言「扫到 > 40 个文件」防假绿。
+**红验证已做**：放入孤儿文件 → 精确点名；清理 → 转绿。
+
+⚠️ 守卫第一版又踩了 `MEMORY.md` 2.1 的坑：surefire 的工作目录是**模块目录**（`Nexora_App`），
+我直接用 `Path.of("")` 当 `backend/` → 扫描数 0，被自己的「扫到了吗」断言拦住（**守卫救了守卫**）。
