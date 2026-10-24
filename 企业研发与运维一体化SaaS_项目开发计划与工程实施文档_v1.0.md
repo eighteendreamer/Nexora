@@ -2633,6 +2633,17 @@ License：Apache-2.0
 GitHub：
 https://github.com/QAStudio-Dev/studio
 
+License：AGPL-3.0
+
+> ⚠️ **补充（2026-10-25）**：本段原先**缺 License 字段**（§54 里 Coolify / Woodpecker / Loki
+> 等均已补齐，只剩它和 ToolJet 两条）——现按同一手法补上：
+> **一手核验**（不是从别处转抄）——仓库根 `LICENSE` 正文第 1–2 行逐字
+> `GNU AFFERO GENERAL PUBLIC LICENSE / Version 3, 19 November 2007`（34,523 字节），
+> 与 GitHub License API 的 `spdx_id = AGPL-3.0`、`path = LICENSE` **双来源互相印证**。
+> ⚠️ **AGPL-3.0 是「传染性 + 网络条款」许可**：照 §53「**禁止无授权复制代码**」，
+> M09 只用它做**产品交互与领域建模**参考（`Nexora_TestCase/08-reference-projects.md` 已逐条写明
+> 「只参考设计思想不受约束 —— 版权保护表达，不保护思想」），**不抄任何代码**。
+
 ---
 
 ## Appsmith
@@ -2651,6 +2662,11 @@ https://github.com/appsmithorg/appsmith
 
 License：Apache-2.0
 
+> ⚠️ **补充（2026-10-25）**：本段 License 字段原先**已有**，但**未注明核验来源**。
+> 现补一手核验：仓库 `release` 分支 `LICENSE` 正文第 1–2 行逐字
+> `Apache License / Version 2.0, January 2004`。（GitHub License API 当时被限流，
+> 故以 `raw.githubusercontent.com` 的正文为准 —— ⚠️ **限流不是「查不到」，换一手正文即可**。）
+
 ---
 
 ## ToolJet
@@ -2668,7 +2684,18 @@ License：Apache-2.0
 GitHub：
 https://github.com/ToolJet/ToolJet
 
+License：AGPL-3.0
+
 注意：当前社区版为 AGPL-3.0，主要参考产品和架构，不直接复制代码。
+
+> ⚠️ **补充（2026-10-25）**：原文本只把 License 写在「注意：」那一行里，
+> **没有规范的 `License：` 字段**（同 QA Studio）——现补上：
+> 仓库根 `LICENSE` 正文第 1–2 行逐字 `GNU AFFERO GENERAL PUBLIC LICENSE / Version 3, 19 November 2007`
+> （34,503 字节）+ GitHub License API `spdx_id = AGPL-3.0`
+> + `README.md` 的 License 段逐字「ToolJet © 2023, ToolJet Solutions Inc - Released under the
+> GNU Affero General Public License v3.0.」——**三处互相印证**。
+> ⚠️ **已实测它<u>不是</u> open-core 多许可**：探测 `ee/LICENSE` / `server/ee/LICENSE` /
+> `LICENSE.EE` **全部 404** ⇒ 写「社区版 AGPL」时**不要说成「另有商业授权目录」**。
 
 ---
 

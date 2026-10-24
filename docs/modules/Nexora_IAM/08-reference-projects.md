@@ -16,6 +16,37 @@
 
 ---
 
+## 1.1 License 登记（§52 `License Review` / §53「开发前必须记录」）
+
+> ⚠️ **本节为 2026-10-25 补** —— 本文件此前**列了 4 个参考项目但没有任何 License 记录**，
+> 而 §52 的 DoD 明列 `License Review`、§53 的模板第一项就是 `License：`。
+> ⚠️ 与 `Nexora_System/08` 同型（那次扫描里**只有这两个模块**缺）。
+>
+> **核验手法**：一手 `raw.githubusercontent.com` 的 `LICENSE` **正文**（不是从别处转抄）。
+> ⚠️ 当时 GitHub License API 被限流 —— **限流不是「查不到」，换一手正文即可**。
+
+| 参考项目 | GitHub | License（一手核验） |
+|---|---|---|
+| **Sa-Token** | https://github.com/dromara/sa-token | **Apache-2.0** |
+| **Casbin** | https://github.com/casbin/casbin | **Apache-2.0**（`master` 分支 `LICENSE` 正文：`Apache License / Version 2.0, January 2004`） |
+| **Keycloak** | https://github.com/keycloak/keycloak | **Apache-2.0** |
+
+**M03 的用法与「禁止无授权复制代码」（§53）**：
+
+| 参考项目 | 本模块用到哪一层 | 是否复制代码 |
+|---|---|---|
+| Sa-Token | **真实依赖**（`Nexora_Core` 已引入，做会话/令牌），Apache-2.0 允许 | 用依赖，不复制其源码 |
+| Casbin | **只参考思想**（策略与请求分离、域隔离），**不引入依赖**（见 §3） | ❌ 零代码参考 |
+| Keycloak | **只参考分层概念**（Realm/Role/Composite Role → Tenant/角色作用域/角色继承） | ❌ 零代码参考；不做 IdP |
+
+> ⚠️ **注意 Sa-Token 与另两者的区别**：它是**唯一被真正引入的依赖** ——
+> 「参考项目」与「运行时依赖」不是一回事，License 的**义务也不同**
+> （依赖要被分发、要保留其许可与版权声明；纯思想参考不产生该义务）。
+> ⚠️ Sa-Token 的 `Apache-2.0` 与 §53 的「禁止无授权复制代码」**互不冲突**：
+> 前者是**许可**，后者是**本项目的自律**（宽松许可也不等于可以照抄）。
+
+---
+
 ## 2. Sa-Token：用在哪、用多少
 
 ### 2.1 采纳

@@ -16,6 +16,42 @@
 
 ---
 
+## 1.1 License 登记（§52 `License Review` / §53「开发前必须记录」）
+
+> ⚠️ **本节为 2026-10-25 补** —— 本文件此前**列了 4 组参考项目但没有任何 License 记录**，
+> 而 §52 的 DoD 明列 `License Review`、§53 的模板第一项就是 `License：`。
+> ⚠️ 与 `Nexora_IAM/08` 同型（那次全仓扫描里**只有这两个模块**缺）。
+>
+> **核验手法**：一手 `raw.githubusercontent.com` 的 `LICENSE` **正文**（不是从别处转抄）。
+> ⚠️ 当时 GitHub License API 被限流 —— **限流不是「查不到」，换一手正文即可**。
+
+| 参考项目 | GitHub | License（一手核验） |
+|---|---|---|
+| **Appsmith** | https://github.com/appsmithorg/appsmith | **Apache-2.0**（`release` 分支正文：`Apache License / Version 2.0, January 2004`） |
+| **ToolJet** | https://github.com/ToolJet/ToolJet | ⚠️ **AGPL-3.0**（**§54 已同步补上**；`develop` 分支正文 + README 三处印证；**已实测无 `ee/LICENSE`**，不是 open-core 多许可） |
+| **Nacos** | https://github.com/alibaba/nacos | **Apache-2.0** |
+| **Apollo** | https://github.com/apolloconfig/apollo | **Apache-2.0** |
+| **Casdoor** | https://github.com/casdoor/casdoor | **Apache-2.0**（`master` 分支正文：`Apache License / Version 2.0, January 2004`） |
+| **Unleash** | https://github.com/Unleash/unleash | ⚠️ **AGPL-3.0**（`main` 分支正文：`GNU AFFERO GENERAL PUBLIC LICENSE / Version 3, 19 November 2007`） |
+
+**⚠️ 本模块只「参考思想」，零代码参考 —— 因此所有许可都不构成分发义务**：
+
+| 参考项目 | 用到哪一层 | 是否引入依赖 / 复制代码 |
+|---|---|---|
+| Appsmith / ToolJet | 「元数据驱动的界面」这一**思想** | ❌ 不引入、不复制（§2 已论证「不做低代码页面搭建器」） |
+| Nacos / Apollo | 配置中心的**分层模型** | ❌ 不引入客户端与存储（本项目用数据库 + Redis） |
+| Casdoor | 「字典统一枚举展示」的**通用做法** | ❌ 不引入、不复制 |
+| Unleash | Feature Flag 的**语义分层** | ❌ 不引入、不复制（第一阶段不做灰度百分比与 A/B） |
+
+> ⚠️ **两条 AGPL-3.0 值得单独记**（ToolJet / Unleash）：AGPL 有**网络条款**
+> （通过网络提供服务也可能触发源码提供义务）。
+> **本模块与它们的关系是「读了它的产品设计」而不是「用了它的代码」** ——
+> 照 §53「**禁止无授权复制代码**」，**一行都不抄**；因此即便 AGPL 也不会传染到本项目。
+> ⚠️ **但这条结论依赖「零代码参考」这个前提** —— 若将来有人从 ToolJet/Unleash 抄进代码，
+> 这个前提就破了。故在此**显式写明前提**，而不是只写一个 License 名字。
+
+---
+
 ## 2. 从 Appsmith / ToolJet 借鉴的核心思想
 
 ### 2.1 元数据驱动
