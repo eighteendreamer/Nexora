@@ -4523,3 +4523,43 @@ if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
 
 - 本轮**只改文档**（`docs/SPEC-CHAPTER-AUDIT.md` + `docs/PROGRESS.md`），无代码/测试改动；
 - 未跑构建（无代码变更）；最近一次全量：后端 **2318/223/0**、前端 **747/747**。
+
+---
+
+### 四十二、§51「禁止屎山」14 条禁令逐条核对（2026-10-25）
+
+> 接 §四十一。按「继续核可证伪硬约束」的思路，本轮挑 **§51**（14 条明确的禁令，全部可机械核对）。
+> ⚠️ 我**没有**去做 O-61 工作台 —— 那是**产品决策**（要不要做 + 归属哪个模块），
+> 按 `MEMORY.md` 7.7 与项目一贯做法，**不擅自实现**（已在 `OPEN-DECISIONS` 登记，等你拍板）。
+
+#### 逐条结论：**12 条守住 + 2 条无独立守卫（已如实登记）**
+
+| # | 禁令 | 结论 |
+|---|---|---|
+| 1 | Controller 超过 300 行 | ✅ **0 个超标** |
+| 2 | Service 超过 500 行 | ✅ **0 个超标** |
+| 3 | **Mapper 写业务逻辑** | ✅ **134 个 Mapper 全是纯接口声明**（**零 `default` 方法**） |
+| 4–5 | Common / Utils 无限增长 | ✅ 无「无限增长」迹象（`com.nexora.core.common.*` 是**分层子包**：`net/` `tree/` `text/` `command/` `persistence/` `pagination/`…） |
+| 6 | Controller 调 Controller | ✅ `ModuleArchitectureTest.控制器不得互相调用` |
+| 7 | 跨模块 Mapper | ✅ `ModuleArchitectureTest`（跨模块规则） |
+| 8 | 跨模块 Entity | ✅ 同上 + `控制器不得直接暴露实体` |
+| 9 | 跨模块直接 SQL | ✅ 同上（模块只通过 Facade/事件/适配器） |
+| 10 | Service A → B → C → D | ⚠️ **无独立守卫** —— `ModuleArchitectureTest` 只有 **5 条** ArchUnit 规则（循环依赖 / 核心不依赖业务 / 控制器不互调 / 控制器不直接依赖数据访问层 / 不暴露实体），**没有「服务不得链式依赖」这条**；那句「Service 链式调用形成依赖地狱」只出现在**注释**里，是「循环依赖」规则的动机。⇒ 判为**靠评审 + 循环依赖规则间接覆盖**（链式 A→B→C→D 若成环会被循环依赖规则抓到，**不成环的深链抓不到**） |
+| 11 | 一个 Service 负责多个领域 | ⚠️ **无直接守卫** —— 只有行数门禁（≤500）间接约束「不臃肿」；「负责多个领域」**不可机械判定**（需人读职责）。本轮**未逐个人工核对**，如实登记 |
+| 12 | 一个 DTO 被所有模块复用 | ✅ 各模块自持 `dto/`，跨模块只传 `api` 的快照（`MEMORY.md` 4.2） |
+| 13 | 静态全局状态 | ✅ 静态项全是 `static final` 常量或**静态工具方法**（`List.of`/`Map.of`），**无可变全局状态** |
+| 14 | `catch Exception` 后 return null | ✅ 全仓**代码里 0 处**（唯一命中在**注释**里，且注释本身在解释「为什么只捕两类」） |
+
+#### ⚠️ 关键发现：**§51 的行数与 catch 禁令不是「靠自觉」，而是有门禁**
+
+`pom.xml` 有 **3 个 Checkstyle 执行**：
+- `checkstyle-base`（`config/checkstyle/checkstyle.xml`：含 **`IllegalCatch`** + `EmptyCatchBlock` + `NewlineAtEndOfFile` + `MissingSwitchDefault` 等）
+- `checkstyle-controller-length`（`FileLength` + `maxFileLength=${checkstyle.controller.max-lines}`，`includes=**/*Controller.java`）
+- `checkstyle-service-length`（同上，`**/*Service.java`）
+
+⇒ 与 `MEMORY.md` 7.2「Checkstyle：`*Service` ≤500 行」一致，**且注释里明确写了「为什么用 Checkstyle 而不是 Spotless —— 行数限制只有 FileLength 能实现」**。
+
+#### 验证
+
+- 本轮**只改文档**（`docs/SPEC-CHAPTER-AUDIT.md` + `docs/PROGRESS.md`），无代码/测试改动；
+- 未跑构建（无代码变更）；最近一次全量：后端 **2318/223/0**、前端 **747/747**。
