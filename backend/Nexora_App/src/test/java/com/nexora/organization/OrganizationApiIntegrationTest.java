@@ -716,7 +716,7 @@ class OrganizationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("接受邀请应把员工置为在职并绑定账号")
+    @DisplayName("接受邀请应把员工置为在职并绑定会话账号（O-57：不再由请求体自报）")
     void 接受邀请() throws Exception {
         long organizationId = 创建企业(唯一编码("org"));
         long employeeId = 创建员工(organizationId, 唯一编码("E"));
@@ -733,10 +733,9 @@ class OrganizationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                 .getContentAsString();
         String token = 提取字符串(body, "token");
 
-        // 接受邀请接口不在企业前缀下（决策 D28），由令牌确定企业
-        perform(post("/api/v1/invitations/{token}/accept", token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userId\":\"u-accepted\"}"))
+        // 接受邀请接口不在企业前缀下（决策 D28），由令牌确定企业；
+        // ⚠️ 无请求体 —— 账号取自会话（O-57）
+        perform(post("/api/v1/invitations/{token}/accept", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("ACCEPTED"));
 
@@ -744,22 +743,52 @@ class OrganizationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                         "/api/v1/organizations/{organizationId}/employees/{employeeId}",
                         organizationId, employeeId))
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.data.userId").value("u-accepted"));
+                // 绑定的必须是**当前会话账号**（含当前用户 id），而不是任何自报值
+                .andExpect(jsonPath("$.data.userId").value(String.valueOf(currentUserId)));
 
         // 重复接受应被拒绝
-        perform(post("/api/v1/invitations/{token}/accept", token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userId\":\"u-again\"}"))
+        perform(post("/api/v1/invitations/{token}/accept", token))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVITATION_ALREADY_ACCEPTED"));
     }
 
     @Test
+    @DisplayName("接受邀请时请求体里的 userId 被忽略（O-57：不能把员工绑到别人的账号）")
+    void 接受邀请不能自报绑定账号() throws Exception {
+        long organizationId = 创建企业(唯一编码("org"));
+        long employeeId = 创建员工(organizationId, 唯一编码("E"));
+
+        String body = perform(
+                        post("/api/v1/organizations/{organizationId}/invitations", organizationId)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"email":"wangwu@acme.com","employeeId":%d,"expiresInDays":7}
+                                        """.formatted(employeeId)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String token = 提取字符串(body, "token");
+
+        // ⚠️ 攻击形态：请求体里塞一个**别人的** userId（999999999）。
+        //    修复前这会把员工绑到 999999999 的账号上（越权且无现象）；
+        //    现在契约里已没有该字段 —— 它被忽略，绑定仍然只认会话。
+        perform(post("/api/v1/invitations/{token}/accept", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"999999999\"}"))
+                .andExpect(status().isOk());
+
+        perform(get(
+                        "/api/v1/organizations/{organizationId}/employees/{employeeId}",
+                        organizationId, employeeId))
+                // 绑到会话账号，**不是**请求体里那个
+                .andExpect(jsonPath("$.data.userId").value(String.valueOf(currentUserId)));
+    }
+
+    @Test
     @DisplayName("未知邀请令牌应返回邀请不存在")
     void 未知邀请令牌() throws Exception {
-        perform(post("/api/v1/invitations/{token}/accept", "tok-not-exist")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userId\":\"u-1\"}"))
+        perform(post("/api/v1/invitations/{token}/accept", "tok-not-exist"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("INVITATION_NOT_FOUND"));
     }
@@ -786,9 +815,7 @@ class OrganizationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("REVOKED"));
 
-        perform(post("/api/v1/invitations/{token}/accept", token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"userId\":\"u-1\"}"))
+        perform(post("/api/v1/invitations/{token}/accept", token))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("INVITATION_REVOKED"));
     }
@@ -843,9 +870,7 @@ class OrganizationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                     .andExpect(jsonPath("$.code").value("MODULE_DISABLED"));
 
             // 接受邀请的接口不在企业前缀下，也必须被守卫覆盖
-            perform(post("/api/v1/invitations/{token}/accept", "tok-any")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"userId\":\"u-1\"}"))
+            perform(post("/api/v1/invitations/{token}/accept", "tok-any"))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.code").value("MODULE_DISABLED"));
         } finally {

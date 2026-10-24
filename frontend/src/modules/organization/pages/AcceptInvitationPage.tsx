@@ -7,7 +7,11 @@
  * 与设计稿的偏差（必须说明）：
  * 设计稿希望页面展示「企业名称、邀请人、过期时间」，但后端**没有**按令牌查询邀请详情的
  * 接口（令牌只用于接受，不提供查询，见 04-api-contract.md §7.1 与决策 D27）。
- * 因此本页只能展示令牌本身，并要求填写账号标识后直接提交接受。
+ * 因此本页只能展示令牌本身，用户确认后直接提交接受。
+ *
+ * ⚠️ **不再填写账号标识**（O-57，2026-10-24）：绑定到哪个账号由后端从**会话**推导。
+ * 原先的手填框等于让调用方自报身份（持有令牌者可把员工绑到任意账号），
+ * 已随契约一并删除（04-api-contract.md §7.4）。
  */
 import { useState } from "react";
 import { useParams } from "react-router-dom";
@@ -25,14 +29,13 @@ const ERROR_TEXT: Record<string, string> = {
   INVITATION_NOT_FOUND: "邀请不存在或令牌无效，请确认链接是否完整。",
   INVITATION_EXPIRED: "该邀请已过期，请联系企业管理员重新发出邀请。",
   INVITATION_ALREADY_ACCEPTED: "该邀请已被接受，无需重复操作。",
-  VALIDATION_ERROR: "账号标识不能为空。",
+  UNAUTHORIZED: "请先登录，接受邀请会把该员工绑定到你当前的账号。",
 };
 
 export function AcceptInvitationPage() {
   const params = useParams<{ token: string }>();
   const token = params.token ?? "";
   const acceptInvitation = useAcceptInvitation(token);
-  const [userId, setUserId] = useState("");
   const [accepted, setAccepted] = useState(false);
 
   const error = acceptInvitation.error;
@@ -49,9 +52,6 @@ export function AcceptInvitationPage() {
           {accepted ? (
             <div className="space-y-2">
               <p className="text-sm">邀请已接受，你已加入该企业。</p>
-              <p className="text-xs text-muted-foreground">
-                账号绑定与后续登录流程由 Nexora_IAM（M03）提供，当前尚未接入。
-              </p>
             </div>
           ) : (
             <>
@@ -60,18 +60,9 @@ export function AcceptInvitationPage() {
                 <Input id="invitation-token-display" readOnly value={token} className="font-mono" />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="invitation-user-id">你的账号标识</Label>
-                <Input
-                  id="invitation-user-id"
-                  value={userId}
-                  placeholder="例如：u-10086"
-                  onChange={(event) => setUserId(event.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  账号由 Nexora_IAM（M03）创建，当前尚未接入；此处先以标识完成绑定。
-                </p>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                接受后，该员工档案会绑定到你当前登录的账号。
+              </p>
 
               {apiError ? (
                 <div className="space-y-1">
@@ -86,12 +77,9 @@ export function AcceptInvitationPage() {
 
               <Button
                 className="w-full"
-                disabled={!userId.trim() || acceptInvitation.isPending}
+                disabled={acceptInvitation.isPending}
                 onClick={() =>
-                  acceptInvitation.mutate(
-                    { userId: userId.trim() },
-                    { onSuccess: () => setAccepted(true) },
-                  )
+                  acceptInvitation.mutate(undefined, { onSuccess: () => setAccepted(true) })
                 }
               >
                 {acceptInvitation.isPending ? "提交中…" : "接受邀请"}

@@ -10,7 +10,6 @@
 import { api, type PageResult } from "@/lib/api-client";
 
 import type {
-  AcceptInvitationPayload,
   AddEmployeeDepartmentPayload,
   AddEmployeeTeamPayload,
   ChangeOrganizationStatusPayload,
@@ -260,7 +259,9 @@ export const organizationApi = {
    *
    * 路径**不在** `/organizations` 前缀下：接受邀请时用户尚未归属任何企业，
    * 由令牌本身确定企业（设计决策 D28）。
+   *
+   * ⚠️ **没有请求体**（O-57，2026-10-24）：账号由后端从会话推导 ——
+   * 原先调用方传 `{ userId }` 等于自报身份（可把员工绑到任意账号）。
    */
-  acceptInvitation: (token: string, payload: AcceptInvitationPayload) =>
-    api.post<Invitation>(`/invitations/${token}/accept`, { body: payload }),
+  acceptInvitation: (token: string) => api.post<Invitation>(`/invitations/${token}/accept`),
 };

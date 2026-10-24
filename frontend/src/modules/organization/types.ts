@@ -294,9 +294,13 @@ export interface SendInvitationPayload {
   expiresInDays?: number;
 }
 
-export interface AcceptInvitationPayload {
-  userId: string;
-}
+/**
+ * 接受邀请**没有请求体**（O-57，2026-10-24）。
+ *
+ * 绑定到哪个账号由后端从**会话**推导 —— 原先这里有一个 `userId` 手填字段，
+ * 等于让调用方自报身份（可把员工绑到任意账号）。契约已删除该字段。
+ */
+export type AcceptInvitationPayload = Record<string, never>;
 
 /** 列表查询参数。 */
 export interface OrganizationListParams {

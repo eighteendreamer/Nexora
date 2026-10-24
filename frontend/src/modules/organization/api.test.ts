@@ -150,13 +150,14 @@ describe("organizationApi 契约", () => {
     expect(JSON.parse(String(init.body))).toEqual({ email: "lisi@acme.com", expiresInDays: 7 });
   });
 
-  it("接受邀请走全局 /invitations/{token}（不在企业前缀下）", async () => {
+  it("接受邀请走全局 /invitations/{token}，且不发请求体（O-57：账号由会话推导）", async () => {
     const fn = stubFetch();
-    await organizationApi.acceptInvitation("tok-123", { userId: "u-1" });
+    await organizationApi.acceptInvitation("tok-123");
 
     const { url, init } = lastCall(fn);
     expect(init.method).toBe("POST");
     expect(url).toBe("/api/v1/invitations/tok-123/accept");
-    expect(JSON.parse(String(init.body))).toEqual({ userId: "u-1" });
+    // ⚠️ 不能发 body —— 后端契约里已没有 userId（自报身份可把员工绑到任意账号）
+    expect(init.body ?? null).toBeNull();
   });
 });

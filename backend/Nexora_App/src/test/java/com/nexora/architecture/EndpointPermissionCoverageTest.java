@@ -88,8 +88,9 @@ class EndpointPermissionCoverageTest {
 
         // ── 契约明写「仅需登录」───────────────────────────────────────
         EXEMPT.put("InvitationController#accept",
-                "契约 §九「仅需登录」；⚠️ userId 取自请求体是 M03 接入前的临时形态，"
-                        + "存在「把员工绑到别人的 userId」的风险 —— 已登记 O-57");
+                "契约 §7.4「仅需登录」；✅ O-57 已解决（2026-10-24）—— 绑定账号取自**会话**"
+                        + "（`CurrentOperatorResolver.userId()`，未登录即 401），请求体已无 userId，"
+                        + "「把员工绑到别人账号」的风险消失");
 
         // ── 收件箱：归属由「收件人过滤」保证（不是权限点）────────────────
         EXEMPT.put("NotificationInboxController#list", "只返回自己的（recipient_user_id 过滤）");

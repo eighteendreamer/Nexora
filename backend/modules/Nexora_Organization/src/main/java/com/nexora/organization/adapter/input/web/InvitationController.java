@@ -4,7 +4,6 @@ import com.nexora.core.common.response.Result;
 import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.security.RequiresPermission;
 import com.nexora.core.tenant.TenantContext;
-import com.nexora.organization.adapter.input.web.dto.AcceptInvitationRequest;
 import com.nexora.organization.adapter.input.web.dto.InvitationCreatedResponse;
 import com.nexora.organization.adapter.input.web.dto.InvitationResponse;
 import com.nexora.organization.adapter.input.web.dto.SendInvitationRequest;
@@ -122,18 +121,19 @@ public class InvitationController {
     /**
      * 接受邀请。仅需登录，不需要企业内权限——用户此时尚未归属任何企业。
      *
+     * <p>⚠️ <strong>刻意没有请求体（2026-10-24，O-57）</strong>：绑定到哪个账号取自
+     * <strong>会话</strong>，不由调用方自报 —— 否则持有令牌者可把员工绑到任意账号
+     * （含他人账号）。请求体里的 {@code userId} 已删除（见 {@code 04-api-contract.md} §7.4）。
+     *
      * <p>副作用：员工状态 {@code PENDING -> ACTIVE} 并回填 {@code user_id}。
      *
-     * @param token   邀请令牌
-     * @param request 接受请求，携带账号标识
+     * @param token 邀请令牌
      * @return 接受后的邀请
      */
     @Operation(summary = "接受邀请")
     @PostMapping("/api/v1/invitations/{token}/accept")
-    public Result<InvitationResponse> accept(
-            @PathVariable String token, @Valid @RequestBody AcceptInvitationRequest request) {
-        return Result.success(InvitationResponse.from(commandService.acceptInvitation(
-                new AcceptInvitationCommand(token, request.userId()),
-                operatorResolver.resolve())));
+    public Result<InvitationResponse> accept(@PathVariable String token) {
+        return Result.success(InvitationResponse.from(
+                commandService.acceptInvitation(new AcceptInvitationCommand(token), operatorResolver.resolve())));
     }
 }

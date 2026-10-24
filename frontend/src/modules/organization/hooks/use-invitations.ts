@@ -4,7 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { organizationApi } from "../api";
-import type { AcceptInvitationPayload, SendInvitationPayload } from "../types";
+import type { SendInvitationPayload } from "../types";
 
 export const invitationKeys = {
   all: ["invitation"] as const,
@@ -50,10 +50,12 @@ export function useRevokeInvitation(organizationId: number) {
  * 接受邀请。
  *
  * 接受邀请时用户尚未归属企业，不接受 organizationId，由令牌确定企业（D28）。
+ *
+ * ⚠️ **没有参数**（O-57，2026-10-24）：绑定的账号由后端从会话推导 ——
+ * 原先由调用方传 `userId` 等于自报身份（可把员工绑到任意账号）。
  */
 export function useAcceptInvitation(token: string) {
   return useMutation({
-    mutationFn: (payload: AcceptInvitationPayload) =>
-      organizationApi.acceptInvitation(token, payload),
+    mutationFn: () => organizationApi.acceptInvitation(token),
   });
 }

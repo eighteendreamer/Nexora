@@ -333,7 +333,16 @@ POST /api/v1/invitations/{token}/accept
 **此接口不在 `/organizations` 前缀下**：接受邀请时用户尚未归属任何企业，
 不应要求他先知道企业标识。由令牌本身确定企业。
 
-副作用：员工状态 `PENDING -> ACTIVE`，回填 `user_id`（由 M03 IAM 提供），
+**请求体：无**。
+
+> ⚠️ **契约变更（2026-10-24，O-57）**：原先要求请求体 `{"userId": "..."}`，
+> 现已**删除该字段**。绑定到哪个账号<strong>必须取自会话</strong>
+> （`CurrentOperatorResolver.userId()`，平台唯一实现）—— 由调用方自报意味着
+> 「持有令牌者即可把员工绑到<strong>任意</strong>账号（含他人账号）」，且**没有任何现象**。
+> 本端点需要登录（不在 `PUBLIC_ENDPOINTS`），会话身份本来就是现成的；
+> 未登录时返回 **401**（而不是拿 `"anonymous"` 去绑定）。
+
+副作用：员工状态 `PENDING -> ACTIVE`，回填 `user_id`（**取当前登录账号**），
 发布 `InvitationAcceptedEvent`。
 
 ---

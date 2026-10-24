@@ -2,7 +2,9 @@ package com.nexora.organization.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
+import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.organization.application.command.AcceptInvitationCommand;
 import com.nexora.organization.application.command.SendInvitationCommand;
 import com.nexora.organization.domain.OrganizationErrorCode;
@@ -50,18 +52,21 @@ public class InvitationCommandService {
     private final OrganizationInvitationRepository invitationRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final AuditEventPublisher auditPublisher;
+    private final CurrentOperatorResolver operatorResolver;
 
     public InvitationCommandService(
             OrganizationRepository organizationRepository,
             EmployeeRepository employeeRepository,
             OrganizationInvitationRepository invitationRepository,
             ApplicationEventPublisher eventPublisher,
-            AuditEventPublisher auditPublisher) {
+            AuditEventPublisher auditPublisher,
+            CurrentOperatorResolver operatorResolver) {
         this.organizationRepository = organizationRepository;
         this.employeeRepository = employeeRepository;
         this.invitationRepository = invitationRepository;
         this.eventPublisher = eventPublisher;
         this.auditPublisher = auditPublisher;
+        this.operatorResolver = operatorResolver;
     }
 
     /**
@@ -174,18 +179,33 @@ public class InvitationCommandService {
      * 而调用方真正需要知道的是「这张邀请已经用过了」（{@code INVITATION_ALREADY_ACCEPTED}）。
      * 员工侧后续若失败，事务回滚，前面在内存中完成的跃迁不会落库。
      *
-     * @param command    接受命令
-     * @param operatorId 操作人
+     * <p>⚠️ <strong>绑定到哪个账号取自会话，不取自请求体（2026-10-24，O-57）</strong>：
+     * 原先由 {@code AcceptInvitationCommand.userId()} 自报 —— 持有令牌者即可把员工
+     * 绑到<strong>任意</strong>账号（含他人账号）上，且这是<strong>没有现象</strong>的越权。
+     * 本端点需要登录（不在 {@code PUBLIC_ENDPOINTS}），会话身份是现成的，
+     * 用自报身份纯属多余。解析走 Core 的 {@code userId()}（平台唯一实现，
+     * 未登录时为空 → <strong>401</strong>，而不是拿 {@code "anonymous"} 去做绑定）。
+     *
+     * @param command    接受命令（只含令牌）
+     * @param operatorId 操作人（审计用）
      * @return 接受后的邀请
      */
     @Transactional
     public OrganizationInvitation acceptInvitation(
             AcceptInvitationCommand command, String operatorId) {
+        // ⚠️ 身份来自会话（`CurrentOperatorResolver` 是「当前用户 id」的平台唯一实现）。
+        //    未登录即 401 —— 绝不用 `resolve()` 的字符串（未登录时是 "anonymous"，
+        //    那会被当成一个合法账号绑上去）。
+        String acceptedUserId = String.valueOf(operatorResolver
+                .userId()
+                .orElseThrow(() -> new NexoraException(
+                        ErrorCode.UNAUTHORIZED, "未登录或登录已失效，无法确定接受邀请的账号")));
+
         OrganizationInvitation invitation = invitationRepository
                 .findByToken(command.token())
                 .orElseThrow(() -> new NexoraException(
                         OrganizationErrorCode.INVITATION_NOT_FOUND, "邀请令牌无效或已被清理"));
-        invitation.accept(command.userId(), operatorId);
+        invitation.accept(acceptedUserId, operatorId);
 
         // ⚠️⚠️ **条件更新立刻做**（邀请自身的状态跃迁先于员工侧写入 —— 与聚合的校验顺序一致）。
         //
@@ -214,7 +234,7 @@ public class InvitationCommandService {
             if (employee.getStatus() == EmployeeStatus.PENDING) {
                 employee.onboard(LocalDate.now(), operatorId);
             }
-            employee.bindUser(command.userId(), operatorId);
+            employee.bindUser(acceptedUserId, operatorId);
             employeeRepository.save(employee);
             publish(employee.pullDomainEvents());
         }
