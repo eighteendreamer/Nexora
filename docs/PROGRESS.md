@@ -4238,3 +4238,82 @@ if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
 漏了 `path="organizations/:orgId/employees"`（不带前导斜杠）与 `path: "tasks/tree"`（两段）
 → **误报它们「找不到」**。⇒ 改为收**全部**字面量再做后缀匹配。
 **误报的守卫会被删掉**，所以这处修正很重要（不是把判据放松，而是把**收集**放宽）。
+
+---
+
+### 三十七、§52 DoD 的 `License Review` 项：补齐 2 处空缺 + 建守卫（2026-10-25）
+
+> 触发：继续按实施文档推进。本轮从 §52「Definition of Done」里挑了一项**可机械核对**的 ——
+> `License Review`（§53 的模板第一项就是 `License：`）。
+
+#### 发现：**§54 的权威清单里有 2 条缺 License**，且**模块级有 2 个模块零登记**
+
+| 位置 | 缺口 | 说明 |
+|---|---|---|
+| §54 | **QA Studio** | **连 `License：` 字段都没有** |
+| §54 | **ToolJet** | License 只写在「注意：」行里，**没有规范字段** |
+| `Nexora_IAM/08` | 列了 4 个参考项目（Sa-Token / Casbin / Keycloak / Casbin 域模型），**零 License 记录** | 全仓 22 个模块里**只有它和 Nexora_System** 缺 |
+| `Nexora_System/08` | 同上（Appsmith / ToolJet / Nacos / Apollo / Casdoor / Unleash） | 同上 |
+
+⚠️ **这个缺口不是「没人知道」，而是「写下了待办但没人执行」**：
+§54 的 M14 补充**逐字**写着「⚠️ §54 里另有 Coolify / QA Studio 两条同样缺 License 字段 …
+**到那时照同一手法补** —— 也就是说**待办被写下了，但没有机制保证它被执行**。
+⚠️ 与 `MEMORY.md` 1.7「待办/待拍板清单是最高危的过期文档」**同一形态**。
+
+#### 修法（全部**一手核验**，不采信二手）
+
+按 §54 既有的补充纪律「一手核验、勿从别处转抄」，逐个拉仓库 `LICENSE` **正文**：
+
+| 项目 | 核验结果 | 证据 |
+|---|---|---|
+| QA Studio | **AGPL-3.0** | 根 `LICENSE` 正文 `GNU AFFERO GENERAL PUBLIC LICENSE / Version 3, 19 November 2007`（34,523 B）+ GitHub License API `spdx_id=AGPL-3.0` |
+| ToolJet | **AGPL-3.0** | 根 `LICENSE`（34,503 B）+ README License 段逐字 + API —— **三处印证**；⚠️ 并**实测它不是 open-core**（探测 `ee/LICENSE` / `server/ee/LICENSE` / `LICENSE.EE` **全 404**） |
+| Sa-Token | **Apache-2.0** | `master` 正文 |
+| Casbin | **Apache-2.0** | `master` 正文 |
+| Keycloak | **Apache-2.0** | API `spdx_id` |
+| Nacos / Apollo / Casdoor | **Apache-2.0** | 各自正文 |
+| Unleash | **AGPL-3.0** | `main` 正文 |
+
+⚠️ **过程中 GitHub License API 被限流** —— 处理方式是**换 `raw.githubusercontent.com` 的一手正文**
+（**限流不是「查不到」**；若把限流当成「无法核验」就会把这条又拖下去，正是它一直没被补的原因之一）。
+
+⚠️ **两份文档都写明了「用法与许可的关系」**（不只是填一个名字）：
+- `Nexora_IAM/08`：标明 **Sa-Token 是唯一被真正引入的依赖**（Apache-2.0 要保留许可与版权声明），
+  而 Casbin / Keycloak 是**纯思想参考**（零代码 ⇒ 不产生分发义务）；
+- `Nexora_System/08`：**两条 AGPL（ToolJet / Unleash）显式写明前提** ——
+  「本模块用的是**读了它的产品设计**、不是用了它的代码」，故 AGPL 的网络条款不传染；
+  ⚠️ 并写明**这个结论依赖「零代码参考」这个前提**（将来谁抄进代码，前提就破了）。
+
+#### 新增守卫：`frontend/src/guard/license-registry.test.ts`（4 条）
+
+| # | 判据 |
+|---|---|
+| 1 | 扫描范围非空（§54 解析 > 10 项、模块 08 文档 > 20 份） |
+| 2 | §54 每个参考项目**必须有规范 `License：` 字段** |
+| 3 | 每个模块的 `08-reference-projects.md` **必须有一张 License 登记表** |
+| 4 | §54 每条**必须有 GitHub 地址**（§53 模板要求） |
+
+⚠️ **它不核验 License 内容对不对**（那是人的事，且必须一手核验）—— 只回答「**有没有登记这一栏**」。
+⚠️ 断言文案里写明「须一手核验」，因为**填错值它能过**。
+
+#### ⚠️ 写守卫时踩了两次「判据」问题（都靠红验证抓出来）
+
+1. **第一版判据太宽**（`/License|许可证|许可协议/i`「文件里出现过这个词」）：
+   红验证时把登记栏整段删掉，**它仍然全绿** —— 因为正文里还有 `LICENSE` 正文引用、
+   `Apache License` 等**顺带提及**。⇒ 改为要求「**有一栏** 登记」（四种真实格式之一）。
+2. **第二版判据太窄**（只认表格/小节式）：**误报 15 个模块** ——
+   实测仓库里有 **4 种真实写法**（`License：` 键值行 / `| … | License |` 表列 /
+   `| … | License（实测） |` 带后缀列名 / `## License 登记` 小节）。⇒ 全部收。
+   ⚠️ **误报的守卫会被删掉**（比漏报更危险）。
+
+**红验证（已做）**：删 §54 的 QA Studio 字段 → 规则 2 精确报红；
+删 `Nexora_IAM/08` 的 License 登记段 → 规则 3 **精确指出该文件**；复原后复绿、零残留。
+
+#### 验证（实测）
+
+| 项 | 结果 |
+|---|---|
+| 新守卫 | **4/4 绿**（红验证两条规则各自独立报红） |
+| 前端四门禁 | `typecheck` ✅ / `lint` 0 error / `format:check` ✅ / `test` **730/730**（+4） |
+| 后端 `mvn clean install` | **2318 条 / 223 类 / 0 失败**（与基线一致，本轮未动后端） |
+| 复查 | §54 **14/14** 有 License；模块 08 **22/22** 有登记栏（此前 §54 缺 2、模块缺 2） |
