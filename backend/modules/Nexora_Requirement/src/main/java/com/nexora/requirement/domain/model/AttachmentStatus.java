@@ -1,6 +1,7 @@
 package com.nexora.requirement.domain.model;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.state.AttachmentUploadStates;
 import com.nexora.requirement.domain.RequirementErrorCode;
 
 /**
@@ -52,9 +53,10 @@ public enum AttachmentStatus {
      * @throws NexoraException 流转非法
      */
     public void requireTransitionTo(AttachmentStatus target) {
-        boolean allowed = (this == PENDING && (target == READY || target == FAILED))
-                || (this == FAILED && target == PENDING);
-        if (!allowed) {
+        // ⚠️ 转移判定走 Core 的**唯一实现**（`AttachmentUploadStates.allowsTransition`）——
+        //    此前 M07/M08/M09 各写一份逐字相同的表达式（TD-20）。
+        //    **状态机只有一处**，而错误码与文案仍归本模块（契约的一部分）。
+        if (!AttachmentUploadStates.allowsTransition(name(), target.name())) {
             throw new NexoraException(
                     RequirementErrorCode.REQUIREMENT_ATTACHMENT_STATUS_INVALID,
                     "附件上传状态不允许从 " + this + " 流转到 " + target);
@@ -67,6 +69,7 @@ public enum AttachmentStatus {
      * @return {@code READY} 返回 {@code true}
      */
     public boolean downloadable() {
-        return this == READY;
+        // ⚠️ 委托 Core 的唯一实现（TD-20）
+        return AttachmentUploadStates.downloadable(name());
     }
 }
