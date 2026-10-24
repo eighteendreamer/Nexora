@@ -248,6 +248,19 @@
 
 ### 新发现 A ★ —— O-15 的 fail-closed 修复**零测试覆盖**（安全边界无守门）
 
+> ✅ **已解决（2026-10-24 复核）** —— 本文登记时（2026-09-25）属实，其后已补：
+> `Nexora_IAM/src/test/.../DataScopeResolverTest.java`（8 条，含「CUSTOM 折叠为 SELF（不是 ALL）——
+> O-39 的守门用例」+「六种类型映射**逐个钉住**」）。**红验证**：改 `ALL` → **2 条报红** ⇒ 守门有效。
+>
+> ⚠️⚠️ **但同轮发现另一条「假守卫」**：`Nexora_App` 的
+> `DataScopeCustomContractTest#IAM侧折叠CUSTOM为SELF` —— 用例名看起来正是守这件事的，
+> **实测改成 `ALL` 后它 3 条仍全绿**（**`install` 越权版 IAM 之后也全绿**）。
+> 根因：它写 `DataScope.self(USER_ID)` 再断言 `type == SELF`，**自己构造 SELF 再断言是 SELF**
+> —— 同义反复，**从不调用 `DataScopeResolver`**。
+> **已补跨界源码守卫**（读 IAM 源码断言 `case CUSTOM` 后必须是 `DataScope.self(` 且无 `all()`），
+> 改 `ALL` 即报红、且**不需要 `install`**（读源码不依赖 jar）。
+> 详见 `PROGRESS.md` §三十四。
+
 **事实**
 
 - 全仓**没有任何测试**引用 `DataScopeResolver` 或 `DataScopeType.CUSTOM`
