@@ -4120,3 +4120,58 @@ if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
 #### 验证
 
 `mvn clean install`：**2318 条 / 223 个类 / 0 失败**（+1 本守卫）。
+
+---
+
+### 三十五、按「推荐方案」落地两条待决项：O-56 + O-57（2026-10-24）
+
+> 触发：`docs/PENDING-DECISIONS-COST.md`（此前一轮为 6 条待决写好的「方案 + 代价」清单）
+> 里 **O-56 / O-57** 的推荐方案①代价低、风险明确 —— 本轮按①执行。
+
+#### O-56　M07 创建响应补 `version`（「给了动作清单却给不了它需要的字段」）
+
+- **问题**：`POST /requirements` 的 201 响应同时返回 `allowedActions: ["submit","cancel"]`，
+  而这两个动作的请求体要求 `TransitionRequest.version`（`@NotNull`）—— **响应告诉你现在能做什么，
+  却不给你做它需要的字段**（只能再 GET 一次详情）。⚠️ M08 的答案是反的（`POST /tasks` 直接返回完整详情）。
+- **改动**（方案①）：
+  - `RequirementCreatedResponse` 加 `long version`（字段）+ `from(view)` 传 `view.version()`；
+  - 契约 `04-api-contract.md` §3.1 的 201 示例补 `"version": 0`，并**写明**
+    「**不要**把『创建后需再读一次详情拿 version』当契约」；
+  - 前端 `RequirementCreated` 类型补 `version`（契约变更必须同步消费方）；
+  - 用例：`ProjectGovernorApiIntegrationTest` 加 `version == 0` + `allowedActions` **同场断言**
+    （两个字段必须同时在场 —— 这才是这条决策的实质）。
+- ⚠️ **未动 M09 的「三个创建端点返回裸标识」** —— 那是**另一件事**（裸标识是刻意的形态），
+  要与 M07 对齐需单独拍板；本轮不擅自扩大范围。
+
+#### O-57　接受邀请的 `userId` 改为取自**会话**（不再由请求体自报）
+
+- **问题**：`POST /invitations/{token}/accept` 原先由请求体自报 `userId`，
+  直接用于 `employee.bindUser(...)` —— **持有令牌者即可把员工绑到任意账号（含他人账号）**，
+  且**没有任何现象**。⚠️ 该端点需要登录（不在 `PUBLIC_ENDPOINTS`），会话身份本来就是现成的。
+- **改动**（方案①）：
+  - `AcceptInvitationCommand` **去掉 `userId`**；`InvitationCommandService` 注入
+    `CurrentOperatorResolver`，用 **`userId()`**（平台唯一实现）解析当前账号，
+    未登录 → **401**（而**不是**用 `resolve()` 的字符串 —— 未登录时是 `"anonymous"`，
+    那会被当成一个合法账号绑上去）；
+  - `InvitationController.accept` **去掉 `@RequestBody`**（端点不再有请求体）；
+  - 删除零引用的 `AcceptInvitationRequest`（按 `ROADMAP` §5.2 自检第 3 条）；
+  - 契约 `04` §7.4 写明「**请求体：无**」+ 变更理由；
+  - 前端：`AcceptInvitationPage` 删手填框、`api.ts` / `hooks` / `types` 同步（无 body），
+    并改 `api.test.ts` 断言「**不发请求体**」。
+- **验证方式（能证伪）**：两条用例 —— ① 绑定的是**会话账号**（断言 `userId == currentUserId`）；
+  ② **请求体里塞别人的 `userId`（999999999）被忽略**。
+  ⚠️ **红验证**：把绑定改成固定错误账号 → **恰好那 2 条报红**（不是整类失败）。
+- ⚠️ 顺带回写了 `EndpointPermissionCoverageTest` 豁免清单里那句**已过期**的理由
+  （原写「userId 取自请求体 … 已登记 O-57」—— 风险已消除，留着会误导下一个人）。
+
+#### 验证（实测）
+
+| 项 | 结果 |
+|---|---|
+| `mvn clean install`（25 模块，含检查） | **2318 条 / 223 类 / 0 失败**（与基线一致） |
+| 集成组（`-Dgroups=integration … =local`） | **842 条 / 0 失败**（25 模块全 SUCCESS，无回归） |
+| `OrganizationApiIntegrationTest` | **28/28**（+1 新用例） |
+| 前端四门禁 | `typecheck` ✅ / `lint` 0 error / `format:check` ✅ / `test` **720/720** |
+
+⚠️ 本轮顺带修掉一处**我自己上一轮引入的门禁问题**：`doc-status-integrity.test.ts`
+（上一轮新建）未过 prettier → 已格式化。

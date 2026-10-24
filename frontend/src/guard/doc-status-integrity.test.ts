@@ -51,7 +51,9 @@ function findRepoRoot(): string {
     }
     const parent = path.dirname(dir);
     if (parent === dir) {
-      throw new Error(`未找到仓库根目录（从 ${process.cwd()} 向上未发现同时含 backend/ frontend/ docs/ 的目录）`);
+      throw new Error(
+        `未找到仓库根目录（从 ${process.cwd()} 向上未发现同时含 backend/ frontend/ docs/ 的目录）`,
+      );
     }
     dir = parent;
   }
@@ -96,7 +98,9 @@ describe("文档一致性守卫（待办清单不得过期）", () => {
   it("防假绿：能解析到权威表的已完成条目", () => {
     const done = completedCodes();
     // ⚠️ 先断言「真的解析到了」—— 正则写错时 0 条，而「没有冲突」对空集合恒真
-    expect(done.size, "权威表解析到 0 条已完成 —— 解析写错了？这道守卫会静默变绿").toBeGreaterThan(5);
+    expect(done.size, "权威表解析到 0 条已完成 —— 解析写错了？这道守卫会静默变绿").toBeGreaterThan(
+      5,
+    );
     expect(done.has("O-21"), "O-21 应被解析为已完成").toBe(true);
   });
 
@@ -112,7 +116,10 @@ describe("文档一致性守卫（待办清单不得过期）", () => {
         bad.push(`第 ${match[2]} 项：${line.trim().slice(0, 90)}`);
       }
     }
-    expect(bad, `⚠️ 这些条目**做完了却没勾选** —— 会让下一个人重复确认：\n${bad.join("\n")}`).toEqual([]);
+    expect(
+      bad,
+      `⚠️ 这些条目**做完了却没勾选** —— 会让下一个人重复确认：\n${bad.join("\n")}`,
+    ).toEqual([]);
   });
 
   it("⚠️ CHECKLIST：权威表已完成的编号，这里必须是 [x]", () => {
@@ -132,8 +139,8 @@ describe("文档一致性守卫（待办清单不得过期）", () => {
     }
     expect(
       notTicked,
-      `⚠️ 权威表已标完成，但这份清单仍列为待拍板：${notTicked.join("、")}`
-        + "\n⇒ 照着它决策会去拍**已经解决**的事。",
+      `⚠️ 权威表已标完成，但这份清单仍列为待拍板：${notTicked.join("、")}` +
+        "\n⇒ 照着它决策会去拍**已经解决**的事。",
     ).toEqual([]);
   });
 
@@ -146,8 +153,8 @@ describe("文档一致性守卫（待办清单不得过期）", () => {
     if (allDone) {
       expect(
         /已过期|历史存档|勿当待办/.test(text.slice(0, 1200)),
-        "⚠️ 这份「待拍板清单」提到的编号**全部已完成**，但头部没有过期警示 —— "
-          + "照着它决策会去拍已经解决的事",
+        "⚠️ 这份「待拍板清单」提到的编号**全部已完成**，但头部没有过期警示 —— " +
+          "照着它决策会去拍已经解决的事",
       ).toBe(true);
     }
   });
