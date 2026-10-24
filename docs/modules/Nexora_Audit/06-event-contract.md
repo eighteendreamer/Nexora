@@ -164,6 +164,10 @@ M05 按 `02-domain-model.md` §5.2 归并为 `0` + `actorType = ANONYMOUS`。
 | 载荷 | `tenantId`、`operatorId`、`action`、`resourceType`、`resourceId`、`result`、`occurredAt` |
 | 订阅方 | M20 通知（高危操作实时告警）、M12 监控 |
 
+> ✅ **发布点已接线（2026-10-25）**：`AuditCommandService.record(...)` 在**落库成功后**、
+> 且 `highRisk = true` 时发布。⚠️ 此前该事件类**从未被发布**（零发布零订阅）——
+> 契约写了触发条件和订阅方，代码里却没人发。守卫 `DomainEventPublicationGuardTest` 钉住。
+
 **载荷刻意不含 `detail`**：detail 是自由文本，可能被上游误塞入敏感值
 （这正是 `ck_audit_log_detail_no_secret` 要防的情况）。告警只需要
 「谁在什么时候做了什么高危动作」；需要细节的去看审计详情页——
@@ -197,6 +201,11 @@ M12 记为指标、M13 记为日志、M20 发通知。这是本模块唯一要�
 | 触发 | 归档批次到达 `DETACHED` 或 `PURGED` |
 | 载荷 | `batchId`、`partitionName`、`rangeStart`、`rangeEnd`、`rowCount`、`status` |
 | 订阅方 | M12、M13、运维 |
+
+> ✅ **发布点已接线（2026-10-25）**：`AuditArchiveService` 在批次到达 `DETACHED` / `PURGED`
+> 时发布（`publishCompleted(saved)`）。⚠️ 此前该事件类**从未被发布**（零发布零订阅）——
+> 而契约原文说得很清楚：「归档是**唯一能删除审计的动作**，『哪个时间段的数据已经不在
+> 在线表里了』必须可被监控与通知，否则『查不到某个月的审计』会被当成系统故障」。
 
 **为什么归档完成要发事件**：归档是**唯一能删除审计的动作**。
 「哪个时间段的数据已经不在在线表里了」这件事必须可被监控与通知——

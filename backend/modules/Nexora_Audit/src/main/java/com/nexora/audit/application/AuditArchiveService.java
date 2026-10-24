@@ -3,6 +3,7 @@ package com.nexora.audit.application;
 import com.nexora.audit.domain.AuditErrorCode;
 import com.nexora.audit.domain.AuditSettings;
 import com.nexora.audit.domain.model.ArchivePartitionName;
+import com.nexora.audit.domain.event.AuditArchiveCompletedEvent;
 import com.nexora.audit.domain.model.AuditArchiveBatch;
 import com.nexora.audit.domain.repository.AuditArchiveBatchRepository;
 import com.nexora.audit.domain.repository.AuditArchiveStore;
@@ -13,6 +14,7 @@ import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
@@ -49,16 +51,22 @@ public class AuditArchiveService {
     private final AuditArchiveStore archiveStore;
     private final AuditSettings settings;
     private final AuditEventPublisher auditPublisher;
+    /**
+     * 归档完成事件的发布口（契约 §4.3 要求与 M12/M13/运维 解耦）。
+     */
+    private final ApplicationEventPublisher eventPublisher;
 
     public AuditArchiveService(
             AuditArchiveBatchRepository batchRepository,
             AuditArchiveStore archiveStore,
             AuditSettings settings,
-            AuditEventPublisher auditPublisher) {
+            AuditEventPublisher auditPublisher,
+            ApplicationEventPublisher eventPublisher) {
         this.batchRepository = batchRepository;
         this.archiveStore = archiveStore;
         this.settings = settings;
         this.auditPublisher = auditPublisher;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -190,6 +198,7 @@ public class AuditArchiveService {
                 batch.partitionName().value(),
                 true,
                 "分离归档分区 " + batch.partitionName().value() + "，批次 " + batchId);
+        publishCompleted(saved);
         return saved;
     }
 
@@ -217,7 +226,33 @@ public class AuditArchiveService {
                 batch.partitionName().value(),
                 true,
                 "清除归档分区 " + batch.partitionName().value() + "，批次 " + batchId);
+        publishCompleted(saved);
         return saved;
+    }
+
+    /**
+     * 发布「归档完成」事件（`06-event-contract.md` §4.3）。
+     *
+     * <p>⚠️ **本方法补的是一个从未被发布过的事件**：契约写明触发点是
+     * 「归档批次到达 {@code DETACHED} 或 {@code PURGED}」、订阅方是 M12 / M13 / 运维，
+     * 而实测（2026-10-25）该事件类**既无发布方、也无订阅方**。
+     *
+     * <p>**为什么归档完成要发事件**（契约原文）：归档是**唯一能删除审计的动作**，
+     * 「哪个时间段的数据已经不在在线表里了」必须可被监控与通知 ——
+     * 否则「查不到某个月的审计」会被当成系统故障，而实际是正常归档。
+     *
+     * @param batch 到达 {@code DETACHED} / {@code PURGED} 的批次
+     */
+    private void publishCompleted(AuditArchiveBatch batch) {
+        // ⚠️ 用构造器（该 record 无静态工厂），字段顺序照 record 定义
+        eventPublisher.publishEvent(new AuditArchiveCompletedEvent(
+                batch.id(),
+                batch.partitionName().value(),
+                batch.rangeStart(),
+                batch.rangeEnd(),
+                batch.rowCount(),
+                batch.status(),
+                Instant.now()));
     }
 
     /**

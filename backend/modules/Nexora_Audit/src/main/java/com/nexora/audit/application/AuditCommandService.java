@@ -1,6 +1,8 @@
 package com.nexora.audit.application;
 
+import com.nexora.audit.domain.model.AuditLog;
 import com.nexora.audit.domain.event.AuditWriteFailedEvent;
+import com.nexora.audit.domain.event.HighRiskOperationRecordedEvent;
 import com.nexora.audit.domain.model.AuditCallContext;
 import com.nexora.audit.domain.repository.AuditLogRepository;
 import com.nexora.audit.domain.service.AuditRecordNormalizer;
@@ -84,6 +86,25 @@ public class AuditCommandService {
         } catch (DataAccessException ex) {
             degrade(event, "落库失败：" + ex.getMessage());
             return;
+        }
+
+        // ⚠️ 高危操作实时告警（`06-event-contract.md` §4.1）：
+        //    契约写明订阅方是 M20（通知）与 M12（监控），而此前**这个事件从未被发布**
+        //    —— 事件类定义了、契约定义了用途，但零发布零订阅（2026-10-25 实测）。
+        //    `MEMORY.md` 4.13：事件的价值取决于「订阅方存在」，而**没有发布方时订阅方也无从存在**。
+        //    ⚠️ 只在**落库成功**后发：告警的前提是「审计里确实有这条记录」。
+        AuditLog appended = normalized.log();
+        if (appended.highRisk()) {
+            // ⚠️ 用构造器而不是造一个 `of(...)` 工厂 —— 该 record **没有静态工厂**
+            //    （与 `AuditWriteFailedEvent` 同款；`MEMORY.md` 1.6：别凭记忆造 API）。
+            eventPublisher.publishEvent(new HighRiskOperationRecordedEvent(
+                    appended.tenantId(),
+                    appended.operatorId(),
+                    appended.action().value(),
+                    appended.resourceType(),
+                    appended.resourceId(),
+                    appended.result(),
+                    Instant.now()));
         }
 
         if (normalized.changed()) {
