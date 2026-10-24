@@ -87,15 +87,32 @@ class ModuleGuardRegistrationTest {
         assertThat(total).as("⚠️ 一个 java 文件都没扫到 —— 路径写错了，上面那条是空匹配").isGreaterThan(200);
     }
 
-    /** 该模块里是否有任一文件同时出现「注册拦截器」与「守卫类型」。 */
+    /**
+     * 该模块里是否有**一行真正在注册守卫**。
+     *
+     * <p>⚠️⚠️ <strong>为什么要求「同一行」且「先剥注释」（2026-10-24 红验证发现）</strong>：
+     *
+     * <p>原实现是「文件里同时出现 {@code ModuleGuardInterceptor} 与 {@code addInterceptor} 两个子串」
+     * —— 实测：**只删掉 {@code registry.addInterceptor(...)} 那一行调用、
+     * 保留 {@code import} 与 Javadoc 里的 {@code {@link ModuleGuardInterceptor}}**，
+     * 这道守卫**仍然全绿**，而那种状态下「停用模块」**实际已经不生效**。
+     *
+     * <p>⇒ 两个子串分处不同行（import + 方法名）就能命中，**注释里的提及也算**。
+     * 现在改为：**剥掉注释与 import 行后，找「同一行里既有 {@code ModuleGuardInterceptor}
+     * 又有 {@code addInterceptor}」** —— 那才是真正的 `registry.addInterceptor(new ModuleGuardInterceptor(...))`。
+     *
+     * <p>（{@code MEMORY.md} 5.1：守卫断言源码**先滤注释行**。）
+     */
     private static boolean registersGuard(Path moduleRoot) throws IOException {
         try (Stream<Path> files = Files.walk(moduleRoot)) {
             return files.filter(path -> path.toString().endsWith(".java"))
-                    .anyMatch(path -> {
-                        String source = read(path);
-                        return source.contains("ModuleGuardInterceptor")
-                                && source.contains("addInterceptor");
-                    });
+                    .anyMatch(path -> read(path).lines()
+                            .map(String::trim)
+                            // 剥注释行与 import 行 —— 它们不是「注册动作」
+                            .filter(line -> !line.startsWith("*") && !line.startsWith("//")
+                                    && !line.startsWith("/*") && !line.startsWith("import "))
+                            .anyMatch(line -> line.contains("ModuleGuardInterceptor")
+                                    && line.contains("addInterceptor")));
         }
     }
 
