@@ -4971,3 +4971,82 @@ M11 `00-scope` D6 还承诺「发现时**补上进程归属**」（复用 M10 �
 ⇒ 那需要**新增跨模块 API**（不是「接线」），且 M11 前端也没有端口列表页面
 （`07-ui-pages` 的 `PortList` 是设计里的第 9 个组件，types 里没有端口类型）。
 **⇒ 属「新增能力」，不在本轮的边界内 —— 只登记，不改**。
+
+---
+
+### 四十九、核 §42「流量监控」/ §43「AI 流量分析」：9 项采集 + 8 档展示 + 架构禁令（2026-10-25）
+
+> 第十五轮。接 §四十八，核完 §41 后继续核 **§42/§43**（同属「业务能力描述」）。
+
+#### ⚠️ 先说一个结构性发现：**§42/§43 从未被逐条核对过**
+
+`Nexora_Monitor/00-scope.md` 有 `## 一、§22 的原文逐条归位`（**§22**，12 项逐条），
+而 **§42 只在文件头被「依据」引了一句**（`> **§42**（流量监控）、**§59**（监控数据生命周期）…`）。
+⇒ 与 §34（6 次「缺整段」）、§52（License）同型：**没有对照机制的章节，就没有人逐条过**。
+
+#### §42 的 9 项采集：**7 有落点 / 2 零实现**
+
+| §42 项 | 落点 |
+|---|---|
+| RX bytes / TX bytes | ✅ `MetricKind.NETWORK_RX` / `NETWORK_TX` |
+| Packets | ✅ `NETWORK_RX_PACKETS` / `NETWORK_TX_PACKETS` |
+| TCP connections | ✅ `TCP_CONNECTIONS`（M10 用 `ss -H -tn \| grep -c ESTAB`） |
+| Response time | ✅ `ProbeResult.latencyMs`（⚠️ **探测**面，不是「被调用的响应时间」） |
+| HTTP status | ✅ `ProbeResult.statusCode`（同上） |
+| Container network | ✅ cAdvisor 的 `container_network_receive/transmit_bytes_total` |
+| **HTTP requests**（请求量） | ❌ **全仓零实现** |
+| **Application traffic**（应用流量） | ❌ **全仓零实现** |
+
+⚠️ **两项「零实现」的性质是「属新增能力」而非「接线漏了」**（已登记 **O-62**）：
+- `HTTP requests` 在**任何采集方式下都不来自 OS 计数器**（要么应用自报、要么网关按路径统计），
+  而 M12 的采集通道是「**读 OS 计数器**」⇒ **结构上拿不到**；
+- `Application traffic` 需「按应用维度的网络字节」——cAdvisor 给**按容器**、`/proc/net/dev` 给**按网卡**，
+  需**再聚合一层**，而 M11/M12 **没有这条链路**。
+- ⚠️⚠️ **且与 M12 `00-scope` D2 冲突**：D2 **明确「第一阶段不引入 Prometheus」**，
+  而 `http_requests_total` 正是 Prometheus 生态的典型指标 ⇒ **两条要求互相冲突** —— 这是要拍板的核心。
+
+#### §42 的 8 档展示：**8 档全部实现** ✅
+
+`ServerMetricsPage.tsx` 的注释**直接写着**「§42 的 8 档」，逐档给出 `minutes` + `maxPoints`。
+⚠️ 且 `Granularity` 的类注释**逐字论证**了「**展示档位**（§42 的 8 档，查询参数）
+≠ **存储档位**（`Granularity` 的 M5/H1/D1，对应 §59 保留期）」——
+「把两者当成一个会得到『按展示档位建表』的荒谬设计（8 张表）」。**这是有意的设计，不是缺口。**
+
+#### §43 AI 流量分析的禁令：**成立**（判据是「零 import」）
+
+§43 第一句是硬约束：「**AI 不直接读取原始高频指标**」。
+实测 M22 的 `src/main/java` 里 **`MetricSample` / `monitor` / `MetricKind` 零命中**
+⇒ **完全不 import 监控模块**，输入是 `AiRequests.AnalyzeOps(subject, context, confirmed)`。
+⇒ 三块全部对上：
+- **五段链路**：AI 侧**只接受 `context`**，前置的 Aggregator/Feature/Anomaly 由调用方完成；
+- **输入 6 项**：⚠️「**由调用方给**」有明确登记（`00-scope` §三 #2）⇒ **不判缺口**
+  （让 M22 逐个 import 六个模块会把它变成跨模块聚合器）；
+- **输出 5 项**：✅ 逐条对上 `FindingKind` 的 `ANOMALY`/`ROOT_CAUSE`/`RECOMMENDATION`/`RISK`/`SUGGESTED_ACTION`。
+  ⚠️ 但**「相关部署 / 相关服务」没有独立字段**（`AnalysisFinding(kind, summary)` 只有两个分量）
+  —— 它们是**写在 `summary` 文本里的一句话**，不是结构化字段。**如实登记该差异**（不判缺口：
+  模型输出本就是自由文本，结构化需约束输出格式）。
+
+#### 新增产出
+
+| 文件 | 内容 |
+|---|---|
+| `docs/TRAFFIC-CONTRACT-INVENTORY.md` | §42/§43 的**逐条落地对照表**（含 2 项未实现的**性质分析**） |
+| `TrafficMonitoringContractGuardTest`（**4 条**，红验证已做） | §42 的 7 项采集面 + 8 档展示**不许消失** + 反向锚点 |
+| `OPEN-DECISIONS` **O-62** | 那 2 项未实现的**取舍**（含「与 D2 冲突」这一核心） |
+
+#### ⚠️ 写守卫时踩了**两个自己的判据缺陷**（都靠红验证抓出）
+
+1. **`contains` 命中了 javadoc** ⇒ 红验证时**删掉枚举项守卫仍全绿**：
+   `MetricKind` 的类注释里写着 `{@link #TCP_CONNECTIONS} 是**读数**…`，那个词**在注释里也出现**。
+   ⇒ 按 `MEMORY.md` 5.1 改为 **`read()` 剥注释行**后才红。
+   ⚠️ **这是「守卫自己失效」的现场** —— 若不严格做红验证，会交付一个**永远绿的守卫**。
+2. **剥注释后锚点正则失配**：`read()` 已 `trim` 掉缩进，而我第一版正则要求 `\s+` 前导空白
+   ⇒ 锚点报「只解析到 0 个取值」（**锚点自己救了自己** —— 它正是为防这类失效而写的）。
+3. ⚠️ 另有一次**猜常量名**：守卫里写 `parsePoints`，真实是 `RANGE_PRESETS`（`MEMORY.md` 1.6 同族）。
+
+#### 验证（实测）
+
+| 项 | 结果 |
+|---|---|
+| 新守卫 | **4/4 绿**；**红验证**：删 1 个采集项 + 注释 1 个档位 → **恰好 2 条报红**（各自独立）；复原后零残留 |
+| 后端 `mvn clean install` | 见下 |
