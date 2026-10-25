@@ -401,7 +401,16 @@ public final class HostMetricsParser {
     }
 
     /**
-     * 解析 {@code ss -H -ltn} 的输出（{@code tcp LISTEN 0 128 0.0.0.0:22 ...}）。
+     * 解析 {@code ss -H -ltnp} 的输出（{@code tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))}）。
+     *
+     * <p>⚠️ <strong>{@code -p} 与 {@code users:} 段（2026-10-25 补）</strong>：
+     * 契约 {@code 04} §2.9 承诺了 {@code processName}，而此前采集命令是
+     * {@code ss -H -ltn}（<strong>不带 {@code -p}</strong>）⇒ 该字段<strong>永远是 null</strong>。
+     * <p>格式一手核对自 {@code iproute2/misc/ss.c}：
+     * {@code ("%s",pid=%d,%sfd=%d)} ⇒ 进程名在 {@code users:(} 之后<strong>第一个双引号里</strong>。
+     * <p>⚠️ <strong>解析不到时留 {@code null}</strong>：非 root 采集时部分 socket
+     * <strong>没有 {@code users:} 段</strong>（那是正常情况，不是错误）；
+     * 且 {@code netstat -ltn} 兜底路径<strong>也没有</strong>该段 ⇒ 一律容忍缺失。
      *
      * @param lines 行
      * @return 端口列表
@@ -416,22 +425,74 @@ public final class HostMetricsParser {
             if (parts.length < 4) {
                 continue;
             }
-            // 本地地址在倒数第二列（含 host:port）
-            String local = parts[parts.length - 2];
-            int colon = local.lastIndexOf(':');
-            if (colon <= 0) {
+            // ⚠️⚠️ **不能取「倒数第二列」**（2026-10-25 实测踩到）：
+            //    `ss -H -ltn`（不带 -p）的列是 `proto state recv-q send-q local peer`，
+            //    加上 `-p` 后**尾部多出 `users:((...))`** ⇒ 本地地址**不再是倒数第二列**，
+            //    按「倒数第二」取会拿到 `0.0.0.0:*`（peer）→ 端口解析失败 → **整行被丢**。
+            //    实测现场：带 `users:` 的两行被丢、只剩没有该段的那一行。
+            //    ⇒ 改为**从第 5 列起找第一个能解析成 `host:port` 的列**（跳过 proto/state/q/q）。
+            String local = null;
+            for (int index = 3; index < parts.length; index++) {
+                String candidate = parts[index];
+                int separator = candidate.lastIndexOf(':');
+                if (separator <= 0) {
+                    // 没有冒号（`users:((...))` 之类的尾部段）→ 不是地址
+                    continue;
+                }
+                String portText = candidate.substring(separator + 1);
+                if (portText.isEmpty() || !portText.chars().allMatch(Character::isDigit)) {
+                    // 端口必须是纯数字（`0.0.0.0:*` 的 `*` 会被排除）
+                    continue;
+                }
+                local = candidate;
+                break;
+            }
+            if (local == null) {
                 continue;
             }
+            int colon = local.lastIndexOf(':');
             try {
                 ports.add(new HostMetrics.ListenPort(
                         Integer.parseInt(local.substring(colon + 1)),
                         parts[0].toLowerCase(java.util.Locale.ROOT),
-                        local.substring(0, colon)));
+                        local.substring(0, colon),
+                        processNameOf(line)));
             } catch (NumberFormatException ex) {
                 continue;
             }
         }
         return ports;
+    }
+
+    /**
+     * 从 {@code ss -p} 的一行里取出进程名（取不到返回 {@code null}）。
+     *
+     * <p>行形如：{@code tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))}。
+     * 进程名是 {@code users:(} 之后的<strong>第一个双引号对</strong>里的内容。
+     *
+     * <p>⚠️ <strong>用「找引号对」而不是「按列切」</strong>：进程名可能含空格/括号
+     * （如 {@code ("my app",pid=...) }），按列切会切碎。
+     * <p>⚠️ <strong>容忍缺失</strong>：没有 {@code users:} 段（非 root、或 {@code netstat} 兜底）
+     * 时返回 {@code null} —— 那是正常情况。{@code users:} 段里可能有多个进程
+     * （同一个 socket 被 fork 共享），<strong>取第一个</strong>（契约示例给的是单值）。
+     *
+     * @param line 一行 {@code ss} / {@code netstat} 输出
+     * @return 进程名；取不到时 {@code null}
+     */
+    private static String processNameOf(String line) {
+        int usersAt = line.indexOf("users:(");
+        if (usersAt < 0) {
+            return null;
+        }
+        int openQuote = line.indexOf('"', usersAt);
+        if (openQuote < 0) {
+            return null;
+        }
+        int closeQuote = line.indexOf('"', openQuote + 1);
+        if (closeQuote < 0 || closeQuote == openQuote + 1) {
+            return null;
+        }
+        return line.substring(openQuote + 1, closeQuote);
     }
 
     /**

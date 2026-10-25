@@ -110,7 +110,13 @@ public record HostMetrics(
      * @param port        端口号
      * @param protocol    协议（{@code tcp} / {@code udp}）
      * @param bindAddress 绑定地址，可为 {@code null}
+     * @param processName 占用该端口的进程名，可为 {@code null}
+     *
+     * <p>⚠️ **它来自 {@code ss -p} 的 {@code users:(("sshd",pid=...,fd=...))} 段**
+     * （格式一手核对自 {@code iproute2/misc/ss.c}：{@code ("%s",pid=%d,%sfd=%d)}）。
+     * <p>⚠️ **解析不到时留 {@code null}**：非 root 采集时部分 socket 没有 {@code users:} 段，
+     * 那是**正常情况**，不是错误（契约 §2.9 承诺了这个字段，但承诺的是「有则给」）。
      */
-    public record ListenPort(int port, String protocol, String bindAddress) {
+    public record ListenPort(int port, String protocol, String bindAddress, String processName) {
     }
 }

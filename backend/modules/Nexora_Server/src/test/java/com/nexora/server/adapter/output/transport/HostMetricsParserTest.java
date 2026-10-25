@@ -112,6 +112,48 @@ class HostMetricsParserTest {
     }
 
     @Test
+    @DisplayName("⚠️ ss -p 的 users: 段 → processName；没有该段时留 null（不是空串）")
+    void 端口进程名解析() {
+        // ⚠️ 行的形状照 `ss -H -ltnp` 的真实输出（格式一手核对自 iproute2/misc/ss.c：
+        //    `("%s",pid=%d,%sfd=%d)`）——**不要凭印象改这个样本**。
+        String withP =
+                String.join("\n",
+                        "== ports ==",
+                        "tcp   LISTEN 0      128          0.0.0.0:22        0.0.0.0:*    "
+                                + "users:((\"sshd\",pid=1,fd=3))",
+                        "tcp   LISTEN 0      511          0.0.0.0:443       0.0.0.0:*    "
+                                + "users:((\"nginx\",pid=42,fd=6))",
+                        // ⚠️ 非 root 采集时**部分 socket 没有 users: 段** —— 正常情况
+                        "tcp   LISTEN 0      128          127.0.0.1:9000      0.0.0.0:*");
+
+        HostMetrics metrics = HostMetricsParser.parse(withP);
+
+        assertThat(metrics.ports()).hasSize(3);
+        assertThat(metrics.ports().get(0).processName()).isEqualTo("sshd");
+        assertThat(metrics.ports().get(1).processName()).isEqualTo("nginx");
+        assertThat(metrics.ports().get(2).processName())
+                .as("没有 users: 段时必须是 null（不是空串）—— netstat 兜底路径同理")
+                .isNull();
+        // 端口号本身不受影响（别把 -p 的解析写成「只认带 users: 的行」）
+        assertThat(metrics.ports().get(2).port()).isEqualTo(9000);
+    }
+
+    @Test
+    @DisplayName("⚠️ 进程名含空格/括号时不被切碎（用引号对而不是按列切）")
+    void 进程名含空格() {
+        String weird =
+                String.join("\n",
+                        "== ports ==",
+                        "tcp   LISTEN 0      128          0.0.0.0:8080      0.0.0.0:*    "
+                                + "users:((\"my app (v2)\",pid=7,fd=9))");
+
+        HostMetrics metrics = HostMetricsParser.parse(weird);
+
+        assertThat(metrics.ports()).hasSize(1);
+        assertThat(metrics.ports().get(0).processName()).isEqualTo("my app (v2)");
+    }
+
+    @Test
     @DisplayName("⚠️⚠️ TCP 工具（ss / netstat）都缺失 → <u>null</u>，不是 0")
     void tcp工具缺失时是null() {
         // ⚠️⚠️ 脚本在两种工具都缺失时**不输出任何行** —— 于是这里必须是 null。

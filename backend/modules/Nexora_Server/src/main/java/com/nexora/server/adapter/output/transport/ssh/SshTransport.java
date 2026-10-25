@@ -89,7 +89,12 @@ public class SshTransport implements ServerTransport {
                     + " then netstat -tn 2>/dev/null | grep -c ESTABLISHED; fi",
             "echo '== hostname =='; hostname -f 2>/dev/null || hostname",
             "echo '== ip =='; ip -o -4 addr show 2>/dev/null | awk '{print $2, $4}'",
-            "echo '== ports =='; (ss -H -ltn 2>/dev/null || netstat -ltn 2>/dev/null) | head -200");
+            // ⚠️ `-p` 是**必须**的：契约 `04` §2.9 承诺了 `processName`（示例 "sshd" / "nginx"），
+            //    而 `ss -H -ltn`（不带 `-p`）**根本不输出进程名** ⇒ 该字段永远是 null。
+            //    ⚠️ `-p` 只对**本进程有权限的 socket** 显示进程（非 root 时部分行没有
+            //    `users:` 段）——这才有 `netstat -p` 兜底与「解析不到就留空」的两条降级。
+            "echo '== ports =='; (ss -H -ltnp 2>/dev/null || ss -H -ltn 2>/dev/null"
+                    + " || netstat -ltnp 2>/dev/null || netstat -ltn 2>/dev/null) | head -200");
 
     private final ServerSecretPort secretPort;
     private final ServerCredentialRepository credentialRepository;

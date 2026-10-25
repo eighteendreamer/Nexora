@@ -4895,3 +4895,79 @@ if (pageSize < 1 || pageSize > MAX_PAGE_SIZE) {
 | 新守卫 | 前端 **3/3**、后端 **2/2**（红验证均已做） |
 | 后端 `mvn clean install` | **2332 条 / 228 类 / 0 失败**（+2） |
 | 前端四门禁 | `typecheck` ✅ / `lint` 0 error / `format:check` ✅ / `test` **750/750**（+3） |
+
+---
+
+### 四十八、核 §41「服务器资源识别算法」：挖出「契约承诺了却恒为 null」的字段（2026-10-25）
+
+> 第十四轮。按上轮说的最后一条路 —— 核 **§41/§42/§43「业务能力描述」**（需要读算法实现）。
+
+#### §41 逐条核对结果
+
+§41 给了三类的**字段清单** + Resolver 的 7 个输入。逐条对照 M11 的模型与解析器：
+
+| §41 | 实现 | 结论 |
+|---|---|---|
+| Container：`labels` / `image` / `compose project` / `ports` / `mounts` | `DiscoveredContainer`（`composeProject`/`composeService`/`composeWorkingDir`/`imageRef`/`publishedPorts`） | ✅ **且比原文更细** |
+| Nginx：`server_name` / `proxy_pass` / `upstream` | `DiscoveredNginxSite`（`serverNames`/`listenPorts`/`rootPath`/`proxyPasses`） | ✅ `proxy_pass` + `upstream` 合成 `proxyPasses`（有登记） |
+| Process：`pid` / `command` / **`port`** | `ProcessEntry(pid, user, command, cpuPct, memPct)` | ⚠️ **没有 `port`** —— 但 M11 `00-scope` D6 已登记「Process 只在界面按需拉取、不参与 Resolver」，**不判缺口** |
+| Resolver 的 7 个输入 | M11 的 `ResourceInventory` + `ApplicationKey` 链路 | ✅ |
+
+⇒ **§41 本身无缺口**。但核对过程中**顺带挖出一个真缺陷**（见下）。
+
+#### ⚠️⚠️ 真缺陷：M10 契约承诺的 `processName` **永远是 null**（三段断链）
+
+`Nexora_Server/04-api-contract.md:146` 的**响应示例逐字写着**：
+```json
+{ "port": 22, "protocol": "tcp", "bindAddress": "0.0.0.0", "processName": "sshd" }
+```
+
+而实测**采集侧根本没有这个数据**：
+
+| 环节 | 状态 |
+|---|---|
+| `ServerPortEntity` 有 `processName` 列 | ✅ 有 |
+| **采集命令** | ❌ `ss -H -ltn` —— **不带 `-p`**，而 `ss` 只有在 `-p` 时才输出 `users:((\"name\",pid=…))` |
+| `HostMetrics.ListenPort` | ❌ **只有 3 个字段**（port/protocol/bindAddress），**没有 processName** |
+| 解析器 | ❌ 只取前 3 个字段 ⇒ `ServerPortRepositoryImpl.setProcessName(view.processName())` **永远写 null** |
+
+⇒ **契约承诺的字段永远返回 `null`**（且**不报错**）。属「**已决策 + 归属明确 + 缺接线**」——
+与 D99、O-6、事件零发布同族。
+
+#### 修复（含一个**顺带发现的第二个缺陷**）
+
+1. **采集命令加 `-p`**：`ss -H -ltnp`（保留三级降级：`ss -p` → `ss` → `netstat -p` → `netstat`）；
+2. `ListenPort` **加 `processName`**；解析器新增 `processNameOf(line)`；
+3. ⚠️⚠️ **顺带发现：加 `-p` 会让原解析器「整行丢弃」** ——
+   原代码取 `parts[parts.length - 2]` 当本地地址，而**加 `-p` 后尾部多出 `users:` 段**，
+   「倒数第二列」变成了 `0.0.0.0:*`（peer）⇒ 端口解析失败 ⇒ **带 `users:` 的行全被丢**。
+   **实测现场**：3 行样本只解析出 1 行（剩下的是没有 `users:` 的那行）。
+   ⇒ 改为「**从第 3 列起找第一个『形如 `host:数字`』的列**」（用「端口是纯数字」排除 `0.0.0.0:*`）。
+   ⚠️ 这个缺陷**只有在我先写测试时才暴露**（改写单行解析后的 3 行样本）。
+
+#### 技术难点处理（按任务要求「把握不准就去查」）
+
+`ss -p` 的输出格式我**没有本机可测**（Windows 无 `ss`，容器里也无）。
+⇒ 去 **iproute2 官方源码**一手核对（`misc/ss.c`）：
+- `-p, --processes  show process using socket`（选项定义）；
+- `USERS` 条目的格式**逐字**是 `("\\"%s\\",pid=%d,%sfd=%d),`（`:722-725`）；
+- 因此进程名在 `users:(` 之后的**第一个双引号对**里。
+⇒ 解析器按「找引号对」而不是「按列切」（进程名可能含空格，如 `my app (v2)`），并**容忍缺失**
+（非 root 采集、或 `netstat` 兜底路径都没有 `users:` 段 ⇒ 那是**正常情况**，留 `null`）。
+
+#### 验证（实测）
+
+| 项 | 结果 |
+|---|---|
+| `HostMetricsParserTest` | **10/10 绿**（+2 新用例；**原有 8 条不受影响** ⇒ 行为未破坏） |
+| **红验证** | 撤掉 `processNameOf` 调用 → **恰好那 2 条新用例报红**（原 8 条不红）；复原后复绿、零残留 |
+| 后端 `mvn clean install` | 见下 |
+
+#### ⚠️ 同一轮**没有**做的事（如实说明）
+
+M11 `00-scope` D6 还承诺「发现时**补上进程归属**」（复用 M10 的端口表）。
+实测 M11 **只把 `ServerQueryFacade` 用于访问守卫**，从未读端口列表；而 M10 的门面
+**根本没有端口读取方法**（`api` 包无 `ServerPortSnapshot`）。
+⇒ 那需要**新增跨模块 API**（不是「接线」），且 M11 前端也没有端口列表页面
+（`07-ui-pages` 的 `PortList` 是设计里的第 9 个组件，types 里没有端口类型）。
+**⇒ 属「新增能力」，不在本轮的边界内 —— 只登记，不改**。
