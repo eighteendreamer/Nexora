@@ -5713,3 +5713,63 @@ M06 的可见性判定为 false ⇒ 建用例 **404 `TEST_PROJECT_NOT_FOUND`**�
 | `TaskDegradationIntegrationTest` | **6/6 绿** |
 | 红验证 | 撤回 catch → 用例 182 **报 503**；复原后零残留 |
 | 后端 `mvn clean install` | **2336 条 / 231 类 / 0 失败**（+6）|
+
+---
+
+### 六十一、补 `TestCaseEventIntegrationTest`：**反射断言**守住三条禁令（2026-10-27）
+
+> 第二十七轮。继续 O-63 —— 补 M09 的 `TestCaseEventIntegrationTest`（用例 151–158 / 183–186）。
+
+#### ⚠️ 本轮**没有**查出缺陷（如实报告 —— 与前两轮不同）
+
+同批的另两个类（`TaskEventIntegrationTest` / `TaskDegradationIntegrationTest`）
+**各自抓出一个真缺口**。本轮**先核实了可疑点，结果是「M09 已正确」**：
+
+| 核实项 | 结果 |
+|---|---|
+| 用例 151「`PATCH` 内容不变 → **不发** `TestCaseUpdatedEvent`」 | ✅ **M09 已正确**：`TestCaseWriteSupport.updatedEvent` **有** `if (changeSet == null \|\| changeSet.isEmpty()) return List.of();`（**与 M08 那个「无条件发」的缺陷正好相反**） |
+| 事件类自带校验 | `TestCaseUpdatedEvent` 的构造器**自带**「空变更不应发事件」的 `IllegalArgumentException` ⇒ **领域层也守** |
+
+⇒ **不是每一条承诺都缺**。这条如实记下，避免「每次都写『又抓到一个缺陷』」的失真。
+
+#### 覆盖的 6 条
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 152 | 只改 `title` | **1 个** `Updated`、**不发** `VersionCreated` |
+| 153 | 改 `precondition` | **2 个**（`Updated` + `VersionCreated`） |
+| 151 | 内容完全不变 | **0 个**（M09 已实现） |
+| 155 | 替换步骤且内容不同 | **2 个**（`StepsReplaced` + `VersionCreated`） |
+| 158 | `DRAFT → ACTIVE` | **恰好 1 个** `StatusChanged` |
+| **183–186** | **反射断言**（★ 本轮重点） | ① 事件类 **public** 且是 record；② 载荷**不含领域类型**；③ 字段名 ∉ `{description, precondition, expectedResult, snapshot, stepsContent, content}`；④ **都有 `occurredAt` 且非空** |
+
+⚠️ **183–186 是反射断言而非逐个点名** ⇒ **将来新增的事件类也会被覆盖**。
+
+#### ⚠️ 红验证走了两次才成立（值得记）
+
+- **第一次**：往 `TestCaseUpdatedEvent` 注入一个 `precondition` 字段 —— 结果**编译失败**
+  （构造器变了、调用方不匹配）⇒ 用的是**上一次成功的 class**，红验证**根本没生效**。
+- **第二次**：改成「加字段 + 调用方传 `null`」（保持业务不变）⇒ ⚠️ **仍然全绿**！
+  查因：用例 `事件形状与禁令` **只触发了 `Created` / `StepsReplaced`** ——
+  **`Updated` 事件不在样本里**，所以注入违禁字段也抓不到。
+  ⇒ **补触发**（补一次 `PATCH`）后才报红。
+- **第三次**：注入 `description` 字段 → **精确报出**
+  「185：`TestCaseUpdatedEvent` 的载荷含**正文类**字段」✅
+
+⇒ **教训**：**反射断言的样本必须覆盖到目标类型**，否则「注入也抓不到」＝**空对空**。
+
+#### ⚠️ 过程中踩的 3 个夹具真因
+
+| # | 我以为 | 真相 |
+|---|---|---|
+| 1 | 步骤只需 `action` | ⚠️ **`expectedResult` 必填**（服务端校验 `每一步预期结果不能为空`） |
+| 2 | `activate` 随时可用 | ⚠️ `DRAFT → ACTIVE` **要求用例有步骤**，否则 **400** |
+| 3 | `@RecordApplicationEvents` 只收领域事件 | ⚠️ **也收 Spring 自身的事件** ⇒ 必须**按包名过滤**（与上轮同一个坑） |
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TestCaseEventIntegrationTest` | **6/6 绿** |
+| 红验证 | 注入 `description` → 用例 185 **精确报红**；复原后零残留 |
+| 后端 `mvn clean install` | **2342 条 / 0 失败**；架构守卫 **216 条 / 0 失败** |
