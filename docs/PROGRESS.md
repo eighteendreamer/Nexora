@@ -5363,3 +5363,66 @@ e2e **需先处理明文口令** —— 这三条**不是「选①或②」那�
 | 新守卫 | **3/3 绿** |
 | 前端四门禁 | `typecheck` ✅ / `lint` 0 error / `format:check` ✅ / `test` **91 文件 / 754 用例**（+3） |
 | `npm run build` | 通过（主 chunk 1,640.54 kB） |
+
+---
+
+### 五十五、扫「测试计划承诺 vs 实际」：M08/M09 的集成测试清单缺 5 个（O-63）（2026-10-26）
+
+> 第二十一轮。上轮发现「**在某个模块验证过的做法不会自动推广**」是个通用模式，
+> 本轮把它推广到**测试套件**：每个模块都该有的测试，是否真有？
+
+#### 方法
+
+1. 按**模块类型**统计测试文件（单元 / 集成 / 架构 / 路由）；
+2. ⚠️ 第一版把集成测试统计成 **0**（它们在 `Nexora_App/src/test/java/com/nexora/<模块>/`，
+   不在模块自己的 `src/test`）⇒ **两处都要看**；
+3. 发现 `09-test-plan.md` 里有**「集成：」清单块**（`  类名      （用例 N–M）`）——
+   **逐字承诺了类名** ⇒ 拿它当判据，逐条核对**文件是否存在**。
+
+#### ✅ 结果：**只有 M08 / M09 用了这种清单块**，且**都有缺**
+
+| 模块 | 09 承诺 | 缺失 |
+|---|---|---|
+| **M08 `Nexora_Task`** | 4 个集成类 | ❌ `TaskDegradationIntegrationTest`（用例 179–190）、`TaskEventIntegrationTest`（191–196） |
+| **M09 `Nexora_TestCase`** | 5 个集成类 | ❌ `TestCaseApiIntegrationTest`（127–190）、`TestCaseCrossModuleIntegrationTest`（159–174）、`TestCaseEventIntegrationTest`（151–158、183–186） |
+
+⚠️ **M09 有 35 个端点，此前<u>零 HTTP 集成测试</u>** ——
+「逻辑对不对」有 `TestCasePersistenceIntegrationTest`（**直插仓储**）覆盖，
+「**接线通不通**」没有。这正是 `MEMORY.md` 2.13 / O-17/O-18/O-23/O-24 的共同教训。
+
+#### ⚠️ 本轮尝试补 `TestCaseApiIntegrationTest`：**未跑通，已回退**（如实报告）
+
+写了一个 6 用例的类（走 HTTP + 真实会话 + M08 同款夹具），**2 条通过、4 条报 404**。
+用探针定位（`>>> PROBE`）拿到**决定性证据**：
+
+```
+>>> PROBE testProjectId=734 PROJECT_ID=99000101
+>>> PROBE status=404 body={"code":"TEST_PROJECT_NOT_FOUND","message":"测试项目不存在或无权访问：734"}
+```
+
+⇒ id `734` **确实存在**（刚插入的），但服务端判**不可见**。追到根因链：
+
+```
+POST /test-projects/{id}/test-cases
+  → TestCaseAccessGuard.requireVisibleTestProjectForRead
+    → governor() = visibleProjects().unrestricted()          ← 依赖 M06 门面
+    → isProjectVisible(tenantId(), userId, projectId)        ← 需要 M06 项目的可见性判定
+```
+
+⚠️ 我按 **M08 `TaskApiIntegrationTest` 的同款写法**建了 M06 项目 + 测试项目，
+**但 M09 多了一层「单项目可见性」判定**（M08 的 `/tasks` 走列表过滤，不过这一层）。
+⇒ 夹具还缺一环（员工的角色/成员身份链），**我没有在合理轮次内定位到**。
+
+**处置（诚实）**：**删掉那个文件**（不留未验证的代码），但把**定位过程、判据、错误码、根因链**
+全部留在 `OPEN-DECISIONS.md` 的 **O-63** —— 下一个人可从这里接着做。
+
+#### 本轮产出
+
+| 项 | 内容 |
+|---|---|
+| **O-63** | 登记「09 清单承诺的 6 个测试类不存在」+ 未跑通测试的**根因链与判据** |
+| 方法论 | **「清单块」格式（带用例号的类名清单）是可机械核对的承诺** —— 与 §五十一 的「守卫的守卫」同族：**写了清单不等于兑现** |
+
+#### ⚠️ 本轮没有交付的功能改动
+
+除文档外**无代码改动**（回退了未跑通的测试）。⇒ 本轮价值在**发现与登记**，不在交付。
