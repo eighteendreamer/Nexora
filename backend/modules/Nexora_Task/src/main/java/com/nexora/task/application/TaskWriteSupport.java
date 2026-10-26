@@ -151,10 +151,28 @@ public class TaskWriteSupport {
      * 「改类型」「分配」「更新基本信息」的专属事件，因此这些动作发携带变更字段名的
      * {@code TaskUpdatedEvent}。硬造一个事件会往跨模块契约里加一个没有订阅方的东西。
      *
+     * <p>⚠️⚠️ <b>内容没变时返回空列表（不发事件）</b> —— 契约
+     * {@code 06-event-contract.md} §5.1 与决策 <b>D78</b> 明文要求
+     * 「{@code PATCH} 但内容不变 → <b>0</b>（{@code ChangeSet} 为空 → {@code TaskUpdatedEvent} 不发）」。
+     *
+     * <p>⚠️ <b>2026-10-26 修（实测缺陷）</b>：本方法此前**无条件**返回单元素列表，
+     * 于是「用**同样的值** PATCH」也会发一个 {@code changedFields=[]} 的
+     * {@code TaskUpdatedEvent} —— 违反 §5.1 与 D78。
+     * 领域层本来就正确（{@code Task.updateBasicInfo} 只在「值真的变了」时
+     * 才 {@code changes.add(...)}），{@code ChangeSet.isEmpty()} 也**早就存在**，
+     * <b>缺的只是调用方这一层判定</b>。⇒ 在本方法内补齐（两个调用点同时受益，
+     * 且「同一规则只有一个可信实现」）。
+     *
+     * <p>⚠️ 空列表是**安全**的：{@link #publish(List)} 对空列表直接跳过。
+     *
      * @param mutation 聚合变更结果
-     * @return 单元素事件列表
+     * @return 事件列表；**内容无变化时为空列表**
      */
     public List<Object> updatedEvent(TaskMutation mutation) {
+        if (mutation.changeSet().isEmpty()) {
+            // ⚠️ 内容没变 ⇒ **不发**（§5.1 / D78）。空列表由 publish 跳过。
+            return List.of();
+        }
         List<String> changedFields = mutation.changeSet().changes().stream()
                 .map(ChangeSet.FieldChange::fieldName)
                 .toList();

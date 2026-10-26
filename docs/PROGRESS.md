@@ -5528,3 +5528,55 @@ M06 的可见性判定为 false ⇒ 建用例 **404 `TEST_PROJECT_NOT_FOUND`**�
 | `TestCaseApiIntegrationTest` | **10/10 绿**（+4） |
 | 红验证 | 跨租户断言反转 → 报红；复原后零残留 |
 | 后端 `mvn clean install` | **2342 条 / 231 类 / 0 失败**；全量集成组 **852 条 / 0 失败**（+4）|
+
+---
+
+### 五十八、补 `TaskEventIntegrationTest` 并**查出一个真缺陷**（契约 D78 没兑现）（2026-10-26）
+
+> 第二十四轮。继续 O-63 —— 补 M08 承诺的 `TaskEventIntegrationTest`（用例 191–196）。
+> ⚠️ **结果：这个测试一写就抓出一个契约缺陷。**
+
+#### ✅ 真缺陷：`PATCH /tasks` 内容不变时**仍然发** `TaskUpdatedEvent`
+
+| 项 | 内容 |
+|---|---|
+| **契约要求** | `Nexora_Task/06-event-contract.md` **§5.1** 与决策 **D78** **逐字写着**：「`PATCH` 但内容不变 → **0**（`ChangeSet` 为空 → `TaskUpdatedEvent` 不发）」 |
+| **实测（强判据）** | 用**同样的标题** PATCH → 事件的 `changedFields=[]`：**`TaskUpdatedEvent[tenantId=9600901, taskId=3004, …, changedFields=[], …]`** |
+| **根因** | `TaskWriteSupport.updatedEvent(mutation)` **无条件**返回单元素列表；两个调用点（`update` / `changeType`）直接用它 |
+| **⚠️ 关键：领域层本来就对** | `Task.updateBasicInfo` 只在 `!candidate.equals(title)` 时才 `changes.add(...)`；`ChangeSet.isEmpty()` **早就存在**；`publish()` **也早已支持空列表**（`if (events != null && !events.isEmpty())`）⇒ **缺的只是调用方那一层判定** |
+
+**修复**：`updatedEvent` 开头加
+`if (mutation.changeSet().isEmpty()) { return List.of(); }` —— 两个调用点同时受益
+（也符合「同一规则只有一个可信实现」）。
+
+**红验证**：**撤回**该判定 → 用例 193 **恰好报红**（`Expecting empty but was: [TaskUpdatedEvent[…changedFields=[]…]]`）；
+复原后复绿、零残留。⇒ **测试真的在守这条契约**。
+
+⚠️ **为什么这个缺陷活了这么久**：这条契约**此前只有文字、没有测试** ——
+`TaskEventIntegrationTest` 是 `09-test-plan` 承诺过、但**从来没被写出来**的类（O-63）。
+⇒ **「写进契约」不等于「有人守着它」**（与 `MEMORY.md` 1.7 同族）。
+
+#### 本轮交付的 4 条（用例 191–196 的可用部分）
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 191 | 创建任务 | **恰好 1 个** `TaskCreatedEvent`；载荷含 `tenantId`/`taskId`/`projectId`/`taskType`/`code` |
+| 192 | `REVIEW → DONE` | **恰好 2 个**（`TaskStatusChangedEvent` + `TaskCompletedEvent`）——★ 断言**数量与种类** |
+| 193 | **PATCH 内容不变** | **0 个** `TaskUpdatedEvent` ← **本轮抓出的缺陷** |
+| 196 | **全部事件载荷** | **反射**断言每个事件都带 `tenantId` 与 `occurredAt`，且 `tenantId` 是**真实租户**（不是枚举默认 0） |
+
+#### ⚠️ 过程中踩的 3 个真因（都记进类注释）
+
+| # | 我以为 | 真相 |
+|---|---|---|
+| 1 | 流转端点是 `POST /tasks/{id}/transitions` + `{"action":...}` | **独立路径** `POST /{id}/start`、`/submit-review`、`/complete`，请求体**只有 `version`** |
+| 2 | `POST /tasks` 返回裸标识 | 返回**完整详情** ⇒ 取 `$.data.id`（不是 `$.data`） |
+| 3 | `@RecordApplicationEvents` 只收领域事件 | ⚠️ **也收 Spring 自身的事件**（实测混入 `PrepareTestInstanceEvent`）⇒ 必须**按包名过滤**到 `com.nexora.task.domain.event` |
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TaskEventIntegrationTest` | **4/4 绿** |
+| 红验证 | 撤回缺陷修复 → 用例 193 **恰好报红**；复原后零残留 |
+| 后端 `mvn clean install` | **2342 条 / 231 类 / 0 失败** |
