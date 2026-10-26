@@ -47,9 +47,20 @@ import org.junit.jupiter.api.Test;
 @Tag("architecture")
 class AttachmentStatusSingleHomeGuardTest {
 
-    /** 转移判定式的特征片段（三份实现里逐字相同的那一段）。 */
+    /**
+     * **枚举式转移判定的特征片段**（TD-20 要被收敛掉的那种「各模块自己写一份」的形态）。
+     *
+     * <p>⚠️⚠️ <strong>判据必须是「枚举常量比较」而不是「javadoc 里那段示例」</strong>
+     * （2026-10-25 实测踩到，且**此前一直没有被发现**）：
+     * 本守卫第一版匹配的是 {@code this == PENDING && (target == READY || target == FAILED)} ——
+     * 而那段表达式<b>只出现在 {@code AttachmentUploadStates} 的 javadoc 里</b>，
+     * 真实实现用的是<b>字符串比较</b>（{@code PENDING.equals(from) && (READY.equals(to) …)}）。
+     * <p>⇒ 第一版守卫<b>一直在守注释</b>：把 javadoc 那段删掉它才会红，而实现里再抄一份它<b>不红</b>。
+     * <p>⚠️ 现在改为匹配 <b>{@code this == PENDING} 这种「枚举实例比较」</b>
+     * （那正是三份被删掉的实现里的写法），并**配合 `read()` 剥注释** ⇒ 只认代码、不认注释。
+     */
     private static final Pattern TRANSITION_EXPRESSION = Pattern.compile(
-            "this\\s*==\\s*PENDING\\s*&&\\s*\\(\\s*target\\s*==\\s*READY\\s*\\|\\|\\s*target\\s*==\\s*FAILED\\s*\\)");
+            "this\\s*==\\s*PENDING\\s*&&\\s*\\(\\s*target\\s*==\\s*READY");
 
     /** 唯一实现所在文件（`root.relativize` 之后的形式 —— 判据① 比较的是这个）。 */
     private static final String SINGLE_HOME =
@@ -80,12 +91,17 @@ class AttachmentStatusSingleHomeGuardTest {
             }
         }
 
+        // ⚠️⚠️ 判据是「**一处都不许有**」，而不是「恰好 Core 那一处」——
+        //    因为 Core 的**唯一实现用的是字符串比较**（`PENDING.equals(from)`），
+        //    而本判据匹配的是**枚举实例比较**（`this == PENDING && (target == READY…`）
+        //    —— 那正是三份被删掉的实现里的写法。Core 自己**不应**命中。
+        //    ⇒ 任何文件命中 = 又有人自己写了一份枚举式转移。
         assertThat(offenders)
-                .as("⚠️ 以下文件仍**自己实现**了「附件上传状态」的转移判定式 —— "
+                .as("⚠️ 以下文件**自己实现**了「附件上传状态」的枚举式转移判定 —— "
                         + "`AGENTS.md` 硬约束 2：同一状态机只能有一个可信实现。\n"
                         + "改为委托 `AttachmentUploadStates.allowsTransition(...)`（TD-20）：\n      "
                         + String.join("\n      ", offenders))
-                .containsExactly(SINGLE_HOME);
+                .isEmpty();
     }
 
     @Test
@@ -130,6 +146,13 @@ class AttachmentStatusSingleHomeGuardTest {
         assertThat(core)
                 .as("AttachmentUploadStates 的转移规则不见了")
                 .contains("allowsTransition");
+        // ⚠️ 且必须是**字符串比较**形态 —— 判据① 正是靠「枚举式写法不存在」成立的，
+        //    若这里改成枚举式，判据① 会变成「Core 自己也命中」而报红（那是自洽的，
+        //    但会让「唯一实现」这条锚点失去意义）⇒ 钉住它。
+        assertThat(core)
+                .as("唯一实现改成了枚举比较形态 —— 请同步检查判据① 的期望值")
+                .contains("PENDING.equals(from)")
+                .contains("READY.equals(to)");
     }
 
     private static Path findInModule(Path root, String module, String fileName) throws IOException {
@@ -174,7 +197,32 @@ class AttachmentStatusSingleHomeGuardTest {
         throw new IllegalStateException("找不到仓库根（同时含 backend/ 与 frontend/）");
     }
 
+    /**
+     * 读源码并<b>剥掉注释行</b>（`MEMORY.md` 5.1 / `SourceGuardHygieneTest`）。
+     *
+     * <p>⚠️ <strong>为什么不剥会静默失效</strong>：本类的断言里有**裸标识符**
+     * （如 {@code contains("reviewPolicy")}）—— 那个词<b>在 javadoc 里也会出现</b>。
+     * 实测：把字段声明删掉（只留注释）后守卫<b>仍全绿</b>。
+     * ⇒ 剥注释 + 用「声明形态」双保险。
+     *
+     * @param path 源码路径
+     * @return 剥掉注释行后的内容
+     * @throws IOException 读失败
+     */
     private static String read(Path path) throws IOException {
-        return String.join("\n", Files.readAllLines(path, StandardCharsets.UTF_8));
+        StringBuilder out = new StringBuilder();
+        for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("*") || trimmed.startsWith("//")
+                    || trimmed.startsWith("/*") || trimmed.startsWith("import ")) {
+                continue;
+            }
+            int comment = trimmed.indexOf("//");
+            if (comment >= 0) {
+                trimmed = trimmed.substring(0, comment);
+            }
+            out.append(trimmed).append('\n');
+        }
+        return out.toString();
     }
 }

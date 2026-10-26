@@ -116,8 +116,32 @@ class ThemeCacheWiringGuardTest {
         throw new IllegalStateException("找不到仓库根（同时含 backend/ 与 frontend/）");
     }
 
+    /**
+     * 读源码并<b>剥掉注释行</b>（`MEMORY.md` 5.1 / `SourceGuardHygieneTest`）。
+     *
+     * <p>⚠️ <strong>为什么不剥会静默失效</strong>：本类的断言里有**裸标识符**
+     * （如 {@code contains("reviewPolicy")}）—— 那个词<b>在 javadoc 里也会出现</b>。
+     * 实测：把字段声明删掉（只留注释）后守卫<b>仍全绿</b>。
+     * ⇒ 剥注释 + 用「声明形态」双保险。
+     *
+     * @param path 源码路径
+     * @return 剥掉注释行后的内容
+     * @throws IOException 读失败
+     */
     private static String read(Path path) throws IOException {
-        List<String> lines = new ArrayList<>(Files.readAllLines(path, StandardCharsets.UTF_8));
-        return String.join("\n", lines);
+        StringBuilder out = new StringBuilder();
+        for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("*") || trimmed.startsWith("//")
+                    || trimmed.startsWith("/*") || trimmed.startsWith("import ")) {
+                continue;
+            }
+            int comment = trimmed.indexOf("//");
+            if (comment >= 0) {
+                trimmed = trimmed.substring(0, comment);
+            }
+            out.append(trimmed).append('\n');
+        }
+        return out.toString();
     }
 }
