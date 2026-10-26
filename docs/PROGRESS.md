@@ -5628,7 +5628,7 @@ M06 的可见性判定为 false ⇒ 建用例 **404 `TEST_PROJECT_NOT_FOUND`**�
 |---|---|
 | `-Dgroups=architecture`（全量架构守卫） | **60/60 绿** |
 | 覆盖未丢验证 | 重新注入探针 → `DomainEventPublicationGuardTest` **精确报红** |
-| 后端 `mvn clean install` | 见下 |
+| 后端 `mvn clean install` | **2336 条 / 231 类 / 0 失败**（+6）|
 
 #### ⚠️⚠️ 追加（同轮）：`-Dgroups=architecture` **不是**有效的架构守卫门禁
 
@@ -5653,3 +5653,63 @@ M06 的可见性判定为 false ⇒ 建用例 **404 `TEST_PROJECT_NOT_FOUND`**�
 ⇒ **正确的架构守卫门禁是全量 `mvn test` / `mvn install`**；要用 groups 时必须**先确认该类的
 `@ArchTest` 真被执行**（看报告里的 `tests=` 数）。
 ⚠️ 与 `MEMORY.md` 2.4「**没跑过的命令不算门禁**」同族 —— 这里是「**跑了但没跑到**」。
+
+---
+
+### 六十、补 `TaskDegradationIntegrationTest` 并**修掉一个 fail-closed 缺口**（2026-10-26）
+
+> 第二十六轮。继续 O-63 —— 补 M08 的 `TaskDegradationIntegrationTest`（用例 179–184）。
+> ⚠️ **一写就又抓出一个真缺口**（与上一轮 `TaskEventIntegrationTest` 同型）。
+
+#### ✅ 修掉的缺口：「M06 门面**抛异常**」时**直接 500**
+
+| 项 | 内容 |
+|---|---|
+| **契约要求** | `04-api-contract.md` §1.7 降级清单第 1 条：「`ProjectVisibilityFacade.visibleProjects` **抛异常** → 任务池返回**空列表** + 降级（**不是 500**）」 |
+| **类注释的设计意图** | 适配器的类注释**逐字写着**：「它把『对方不可用时怎么办』收在一处……那样必然出现『**有的入口降级、有的直接 500**』」 |
+| **实测** | 桩掉门面让它抛异常 → 任务池 **500**（异常冒泡） |
+| **根因** | `visibleProjects` **只处理 `facade == null`（bean 缺失）**，**不 catch 调用抛出的异常** ⇒ 「不可用」只覆盖了一半语义 |
+
+**修复**：加 `try/catch (NexoraException | DataAccessException)` → 返回 `VisibleProjects.none()`
+（**安全方向**：拿不到可见性就「看得少」，**绝不能改成 `all()`** —— 那是越权）。
+
+⚠️ **修法受项目纪律约束**：`checkstyle` 的 `IllegalCatch` **禁止** catch
+`Exception`/`Throwable`/**`RuntimeException`**（§51「禁止吞错」）
+⇒ 只能 catch **具体类型**（照 `AuditArchiveService` 的 `catch (NexoraException | DataAccessException | UncheckedIOException)` 先例）。
+
+**红验证**：**撤回** catch → 用例 182 **报 503**（`expected:<200> but was:<503>`）；复原后复绿、零残留。
+
+#### ⚠️ 未达成的另一半：`degradations` 记录仍不产生（已登记 O-65）
+
+契约该条要求「空列表 **+ `degradations`**」，本轮只达成**前半**。
+原因：`TaskQueryService.degradations()` 是**无状态**的（只读 bean 存在性），
+而「本次调用抛过异常」是**请求态** ⇒ 记它需要**请求级状态传递**（架构级改动）。
+⇒ **如实登记 O-65**，测试里**不假装通过**（断言现状 + 指向该条目）。
+
+#### 本轮交付的 6 条
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 181 | M06 不可用 → 写任务 | **fail-closed**（5xx） |
+| 180 | M07 不可用 → 写关联 | **fail-closed**（5xx） |
+| 182 | M06 不可用 → 任务池 | ★ **`records == []`**（**不是全部**，那是越权） |
+| 183 | M06 的 `labelsOf` 抛异常 → 详情 | `labels == []`（**不是 500**） |
+| 184 | M06 的 `cyclesOf` 抛异常 → 看板 | `cycle == null`（**不是 500**） |
+| 185 | 降级字段位置 | `degradations` 在 **`Result` 顶层**（不是 `data.degradations`）；无降级时**不序列化** |
+
+#### ⚠️ 过程中踩的 4 个真因（都记进类注释）
+
+| # | 我以为 | 真相 |
+|---|---|---|
+| 1 | 桩 `projectRoleOf` 就能模拟「M06 不可用」 | ⚠️ **不生效**：`actorOfProject` 用 `employeeId.flatMap(...)`，而集成测试账号**没有员工身份** ⇒ 短路不调用；且 `TENANT_OWNER` 是治理者，**按设计绕过项目角色** |
+| 2 | `degradations` 在 `data` 里 | 是 **`Result` 的顶层字段**（与 `data` 平级）—— 路径写错会让所有降级断言静默失效（已补用例 185 钉住） |
+| 3 | 桩异常抛 `RuntimeException` 就行 | 适配器**只 catch 具体类型**（checkstyle 禁泛型）⇒ 抛泛型**绕过降级、直接 500** |
+| 4 | `@MockitoBean` 是「包一层」 | 是**整体替换** bean ⇒ **必须先给「正常」的默认桩**，否则连建任务这种正常路径都 404 |
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TaskDegradationIntegrationTest` | **6/6 绿** |
+| 红验证 | 撤回 catch → 用例 182 **报 503**；复原后零残留 |
+| 后端 `mvn clean install` | **2336 条 / 231 类 / 0 失败**（+6）|

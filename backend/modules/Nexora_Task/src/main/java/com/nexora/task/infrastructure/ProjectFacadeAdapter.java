@@ -19,6 +19,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -177,7 +178,25 @@ public class ProjectFacadeAdapter {
                     tenantId, userId);
             return VisibleProjects.none();
         }
-        return facade.visibleProjects(tenantId, userId, limit);
+        // ⚠️⚠️ **门面「抛异常」也必须降级**（2026-10-26 修，实测缺陷）：
+        //    本方法此前只处理 `facade == null`（**缺 bean**），而**门面存在但调用抛异常**时
+        //    异常直接冒泡 ⇒ 任务池 **500**。
+        //    ⚠️ 这与类注释**逐字写明的设计意图相反**：「它把『对方不可用时怎么办』收在一处，
+        //    而不是让每个命令服务各自判断 —— 那样必然出现『**有的入口降级、有的直接 500**』」；
+        //    方法族表也写明 `visibleProjects` **M06 不可用时「返回空 / none()」**。
+        //    ⇒ 「不可用」包含两种情况：**bean 缺失** 与 **调用抛异常**。
+        //    ⚠️ 降级方向仍是 `none()`（**看得少**）—— 绝不能因为 catch 而改成 `all()`
+        //    （那会把「M06 抖动」变成「谁都能看到全部任务」，是**越权**）。
+        // ⚠️ 只 catch **具体类型**（`checkstyle` 的 `IllegalCatch` 禁止
+        //    `Exception`/`Throwable`/`RuntimeException` —— §51「禁止吞错」）。
+        //    M06 门面抛业务异常时是 `NexoraException`；读库故障时是 Spring 的数据访问异常。
+        try {
+            return facade.visibleProjects(tenantId, userId, limit);
+        } catch (NexoraException | DataAccessException ex) {
+            log.warn("项目可见性门面调用失败，任务可见范围按「无」处理（租户 {}、用户 {}）",
+                    tenantId, userId, ex);
+            return VisibleProjects.none();
+        }
     }
 
     /**
