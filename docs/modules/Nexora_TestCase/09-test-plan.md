@@ -554,8 +554,8 @@
 | 209 | **`TestCaseVersionRepository` 没有 `update` / `delete` 方法**（**版本只追加**） | `03-database-design.md` §5.2 | 反射断言 |
 | 210 | **`TestCaseQueryFacade` 没有写方法** | `06-event-contract.md` §7.2 | 反射断言方法名前缀 ∉ `{create,update,delete,save,link,archive}` |
 | 211 | **`TestCaseQueryFacade` 的形状守卫**（`01-module-design.md` §11.3 的原则 2） | — | 反射断言方法签名集合 == 契约 §10.1 的清单 |
-| 212 | **`TestProvider` 是接口且没有实现类** | `00-scope.md` §3.6 D6 | **扫描 `com.nexora.testcase..` 下有没有 `implements TestProvider`** → **必须为 0**（见下） |
-| 213 | **`TestProvider` 没有调用方** | 同上 | 扫描全仓，断言除自身定义外无引用（**死代码守卫**） |
+| 212 | ✅ **已实现**（2026-10-27）**`TestProvider` 是接口且没有实现类** | `00-scope.md` §3.6 D6 | `TestCaseArchitectureTest#TestProvider没有实现类`：扫**生产代码**有没有 `implements/extends TestProvider` → **必须为 0**（⚠️ 必须排除 `src/test/`，否则守卫扫到自己而自指误报） |
+| 213 | ✅ **已实现**（2026-10-27）**`TestProvider` 没有调用方** | 同上 | `TestCaseArchitectureTest#TestProvider没有调用方`：扫生产代码，断言除自身定义与 `package-info` 的 javadoc 外无引用（**死代码守卫**） |
 | 214 | **`TestCaseChangeType` 不出现在任何 `@RequestParam` / DTO 字段里** | `04-api-contract.md` §9.4（**O-41**） | **坑 #11 的守卫**（「要么不做、要么做全」） |
 | 215 | M09 **不定义任何 `test:` / `suite:` / `case:` 前缀的权限点** | `05-permission-matrix.md` §3.4 | 扫描注解值，断言全部以 `testcase:` 开头 |
 | 216 | **M09 的代码里没有硬编码的后端错误消息副本** | **坑 #14** | 见下 |

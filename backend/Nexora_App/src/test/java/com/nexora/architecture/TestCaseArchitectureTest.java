@@ -9,8 +9,16 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 
 /**
  * M09 Nexora_TestCase 的模块专属架构规则。
@@ -196,5 +204,121 @@ class TestCaseArchitectureTest {
                             + "而看起来和「架构很干净」完全一样", pkg)
                     .isNotEmpty();
         }
+    }
+
+    // ── ⚠️ §3.6 D6 的两条守卫（09 用例 212 / 213）──────────────────────
+    //
+    // ⚠️⚠️ 这两条是**文档逐字承诺过、但长期没写**的（核实于 2026-10-27）：
+    //    · `00-scope.md` §3.6 D6 第 3 步：「**加一条守卫测试**：断言 `TestProvider` **没有**
+    //      Spring 实现类……**若将来有人贸然加了一个只做半截的实现，这条测试会红**」；
+    //    · `TestProvider` 的 javadoc 也写着「刻意没有实现类：见 `09-test-plan.md` §4 的守卫测试」；
+    //    · `09-test-plan.md` 用例 212 / 213 各有明确判据。
+    //    ⇒ 而**全仓没有任何测试提到 `TestProvider`** ⇒ 承诺的三处引用**都指向不存在的测试**。
+    //    ⚠️ 这正是它要防的形态：**「零实现」没人守 ⇒ 将来加一个半截实现也不会红**。
+
+    /**
+     * 用例 212：{@code TestProvider} **没有实现类**（§3.6 D6）。
+     *
+     * <p>判据照 09 原文：「扫描 {@code com.nexora.testcase..} 下有没有
+     * {@code implements TestProvider}` → **必须为 0**」。
+     *
+     * @throws IOException 读源码失败
+     */
+    @Test
+    @DisplayName("⚠️⚠️ 212 TestProvider 零实现（§3.6 D6：加了半截实现就要红）")
+    void TestProvider没有实现类() throws IOException {
+        Path root = findRepoRoot();
+        List<String> offenders = new ArrayList<>();
+        int scanned = 0;
+        try (Stream<Path> stream = Files.walk(root.resolve("backend"))) {
+            for (Path file : stream.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String normalized = file.toString().replace('\\', '/');
+                // ⚠️⚠️ **必须排除 `target/` 与 `src/test/`**（2026-10-27 实测踩到）：
+                //    本守卫**自己**就含 `TestProvider` 字面量 ⇒ 不排除会**扫到自己**而误报。
+                //    判据是「**生产代码**里有没有实现类」，测试里的字符串无关。
+                if (normalized.contains("/target/") || normalized.contains("/src/test/")) {
+                    continue;
+                }
+                scanned += 1;
+                String source = Files.readString(file, StandardCharsets.UTF_8);
+                if (source.contains("implements TestProvider")
+                        || source.contains("extends TestProvider")) {
+                    offenders.add(root.relativize(file).toString().replace('\\', '/'));
+                }
+            }
+        }
+        // ⚠️ 防假绿：一个源文件都没扫到说明路径写错了
+        assertThat(scanned)
+                .as("一个源文件都没扫到 —— 路径写错了，下面那条是空匹配")
+                .isGreaterThan(500);
+        // ⚠️ 还要证明「接口本身在」——否则接口被删了这条也会绿
+        assertThat(Files.isRegularFile(root.resolve(
+                "backend/modules/Nexora_TestCase/src/main/java/com/nexora/testcase/api/TestProvider.java")))
+                .as("⚠️ TestProvider 接口本身不见了 —— 那要先改 §3.6 D6，不是删守卫")
+                .isTrue();
+
+        assertThat(offenders)
+                .as("⚠️⚠️ `TestProvider` 出现实现类了 —— 本阶段它**故意零实现**（§3.6 D6）。\n"
+                        + "加实现前请先改 `00-scope.md` §3.6 D6 与 `01-module-design.md` §4.8\n"
+                        + "（它服务于『外部测试项目接入』，半截实现会让接入方依赖一个不完整的契约）：\n      "
+                        + String.join("\n      ", offenders))
+                .isEmpty();
+    }
+
+    /**
+     * 用例 213：{@code TestProvider} **没有调用方**（死代码守卫）。
+     *
+     * <p>它是对 {@code ROADMAP.md} §5.2.1 第 3 条（「零调用方的方法要么接线、要么删掉」）
+     * 的**正确应用**：那条纪律的意图是「不许有**无人察觉**的死代码」，
+     * 而 §3.6 D6 把「零实现、零调用方」这个事实**用守卫钉住**，使它**可被察觉**。
+     *
+     * <p>⚠️ 允许的例外：自身定义、`package-info.java` 的 javadoc 提及（那是**登记**不是调用）。
+     *
+     * @throws IOException 读源码失败
+     */
+    @Test
+    @DisplayName("⚠️ 213 TestProvider 零调用方（死代码守卫 —— 事实被钉住才可察觉）")
+    void TestProvider没有调用方() throws IOException {
+        Path root = findRepoRoot();
+        List<String> offenders = new ArrayList<>();
+        try (Stream<Path> stream = Files.walk(root.resolve("backend"))) {
+            for (Path file : stream.filter(f -> f.toString().endsWith(".java")).toList()) {
+                String path = file.toString().replace('\\', '/');
+                // ⚠️ 同样排除 `/src/test/`：本守卫自己含该字面量（否则自指误报）
+                if (path.contains("/target/") || path.contains("/src/test/")
+                        || path.endsWith("/api/TestProvider.java")
+                        || path.endsWith("/api/package-info.java")) {
+                    // ⚠️ 自身定义 + package-info 的 javadoc（那是**登记**该接口存在，不是调用）
+                    continue;
+                }
+                String source = Files.readString(file, StandardCharsets.UTF_8);
+                if (source.contains("TestProvider")) {
+                    offenders.add(root.relativize(file).toString().replace('\\', '/'));
+                }
+            }
+        }
+        assertThat(offenders)
+                .as("⚠️ `TestProvider` 出现调用方了 —— 本阶段它**零调用方**（§3.6 D6 / 09 用例 213）。\n"
+                        + "要么接线（那要同时更新 §3.6 D6）、要么把新增引用删掉；\n"
+                        + "**不要**因为『零调用方不好看』而删接口（它是对外契约，见 §3.6 D6 的『另一种做法（不做）』）：\n      "
+                        + String.join("\n      ", offenders))
+                .isEmpty();
+    }
+
+    /**
+     * 找到仓库根（同时含 `backend/` 与 `frontend/`）。
+     *
+     * @return 仓库根
+     */
+    private static Path findRepoRoot() {
+        Path dir = Path.of("").toAbsolutePath();
+        for (int depth = 0; depth < 8 && dir != null; depth++) {
+            if (Files.isDirectory(dir.resolve("backend"))
+                    && Files.isDirectory(dir.resolve("frontend"))) {
+                return dir;
+            }
+            dir = dir.getParent();
+        }
+        throw new IllegalStateException("找不到仓库根（同时含 backend/ 与 frontend/）");
     }
 }

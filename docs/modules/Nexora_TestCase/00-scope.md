@@ -287,7 +287,7 @@ public interface TestProvider {
 |---|---|
 | 1 | 接口**留在 `api` 包**（它是跨模块契约的一部分，未来由 M22/M23 的插件实现） |
 | 2 | **`package-info.java` 与接口 Javadoc 必须写明「本阶段故意无实现」**，并给出未来实现方的位置 |
-| 3 | **加一条守卫测试**：断言 `TestProvider` **没有** Spring 实现类（`ApplicationContext` 里不存在 `TestProvider` 类型的 bean）。**若将来有人贸然加了一个只做半截的实现，这条测试会红** —— 这正是 O-37 要防的形态 |
+| 3 | **加一条守卫测试**：断言 `TestProvider` **没有**实现类。**若将来有人贸然加了一个只做半截的实现，这条测试会红** —— 这正是 O-37 要防的形态<br>⚠️ **2026-10-27 补记**：本条**长期只写在文档里、测试并不存在**（全仓零测试提到 `TestProvider`）—— 核实后**已补上**：`TestCaseArchitectureTest` 的 **`TestProvider没有实现类`**（09 用例 **212**）与 **`TestProvider没有调用方`**（用例 **213**）。**红验证已做**（塞一个 `implements TestProvider` 的类 ⇒ 两条都报红） |
 
 > **另一种做法（不做）**：把 `TestProvider` 放到 `com.nexora.testcase.infrastructure.plugin`，
 > 认为「没实现的接口不算契约」。**不采纳** —— §19 明确说它服务于
