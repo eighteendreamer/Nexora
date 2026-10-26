@@ -5426,3 +5426,54 @@ POST /test-projects/{id}/test-cases
 #### ⚠️ 本轮没有交付的功能改动
 
 除文档外**无代码改动**（回退了未跑通的测试）。⇒ 本轮价值在**发现与登记**，不在交付。
+
+---
+
+### 五十六、补齐 `TestCaseApiIntegrationTest`（O-63 里价值最高的一项）：**6/6 绿**（2026-10-26）
+
+> 第二十二轮。上轮把 M09 的 `TestCaseApiIntegrationTest` 追到一半回退了（未跑通）。
+> 本轮继续 —— **最终交付并 6/6 绿**。
+
+#### 关键：**换成「不依赖那条未打通链」的覆盖范围**
+
+上轮的阻塞在 `POST /test-projects/{id}/test-cases`（走 `requireVisibleTestProjectForRead`）。
+本轮**不再硬啃那条链**，而是先问：**哪些端点不走它？**
+⇒ `GET /testcases`（用例池列表）只用 `guard.governor()` 做**过滤**、**不抛 404** ⇒ 可测。
+
+#### 覆盖的 6 条（红验证已做）
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 1 | 列表可用 | 200 + `records`/`total`/`page`/`pageSize` 结构完整（不是 500/403） |
+| 2 | 按测试项目筛选 | 200 + `records` 是数组（**另一条列表路径**，过滤条件不同） |
+| 3 | `pageSize` 越界 | **400**（⚠️ `MEMORY.md` 2.13：`-1` 曾被拼进 SQL `LIMIT` → 500） |
+| 4 | 无会话 | **401**（不是 403、也不是 200） |
+| 5 | **跨租户不可见** | 先证明**本租户看得到**（防「空对空」），再断言另一租户**看不到**；⚠️ 列表侧正确形状是**过滤**而非 404 |
+| 6 | 空标题 | **不是 201** + 回读**没落库** |
+
+**红验证**：把第 5 条的 `doesNotContain` 反转成 `contains` → **该条报红** ⇒ **断言真的在工作**（不是空对空）。
+
+#### ⚠️ 过程中踩了 **4 个夹具真因** —— 全部因为「我在猜」
+
+| # | 我以为 | 真相 |
+|---|---|---|
+| 1 | 集成测试在模块自己的 `src/test` | 在 `Nexora_App/src/test/java/com/nexora/<模块>/` |
+| 2 | 分页响应字段是 `items`/`pageNumber` | 是 **`records`/`page`/`pageSize`/`total`**（`PageResult`） |
+| 3 | 手写 `INSERT` 插用例 | `test_case` 还要 **`project_id` + `code`**（都 NOT NULL）⇒ **应走仓储**（手写会一条条撞 not-null） |
+| 4 | `mockMvc.perform` + 手工 header 换身份 | 要用基类的 **`performAs(token, …)`**（手工 header 会 401） |
+
+⇒ **这 4 条都是「先写、再看真实结构」的反例**（`MEMORY.md` 1.6「别凭记忆造 API」）。
+**已全部记入 O-63**，下一个人不必再踩。
+
+#### ⚠️ 仍未覆盖（如实登记）
+
+`POST /test-projects/{id}/test-cases` 与 `GET /test-cases/{id}` —— 走
+`TestCaseAccessGuard.requireVisibleTestProjectForRead` → M06 `visibleProjects().unrestricted()`。
+那条链**本轮仍未打通**（探针证据：id 确实存在、服务端判不可见）。**已留在 O-63。**
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TestCaseApiIntegrationTest` | **6/6 绿**；红验证：反转跨租户断言 → **该条报红**；复原后零残留 |
+| 后端 `mvn clean install` | **2342 条 / 231 类 / 0 失败**（+6）；全量集成组 **848 条 / 0 失败**（+6）|
