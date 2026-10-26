@@ -172,20 +172,6 @@ class DeploymentArchitectureTest {
                 .isZero();
     }
 
-    /**
-     * ⚠️ **本模块没有 {@code events} 包**（0 事件 —— {@code 06} 契约逐条核过）。
-     *
-     * <p>候选（发布成功 / 失败）的订阅方要么不存在、要么走 M20 的 {@code sendByEvent}
-     * 与 M05 的审计端口 —— 「模型说这是事实」不等于「要发事件」。
-     *
-     * @param classes 被分析的类
-     */
-    @ArchTest
-    static void 没有events包(JavaClasses classes) {
-        assertThat(classes.that(JavaClass.Predicates.resideInAPackage(MODULE + ".events..")).size())
-                .as("⚠️ 本模块声明 0 事件 —— events 包不该存在（发了也没人听）")
-                .isZero();
-    }
 
     /**
      * ⚠️ **append-only 仓储**：部署历史接口上不存在 update / delete-by-id。

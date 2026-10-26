@@ -177,17 +177,6 @@ class ArtifactArchitectureTest {
                 .isZero();
     }
 
-    /**
-     * ⚠️ <b>本模块没有 {@code events} 包</b>（0 事件 —— {@code 06} 逐条核过）。
-     *
-     * @param classes 被分析的类
-     */
-    @ArchTest
-    static void 没有events包(JavaClasses classes) {
-        assertThat(classes.that(JavaClass.Predicates.resideInAPackage(MODULE + ".events..")).size())
-                .as("⚠️ 本模块声明 0 事件 —— events 包不该存在（发了也没人听）")
-                .isZero();
-    }
 
     /**
      * ⚠️⚠️ <b>制品仓储上没有 update</b>（制品不可变的形状保证）。

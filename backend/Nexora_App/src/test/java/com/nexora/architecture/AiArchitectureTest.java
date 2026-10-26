@@ -175,7 +175,8 @@ class AiArchitectureTest {
                 .as("本模块声明 0 个跨模块契约")
                 .isZero();
         assertThat(classes.stream()
-                        .filter(item -> item.getPackageName().startsWith(MODULE + ".events"))
+                        .filter(item -> item.getPackageName().startsWith(MODULE + ".domain.event")
+                                || item.getPackageName().startsWith(MODULE + ".events"))
                         .count())
                 .as("本模块声明 0 事件（分析是同步的，结果在响应里）")
                 .isZero();

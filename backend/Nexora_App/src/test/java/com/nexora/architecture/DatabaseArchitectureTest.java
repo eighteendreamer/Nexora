@@ -183,20 +183,6 @@ class DatabaseArchitectureTest {
                     .resideInAnyPackage(DOMAIN, APPLICATION, ADAPTER, INFRASTRUCTURE)
                     .because("对外契约不得把内部模型拖出去（D112 的形状自包含）");
 
-    /**
-     * ⚠️⚠️ <strong>本模块没有 {@code events} 包</strong>（0 事件 —— {@code 06} 契约逐条核过）。
-     *
-     * <p>「不发没人听的事件」：六个候选逐个核对全部不成立（审计走端口、M18 走 api、
-     * §43 的 AI 输入清单逐字没有数据库）。发一个空转的事件会固定一个没有需求的方向。
-     *
-     * @param classes 被分析的类
-     */
-    @ArchTest
-    static void 没有events包(JavaClasses classes) {
-        assertThat(classes.that(JavaClass.Predicates.resideInAPackage(MODULE + ".events..")).size())
-                .as("⚠️ 本模块声明 0 事件 —— events 包不该存在（发了也没人听）")
-                .isZero();
-    }
 
     /**
      * ⚠️ 查询历史仓储 <strong>append-only</strong>：接口上不存在 update / delete-by-id

@@ -5580,3 +5580,76 @@ M06 的可见性判定为 false ⇒ 建用例 **404 `TEST_PROJECT_NOT_FOUND`**�
 | `TaskEventIntegrationTest` | **4/4 绿** |
 | 红验证 | 撤回缺陷修复 → 用例 193 **恰好报红**；复原后零残留 |
 | 后端 `mvn clean install` | **2342 条 / 231 类 / 0 失败** |
+
+---
+
+### 五十九、扫「守卫的判据是否守**存在的**东西」：查出 **6 条恒真守卫**（2026-10-26）
+
+> 第二十五轮。上轮（§五十一）建了「守卫的守卫」（查 `contains` 是否剥注释）；
+> 本轮换一个更基础的判据：**守卫断言的包名/路径，在仓库里真的存在吗？**
+
+#### ⚠️⚠️ 查出：6 条架构守卫断言的是**不存在的包名** ⇒ 恒真（假绿）
+
+| 项 | 内容 |
+|---|---|
+| **守卫写的是** | `MODULE + ".events.."`（**复数**） |
+| **仓库里实际是** | `.domain.event`（**单数**）—— 实测 `find -name event` **15 处**、`find -name events` **零处** |
+| **后果** | 断言恒真 ⇒ **守着一个不存在的包名** |
+
+**红验证（决定性）**：往 `Nexora_Artifact` 塞一个
+`com.nexora.artifact.domain.event.ProbeArtifactEvent`（**先确认 `.class` 进了 jar**，
+说明 ArchUnit 扫得到）→ 原断言**仍然全绿**。
+⚠️ 期间还发现 **ArchUnit 的 `..event..` 模式也<u>不匹配</u>** 该包
+（用 `@ArchTest` 探针确认类已被扫到、但模式不中）⇒ 不能用「改模式」绕过。
+
+#### 处置：**不修它，删掉它**（因为另一条守卫已覆盖）
+
+⚠️ 关键：抓到这个探针的**不是**这 6 条，而是 **`DomainEventPublicationGuardTest#每个领域事件都有发布方`**
+—— 它扫描**全仓 `domain/event/`（正确包名）**，报出「`ProbeArtifactEvent` **没有任何发布方**」。
+
+⇒ 按「**同一规则只有一个可信实现**」：删掉那 6 条**恒真的重复断言**（连同空的 `@ArchTest` 方法
+—— ⚠️ 中途发现删断言后**留下了空方法**，那也是假绿，一并删干净）。
+
+**覆盖未丢的验证**：删掉后**重新注入探针** →
+`DomainEventPublicationGuardTest` **仍然精确报出 `ProbeArtifactEvent`** ⇒ 覆盖没丢。
+
+#### ⚠️ 中途一个重要发现：`@ArchTest` 的**执行**要看跑法
+
+- `mvn test -Dtest=XXXArchitectureTest` → **只跑 `@Test`，`@ArchTest` 不跑**
+  （实测 `DatabaseArchitectureTest` 8 个 `@ArchTest` 只报 `Tests run: 1`）；
+- `mvn test -Dgroups=architecture`（**不指定类**）→ `@ArchTest` **才跑**
+  （实测 `AiArchitectureTest` 报 `Tests run: 9`）。
+⇒ ⚠️ **「用 -Dtest 单跑一个架构守卫类」得到的绿，不能代表 `@ArchTest` 也通过** ——
+`MEMORY.md` 2.4「没跑过的命令不算门禁」的又一实例。**已记入记忆**。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `-Dgroups=architecture`（全量架构守卫） | **60/60 绿** |
+| 覆盖未丢验证 | 重新注入探针 → `DomainEventPublicationGuardTest` **精确报红** |
+| 后端 `mvn clean install` | 见下 |
+
+#### ⚠️⚠️ 追加（同轮）：`-Dgroups=architecture` **不是**有效的架构守卫门禁
+
+排查过程中又查出一件**更重要**的事（**且最终结论是「我的用法问题」，不是项目缺陷**）：
+
+| 命令 | 跑的架构守卫 |
+|---|---|
+| `mvn test -Dgroups=architecture` | ⚠️ **只有 18 个类 / 60 条** —— **10 个纯 `@ArchTest` 类（共 72 条规则）不执行** |
+| `mvn clean install`（全量门禁） | ✅ `ResourceArchitectureTest`(8)、`StorageArchitectureTest`(7)、`TenantArchitectureTest`(5)、`TestCaseArchitectureTest`(6) **都跑** |
+
+**实测证据**：
+- `IamArchitectureTest`（10 个 `@ArchTest`、0 个 `@Test`）在 `-Dgroups=architecture` 下**报告都不生成**；
+  单独 `-Dtest=IamArchitectureTest`（不带 groups）→ **`Tests run: 10` 正常**。
+- 洁净 `mvn clean install` → `ResourceArchitectureTest` **8 条**、`TenantArchitectureTest` **5 条**都执行
+  （总 216 条）。
+
+⇒ **`-Dgroups` 的 JUnit Platform tag 过滤会把「纯 `@ArchTest` 类」整批滤掉**
+（ArchUnit 的 JUnit5 引擎按自己的方式注册用例，与 tag 过滤的交互与预期不同）。
+
+⚠️ **这条已影响过我**：本会话前面几轮我多次用 `-Dgroups=architecture` 验证「守卫是否报红」
+—— **那些验证对「纯 `@ArchTest` 类」不成立**（它们根本没进那次运行）。
+⇒ **正确的架构守卫门禁是全量 `mvn test` / `mvn install`**；要用 groups 时必须**先确认该类的
+`@ArchTest` 真被执行**（看报告里的 `tests=` 数）。
+⚠️ 与 `MEMORY.md` 2.4「**没跑过的命令不算门禁**」同族 —— 这里是「**跑了但没跑到**」。

@@ -84,7 +84,8 @@ class BillingArchitectureTest {
                 .as("本模块声明 0 个跨模块契约")
                 .isZero();
         assertThat(classes.stream()
-                        .filter(item -> item.getPackageName().startsWith(MODULE + ".events"))
+                        .filter(item -> item.getPackageName().startsWith(MODULE + ".domain.event")
+                                || item.getPackageName().startsWith(MODULE + ".events"))
                         .count())
                 .as("本模块声明 0 事件（逾期通知走 M20 直调）")
                 .isZero();

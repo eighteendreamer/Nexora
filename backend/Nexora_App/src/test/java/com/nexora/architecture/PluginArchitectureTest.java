@@ -150,7 +150,8 @@ class PluginArchitectureTest {
     void 没有事件与对外契约() {
         JavaClasses classes = importModule();
         assertThat(classes.stream()
-                        .filter(item -> item.getPackageName().startsWith(MODULE + ".events"))
+                        .filter(item -> item.getPackageName().startsWith(MODULE + ".domain.event")
+                                || item.getPackageName().startsWith(MODULE + ".events"))
                         .count())
                 .as("本模块声明 0 事件（启用不影响运行时 —— 06 §一）")
                 .isZero();

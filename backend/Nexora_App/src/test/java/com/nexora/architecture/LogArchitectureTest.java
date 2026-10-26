@@ -150,18 +150,4 @@ class LogArchitectureTest {
                             "org.springframework.stereotype..", "org.springframework.context..")
                     .because("领域服务是纯函数 —— 被容器托管之后它们会开始被注入依赖");
 
-    /**
-     * ⚠️⚠️ <strong>本模块没有 {@code events} 包</strong>（0 事件 —— {@code 06} 契约逐条核过）。
-     *
-     * <p>「不发没人听的事件」：六个候选逐个核对全部不成立。发一个空转的事件
-     * 会固定一个没有需求的方向（M12 的教训）。
-     *
-     * @param classes 被分析的类
-     */
-    @ArchTest
-    static void 没有events包(JavaClasses classes) {
-        assertThat(classes.that(JavaClass.Predicates.resideInAPackage(MODULE + ".events..")).size())
-                .as("⚠️ 本模块声明 0 事件 —— events 包不该存在（发了也没人听）")
-                .isZero();
-    }
 }

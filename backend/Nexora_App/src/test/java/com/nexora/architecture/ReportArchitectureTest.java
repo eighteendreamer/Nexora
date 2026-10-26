@@ -161,17 +161,6 @@ class ReportArchitectureTest {
                 .isZero();
     }
 
-    /**
-     * ⚠️ <b>本模块没有 {@code events} 包</b>（0 事件 —— {@code 06} 逐条核过）。
-     *
-     * @param classes 被分析的类
-     */
-    @ArchTest
-    static void 没有events包(JavaClasses classes) {
-        assertThat(classes.that(JavaClass.Predicates.resideInAPackage(MODULE + ".events..")).size())
-                .as("⚠️ 本模块声明 0 事件 —— events 包不该存在（发了也没人听）")
-                .isZero();
-    }
 
     /**
      * ⚠️⚠️ <b>每一条端点都必须带 {@code @RequiresPermission}</b>。
