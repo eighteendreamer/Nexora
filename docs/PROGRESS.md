@@ -5293,3 +5293,73 @@ O-61 若选「做工作台」，**最小可用版本是纯前端**（「我的�
 
 ⚠️ **其中 O-62 与 M12 D2 是<u>两条要求互相冲突</u>**、O-61 **需先定归属**、
 e2e **需先处理明文口令** —— 这三条**不是「选①或②」那么简单**，各自还带一个前置决策。
+
+---
+
+### 五十四、修主 chunk **回涨 964 kB** 的回归 + 建「重型依赖必须懒加载」守卫（2026-10-26）
+
+> 第二十轮。上轮的三处怀疑（`AFTER_COMMIT` 缺失、异步监听碰请求上下文）**全被推翻**，
+> 本轮改扫**项目自己的待办清单**（`CHECKLIST.md` / `DECISIONS-NEEDED.md`）——
+> 结果挖出一条**真实回归**。
+
+#### 挖掘过程
+
+| 步 | 内容 |
+|---|---|
+| 1 | `DECISIONS-NEEDED.md` **已明确标注「已过期（历史存档）」**（5 项全部已解决）⇒ 处理得很干净，无货 |
+| 2 | `ROADMAP.md` 的 11 个 `[ ]` 是**检查清单模板**（供模块开工用），**不是未完成项** |
+| 3 | ✅ `CHECKLIST.md` 有一条**真待办**：「M10 的构建产物 **2.2 MB**（echarts + xterm 进入主 chunk）」——**有可测判据** |
+
+#### ⚠️ 核实发现：**它是一条回归**，不是未做
+
+- 项目 **2026-10-03 已经做过**这一步（`server` 模块的 `ServerDetailPage` / `ServerTerminalPage`
+  改为 `lazy` + `Suspense`，主 chunk **2,240 → 1,368 kB**，`PROGRESS.md` 有记录）；
+- ⚠️ **但其余 23 个模块没有一个跟上**（实测只有 `server` 有 `lazy(`）⇒
+  主 chunk **回涨到 2,332 kB**（**+964 kB**）。
+- ⇒ **「已经在某个模块验证过的做法，不会自动推广到其它模块」** —— 与 `MEMORY.md` 1.7 同族。
+
+#### 处置（照 `server/routes.tsx` 的**既有范本**，不自创）
+
+实测**只有两个模块**带重型库（echarts）：`monitor`（`MetricSeriesChart`）与
+`report`（`ChartRenderer`）—— 规模小、风险可控：
+
+| 模块 | 懒加载的页面 |
+|---|---|
+| `monitor` | `ServerMetricsPage`（用 ECharts 画指标曲线） |
+| `report` | `ReportsPage` / `DashboardsPage`（经 `ChartRenderer` 用 ECharts） |
+
+⚠️ 照范本的三个细节：① 具名导出 ⇒ `.then(m => ({ default: m.X }))`；
+② **`<Suspense>` 包在元素层**（放 `App.tsx` 外层会让整个后台外壳消失一下）；
+③ **轻页面不懒加载**（多一次往返与闪烁）。
+
+#### 实测效果
+
+| 项 | 前 | 后 |
+|---|---|---|
+| 主 chunk | **2,332.65 kB**（gzip 667.67） | **1,640.54 kB**（gzip **434.52**） |
+| 变化 | — | **−692 kB / −30%** |
+| echarts | 在主 chunk 里 | **独立 chunk** `installCanvasRenderer` 516 kB（gzip 174.89） |
+
+⚠️ 「chunk > 500 kB」提示**仍会亮** —— `react` + `react-dom` + `radix-ui` 本身就超过 500 kB，
+那是**阈值提示**不是错误（与 `PROGRESS.md` 的既有结论一致）。
+⚠️ 顺带核实：**项目已论证过不采用 vendor 分包**（Rolldown 无 `manualChunks`，替代品
+`output.codeSplitting.groups`「只改善缓存粒度、不减少首屏字节」且有副作用风险）⇒ **本轮不动它**。
+
+#### 新增守卫 `frontend/src/guard/heavy-import-lazy.test.ts`（3 条）
+
+判据：**含 echarts / xterm / monaco 的「页面」必须经 `lazy(` 引入**。含扫描非空锚点 + 反向锚点。
+
+⚠️ **本守卫的判据被推翻两次**（都靠锚点/红验证抓出）：
+1. 第一版**只看页面自身的 import** ⇒ **扫到 0 个页面**（重型库在**组件**里，页面只 import 组件）
+   —— **锚点当场报红**；
+2. 第二版加了「模块根 `components/` 里有重型库就算」的兜底 ⇒ **误报 `ServerListPage`**
+   （那让 `server` 的**每个**页面都被判重型）⇒ 删掉兜底，只认「页面自己 import 的文件」这条链。
+**红验证**：把 `report/DashboardsPage` 改回静态导入 → **精确报出该文件**；复原后复绿、零残留。
+
+#### 验证（实测）
+
+| 项 | 结果 |
+|---|---|
+| 新守卫 | **3/3 绿** |
+| 前端四门禁 | `typecheck` ✅ / `lint` 0 error / `format:check` ✅ / `test` **91 文件 / 754 用例**（+3） |
+| `npm run build` | 通过（主 chunk 1,640.54 kB） |

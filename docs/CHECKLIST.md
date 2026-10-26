@@ -483,6 +483,21 @@ M08 抄了错误 / M03 有同款 bug / verify 无法调用），**全部被核�
 
 **请回**：`保留并标注已解决`（我当前的做法）√ / `删掉` / `移到已完成清单`
 
+#### [x] 2. ✅ **已解决（2026-10-26）** —— M10 的构建产物过大（echarts + xterm 进入主 chunk）
+
+> **本项已结案**。原推荐方案（懒加载）**早已在 `server` 模块执行**（`ServerTerminalPage` / `ServerDetailPage` 独立 chunk），
+> 但**其余模块没有跟上** ⇒ 主 chunk 从当时的 **1,368 kB 回涨到 2,332 kB**（**回归 +964 kB**）。
+> **本轮补齐**：给**仅有的另两个带 echarts 的模块**（`monitor` 的 `ServerMetricsPage`、
+> `report` 的 `ReportsPage`/`DashboardsPage`）按**同一手法**（`lazy` + `Suspense` 在元素层）补懒加载。
+> **实测**：主 chunk **2,332.65 → 1,640.54 kB**（**−692 kB / −30%**），gzip **667.67 → 434.52 kB**（**−233 kB**）；
+> echarts 拆为独立 chunk（`installCanvasRenderer` 516 kB），**不再进主 chunk**。
+> ⚠️ 「chunk > 500 kB」提示**仍会亮** —— 因为 `react` + `react-dom` + `radix-ui` 本身就超过 500 kB，
+> 那是**阈值提示**不是错误（与 `PROGRESS.md` 的既有结论一致）。
+> ⚠️ 顺带核实：**项目已论证过不采用 vendor 分包**（Rolldown 无 `manualChunks`，替代品
+> `output.codeSplitting.groups`「只改善缓存粒度、不减少首屏字节」，且有副作用风险）⇒ **本轮不动它**。
+
+##### 原始记录（保留背景）
+
 #### [ ] 2. M10 的构建产物 2.2 MB（echarts + xterm 进入主 chunk）
 
 `npm run build` 通过，但 Vite 报 `Some chunks are larger than 500 kB after minification`。

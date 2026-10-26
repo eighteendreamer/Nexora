@@ -33,6 +33,7 @@
  *
  * **真正的拦截在后端** —— 绕过前端直接调接口同样会被拒。
  */
+import { Suspense, lazy } from "react";
 import { Route } from "react-router-dom";
 
 import { RequirePermission } from "@/app/permissions/RequirePermission";
@@ -43,8 +44,25 @@ import { OverviewPage } from "./pages/OverviewPage";
 import { ProbeDetailPage } from "./pages/ProbeDetailPage";
 import { ProbesPage } from "./pages/ProbesPage";
 import { RulesPage } from "./pages/RulesPage";
-import { ServerMetricsPage } from "./pages/ServerMetricsPage";
 import { MONITOR_PERMISSIONS } from "./permissions";
+
+/**
+ * ⚠️⚠️ `ServerMetricsPage` **懒加载** —— 它拖着 `echarts`（指标曲线，~1 MB）。
+ *
+ * <p>与 `modules/server/routes.tsx` 的 `ServerDetailPage` 同一手法与同一理由：
+ * 静态引入时 echarts 会进**主 chunk**，让**所有**用户为「打开某台服务器的指标页」付首屏代价。
+ *
+ * <p>⚠️ 页面是**具名导出** ⇒ 必须 `.then(m => ({ default: m.X }))`（`React.lazy` 只认 `default`）。
+ * <p>⚠️ `<Suspense>` 包在**元素这一层**，不放 `App.tsx` 的 `<Routes>` 外 ——
+ * 放外层会让整个后台外壳（含侧栏）在加载时消失一下。
+ * <p>⚠️ **另外 6 页不懒加载**：它们很轻，懒加载只会多一次往返与一个 loading 闪烁。
+ */
+const ServerMetricsPage = lazy(() =>
+  import("./pages/ServerMetricsPage").then((module) => ({ default: module.ServerMetricsPage })),
+);
+
+/** 懒加载期间的占位（**只在内容区**，侧栏不动）。 */
+const LAZY_FALLBACK = <div className="p-6 text-sm text-muted-foreground">加载中…</div>;
 
 /** 挂在 AppLayout 内的模块路由。 */
 export const monitorRoutes = (
@@ -61,7 +79,9 @@ export const monitorRoutes = (
       path="/monitor/servers/:id"
       element={
         <RequirePermission permission={MONITOR_PERMISSIONS.VIEW}>
-          <ServerMetricsPage />
+          <Suspense fallback={LAZY_FALLBACK}>
+            <ServerMetricsPage />
+          </Suspense>
         </RequirePermission>
       }
     />
