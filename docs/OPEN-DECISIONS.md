@@ -2349,9 +2349,16 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 ② 分页响应字段是 **`records`/`page`/`pageSize`/`total`**（不是 `items`/`pageNumber`）；
 ③ `test_case` 表要求 **`project_id` 与 `code`**（NOT NULL）⇒ **手写 INSERT 会一条条撞 not-null**，应**走仓储**；
 ④ 换身份要用基类的 **`performAs(token, …)`**（直接 `mockMvc.perform` + 手工 header 会 401）。
-⚠️ **仍未覆盖**：{@code POST /test-projects/{id}/test-cases} 与 {@code GET /test-cases/{id}}
-（走 `TestCaseAccessGuard.requireVisibleTestProjectForRead` → M06 `visibleProjects().unrestricted()`）——
-那条链在本轮**仍未打通**（探针证据：id 确实存在、服务端判不可见）。
+✅ **2026-10-26 第三轮：那条链<u>已打通</u>** —— 本类扩到 **10/10 绿**，新增 4 条：
+`POST /test-projects/{id}/test-cases` 写入可查、建后列表可见、跨租户读详情 **404**、跨租户写 **404 且数据未变**。
+⚠️⚠️ **根因是夹具（不是产品缺陷）**：`Project.create(...)` 的 id 是**数据库自增**（`KeyType.Auto`），
+**不是**硬编码常量 —— 我曾传硬编码 `projectId` 建 `TestProject` ⇒ 那个 M06 项目**根本不存在**
+⇒ M06 可见性为 false ⇒ 建用例 **404 `TEST_PROJECT_NOT_FOUND`**。
+**探针证据（同一用例内）**：`isProjectVisible(硬编码 id)=false` 而 `isProjectVisible(save 返回的 id)=true`，
+且用后者时 `POST → 201`。⇒ **凡涉及 M06 项目标识，一律用 `save` 的返回值**。
+⚠️ 另一条：跨租户 `PATCH` 曾返回 **400 而非 404** —— 因为 `UpdateTestCaseRequest.version` **必填**，
+缺它被参数校验拦下（`MEMORY.md` 2.22c「**写请求必须带 `version`**，否则 400 会被误当『被拒』」）。
+带上 `version` 后确实返回 **404**。
 ⚠️ **不阻塞功能**：缺的是**测试覆盖**，不是功能。⚠️ **同族**：`MEMORY.md` 1.7「写下的待办必须有守卫或显式清单」 —— 这里的「清单」写了、**但没人核过它是否兑现** | **需要你定**：① **补测试**（至少 `TestCaseApiIntegrationTest` —— 35 端点零 HTTP 覆盖风险最高；需先解决夹具的可见性链）；② 或**改撤销承诺**（把 09 清单里不打算做的类删掉，或在清单头写明「类名可调整，用例号为准」—— ⚠️ 现状**没写这句**，所以清单被当成承诺） |
 | **O-61** | ⚠️ **实施文档 §34 的第一段「工作台」整段没有落点** —— 7 项里 3 项零落点，且**从未被任何文档登记** | 2026-10-24 建 `docs/UI-PAGE-INVENTORY.md`（§34 逐项对照）时发现。§34 共 15 段 / 87 项，**其余 14 段都各有一个模块认领**（「企业」→M02、「项目」→M06…），**只有「工作台」跨模块、无人认领** ⇒ 交付物不完整且无现象。实测：① 无工作台页面/路由（`/` 落到 `/system/tenants`）；② 侧栏 `ModuleNavItem` = `{to,label,icon}`，**没有分组概念**；③ 登录后 `navigate(from ?? "/organizations")`。逐项：`Project Overview`/`Server Overview`/`Deployment`/`Alerts` **内容在别处有页面**（`/projects/:id/overview`、`/monitor/servers/:id`、`/deploy`、`/monitor/alerts`），而 **`Dashboard` / `Todo` / `Recent Activity` 三项零落点**（`/tasks` 是全量列表不是「我的待办」；`/audit/logs` 是审计查询页不是「最近活动」）。⚠️ 与 §34 那 5 次「缺整段」（日志/制品/计费/智能/插件）同型，但那 5 次是**写某模块设计时偶然发现**的，这次是**第一次被机械扫出来** | **需要你定**：① **做工作台**（要定：放哪些卡片、谁负责这个模块、是新增 Mxx 还是挂在 M04/M06 下 —— 它是**跨模块聚合页**，按 `AGENTS.md` 的「一个业务只能属于一个模块」需要先定归属）；② 或**不做**并在 §34 与本表写明「工作台不作为第一阶段交付」（与 `Nexora_Log/00-scope` 处理「§34 无日志段」同一手法）。⚠️ **不阻塞任何模块**：它的 4 项内容在别处已可达，缺的是**统一入口**。✅ **已建守卫** `frontend/src/guard/ui-page-inventory.test.ts`（6 条，**红验证已做**）—— §34 的每一项要么有**真实路由**、要么在 `docs/UI-PAGE-INVENTORY.md` 里带理由登记；**不再可能静默缺失** |
 | **O-60** | ⚠️ **停用企业**「**标记该企业下项目不可用**」没有实现 —— `OrganizationDisabledEvent` **被发布但零订阅方** | `Nexora_Organization/06-event-contract.md` §3 订阅总览写明：`Nexora_Project` (M06) 订阅「员工离职、**企业停用**」，用途是「**回收项目成员身份**」；§2.1 事件表也写 `OrganizationDisabledEvent` → 「M05 Audit、**M06 Project**（该企业下项目标记不可用）」。**但全仓 `@ApplicationModuleListener` 扫描（2026-10-23）显示：0 个订阅方**（M06 的 `OrganizationEventListener` 只处理员工离职/禁用与部门移动/归属变更）。⚠️ 实测后果（强判据）：建企业 → 建项目 → 停用企业 —— **同一条带 version 的写请求在停用前成功、停用后也成功**，项目读写完全不受影响；即「停用企业」对项目**没有任何影响**，只是一个企业自身的状态标记。⚠️ 判据依据：M06 领域层**没有**「标记项目不可用」的能力（`markUnavailable` 类方法 0 处），而它的 `countByOrganization` 注释写着「供企业停用前的影响评估」却**零调用方**、M02 也没引入 `ProjectQueryFacade` —— **四处证据一致指向「实现缺口」而非「设计缺口」** | **需要你定**：① **接线**（M06 订阅 `OrganizationDisabledEvent` → 把该企业下项目标记不可用，并定义「不可用」的确切语义：是**状态列**、还是**拒绝写而允许读**、还是**两者都拒**；需新错误码 + 回写 `06` 契约 + 一条集成用例）；② 或**改契约**（删掉 M06 这一行的订阅承诺，承认「停用企业不影响项目」是当前阶段的设计 —— 那么 `06` 必须同时说明「停用企业后项目仍可用」是**有意的**，否则下一个人还会当它是缺陷）。⚠️ **不阻塞**：企业停用本身有引用检查门面（`countByOrganization`）可作前置评估。⚠️ 既有的 `organization_event_smoke.py`（12 项）会**持续报红**这一条，直到上面二者之一落地 |

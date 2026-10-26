@@ -2,10 +2,12 @@ package com.nexora.testcase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.nexora.AuthenticatedApiIntegrationTest;
 import com.nexora.project.domain.model.Project;
 import com.nexora.project.domain.model.ProjectCode;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -33,18 +36,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * 「**接线通不通**」没有。这正是 O-17 / O-18 / O-23 / O-24 的共同教训
  * （见 {@code TaskApiIntegrationTest} 的类注释）。
  *
- * <h2>⚠️ 本类<strong>刻意只覆盖「不经过单项目可见性」的端点</strong></h2>
- * <p>M09 的单条读取路径（{@code GET /test-cases/{id}}、{@code POST /test-projects/{id}/test-cases}）
- * 会走 {@code TestCaseAccessGuard.requireVisibleTestProjectForRead} → {@code governor()} →
- * M06 的 {@code visibleProjects().unrestricted()}。
- * <p>⚠️ 实测：**即使按 {@code TaskApiIntegrationTest} 的同款夹具**（建 M06 项目 + 测试项目 +
- * {@code TENANT_OWNER} 会话，数据范围 {@code ALL}）建好，那条路径仍返回
- * {@code TEST_PROJECT_NOT_FOUND}（探针证据：id 确实存在、服务端判不可见）。
- * 根因链已完整登记在 {@code OPEN-DECISIONS.md} 的 <b>O-63</b>（含错误码与中间值），
- * <b>未在合理轮次内定位到夹具缺的那一环</b>。
- * <p>⇒ 本类覆盖<b>列表 / 鉴权 / 校验</b>三类 —— 它们<b>不走</b>那条单项目可见性链
- * （{@code listPool} 只用 {@code governor()} 做<b>过滤</b>、不抛 404）。
- * <b>单条读取路径的端到端测试仍未覆盖</b>，在 O-63 里如实登记。
+ * <h2>⚠️⚠️ 夹具的关键：M06 项目的 id 必须用 <u>{@code save} 的返回值</u></h2>
+ * <p>实测（2026-10-26）踩到一个**很隐蔽**的坑：{@code Project.create(...)} 的 id 是
+ * <b>数据库自增</b>（{@code KeyType.Auto}），**不是**硬编码常量。若建 {@code TestProject} 时
+ * 传一个硬编码的 {@code projectId}，那个 M06 项目<b>根本不存在</b> ⇒
+ * M06 的可见性判定为 false ⇒ 建用例 **404 {@code TEST_PROJECT_NOT_FOUND}**。
+ * <p>探针证据（同一用例内）：{@code isProjectVisible(硬编码 id)=false} 而
+ * {@code isProjectVisible(save 返回的 id)=true}，且用后者时 {@code POST → 201}。
+ * <p>⇒ 本类所有涉及 M06 项目标识的地方**一律用 {@link #m06ProjectId}**（字段，由 save 回填）。
  *
  * <h2>覆盖的三类</h2>
  * <ol>
@@ -63,8 +62,8 @@ class TestCaseApiIntegrationTest extends AuthenticatedApiIntegrationTest {
     /** 另一个租户，用于跨租户隔离断言。 */
     private static final long OTHER_TENANT_ID = 9_900_202L;
 
-    /** M06 项目标识（{@code test_project.project_id} 刻意不建外键）。 */
-    private static final long PROJECT_ID = 99_000_201L;
+    /** M06 项目标识 —— ⚠️ **由 `save` 返回**（自增），不能是硬编码常量。 */
+    private long m06ProjectId;
 
     /** 归属企业（M06 项目字段）。 */
     private static final long ORGANIZATION_ID = 77_000_201L;
@@ -106,7 +105,13 @@ class TestCaseApiIntegrationTest extends AuthenticatedApiIntegrationTest {
             jdbcTemplate.update("DELETE FROM project.testcase_seq WHERE tenant_id = ?", tenant);
             jdbcTemplate.update("DELETE FROM project.project WHERE tenant_id = ?", tenant);
         }
-        projectRepository.save(Project.create(
+        // ⚠️⚠️ **必须用 `save` 返回的 id**（2026-10-26 实测踩到，是本轮最大的坑）：
+        //    `Project.create(...)` 的 id 是**数据库自增**（`KeyType.Auto`），
+        //    **不是**硬编码常量。若建 TestProject 时传硬编码的 projectId，
+        //    那个 M06 项目**根本不存在** ⇒ `isProjectVisible` 为 false ⇒ 建用例 **404**。
+        //    探针证据：`isProjectVisible(硬编码 id)=false` vs `isProjectVisible(返回的 id)=true`，
+        //    且用返回的 id 时 `POST → 201`。
+        m06ProjectId = projectRepository.save(Project.create(
                 TENANT_ID,
                 ORGANIZATION_ID,
                 new ProjectCode("TAPI"),
@@ -115,9 +120,9 @@ class TestCaseApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                 null,
                 null,
                 null,
-                "integration-test"));
+                "integration-test")).id();
         testProjectId = testProjectRepository.insert(TestProject.create(
-                        TENANT_ID, PROJECT_ID, "登录模块测试", null, "tester", Instant.now()))
+                        TENANT_ID, m06ProjectId, "登录模块测试", null, "tester", Instant.now()))
                 .id();
         建立已登录会话(TENANT_ID, "TENANT_OWNER");
     }
@@ -168,7 +173,7 @@ class TestCaseApiIntegrationTest extends AuthenticatedApiIntegrationTest {
     void 跨租户不可见() throws Exception {
         // 夹具：走**仓储**插一条本租户用例（手写 SQL 会一条条撞 not-null，见 O-63 的记录）
         testCaseRepository.insert(TestCase.create(
-                TENANT_ID, PROJECT_ID, testProjectId, null,
+                TENANT_ID, m06ProjectId, testProjectId, null,
                 new TestCaseCode("TC000001"),
                 "本租户专属用例", "描述", "前置", "预期", "P0",
                 "tester", Instant.now()));
@@ -216,5 +221,84 @@ class TestCaseApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         int after = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM project.test_case WHERE tenant_id = ?", Integer.class, TENANT_ID);
         assertThat(after).as("校验/拒绝后不应留下数据").isEqualTo(before);
+    }
+
+    // ── 五、单项目可见性路径（本轮已打通）────────────────────────────
+
+    @Test
+    @DisplayName("⚠️ 133 建用例走 HTTP → 用**独立读请求**回读逐字段一致（此前被 404 阻塞的路径）")
+    void 建用例走HTTP_写入可查() throws Exception {
+        MvcResult created = perform(post("/api/v1/test-projects/" + testProjectId + "/test-cases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"密码错误 5 次锁定","priority":"P1","expectedResult":"账号锁定 15 分钟"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long caseId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.data"))
+                .longValue();
+        assertThat(caseId).as("创建应返回新用例标识（裸标识形态，与 M09 契约一致）").isPositive();
+
+        // ⚠️ **独立的读请求**：写接口返回 201 不等于数据落库了
+        perform(get("/api/v1/test-cases/" + caseId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("密码错误 5 次锁定"))
+                .andExpect(jsonPath("$.data.priority").value("P1"))
+                .andExpect(jsonPath("$.data.expectedResult").value("账号锁定 15 分钟"));
+    }
+
+    @Test
+    @DisplayName("⚠️ 134 用例出现在**列表**里（列表与详情的过滤条件不同）")
+    void 建后列表可见() throws Exception {
+        perform(post("/api/v1/test-projects/" + testProjectId + "/test-cases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"列表可见性\"}"))
+                .andExpect(status().isCreated());
+
+        perform(get("/api/v1/testcases").param("keyword", "列表可见性"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.records[?(@.title=='列表可见性')]").exists());
+    }
+
+    @Test
+    @DisplayName("⚠️ 135 跨租户读详情 → **404**（不是 200/空，空会泄露「它存在」）")
+    void 跨租户读详情_404() throws Exception {
+        MvcResult created = perform(post("/api/v1/test-projects/" + testProjectId + "/test-cases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"跨租户隔离\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long caseId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.data"))
+                .longValue();
+
+        String otherToken = 建立额外会话(OTHER_TENANT_ID, "TENANT_OWNER");
+        performAs(otherToken, get("/api/v1/test-cases/" + caseId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("⚠️ 136 跨租户写 → **404**，且数据未被改动（不只是断言状态码）")
+    void 跨租户写_404且数据未变() throws Exception {
+        MvcResult created = perform(post("/api/v1/test-projects/" + testProjectId + "/test-cases")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"跨租户写不改动\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long caseId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.data"))
+                .longValue();
+
+        String otherToken = 建立额外会话(OTHER_TENANT_ID, "TENANT_OWNER");
+        // ⚠️⚠️ **写请求必须带 `version`**（`MEMORY.md` 2.22c）：`UpdateTestCaseRequest.version`
+        //    是必填，缺它会被**参数校验**拦成 **400** —— 那样 400 会被误读成「被拒了」，
+        //    而实际测的是「跨租户越权」。这里带 version=0（一个必然不匹配的值），
+        //    让请求**通过校验**、真正走到租户判定那一层。
+        performAs(otherToken, patch("/api/v1/test-cases/" + caseId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"被别的租户改了\",\"version\":0}"))
+                .andExpect(status().isNotFound());
+
+        // ⚠️ 只断言 404 不够 —— 必须回读确认数据**没变**
+        perform(get("/api/v1/test-cases/" + caseId))
+                .andExpect(jsonPath("$.data.title").value("跨租户写不改动"));
     }
 }

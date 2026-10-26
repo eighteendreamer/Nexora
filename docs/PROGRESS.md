@@ -5477,3 +5477,54 @@ POST /test-projects/{id}/test-cases
 |---|---|
 | `TestCaseApiIntegrationTest` | **6/6 绿**；红验证：反转跨租户断言 → **该条报红**；复原后零残留 |
 | 后端 `mvn clean install` | **2342 条 / 231 类 / 0 失败**（+6）；全量集成组 **848 条 / 0 失败**（+6）|
+
+---
+
+### 五十七、**打通 O-63 那条链**：`TestCaseApiIntegrationTest` 扩到 **10/10 绿**（2026-10-26）
+
+> 第二十三轮。上轮交付了 6 条（绕开那条未打通的链）。本轮**把它打通**。
+
+#### ⚠️⚠️ 根因是**夹具**，不是产品缺陷 —— 而且是个很隐蔽的坑
+
+上一轮我推算的根因（M06 可见性判定失败）**方向对了但具体点错了**。本轮**用探针逐层打**：
+
+```
+>>> PROBE tenant=9900301 userId=14724 unrestricted=true projectIds=[] truncated=false
+>>> PROBE M06 projectId=2231
+>>> PROBE isProjectVisible(刚建的 M06) = true
+>>> PROBE POST status=201 body={"code":"SUCCESS",...,"data":838,...}
+```
+
+**真相**：`Project.create(...)` 的 id 是**数据库自增**（`KeyType.Auto`），**不是**硬编码常量。
+我此前建 `TestProject` 时传了硬编码的 `projectId` ⇒ **那个 M06 项目根本不存在** ⇒
+M06 的可见性判定为 false ⇒ 建用例 **404 `TEST_PROJECT_NOT_FOUND`**（message 里正是那个硬编码 id）。
+
+⇒ **一处修正（用 `save` 的返回值），链路全通**。
+⚠️ **这是本轮最值钱的教训**：`isProjectVisible(硬编码 id)=false` vs `isProjectVisible(save 返回的 id)=true`
+—— **同一个用例内**、**只差一个 id 来源**。
+
+#### 另一条：跨租户 `PATCH` 返回 **400 而非 404**
+
+`UpdateTestCaseRequest.version` 是**必填**，我的请求体没带 ⇒ 被**参数校验**拦成 400。
+⚠️ 若不留意，这个 400 会被误读成「跨租户被拒了」—— 而**测的根本不是同一件事**。
+带上 `version` 后确实返回 **404**（`MEMORY.md` 2.22c 的原话：「**写请求必须带 `version`**，
+否则 400 会被误当『被拒』」）。
+
+#### 本轮新增的 4 条（10/10）
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 7 | 建用例走 HTTP | 201 + **独立读请求**回读逐字段一致（`title`/`priority`/`expectedResult`） |
+| 8 | 建后列表可见 | `GET /testcases?keyword=` 能查到（**列表与详情的过滤条件不同**） |
+| 9 | 跨租户读详情 | **404**（不是 200/空——空会泄露「它存在」） |
+| 10 | 跨租户写 | **404** + **回读数据未变**（只断言状态码不够） |
+
+**红验证**：把第 9 条反转成期望 200 → **该条报红**（`expected:<200> but was:<404>`）；复原后复绿、零残留。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TestCaseApiIntegrationTest` | **10/10 绿**（+4） |
+| 红验证 | 跨租户断言反转 → 报红；复原后零残留 |
+| 后端 `mvn clean install` | **2342 条 / 231 类 / 0 失败**；全量集成组 **852 条 / 0 失败**（+4）|
