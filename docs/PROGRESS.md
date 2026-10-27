@@ -6391,3 +6391,69 @@ if (newParent != null && moving.path().contains(newParent.path())) { ... CYCLE .
 | 后端 `mvn clean install` | **2423 条 / 240 类 / 0 失败**；架构守卫 **254 条 / 0 失败** |
 
 ✅ **M08 的三个「零测试领域服务」（`TaskAccessPolicy` / `TaskHierarchyPolicy` / `TaskLinkPolicy`）至此全部有测试。**
+
+---
+
+### 七十三、把「零测试领域类」判据**推广到全仓**：查出 12 处 + 建「已知待补 vs 新增漂移」守卫 + 补 M07 状态机（2026-10-27）
+
+> 第三十九轮。上轮在 M08 上试出的判据（「生产类在全仓测试里零提到」）⇒ 本轮**推广**。
+
+#### 一、⚠️⚠️ 宽判据产出 **189 处**（几乎全是噪音）⇒ 必须收窄
+
+第一版：**所有** `domain/**` 下的生产类都要在测试里出现过 ⇒ **189 处**。
+⚠️ 其中绝大多数是**值对象 / 枚举 / 错误码 / 异常** —— **不需要**自己的测试。
+
+⇒ 收窄到「**名字里带行为词**」的类（`Policy / Service / Rule / Calculator / Resolver / Checker /
+Guard / Matcher / Evaluator / Planner / Strategy / Handler / Validator / Factory / Support`）
+—— 这是本仓的**约定**（这些后缀的类都是**放判定的地方**）。
+⇒ **12 处**（可人工逐条处理）。
+
+#### 二、新增守卫 `DomainBehaviorTestCoverageGuardTest`
+
+⚠️ **关键设计：把「已知待补」与「新增漂移」<u>分开</u>**。
+
+| 概念 | 处理 |
+|---|---|
+| **已知待补**（11 处，本轮扫描结果） | **具名**登记进 `KNOWN_PENDING`（**带模块与理由**）⇒ **不报红** |
+| **新增漂移**（将来新加的零测试行为类） | **报红** |
+| **豁免**（端口等，本就不需测试） | 具名登记进 `EXEMPT`（**必须写理由**） |
+
+⚠️ **为什么这样分**：守卫若因 11 处已知项**持续报红**，它就会被无视
+（`MEMORY.md`：「误报的守卫会被删掉」）⇒ **分成两类，守卫才真正可用**。
+⚠️ 并加两条**锚点**：`KNOWN_PENDING` **非空**（清空时连断言一起删）+ **只减不增**（`≤ 11`）。
+
+**红验证**：塞一个 `ProbeCoveragePolicy`（有行为词后缀、零测试）⇒
+守卫**精确报出** `Task：ProbeCoveragePolicy`；删掉后复绿、零残留。
+
+#### 三、本轮补掉 **1 处**：`RequirementStatusPolicyTest`（19/19 绿）
+
+⚠️ **为什么先补它**：`09-test-plan.md` §2.1 认定它是「**本模块最核心的用例集**」，
+并**逐字**写着两句警告 —— 本类**就是为这两句写的**：
+
+| 09 原文 | 本类怎么守 |
+|---|---|
+| 「**状态机的正确性无法靠 code review 保证 —— 只能靠穷举**」；且**它自己曾把 48 算成 45（漏 3 种）** | **穷举 8×8 = 64 组**，断言「**恰好 16 合法 / 48 非法**」，并与契约声明的 16 条**逐条**比对（**不是只对数字**） |
+| `Transition` 是 record ⇒ 默认相等性**包含 `action`** ⇒ `ALLOWED.contains(...)` **永远 false** ⇒ **拒绝所有流转**，且「**这类缺陷的排查成本极高**」 | 断言 `(from,to)` 相等性（`action=null` 也要命中）+ `hashCode` 与 `equals` 一致 + 不同边不相等 |
+
+**红验证**：把 `equals`/`hashCode` 的**重写都撤掉**（回到 record 默认）⇒ **5 失败 + 1 错误**
+（`Expecting value to be true but was false` ×3、`Expecting code not to raise a throwable but caught`
+—— 正是 09 说的「**拒绝所有流转**」）；复原后复绿。
+
+⚠️ **顺带发现**：单独撤掉 `equals` 会被 **Checkstyle 的 `EqualsHashCode`** 挡住
+⇒ **项目的守卫在起作用**（重写 `hashCode` 必须重写 `equals`）。
+
+#### 四、剩余待办（**已具名登记**，不是「悄悄放过」）
+
+`ArchiveTargetPolicy`(M05) / `LoginAttemptPolicy`(M03) / `ProjectCodePolicy`(M06) /
+`RequirementAccessPolicy`·`RequirementCodePolicy`·`RequirementCustomFieldValidator`·
+`RequirementPriorityValidator`(M07) / `ServerFilePathPolicy`(M10，**路径安全，高危**) /
+`TenantCodeUniquenessPolicy`·`TenantOwnershipPolicy`(M01) / `TestCaseLinkPolicy`(M09)
+—— **共 11 处**，全部在守卫的 `KNOWN_PENDING` 里带模块与理由。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `RequirementStatusPolicyTest` | **19/19 绿** |
+| 新守卫 | **1/1 绿**（红验证已做） |
+| 后端 `mvn clean install` | **2443 条 / 242 类 / 0 失败**；架构守卫 **255 条 / 0 失败** |
