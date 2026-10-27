@@ -53,6 +53,10 @@
 | `TenantOwnershipPolicy_租户有多个OWNER时可移除` | 正常通过 |
 | `TenantStatusTransitionPolicy_合法流转表` | 参数化测试覆盖状态机全部合法/非法组合 |
 
+2026-10-27 实现对照：`TenantOwnershipPolicyTest` 验证最后所有者拒绝、多个所有者允许、
+不减少所有者时不查询仓储及租户标识传递；`TenantCodeUniquenessPolicyTest` 验证编码占用与未占用、
+逐次查询参数及仓储异常不静默放行。两者属于领域单元测试，不代替数据库并发、唯一索引或租户隔离集成验证。
+
 > **参数化测试是重点**：状态机有 3 个状态 × 3 个操作 = 9 种组合，
 > 必须穷举，不能只测「顺手的那几条」。
 
