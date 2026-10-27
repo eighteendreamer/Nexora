@@ -6330,3 +6330,64 @@ if (newParent != null && moving.path().contains(newParent.path())) { ... CYCLE .
 | `TaskHierarchyPolicyTest` | **19/19 绿** |
 | 红验证 | 反转环检测方向 ⇒ **57/58/66 报红**；复原后零残留 |
 | 后端 `mvn clean install` | **2393 条 / 239 类 / 0 失败**；架构守卫 **254 条 / 0 失败** |
+
+---
+
+### 七十二、补 `TaskLinkPolicyTest` + `TaskAccessPolicyTest`：**M08 的三个「零测试领域服务」至此全部有测试**（2026-10-27）
+
+> 第三十八轮。上轮建好夹具后，「零测试领域服务」变得可做 —— 本轮补齐剩下两个。
+
+#### 一、`TaskLinkPolicyTest`（13/13 绿）—— 09 §2.7 **明确承诺过**（用例 87–92）
+
+| 用例 | 断言 |
+|---|---|
+| 88 | 需求与任务**不同项目** → `TASK_REQUIREMENT_PROJECT_MISMATCH` |
+| 89 | 需求 `projectId` 为 `null`（M07 草稿）→ **同一错误码**（契约刻意合并：对用户的动作都是「换一条需求」） |
+| 90 | 需求**不可写** → `TASK_REQUIREMENT_READ_ONLY` |
+| 91 | 关联数超上限（21 > 20）→ `TASK_REQUIREMENT_LIMIT_EXCEEDED`；**91b** 恰好 20 → 允许 |
+| 92 | 标签不属于该项目 → `TASK_LABEL_NOT_IN_PROJECT`；**92b** 项目下**没有标签**时挂载 → **也拒绝**（M06 不可用返回空 **不是「放行」**）；**92c** 超上限 |
+
+⚠️ **本类专门钉住「判定的顺序」**（它也是契约的一部分、且**可观察**）：
+`requireLinkable` 是 **① 数量上限 → ② 项目匹配 → ③ 可写性** ⇒
+- 「超限 + 跨项目」抛 **`LIMIT_EXCEEDED`**（不是 `MISMATCH`）；
+- 「跨项目 + 不可写」抛 **`MISMATCH`**（不是 `READ_ONLY`）。
+⚠️ 若不钉住，调换顺序**没有任何东西会红**，而错误消息会指向另一个字段。
+
+**覆盖边界（如实写清）**：用例 **87**（需求不存在 → `TASK_REQUIREMENT_NOT_FOUND`）**不在本类** ——
+实测它在 `TaskLinkCommandService`（**应用层**，门面返回 `Optional.empty()` 时抛），
+因为「拿不到快照」是门面的事，规则作用在「**已经拿到快照**之后」。
+
+**红验证**：把「数量上限」检查**挪到项目/可写之后** ⇒ 「超限优先于项目校验」**报红**；复原后复绿。
+
+#### 二、`TaskAccessPolicyTest`（17/17 绿）—— 09 **没有**专属小节，用例按实现语义写
+
+⚠️ 与另两个不同：**09 §2 没给它专属小节**（只在 §12.1 的权限讨论里被提到）
+⇒ 本类的用例**按实现的语义写**，每条注明它守的是哪句设计意图（**不编造用例号**）。
+
+本类守两条**「方向错了不会报错、只会静默放行」**的语义：
+1. **治理者恒通过**（`canActAs` 的第一项）—— 若不这样：
+   ① 租户管理员**看得见、改不了**；② 唯一负责人离职后**任务无人能管**；
+   ⇒ 用 `@ParameterizedTest @EnumSource` 对**每一个**角色要求都断言（含 `OWNER`）；
+2. **`NONE` 对三档要求都不通过**（`ProjectRole` 等级 0）—— 把未知角色当 `MEMBER` 是**越权**。
+
+外加：等级比较（`OWNER > MEMBER > VIEWER`）、**`VIEWER` 只读**（通过 `VIEWER`、**不通过 `MEMBER`**）、
+「≥ 不是 =」、拒绝消息可定位（带「要求 / 实际 / 治理者标记」）。
+
+⚠️ **本轮踩的一个判据坑**：`@EnumSource(ProjectRole.class)` 会把 **`NONE` 本身**也当作「要求」——
+而 `NONE.level(0) >= NONE.level(0)` **是 true**（`atLeast` 是 `>=` 不是 `>`）⇒ 一条误报。
+**修法**：`@EnumSource(names = {"OWNER","MEMBER","VIEWER"})` 排除它，并**单独记一条**
+「要求是 `NONE` 时通过」的边界用例（把语义钉住，而不是假装它不存在）。
+
+**红验证**：去掉 `actor.governor() ||` ⇒ **5 条报红**；复原后复绿、零残留。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TaskLinkPolicyTest` | **13/13 绿** |
+| `TaskAccessPolicyTest` | **17/17 绿** |
+| M08 模块全量 | **94 条 / 0 失败**（+30） |
+| 红验证 | 两处各已做；零残留 |
+| 后端 `mvn clean install` | **2423 条 / 240 类 / 0 失败**；架构守卫 **254 条 / 0 失败** |
+
+✅ **M08 的三个「零测试领域服务」（`TaskAccessPolicy` / `TaskHierarchyPolicy` / `TaskLinkPolicy`）至此全部有测试。**
