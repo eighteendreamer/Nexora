@@ -196,7 +196,15 @@ public void on(TaskAssignedEvent event) { ... }
 
 ---
 
-## 4. 订阅：**0 个**（**这是判断，不是遗漏**）
+## 4. 订阅：**M06/M07 的 6 个候选全不订阅**；⚠️ **M14 的 2 个是例外**（**这是判断，不是遗漏**）
+
+> ⚠️ **2026-10-27 补记（标题措辞过宽，已按实测收窄）**：原标题写「订阅：**0 个**」，
+> 而**实测代码里有 1 个订阅方** —— `com.nexora.task.infrastructure.StorageObjectEventListener`
+> 订阅 **M19/M14** 的 `StorageObjectVerifiedEvent` / `StorageObjectFailedEvent`
+> （commit `31b81d8` 加入；**关掉客户端「自证清白」的口子**：原先客户端能报 `READY` 而实际没上传）。
+> ⇒ **本节下方那三条理由针对的是 M06/M07 的 6 个候选**（M14 当时尚未交付、不在表内）。
+> **准确表述**：「**不订阅 M06/M07 的那 6 个**；**M14 的 2 个是例外**」。
+> ⚠️ 与 `01-module-design.md` §4.9 同步补记 —— `MEMORY.md` 1.7「决策完成必须回写清单」。
 
 ### 4.1 六个「预期订阅方含 M08」的事件，M08 全都不订阅
 

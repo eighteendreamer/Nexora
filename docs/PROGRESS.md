@@ -6084,3 +6084,77 @@ M06 的可见性判定为 false ⇒ 建用例 **404 `TEST_PROJECT_NOT_FOUND`**�
 | 新增 2 个架构守卫 | **22 条全绿**（12 + 10） |
 | 红验证 | 领域层塞 `@Component` ⇒ **精确报红**；零残留 |
 | 后端 `mvn clean install` | **2362 条 / 235 类 / 0 失败**；架构守卫 **242 条 / 0 失败** |
+
+---
+
+### 六十八、查出 **M07/M08 的「订阅 0」契约过期**（M19 对接后未回写）+ 建订阅对账守卫（2026-10-27）
+
+> 第三十四轮。上轮的启示是「**文档承诺的测试类是否真存在**」⇒ 本轮把「**模块是否都有架构守卫**」做成系统核对。
+
+#### 一、核对「各模块是否都有专属架构守卫」（21 个模块）
+
+21 个模块中 **14 个有**、**7 个没有**（AI / Audit / CICD / IAM / Server / System / Task）。
+⚠️ 注意 `IamArchitectureTest`（`Iam` 大小写）导致机械匹配误报 ⇒ 需**人工确认变体**。
+
+逐条核实「09 是否承诺」：
+- `AI`/`Audit`/`CICD`/`Server`/`System` —— 09 **未承诺**建架构守卫（`ModuleArchitectureTest` 覆盖通用规则），**不算缺口**；
+- ⚠️ **`Nexora_Task/09-test-plan.md:645` 的「测试类清单」逐字承诺 `TaskArchitectureTest`（用例 206–223，18 条）**，
+  而**代码里没有** ⇒ 与上一轮的 `ProjectArchitectureTest` / `RequirementArchitectureTest` **同型**。
+
+#### 二、核实 M08 时**意外查出更大的问题**：**契约说的「订阅 0」与代码不符**
+
+按 09 用例 207 核对「M08 不依赖 M09/M10–M23」时，发现 M08 **确实依赖 `storage.api` / `storage.domain.event`**：
+
+```
+Task/infrastructure/StorageObjectEventListener  ← 订阅 M14 的
+    StorageObjectVerifiedEvent / StorageObjectFailedEvent
+```
+
+再查契约：`Nexora_Task/06-event-contract.md` **§4 标题写着「订阅：**0 个**（这是判断，不是遗漏）」**，
+`01-module-design.md` **§4.9 决策 D9「M08 订阅 0 个事件」**，而**代码里有订阅者**。
+
+**核实根因**：该监听器由 commit `31b81d8`「**M08 对接 M19**」加入 ——
+⚠️ **契约写于 M14 交付之前**，对接后**没回写**。
+⚠️ 且 D9 逐条裁定的是 **M06/M07 的 6 个候选**（那张表），**M14 不在其中**（当时未交付）。
+⇒ **D9 的判断仍成立，但「订阅 0 个」这个<u>措辞</u>过宽**（它没有限定范围）。
+
+#### 三、⚠️ 同一手法扫一遍 ⇒ **M07 也一模一样**
+
+`Nexora_Requirement/06-event-contract.md` §8.1 也写「**订阅｜0**」，
+而代码里 `requirement/infrastructure/StorageObjectEventListener`（commit `ba488fb`「**M07 对接 M19**」）
+订阅**同样两个** M14 事件。⇒ **M07 与 M08 同型同因**。
+
+#### 四、处置
+
+**① 回写三份过期文档**（保留原论证、补上 M14 例外，`MEMORY.md` 1.7「决策完成必须回写清单」）：
+`Nexora_Task/01-module-design.md` §4.9、`Nexora_Task/06-event-contract.md` §4、
+`Nexora_Requirement/06-event-contract.md` §8.1
+—— 均改为「**不订阅 M06/M07/M08 的那批候选**；**M14 的 2 个是例外**」，并给出 commit 号与理由。
+
+**② 新增守卫 `EventSubscriptionParityGuardTest`**：
+- 判据：**声明「订阅 0」**的模块，其**生产代码**里不得出现订阅注解；
+- ⚠️ **订阅机制不止一种**：M08 用的是 **`@ApplicationModuleListener`**（Spring Modulith），
+  **不是** `@EventListener` ⇒ 只 grep `@EventListener` 会**漏掉它**（差点因此误判「M08 没有订阅者」）
+  ⇒ 判据收三种（`@ApplicationModuleListener` / `@EventListener` / `@TransactionalEventListener`）；
+- ⚠️ **必须剥注释**（`MEMORY.md` 5.1）：实测 `Requirement.java` 的**类注释**里出现了
+  `@ApplicationModuleListener` 这个词（在讲「异常被吞掉」的表里），不剥会**误判成订阅者**；
+- 锚点：至少解析到 1 个「订阅 N」声明（防形态变化 ⇒ 恒真）；
+- **红验证**：往 **Monitor**（仍声明「订阅 0」）塞一个带 `@ApplicationModuleListener` 的类 ⇒ **精确报红**。
+
+⚠️ **如实记录守卫的已知边界**：M07/M08 经**补记**后，「订阅 0」那行**不再是纯数字形态**
+（带了 `⚠️ 但 M14 的 2 个是例外`）⇒ **它们不再被这条守卫覆盖**。
+**这是有意的**：补记后它们**不再是「声明 0」**，而守卫只对「声明 0」负责。
+
+#### 五、⚠️ 顺带核实的第三件事（结论：**不是缺口**）
+
+`09` 用例 207 写「M08 不依赖 M09/M10–M23」，而 M08 **依赖 M14** —— 核实后确认：
+**「M10–M23」这个范围内 M14 是必需依赖**（附件上传核实），09 那行的**意图是「不依赖下游/无关模块」**，
+M14 属于**上游必需依赖**。⇒ **09 该行的措辞也略宽**，但**不构成实现缺陷**（M14 依赖有 `04` 契约依据）。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| 新守卫 | **1/1 绿** |
+| 红验证 | Monitor 塞订阅者 ⇒ **精确报红**；零残留 |
+| 后端 `mvn clean install` | **2363 条 / 236 类 / 0 失败**；架构守卫 **243 条 / 0 失败** |

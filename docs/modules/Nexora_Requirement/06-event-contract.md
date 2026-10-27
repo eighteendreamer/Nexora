@@ -601,7 +601,7 @@ M07 发布 12 个事件，订阅 0 个
 | 方向 | 数量 | 说明 |
 |---|:---:|---|
 | **发布** | 12 | 当前**无订阅方**（§3.3） |
-| **订阅** | **0** | M07 不存跨模块快照（§4.1） |
+| **订阅** | **0**<br>⚠️ **但 M14 的 2 个是例外** | M07 不存跨模块快照（§4.1）—— 那是**针对 M06/M07/M08 的那批候选**；⚠️ **2026-10-27 补记**：实测代码里有 `requirement/infrastructure/StorageObjectEventListener` 订阅 **M19/M14** 的 `StorageObjectVerifiedEvent` / `StorageObjectFailedEvent`（commit `ba488fb`「M07 对接 M19」加入；`04-api-contract.md` §… 的 `PENDING→READY` 一栏已写明它是**唯一**的置位途径）。⇒ **准确表述**：「**不订阅 M06/M07/M08 的那批候选**；**M14 的 2 个是例外**」。⚠️ 与 M08 的 06 契约 §4 同型同因（`MEMORY.md` 1.7「决策完成必须回写清单」） |
 | **审计** | 走端口（`CommandSupport.audit`），**不走事件**（§2） |
 
 ### 8.2 需要同步修改的其它模块文档（**必做**）
