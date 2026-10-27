@@ -6510,3 +6510,63 @@ Guard / Matcher / Evaluator / Planner / Strategy / Handler / Validator / Factory
 | 红验证 | 改裸 `startsWith` ⇒ **4 条报红**；零残留 |
 | 守卫 | **1/1 绿**（待补清单 11 → 10） |
 | 后端 `mvn clean install` | **2460 条 / 243 类 / 0 失败**；架构守卫 **255 条 / 0 失败** |
+
+---
+
+### 七十五、补 `TestCaseLinkPolicyTest` + `RequirementCodePolicyTest`：待补清单 **11 → 8**（2026-10-27）
+
+> 第四十一轮。继续按「已知待补清单」逐个补（上轮清了 `ServerFilePathPolicy`）。
+
+#### 一、`TestCaseLinkPolicyTest`（8/8 绿）—— 与 M08 的 `TaskLinkPolicy` **同型**
+
+守 javadoc 里**两条「容易被合并/简化」的设计论证**：
+
+| 论证（javadoc 原文） | 本类怎么守 |
+|---|---|
+| 「**两个判定不能合并**」：{@code isRequirementWritable} **完全不看项目** —— 一条在**别的项目**里状态健康的 `ACTIVE` 需求它会返回 `true`；**合并后用户会看到「目标不可写」而真实原因是「跨项目」** | 断言本类**公开方法里没有 `writable`/`archived` 之类的判定**（一旦出现，就是「两个判定被合并」的信号） |
+| 「**不得用快照的 `status` 自己判终态**」（`isTaskWritable` 的 fail-closed 是 `status` 表达不了的） | 断言两个错误码**分工不同**（`CROSS_PROJECT` ≠ `TARGET_NOT_WRITABLE`） |
+
+外加：`isSameProject` 与 `requireSameProject` **同语义**（否则「先查快照就拒绝」的优化会与最终校验不一致）、
+大数值按 `==` 判、**本类是纯函数（零实例字段）**、`CROSS_PROJECT` 的 HTTP 是 **409**。
+
+⚠️ 顺带在用例里记下上轮纠出的口径：**09 曾写 400，契约是 409**（已回写 09）。
+
+**红验证**：把 `requireSameProject` 的判定改成 `if (false)`（**静默放行跨项目**）⇒ **2 条报红**；复原后复绿。
+
+#### 二、`RequirementCodePolicyTest`（11/11 绿）—— 桩端口，不着库
+
+守 javadoc 里**逐字**写的边界：
+
+| # | javadoc 原文 | 本类怎么守 |
+|---|---|---|
+| 1 | 格式「与 M06 的 `ProjectCode` **完全一致**」（`^[A-Z][A-Z0-9]{1,9}$`、`MAX_LENGTH = 10`） | 生成**前 200 个**编码，逐个断言**能被 `RequirementCode` 接受**（⚠️ 生成器与值对象是**两处**，不一致时只在**运行时**才炸） |
+| 2 | 「序号零填充宽度（不足补零，**超过不截断**）」 | `1 → REQ000001`、`42 → REQ000042`（javadoc 的示例）、**`1234567 → REQ1234567`（不截断）** |
+| 3 | 「`MAX_LENGTH` 与库层 `varchar(16)` 都还有余量 —— **这是一个已知的边界，不是静默截断**」 | `1000000 → 长度 10`（**恰好等于上限**）；`10000000 → 长度 11 ⇒ 值对象抛**（把「炸在哪里」钉住） |
+| 4 | 序号**按租户独立**（端口契约） | 两租户各自从 1 开始；断言端口调用带了正确的 `tenantId` |
+| 5 | 参考实现是 `INSERT ... ON CONFLICT ... RETURNING next_seq`（D48） | 断言**端口调用次数 = 生成次数**（**不缓存** —— 缓存会让两个节点拿到同一序号） |
+
+**红验证**：把生成改成 `.substring(0, 6)`（**截断** —— javadoc 明确禁止）⇒ **3 条报红**；复原后复绿。
+
+#### 三、⚠️ 本轮自己犯的两个错（都当场修了）
+
+| # | 错 | 修 |
+|---|---|---|
+| 1 | 写了一段**无意义的占位断言**（`assertThat(...).isNull()` 里套 `null ? null : null`）—— 那是「凑数」 | **立刻删掉**（`MEMORY.md`：不做假测试） |
+| 2 | 改守卫的待补清单时用字符串替换删行，**没匹配上**（`TestCaseLinkPolicy` 那行还在）⇒ 守卫报红（实际 9 条 vs 锚点 8）| ⚠️ 守卫**正常工作**（帮我发现没删净）；改用**位置替换**删行 |
+
+#### 四、待补清单 **11 → 8**
+
+已清：`ServerFilePathPolicy`(上轮)、`TestCaseLinkPolicy`、`RequirementCodePolicy`。
+剩余 **8 处**：`ArchiveTargetPolicy`(M05) / `LoginAttemptPolicy`(M03) / `ProjectCodePolicy`(M06) /
+`RequirementAccessPolicy`·`RequirementCustomFieldValidator`·`RequirementPriorityValidator`(M07) /
+`TenantCodeUniquenessPolicy`·`TenantOwnershipPolicy`(M01)。锚点收紧为 `≤ 8`。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TestCaseLinkPolicyTest` | **8/8 绿** |
+| `RequirementCodePolicyTest` | **11/11 绿** |
+| 红验证 | 两处各已做；零残留 |
+| 守卫 | **1/1 绿**（清单 8 条 / 锚点 ≤8） |
+| 后端 `mvn clean install` | **2479 条 / 245 类 / 0 失败**；架构守卫 **255 条 / 0 失败** |

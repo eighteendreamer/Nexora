@@ -79,12 +79,10 @@ class DomainBehaviorTestCoverageGuardTest {
             Map.entry("LoginAttemptPolicy", "M03 IAM —— 待补（登录锁定阈值）"),
             Map.entry("ProjectCodePolicy", "M06 Project —— 待补（编码 parse/normalize/唯一性）"),
             Map.entry("RequirementAccessPolicy", "M07 Requirement —— 待补"),
-            Map.entry("RequirementCodePolicy", "M07 Requirement —— 待补（照抄 M06 的 Code 用例）"),
             Map.entry("RequirementCustomFieldValidator", "M07 Requirement —— 待补（自定义字段校验）"),
             Map.entry("RequirementPriorityValidator", "M07 Requirement —— 待补（优先级字典）"),
             Map.entry("TenantCodeUniquenessPolicy", "M01 Tenant —— 待补"),
-            Map.entry("TenantOwnershipPolicy", "M01 Tenant —— 待补（归属判定）"),
-            Map.entry("TestCaseLinkPolicy", "M09 TestCase —— 待补（与 M08 的 TaskLinkPolicy 同型）"));
+            Map.entry("TenantOwnershipPolicy", "M01 Tenant —— 待补（归属判定）"));
 
     /** 类名形态。 */
     private static final Pattern CLASS_DECL = Pattern.compile(
@@ -125,9 +123,9 @@ class DomainBehaviorTestCoverageGuardTest {
                 .as("⚠️ 已知待补清单已清空 ⇒ **请连这条断言一起删掉**（它存在的意义就是「盯着这张清单变短」）")
                 .isNotEmpty();
         assertThat(KNOWN_PENDING.size())
-                .as("⚠️ **待补清单只减不增**（2026-10-27 首轮 = 11 条，已补 1 ⇒ 现 ≤ 10）—— "
+                .as("⚠️ **待补清单只减不增**（首轮 11 条；已补 `ServerFilePathPolicy`/`TestCaseLinkPolicy`/`RequirementCodePolicy` ⇒ 现 ≤ 8）—— "
                         + "若你加了一条，请在 commit message 里写明理由")
-                .isLessThanOrEqualTo(10);
+                .isLessThanOrEqualTo(8);
 
         assertThat(perModule.keySet())
                 .as("⚠️ 以下模块有「零测试的行为类」（**新增漂移**，不在已知待补清单里）"
