@@ -554,7 +554,7 @@
 | 214 | **M08 不直接调用 M03 的 `IamQueryFacade.resolveDataScope`** | `05-permission-matrix.md` §1.1 | ArchUnit：`com.nexora.task..` 不引用 `IamQueryFacade`（**M08 的可见性完全走 M06**） |
 | 215 | **每个 `@RequestMapping` 方法都有 `@RequiresPermission`** | §12.1 #11 | **无遗漏** |
 | 216 | 注解值都在 15 个权限点里 | §12.1 #12 | **无拼写错误** |
-| 217 | 注解的**数量分布**与 `05-permission-matrix.md` §5.2 一致 | §12.1 #13 | `task:view` 用 15 次等 |
+| 217 | 注解的**数量分布**与 `05-permission-matrix.md` §5.2 一致 | §12.1 #13 | `task:view` 用 **13** 次等（⚠️ 2026-10-27 更正：原写 15，与 §5.2 的**全量对照表**（= 13）及代码实测（= 13）都不符；§5.2 是权威） |
 | 218 | `task:verify` 没被误用成 `task:update` | §12.1 #14 | 断言 `verify` 端点上的注解值 |
 | 219 | `GET /projects/{projectId}/issues` **有** `task:view` | §12.1 #15 | 防止易错点 1 |
 | 220 | **路径参数名不在缩写黑名单里** | `04-api-contract.md` §1.10 | 扫描 `@PathVariable`，断言名字 ∉ `{tid,pid,cid,aid,wid,rid}` |
@@ -642,7 +642,7 @@
   TaskEventIntegrationTest             （用例 191–196）
 
 架构：
-  TaskArchitectureTest                 （用例 206–223）
+  TaskArchitectureTest                 （用例 206–223）✅ 2026-10-27 已补（11 个方法覆盖 18 条）
 
 前端：
   task-module.test.ts                  （用例 224–231）
