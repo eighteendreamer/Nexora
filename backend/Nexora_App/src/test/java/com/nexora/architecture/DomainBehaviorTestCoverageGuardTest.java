@@ -65,19 +65,7 @@ class DomainBehaviorTestCoverageGuardTest {
             "RuleHitCountPort", "端口（接口，无实现）—— 行为在适配器实现里，由实现方测试覆盖",
             "DomainEventPublisherPort", "端口（接口，无实现）");
 
-    /**
-     * ⚠️⚠️ <b>已知待补清单</b>（2026-10-27 首轮扫描的结果）——
-     * 这些项仍待补直接策略断言，不代表完全没有间接行为覆盖。
-     *
-     * <p>⚠️ <b>为什么要有这个清单，而不是让守卫直接报红</b>：
-     * 守卫若因 11 处已知项**持续报红**，它就会被无视（`MEMORY.md`：「误报的守卫会被删掉」）。
-     * ⇒ 把「**已知待补**」与「**新增漂移**」**分开**：
-     * 前者在这里具名登记（**带理由**），后者才报红。
-     * <p>⚠️ 本清单**只减不增** —— 补掉一条就删一条；
-     * 往这里加条目**必须**在 commit message 里写明理由（否则它就成了「悄悄放行」）。
-     */
-    private static final Map<String, String> KNOWN_PENDING = Map.ofEntries(
-            Map.entry("RequirementCustomFieldValidator", "M07 Requirement —— 待补（自定义字段校验）"));
+    // 2026-10-28：最后一项自定义字段校验直接补测完成，移除历史待补放行通道。
 
     /** 类名形态。 */
     private static final Pattern CLASS_DECL = Pattern.compile(
@@ -102,10 +90,6 @@ class DomainBehaviorTestCoverageGuardTest {
                 if (mentionedInAnyTest(root, simple)) {
                     continue;
                 }
-                if (KNOWN_PENDING.containsKey(simple)) {
-                    // ⚠️ 已知待补 —— 不报红（避免「守卫因已知项常年报红 ⇒ 被无视」）
-                    continue;
-                }
                 offenders.add(module + "：" + simple);
                 count += 1;
             }
@@ -114,15 +98,8 @@ class DomainBehaviorTestCoverageGuardTest {
             }
         }
 
-        assertThat(KNOWN_PENDING)
-                .as("⚠️ 已知待补清单已清空 ⇒ **请连这条断言一起删掉**（它存在的意义就是「盯着这张清单变短」）")
-                .isNotEmpty();
-        assertThat(KNOWN_PENDING.size())
-                .as("待补清单只减不增（首轮 11 条，当前剩余 1 条）；新增条目必须说明理由")
-                .isLessThanOrEqualTo(1);
-
         assertThat(perModule.keySet())
-                .as("⚠️ 以下模块有「零测试的行为类」（**新增漂移**，不在已知待补清单里）"
+                .as("⚠️ 以下模块有「零测试的行为类」（**新增漂移**，历史待补放行通道已移除）"
                         + " —— 每一条都必须处理：\n"
                         + "  ① 补测试（**首选** —— 补之前先读它的 javadoc 确认要守哪条语义）；\n"
                         + "  ② 或具名登记进本类的 `EXEMPT`（**必须写理由**，不能悄悄放过）。\n"
@@ -135,7 +112,7 @@ class DomainBehaviorTestCoverageGuardTest {
     void 守卫清单不能被算作测试引用(@TempDir Path root) throws IOException {
         Path tests = Files.createDirectories(root.resolve("backend/sample/src/test/java"));
         Path ownSource = tests.resolve(DomainBehaviorTestCoverageGuardTest.class.getSimpleName() + ".java");
-        String pending = KNOWN_PENDING.keySet().iterator().next();
+        String pending = "SampleBehaviorPolicy";
         Files.writeString(ownSource, pending, StandardCharsets.UTF_8);
         assertThat(mentionedInAnyTest(root, pending)).isFalse();
 

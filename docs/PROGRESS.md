@@ -6875,3 +6875,52 @@ M04字典快照及适配器边界；本轮仅补 `RequirementPriorityValidator` 
   本轮只变更测试、守卫清单和文档，已验证对应模块及应用默认架构门禁；不将此称为全链路验收。
   既有编译参数废弃、Mockito动态agent及LF/CRLF提示未阻断验证，不在本轮扩大处理。
 - 验证通过后按一个逻辑工作包提交到本地，未推送远端。日志与HTML摘要保留在outputs，不纳入源码提交。
+
+---
+
+### 八十三、Nexora_Requirement 自定义字段纯判定补测与历史待补通道收口（2026-10-28）
+
+依据根工程计划§49，核实最后一项领域行为待补线索。现生产、01 §9、02 §9.7要求string/text凭据形态拒绝，
+而09用例97写“不做”；已先询问，用户明确选择“保留现实现并同步文档”。据此修正用例97，
+不更改生产规则，不把文档冲突自动当成用户允许重定业务规则。
+
+#### 改动范围
+
+- 新增 `RequirementCustomFieldValidatorTest`：参数化展开58条，初跑及审查强化后均通过。
+  覆盖字段定义归属、null定义/标识过滤、未知字段、启用必填、停用必填豁免与非空写拒绝、
+  4096长度边界、类型正反例、小数双/单边界、选项两种结构与坏配置拒绝、多选每项合法性、
+  引用正数格式/租户主键透传/正确端口/false与异常路径、合成凭据形态拒绝。
+- 安全断言不只检查“错误不含完整输入”，而是固定安全消息与无cause，防止只回显令牌正文也假绿；
+  引用false/异常用例同样检查精确端口调用。独立只读审查后上述问题已修正，无新增阻塞项。
+- `DomainBehaviorTestCoverageGuardTest` 清单1→0，删除历史待补放行通道和非空断言；
+  自身引用负向自测改为独立样本名，不再依赖清单首项。仍是文本引用启发式，不代表覆盖率100%。
+- 需求09新增§2.6.2，记录已测和未测边界。没有新增依赖、API、迁移或前端行为。
+
+#### 不扩大处理的边界
+
+- `RequirementCustomFieldService.validateValues`空/null集合提前return；M04实际只遍历传入键，
+  不能凭“含必填”Javadoc断言缺失必填也受保护。需独立入口与事务实测、明确必填和清空优先关系，
+  本轮只记录风险，不擅改生产或声称修复。
+- 不固化坏decimal validation的放行、重复定义优先级；server分支的拒绝按现状断言，
+  不重复其过期注释“M10未交付”，也不擅自接线。端口参数测试不证明真实数据库租户隔离。
+- 不验证整体替换落库、依赖503、读降级、默认值注入或原子事务回滚。涉及的Java/JSON解析机制
+  本轮均由现有实现与实际测试确认，未遇新技术选型，不声称新的联网/GitHub方案研究。
+
+#### 验证进展
+
+- 初跑及审查后日志：`outputs/requirement-custom-field-initial.log`、`requirement-custom-field-reviewed.log`，
+  均58条、0失败/错误/跳过、BUILD SUCCESS。
+- 三轮单独可编译变异：关闭必填拒绝→1 failure；关闭敏感形态拒绝→14 failures；
+  在安全错误消息追加合成输入→14 failures；均执行58条、0 errors/跳过。
+  日志分别为 `requirement-custom-field-red-required.log`、`red-sensitive.log`、`red-echo.log`。
+  全部撤销后生产目录 `git diff --exit-code` 无差异；不是编译失败，也不是新增待修产品缺陷。
+- 全部恢复后执行 `JAVA_HOME=E:/Jdk/jdk21 mvn -o -B -f backend/pom.xml -pl modules/Nexora_Requirement clean install`：
+  BUILD SUCCESS；本次9份Surefire XML合计136条、0失败/错误/跳过，含新增校验器58条；恢复后的jar已安装。
+  日志 `outputs/requirement-custom-field-restored.log`。
+- 安装恢复jar后执行 `JAVA_HOME=E:/Jdk/jdk21 mvn -o -B -f backend/pom.xml -pl Nexora_App clean test`，
+  未使用groups/单类过滤：BUILD SUCCESS；本次48份XML合计256条、0失败/错误/跳过，
+  含RequirementArchitectureTest10条、领域引用守卫2条，纯ArchUnit确实执行。
+  日志 `outputs/requirement-custom-field-app-regression.log`。模块与应用分别统计，不加全仓历史报告。
+- `git diff --check`通过；未运行全reactor、完整integration组、前端构建或浏览器联调，
+  本轮仅测试、守卫和文档变更，不将门禁通过称为全链路验收。既有编译参数/Mockito/LF提示不扩改。
+- 验证通过后仅本地提交，不推送远端；日志与HTML保留outputs，不纳入业务源码。
