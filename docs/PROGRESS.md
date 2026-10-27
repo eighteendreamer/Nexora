@@ -6665,3 +6665,134 @@ Guard / Matcher / Evaluator / Planner / Strategy / Handler / Validator / Factory
 | 红验证 | 去掉治理者恒通过 ⇒ **5 条报红**；零残留 |
 | 守卫 | **1/1 绿**（清单 6 条 / 锚点 ≤6） |
 | 后端 `mvn clean install` | **2512 条 / 247 类 / 0 失败**；架构守卫 **255 条 / 0 失败** |
+
+---
+
+### 七十八、补齐 Nexora_Tenant 两项领域策略测试，待补清单 6 → 4（2026-10-27）
+
+依据根计划 §49（Domain / Policy 单元测试）及 `docs/modules/Nexora_Tenant/09-test-plan.md` §2.3，
+收尾此前中断的两项测试。本轮未改变生产业务逻辑、API、数据库或前端行为。
+
+| 新增测试 | 本次结果 | 核心断言 |
+|---|---|---|
+| `TenantOwnershipPolicyTest` | 8 条通过 | 所有者数量 0/1 拒绝、2 允许；不减少所有者时不查库；按传入租户查询；构造非空约束 |
+| `TenantCodeUniquenessPolicyTest` | 5 条通过 | 编码占用拒绝/未占用允许；逐次使用正确编码；仓储异常不静默放行；构造非空约束 |
+
+错误注入验证：删除所有者策略提前返回分支后，3 条测试因异常报错；
+反转 `existsByCode` 判定后，3 条断言失败。两处生产文件已恢复且与 Git 基线无差异；恢复后重新构建通过。
+这证明上述变异被捕获，不代表全部错误形态或数据库并发均已覆盖。独立只读审查未发现阻塞问题。
+
+同步 `DomainBehaviorTestCoverageGuardTest`：删除两项 Tenant 待补记录，上限收紧为 4；
+明确其类名文本匹配只是人工复核线索，不能证明覆盖率（注释、字符串及守卫清单自身都可能命中）。
+剩余候选：`LoginAttemptPolicy`、`ProjectCodePolicy`、`RequirementCustomFieldValidator`、`RequirementPriorityValidator`。
+同步 Nexora_Tenant 测试计划中的实现对照，不将整个模块标记为完成。
+
+#### 本次实际验证
+
+命令（均设置 `JAVA_HOME=E:/Jdk/jdk21`，使用 `-f backend/pom.xml`）：
+- `mvn -B -pl modules/Nexora_Tenant clean test`：成功；错误注入后再以 `-o` 重跑恢复验证，37 条全通过。
+- `mvn -o -B -pl modules/Nexora_Tenant test -Dtest=TenantOwnershipPolicyTest,TenantCodeUniquenessPolicyTest`：用于错误注入，预期失败（3 failures + 3 errors）。
+- `mvn -o -B clean install`：后端 26 个 reactor 项全部成功，Checkstyle 0 违规。
+- `git diff --check`：通过；生产策略文件 `git diff --exit-code`：通过，无变异残留。
+
+统计口径：仅汇总本次 clean 后 `target/surefire-reports/TEST-*.xml` 的 tests / failures / errors / skipped，
+共 249 份 XML；tests=2525，failures=0，errors=0，skipped=5，即 2520 条通过。
+其中 Nexora_Tenant 37 条通过，Nexora_App 255 条通过（含架构检查及其他默认测试，不把它们统称纯架构规则）。
+5 条跳过来自 `S3CompatibleStorageProviderIntegrationTest`，原因是未设置 `nexora.test.storage.endpoint`。
+
+验证边界：默认 `integration` 标签组被排除；本轮未执行数据库并发/隔离验证、前端构建或浏览器联调。
+Maven 模型警告及 Mockito 动态 agent 警告仍存在；首轮在线命令还出现外部仓库 metadata 401/证书警告，
+未影响构建。本轮使用既有仓库实现与设计即可确定规则，没有新增技术选型，也没有声称进行过联网研究。
+
+---
+
+### 七十九、Nexora_IAM 登录锁定策略边界补测，待补清单 4 → 3（2026-10-27）
+
+依据根计划 §49 和 Nexora_IAM/09-test-plan.md §2.5，新增 `LoginAttemptPolicyTest`（参数化展开13条），
+增强已有 `UserTest`（现9条）。此前已有聚合锁定/到期测试，不能描述为“登录锁定完全零覆盖”。
+本轮没有改变生产规则、API、数据库或前端；保留上轮 Tenant 改动。
+
+- 策略：非正阈值、空/零/负时长拒绝；配置值与纳秒精度保留；阈值1/3/5/int上界；阈值前不锁、恰好及超过阈值锁；判定本身不累计状态。
+- 聚合：逐次断言前4次不锁、第5次才锁及实际计数；锁定时长落在调用前后时间加配置时长的区间；到期测试以 `rehydrate` 代替短暂 `Thread.sleep`；成功及手动解锁清零。
+- 区分生产调用：`AuthCommandService` 仅读策略参数，真正判定在 `User.recordLoginFailure`；不把 `shouldLock` 单测当生产入口接线证明。
+- 同步测试计划中“达阈值返回锁定时长”的不准确描述：`shouldLock` 返回布尔值，时长由访问器单独返回。
+- 待补清单删除 LoginAttemptPolicy，上限收紧≤3；剩余 ProjectCodePolicy、RequirementCustomFieldValidator、RequirementPriorityValidator。清单仅为人工复核线索，不代表全仓覆盖率。
+
+#### 错误注入与执行
+
+将策略和聚合的 `>=` 临时改成 `>`，编译成功后运行两类：策略6 failures，聚合1 failure + 1 error，合计8条报红。
+恢复后 `git diff --exit-code -- backend/modules/Nexora_IAM/src/main/java` 无差异；
+`JAVA_HOME=E:/Jdk/jdk21 mvn -o -B -f backend/pom.xml -pl modules/Nexora_IAM clean test`：64条通过，0失败/错误/跳过。
+独立只读审查未发现阻塞性问题。
+
+已执行后端默认 `clean install`，测试阶段完成；按本次 clean 后250份 Surefire XML 汇总，
+tests=2539、failures=0、errors=0、skipped=5，即2534条通过；IAM64、App255。
+5条跳过仍为未配置endpoint的S3实测。后台任务终态输出未能取回，不仅凭XML声称该次install最终退出成功；
+另行执行 `install -DskipTests`：26个reactor项目全部SUCCESS，最终BUILD SUCCESS，Checkstyle 0违规；
+日志 `outputs/iam-install-2026-10-27.log`。不将跳过测试的安装当作测试通过证据。
+默认integration组被排除，未执行前端构建、真实浏览器或跨请求计数持久化验证。
+
+#### 高优先级后续验证：错误登录计数是否随异常回滚
+
+静态链路：AuthCommandService.login的@Transactional内 `save(user)` 后抛NexoraException(RuntimeException)。
+UserRepositoryImpl.save没有独立事务；未发现全局回滚特例。审计独立事务只保护审计，不保护用户计数。
+这构成待实测风险，尚不能写成已确认缺陷或已修复。已有API测试外层@Transactional且只断言401，不证明最终提交。
+下一步用既有本地测试库、无外层测试事务、独立请求/服务代理及独立回读，验证前N−1次401、第N次423和库中计数/状态。
+不要直接对全部NexoraException取消回滚；需要先确认实际事务管理器和更新行数。
+
+官方核实来源（本轮已读取）：
+https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html
+页面明确RuntimeException默认回滚，并支持精确类型的rollbackFor/noRollbackFor；框架事实不替代本项目集成实测。
+
+---
+
+### 八十、Nexora_IAM 错误登录计数回滚修复与改动收益审查（2026-10-28）
+
+承接七十九的待实测风险，先用无外层测试事务的真实服务代理、MockMvc及独立JDBC回读复现：
+错误密码返回401，但库中失败次数仍为0。有效复现运行3条，2 failures、0 errors；
+早期夹具BIGINT参数类型错误不计入缺陷复现证据。
+
+#### 最小修复与五条专项验证
+
+- `AuthCommandService.login` 仅对私有 `LoginRejectedException` 设置精确类型 `noRollbackFor`；
+  错误密码及锁定的正常拒绝可提交计数。未扩大为全部业务异常不回滚，HTTP错误码、领域阈值、配置默认值不变。
+- 新增 `AuthLoginFailurePersistenceIntegrationTest`：401后计数提交、阈值423后锁定提交且锁定期再请求不变、
+  同错误码普通业务异常回滚、save后未预期运行时异常回滚、禁用账号不变，共5条通过。
+  前三类HTTP场景经MockMvc，两条故障用例直接调服务事务代理；每次结束后独立回读。
+- 复用现有本地 `nexora_test`，只前后清理专用租户，未启动新基础设施。
+- 最终命名后的专项重跑：`-pl Nexora_App -Dtest=AuthLoginFailurePersistenceIntegrationTest
+  -Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local test`，5条全绿，BUILD SUCCESS；
+  日志 `outputs/iam-login-persistence-delivery.log`。
+- 同步IAM设计§7.1与测试计划§3.1/§3.5.1，明确提交类测试不得使用外层回滚事务。
+
+#### 用户要求“有利则合并、有弊保留原版”的审查结论
+
+保留Tenant两策略补测、LoginAttemptPolicy补测及登录精确事务修复：前者不改生产规则，后者修复已复现缺陷。
+未原样接受两处测试问题：UserTest恢复原有ACTIVE失败后成功场景，与锁定到期后成功场景参数化并存；
+文本引用守卫排除自身源文件，补临时目录负向自测，避免清单登记被误算作测试引用。
+没有更改锁定规则来迎合测试，也没有批量还原已验证有益工作。
+守卫红验证：临时撤掉自身排除条件后，2条中1条失败（期望false、实际true，编译与运行均完成），
+随后恢复条件；以恢复后的重跑结果为交付依据。
+
+#### 回归证据与范围
+
+- 修复后默认后端 `JAVA_HOME=E:/Jdk/jdk21 mvn -o -B -f backend/pom.xml clean install`：
+  26个reactor项目全部SUCCESS，BUILD SUCCESS；日志 `outputs/iam-login-fix-regression.log`。
+  以该次clean结束时250份Surefire XML求和：tests2539、failures0、errors0、skipped5，即2534通过；App255。
+  5条跳过是未配置endpoint的S3实测。该轮在上述两个测试审查修正之前，不伪称最终源码的重新全量回归。
+- 两处测试修正后，IAM模块65条（User10、LoginAttemptPolicy13）通过；文本引用守卫2条通过，
+  均BUILD SUCCESS；红验证恢复后守卫再次2条通过。日志 `outputs/iam-review-unit.log`、
+  `outputs/domain-guard-review.log`、`outputs/domain-guard-restored.log`。
+- 专项integration与默认回归分开记录，不把重复执行混算为覆盖率或全链路验收。
+- 独立只读审查未发现登录修复阻塞项。未运行完整集成组、前端构建或真实浏览器联调。
+- 事务仍为REQUIRED：不保证外层回滚、rollback-only、数据库提交失败或并发原子累加；
+  IllegalStateException故障注入不等同数据库断连测试。墙钟区间断言存在系统时间回拨的已知局限，
+  本次不为此改生产时间API。无数据库迁移或前端行为变更。
+- 官方机制依据沿用已核实的Spring回滚文档；本次没有声称采用未经核实的GitHub实现。
+
+#### 本地整合提交（未推送远端）
+
+- `4b1425d`：Tenant两项策略测试及对应实现说明。
+- `f244fdf`：IAM登录拒绝计数事务修复、单元/专项集成验证及契约边界文档。
+- `d839107`：文本引用守卫自身排除、负向自测及待补清单收紧。
+- 构建日志与HTML交付摘要保留在本地outputs，不纳入业务源码提交。
