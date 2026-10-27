@@ -6796,3 +6796,43 @@ https://docs.spring.io/spring-framework/reference/data-access/transaction/declar
 - `f244fdf`：IAM登录拒绝计数事务修复、单元/专项集成验证及契约边界文档。
 - `d839107`：文本引用守卫自身排除、负向自测及待补清单收紧。
 - 构建日志与HTML交付摘要保留在本地outputs，不纳入业务源码提交。
+
+---
+
+### 八十一、Nexora_Project 编码策略直接补测与测试计划时效性修正（2026-10-28）
+
+依据根工程计划§49，先核实剩余三项策略线索，不以类名未出现判定零覆盖。
+`ProjectLifecyclePolicyTest` 已覆盖编码值对象格式与归一；本轮补的是 `ProjectCodePolicy`
+的委托和仓储查重判定，不重复声称此前完全零覆盖。不扩展两项Requirement校验器。
+
+#### 实现与边界
+
+- 新增 `ProjectCodePolicyTest`（参数化展开13条）：归一不做格式校验，parse委托值对象，
+  非法输入保留错误码且不查仓储；占用拒绝/未占用放行、创建排除ID为null、非null排除ID透传，
+  且排除后仍按仓储结果决定；相同编码按不同租户查询、同租户不同编码逐次查询、仓储故障原样传播。
+- 当前生产创建入口传null；非null用例只验证已有策略API，不代表允许修改不可变项目编码。
+  Mockito入参验证不证明SQL租户隔离或排除自身SQL，应用层查重不保证并发唯一性。
+- 修正项目09测试计划§2.3旧用例43/50及对应论证：旧稿要求拒绝小写和首尾空白，
+  与现有ProjectCode/ProjectCodePolicy、既有测试、02领域模型及04 API的归一约定相反。
+  以现代码与契约为依据同步文档，生产行为保持不变。
+- 待补清单删除ProjectCodePolicy，上限3→2；剩余RequirementCustomFieldValidator、RequirementPriorityValidator。
+  该守卫仍是类名引用启发式，不是覆盖率工具。
+
+#### 测试有效性
+
+- 首跑13条全通过；反转existsByCode条件后13条中6 failures、0 errors；
+  恢复条件但丢弃excludeProjectId参数后2 failures、0 errors。两次均编译成功并实际执行，
+  不把编译失败当作有效红验证。
+- 恢复后 `git diff --exit-code -- backend/modules/Nexora_Project/src/main/java` 无差异，
+  `JAVA_HOME=E:/Jdk/jdk21 mvn -o -B -f backend/pom.xml -pl modules/Nexora_Project clean install`
+  BUILD SUCCESS；项目模块138条、0失败/错误/跳过，其中新增策略13条。
+  日志 `outputs/project-code-policy-restored.log`；两项错误注入日志分别为red-inversion/red-exclusion。
+- 独立只读审查未发现阻塞项；未为测试改变生产代码、数据库、API或前端行为。
+  此处规则与API可由仓内源码及既有契约确定，本轮未遇需新选型的技术机制，未声称联网研究。
+- 安装恢复后的Project后，再执行 `-pl Nexora_App clean test`（不使用groups或单类过滤）：
+  BUILD SUCCESS；本次48份XML合计256条、0失败/错误/跳过，包含ProjectArchitectureTest12条、
+  文本引用守卫2条。日志 `outputs/project-code-policy-app-regression.log`。
+  项目11份XML合计138条，与应用报告分别统计，不把全仓旧报告相加声称全模块回归。
+- `git diff --check` 通过；未执行后端全reactor、integration组、前端构建或浏览器联调：
+  本轮只有项目单元测试、守卫清单与文档变更，已验证对应模块及应用默认架构门禁。
+  未新增依赖或基础设施，既有编译参数废弃/Mockito动态agent警告未在本轮扩范围处理。
