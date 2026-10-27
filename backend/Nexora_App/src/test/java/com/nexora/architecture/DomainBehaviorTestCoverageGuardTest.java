@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * <b>「有行为的领域类必须有测试」守卫</b>。
@@ -42,8 +43,9 @@ import org.junit.jupiter.api.Test;
  * <h2>⚠️ 覆盖面（如实写清）</h2>
  * <p>判据是「类名是否在全仓测试源码里出现过」——
  * ⚠️ 它是**弱判据**（提到名字 ≠ 真的测了行为），
- * 但与「红验证」（唯一强判据、需逐类做）相比，它**可全仓自动化**。
- * ⇒ 本守卫的定位是**发现「零测试」这个最粗的缺口**，不保证「有测试的类测全了」。
+ * 本守卫只提供可全仓自动化的人工复核线索；间接调用可能已有行为覆盖，
+ * 注释或字符串仍可能使类名命中；扫描明确排除本守卫，避免自身清单造成假命中。
+ * <p>因此，命中或未命中都不证明真实覆盖率；需结合测试断言、执行报告和错误注入验证。
  */
 @Tag("architecture")
 class DomainBehaviorTestCoverageGuardTest {
@@ -65,7 +67,7 @@ class DomainBehaviorTestCoverageGuardTest {
 
     /**
      * ⚠️⚠️ <b>已知待补清单</b>（2026-10-27 首轮扫描的结果）——
-     * 这些是**真的缺测试**，但**尚未补**。
+     * 这些项仍待补直接策略断言，不代表完全没有间接行为覆盖。
      *
      * <p>⚠️ <b>为什么要有这个清单，而不是让守卫直接报红</b>：
      * 守卫若因 11 处已知项**持续报红**，它就会被无视（`MEMORY.md`：「误报的守卫会被删掉」）。
@@ -75,12 +77,9 @@ class DomainBehaviorTestCoverageGuardTest {
      * 往这里加条目**必须**在 commit message 里写明理由（否则它就成了「悄悄放行」）。
      */
     private static final Map<String, String> KNOWN_PENDING = Map.ofEntries(
-                        Map.entry("LoginAttemptPolicy", "M03 IAM —— 待补（登录锁定阈值）"),
             Map.entry("ProjectCodePolicy", "M06 Project —— 待补（编码 parse/normalize/唯一性）"),
-                        Map.entry("RequirementCustomFieldValidator", "M07 Requirement —— 待补（自定义字段校验）"),
-            Map.entry("RequirementPriorityValidator", "M07 Requirement —— 待补（优先级字典）"),
-            Map.entry("TenantCodeUniquenessPolicy", "M01 Tenant —— 待补"),
-            Map.entry("TenantOwnershipPolicy", "M01 Tenant —— 待补（归属判定）"));
+            Map.entry("RequirementCustomFieldValidator", "M07 Requirement —— 待补（自定义字段校验）"),
+            Map.entry("RequirementPriorityValidator", "M07 Requirement —— 待补（优先级字典）"));
 
     /** 类名形态。 */
     private static final Pattern CLASS_DECL = Pattern.compile(
@@ -121,9 +120,8 @@ class DomainBehaviorTestCoverageGuardTest {
                 .as("⚠️ 已知待补清单已清空 ⇒ **请连这条断言一起删掉**（它存在的意义就是「盯着这张清单变短」）")
                 .isNotEmpty();
         assertThat(KNOWN_PENDING.size())
-                .as("⚠️ **待补清单只减不增**（首轮 11 条；已补 `ServerFilePathPolicy`/`TestCaseLinkPolicy`/`RequirementCodePolicy` ⇒ 现 ≤ 6）—— "
-                        + "若你加了一条，请在 commit message 里写明理由")
-                .isLessThanOrEqualTo(6);
+                .as("待补清单只减不增（首轮 11 条，当前剩余 3 条）；新增条目必须说明理由")
+                .isLessThanOrEqualTo(3);
 
         assertThat(perModule.keySet())
                 .as("⚠️ 以下模块有「零测试的行为类」（**新增漂移**，不在已知待补清单里）"
@@ -133,6 +131,19 @@ class DomainBehaviorTestCoverageGuardTest {
                         + "  ⚠️ 意味着「判定的地方没人守」—— 方向改错不会报错，只会静默放行：\n      "
                         + String.join("\n      ", offenders))
                 .isEmpty();
+    }
+
+    @Test
+    void 守卫清单不能被算作测试引用(@TempDir Path root) throws IOException {
+        Path tests = Files.createDirectories(root.resolve("backend/sample/src/test/java"));
+        Path ownSource = tests.resolve(DomainBehaviorTestCoverageGuardTest.class.getSimpleName() + ".java");
+        String pending = KNOWN_PENDING.keySet().iterator().next();
+        Files.writeString(ownSource, pending, StandardCharsets.UTF_8);
+        assertThat(mentionedInAnyTest(root, pending)).isFalse();
+
+        Files.writeString(tests.resolve("ActualBehaviorTest.java"),
+                "class ActualBehaviorTest { " + pending + " policy; }", StandardCharsets.UTF_8);
+        assertThat(mentionedInAnyTest(root, pending)).isTrue();
     }
 
     // ── 辅助 ─────────────────────────────────────────────────────────
@@ -160,7 +171,9 @@ class DomainBehaviorTestCoverageGuardTest {
         try (Stream<Path> stream = Files.walk(root.resolve("backend"))) {
             for (Path file : stream.filter(f -> f.toString().endsWith(".java")).toList()) {
                 String path = file.toString().replace('\\', '/');
-                if (!path.contains("/src/test/")) {
+                if (!path.contains("/src/test/")
+                        || file.getFileName().toString().equals(
+                                DomainBehaviorTestCoverageGuardTest.class.getSimpleName() + ".java")) {
                     continue;
                 }
                 String source = Files.readString(file, StandardCharsets.UTF_8);
