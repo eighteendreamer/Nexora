@@ -75,9 +75,16 @@
 | `PermissionGrantPolicy_未注册权限点应拒绝` | 注册表校验 |
 | `PermissionGrantPolicy_作用域越权应拒绝` | 作用域约束 |
 | `PermissionGrantPolicy_不能授出自己没有的权限点` | **授权上限（关键）** |
-| `LoginAttemptPolicy_达阈值返回锁定时长` | 策略 |
+| `LoginAttemptPolicy_达到阈值应锁定且保留配置时长` | `shouldLock` 返回布尔值，`lockDuration` 单独返回时长；不负责计数与状态 |
 | `PasswordPolicy_过短应拒绝` | 强度校验 |
 | `PasswordPolicy_纯数字应拒绝` | 强度校验 |
+
+2026-10-27 实现对照：`LoginAttemptPolicyTest` 覆盖非正阈值、空/非正时长、配置精度、
+阈值前/恰好阈值/超过阈值及无状态判定。生产 `AuthCommandService` 当前仅读取策略的
+`maxAttempts()` 和 `lockDuration()`，真正计数和状态跃迁由 `User.recordLoginFailure` 承担；
+增强的 `UserTest` 逐次验证阈值前不锁、恰好阈值才锁、成功/手动解锁清零，
+并用 `rehydrate` 的固定到期状态验证允许登录与查询不修改状态，无需 `Thread.sleep`。
+上述单元测试不证明跨 HTTP 请求的失败计数已提交，后者须用无外层测试事务的持久化集成测试验证。
 
 ### 2.6 值对象
 
@@ -96,7 +103,8 @@
 ### 3.1 数据库策略
 
 沿用 M01/M02 方案：本地 `nexora_test` 库（日常开发）+ CI 用 Testcontainers。
-每个用例在事务中执行并回滚。
+普通仓储用例可在测试事务中执行并回滚；验证最终提交或回滚的用例不得使用外层测试事务，
+须在请求/服务事务结束后独立回读数据库，并在前后清理本类专用租户夹具。
 
 ### 3.2 仓储测试
 
@@ -151,6 +159,27 @@
 | `POST_roles_inherit_成环返回ROLE_INHERITANCE_CYCLE` | 成环防护 |
 | `DELETE_roles_built_in返回ROLE_BUILT_IN_IMMUTABLE` | 内置保护 |
 | `模块禁用后写操作返回MODULE_DISABLED` | 模块启停守卫 |
+
+#### 3.5.1 错误登录计数的提交与回滚（2026-10-27 已实测）
+
+实现：`Nexora_App/src/test/java/com/nexora/iam/AuthLoginFailurePersistenceIntegrationTest.java`，
+继承无测试事务的 `AbstractIntegrationTest`，复用本地 `nexora_test`。测试配置阈值3次、锁定7分钟，
+不改变生产默认配置；以仓储建立已提交用户，前后仅清理本类专用租户。
+
+| 实际用例 | 入口与最终持久化断言 |
+|---|---|
+| 密码错误返回401后计数仍已提交 | MockMvc请求结束后独立JDBC回读计数1、ACTIVE、无锁定时间 |
+| 独立请求达到阈值返回423且锁定已提交 | 前两次401逐次计数，第3次423、计数3、LOCKED及7分钟期限；锁定期再请求不累加或延长 |
+| 普通业务异常即使同错误码也仍回滚 | 服务事务代理，save后同步事件探针抛普通NexoraException；独立回读计数0、ACTIVE |
+| 保存后未预期运行时异常仍回滚 | 同一save后探针抛IllegalStateException；原异常传播且计数回滚 |
+| 已禁用账号不因登录失败改变计数或状态 | MockMvc返回403，回读仍为DISABLED、计数0、无锁定时间 |
+
+修复前，前两条计数用例实际失败：期望1、实际0；修复后5条全部通过。
+`AuthCommandService.login` 仅对私有 `LoginRejectedException` 配置精确类型 `noRollbackFor`，
+错误密码和锁定正常拒绝使用该类型，其他业务或运行时异常仍按默认规则回滚；HTTP契约不变。
+不对全部 `NexoraException` 豁免回滚。该设置仍是REQUIRED，不保证外层事务回滚、rollback-only、
+数据库提交失败或并发计数的正确处理；IllegalStateException注入也不是数据库断连专项测试。
+默认测试排除integration，本类须显式运行，不能算进默认回归通过数。
 
 ### 3.6 事件测试
 

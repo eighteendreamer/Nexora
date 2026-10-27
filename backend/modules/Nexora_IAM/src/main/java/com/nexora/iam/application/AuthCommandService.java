@@ -92,7 +92,8 @@ public class AuthCommandService {
      * @return 令牌、用户、角色与有效权限
      * @throws NexoraException 登录失败
      */
-    @Transactional
+    // 正常拒绝也必须提交失败次数；仅豁免本方法专用类型，其他异常仍默认回滚。
+    @Transactional(noRollbackFor = LoginRejectedException.class)
     public LoginResult login(long tenantId, LoginCommand command) {
         String rawUsername = command.username() == null ? "" : command.username().trim();
         User user = findUserByUsername(tenantId, rawUsername);
@@ -117,7 +118,8 @@ public class AuthCommandService {
             if (locked) {
                 throw lockedException(rawUsername, user.getLockedUntil());
             }
-            throw new NexoraException(IamErrorCode.IAM_INVALID_CREDENTIALS);
+            throw new LoginRejectedException(
+                    IamErrorCode.IAM_INVALID_CREDENTIALS, IamErrorCode.IAM_INVALID_CREDENTIALS.message());
         }
 
         user.recordLoginSuccess(Instant.now());
@@ -225,8 +227,18 @@ public class AuthCommandService {
     }
 
     private NexoraException lockedException(String username, Instant lockedUntil) {
-        return new NexoraException(
+        return new LoginRejectedException(
                 IamErrorCode.IAM_USER_LOCKED,
                 "账号 " + username + " 已锁定，解锁时间：" + lockedUntil);
+    }
+
+    /** 仅表示已完成失败记录的正常登录拒绝，不用于包装存储或其他业务故障。 */
+    private static final class LoginRejectedException extends NexoraException {
+
+        private static final long serialVersionUID = 1L;
+
+        private LoginRejectedException(IamErrorCode errorCode, String message) {
+            super(errorCode, message);
+        }
     }
 }

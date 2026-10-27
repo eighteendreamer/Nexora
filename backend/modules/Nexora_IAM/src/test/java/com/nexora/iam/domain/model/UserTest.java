@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nexora.core.common.exception.NexoraException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * 用户账号聚合单元测试。
@@ -69,12 +72,20 @@ class UserTest {
     void 连续失败达阈值应锁定() {
         User user = newUser();
 
-        boolean locked = false;
-        for (int i = 0; i < 5; i++) {
-            locked = user.recordLoginFailure(5, Duration.ofMinutes(15));
+        for (int attempt = 1; attempt < 5; attempt++) {
+            assertThat(user.recordLoginFailure(5, Duration.ofMinutes(15))).isFalse();
+            assertThat(user.getFailedAttempts()).isEqualTo(attempt);
+            assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+            assertThat(user.getLockedUntil()).isNull();
+            assertThat(user.canLogin()).isTrue();
         }
+        Instant beforeLock = Instant.now();
+        assertThat(user.recordLoginFailure(5, Duration.ofMinutes(15))).isTrue();
+        Instant afterLock = Instant.now();
 
-        assertThat(locked).isTrue();
+        assertThat(user.getFailedAttempts()).isEqualTo(5);
+        assertThat(user.getLockedUntil())
+                .isBetween(beforeLock.plus(Duration.ofMinutes(15)), afterLock.plus(Duration.ofMinutes(15)));
         assertThat(user.getStatus()).isEqualTo(UserStatus.LOCKED);
         assertThat(user.isLocked()).isTrue();
         assertThat(user.canLogin()).isFalse();
@@ -82,27 +93,60 @@ class UserTest {
     }
 
     @Test
-    @DisplayName("锁定到期后 canLogin 为 true（判定时自动解除，不依赖定时任务）")
-    void 锁定到期后自动解除() throws InterruptedException {
-        User user = newUser();
-        user.recordLoginFailure(1, Duration.ofMillis(20));
-        assertThat(user.canLogin()).isFalse();
+    @DisplayName("锁定到期允许登录，但查询不修改聚合状态")
+    void 锁定到期允许登录但不修改聚合状态() {
+        Instant past = Instant.parse("2000-01-01T00:00:00Z");
+        User user = restoredLockedUser(past);
 
-        Thread.sleep(40);
-
+        assertThat(user.isLocked()).isFalse();
         assertThat(user.canLogin()).isTrue();
+        // 查询只按到期时间放行，不负责改写持久化状态或计数。
+        assertThat(user.getStatus()).isEqualTo(UserStatus.LOCKED);
+        assertThat(user.getFailedAttempts()).isEqualTo(5);
+        assertThat(user.getLockedUntil()).isEqualTo(past);
     }
 
     @Test
-    @DisplayName("登录成功应清零失败次数并记录时间")
-    void 登录成功清零失败次数() {
-        User user = newUser();
-        user.recordLoginFailure(5, Duration.ofMinutes(15));
+    void 未到期锁定仍禁止登录() {
+        User user = restoredLockedUser(Instant.MAX);
 
-        user.recordLoginSuccess(java.time.Instant.now());
+        assertThat(user.isLocked()).isTrue();
+        assertThat(user.canLogin()).isFalse();
+        assertThatThrownBy(user::assertCanLogin)
+                .isInstanceOfSatisfying(NexoraException.class, error ->
+                        assertThat(error.getErrorCode())
+                                .isEqualTo(com.nexora.iam.domain.IamErrorCode.IAM_USER_LOCKED));
+    }
+
+    private static User restoredLockedUser(Instant lockedUntil) {
+        User source = newUser();
+        return User.rehydrate(
+                source.getId(), source.getTenantId(), source.getUsername(), source.getDisplayName(),
+                source.getPasswordHash(), null, null, UserStatus.LOCKED, 5, lockedUntil, null,
+                0L, Instant.EPOCH, OPERATOR, Instant.EPOCH, OPERATOR);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("ACTIVE和锁定到期后的登录成功均清零失败次数并记录时间")
+    void 登录成功清零失败次数(boolean expiredLock) {
+        User user;
+        if (expiredLock) {
+            user = restoredLockedUser(Instant.parse("2000-01-01T00:00:00Z"));
+        } else {
+            user = newUser();
+            user.recordLoginFailure(5, Duration.ofMinutes(15));
+            assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+            assertThat(user.getFailedAttempts()).isEqualTo(1);
+        }
+        Instant loggedInAt = Instant.parse("2026-10-27T12:00:00Z");
+
+        user.recordLoginSuccess(loggedInAt);
 
         assertThat(user.getFailedAttempts()).isZero();
-        assertThat(user.getLastLoginAt()).isNotNull();
+        assertThat(user.getLastLoginAt()).isEqualTo(loggedInAt);
+        assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(user.getLockedUntil()).isNull();
     }
 
     @Test
@@ -113,6 +157,7 @@ class UserTest {
 
         user.unlock(OPERATOR);
 
+        assertThat(user.getFailedAttempts()).isZero();
         assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(user.getLockedUntil()).isNull();
         assertThat(user.canLogin()).isTrue();
