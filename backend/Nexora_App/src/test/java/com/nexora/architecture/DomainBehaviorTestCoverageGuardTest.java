@@ -82,7 +82,6 @@ class DomainBehaviorTestCoverageGuardTest {
             Map.entry("RequirementCodePolicy", "M07 Requirement —— 待补（照抄 M06 的 Code 用例）"),
             Map.entry("RequirementCustomFieldValidator", "M07 Requirement —— 待补（自定义字段校验）"),
             Map.entry("RequirementPriorityValidator", "M07 Requirement —— 待补（优先级字典）"),
-            Map.entry("ServerFilePathPolicy", "M10 Server —— 待补（路径安全，**高危**）"),
             Map.entry("TenantCodeUniquenessPolicy", "M01 Tenant —— 待补"),
             Map.entry("TenantOwnershipPolicy", "M01 Tenant —— 待补（归属判定）"),
             Map.entry("TestCaseLinkPolicy", "M09 TestCase —— 待补（与 M08 的 TaskLinkPolicy 同型）"));
@@ -126,9 +125,9 @@ class DomainBehaviorTestCoverageGuardTest {
                 .as("⚠️ 已知待补清单已清空 ⇒ **请连这条断言一起删掉**（它存在的意义就是「盯着这张清单变短」）")
                 .isNotEmpty();
         assertThat(KNOWN_PENDING.size())
-                .as("⚠️ **待补清单只减不增**（2026-10-27 首轮 = 11 条）—— "
+                .as("⚠️ **待补清单只减不增**（2026-10-27 首轮 = 11 条，已补 1 ⇒ 现 ≤ 10）—— "
                         + "若你加了一条，请在 commit message 里写明理由")
-                .isLessThanOrEqualTo(11);
+                .isLessThanOrEqualTo(10);
 
         assertThat(perModule.keySet())
                 .as("⚠️ 以下模块有「零测试的行为类」（**新增漂移**，不在已知待补清单里）"
