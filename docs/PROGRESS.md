@@ -6256,3 +6256,77 @@ M14 属于**上游必需依赖**。⇒ **09 该行的措辞也略宽**，但**�
 | 2 | ⚠️ **「方法数」不能代表「覆盖量」**（实测 `TaskStatusPolicyTest` 用循环穷举）⇒ **禁止**用「方法数差」当缺口 |
 | 3 | ✅ **一条真缺口**（值得后续处理，但**需要先设计夹具**）：`TaskAccessPolicy` / `TaskHierarchyPolicy` / `TaskLinkPolicy` **在全仓测试里零提到** —— M08 承诺过它们的测试类（09 §2.3–2.7） |
 | 4 | ⚠️ 补它们的**前置**：需要一个「能设 id / path / depth 的 `Task` 测试夹具」（`Task.create` 做不到）—— 那是**独立的、值得先做的**一步 |
+
+---
+
+### 七十一、建 `TaskFixtures` 夹具 + 补 `TaskHierarchyPolicyTest`：**环检测这条逻辑此前完全测不到**（2026-10-27）
+
+> 第三十七轮。上一轮我**主动停下**（避免假测试），并说「前置是做一个能设 id/path/depth 的 Task 夹具」。
+> **本轮就是那一步**。
+
+#### 一、先找到正确的做法：**不反射，用 `withPersistedIdentity`**
+
+`Task` **没有** `restore(...)`（与 `DeploymentRelease` 不同），但它有一个**仓储回填专用**的方法：
+```java
+public Task withPersistedIdentity(long persistedId, TaskPath newPath)
+```
+⚠️ **它比反射好**：它**重新执行全部不变式校验**（构造器），因此
+`「末段 = 自身 id」`、`「path.depth() == depth」` 两条**第一次真正生效**
+⇒ **用夹具造出来的任务是合法的**，测试失败不会是「夹具造错了」造成的。
+
+#### 二、`TaskFixtures`（照 `DeployFixtures` / `ArtifactFixtures` 的位置与风格）
+
+| 工厂 | 用途 |
+|---|---|
+| `draft(code, title)` | 未持久化（id=null、path=`/0/` 占位） |
+| `persisted(id, projectId, depth)` | 已持久化，路径按 depth 自动生成 |
+| **`persistedAt(id, projectId, depth, path)`** | **精确指定路径**（环检测用例要这个） |
+| `code(id)` / `pathFor(...)` / `parentFromPath(...)` | 辅助 |
+
+⚠️ 命名用 `persistedAt` 而**不是**重载 `persisted` —— 后者与
+`persisted(long,long,int,Long)` 在传字面量时**歧义**（实测编译不过）。
+
+#### 三、⚠️ 建夹具时**踩的 3 个真因**（都记进注释）
+
+| # | 坑 | 后果 | 修法 |
+|---|---|---|---|
+| 1 | 编码写成 `"T-" + id` | ⚠️ **所有用例在夹具里就抛**「编码格式非法」（**16 个 Error**，不是被测逻辑的问题） | `TaskCode` 的格式是 **`TASK` + 6–12 位数字** |
+| 2 | `depth > 0` 但 `parentId = null` | ⚠️ 抛「父任务与层级不一致」（**12 个 Error**） | 不变式「**有层级就必须有父**」⇒ 从路径取**倒数第二段** |
+| 3 | 重载歧义 | 编译不过 | 改名 `persistedAt` |
+
+#### 四、⚠️⚠️ 最值钱的发现：**环检测的「方向」我一开始就搞反了**
+
+`checkMove` 的环检测是：
+```java
+if (newParent != null && moving.path().contains(newParent.path())) { ... CYCLE ... }
+```
+`TaskPath.contains(other)` = `MaterializedPaths.isAncestorOrSelf(value, other.value)`（**含自身**）
+⇒ 语义是「**moving 包含 newParent**」⇒ 即「**新父是我的后代**」。
+
+⚠️ 我第一版写的用例是「把 `/9/12/` 移到 `/9/` 下」并期望它成环 ——
+**那根本不是环**（那是把子挂到父下，**正常操作**）⇒ 测试报红，**而实现是对的**。
+⇒ 真正的环是「把 `/9/` 移到 `/9/12/` 下」。
+⚠️ 与 `MEMORY.md` 5.x「**API 语义猜错**」同族；**若我不做红验证、直接改实现，就会把对的改成错的**。
+
+**红验证**：把环检测的方向**反转**（`newParent.path().contains(moving.path())`）⇒
+**用例 57/58/66 三条报红**；复原后复绿、零残留。
+
+#### 五、覆盖：`TaskHierarchyPolicyTest` **19/19 绿**
+
+覆盖 09 §2.3 的用例 **53–66** 中**可纯领域测**的部分：
+56 自身 · **57/58/66 环（★ 此前<u>完全测不到</u>）** · 55 跨项目 · 59 移到根 ·
+60/61/62 深度上限（**61 是「子树高度也要算」**）· 65 深度增量 · 63 跨类型 · 64 兄弟前缀不误判 ·
+`checkAttach` 三条 · `TaskHierarchyCheckResult` 的形态保证 ·
+**外加两条「夹具自身的守卫」**（depth 与 path 不一致必须抛；造出的任务不再是 `/0/` 占位）。
+
+⚠️ **覆盖边界（如实写清）**：用例 **53/54**（父任务不存在 / 不可见）**不在本类** ——
+它们是「父任务**加载**」的失败路径（走仓储与可见性门面），属集成测试范畴
+（`TaskApiIntegrationTest` 已覆盖「父不存在」的 HTTP 形态）。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TaskHierarchyPolicyTest` | **19/19 绿** |
+| 红验证 | 反转环检测方向 ⇒ **57/58/66 报红**；复原后零残留 |
+| 后端 `mvn clean install` | **2393 条 / 239 类 / 0 失败**；架构守卫 **254 条 / 0 失败** |
