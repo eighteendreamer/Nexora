@@ -531,7 +531,9 @@ PostgreSQL 会检测死锁并让其中一个失败（`40P01`）。**实现必须
 
 ### 4.1 模块边界（沿用 M02 的模板）
 
-新建 `ProjectArchitectureTest`，规则与 `OrganizationArchitectureTest` 同构：
+⚠️ **2026-10-27 核实**：本类**长期不存在**（`ModuleArchitectureTest` 只有 5 条**全平台通用**规则，不含本模块的分层纪律与跨模块禁令）⇒ **已补上** `ProjectArchitectureTest`，**22 条全绿**、**红验证已做**（塞一个领域层依赖 `@Component` 的类 ⇒ 报红）。
+
+`ProjectArchitectureTest`（与 `OrganizationArchitectureTest` 同构）：
 
 | # | 规则 | 断言 |
 |---|---|---|

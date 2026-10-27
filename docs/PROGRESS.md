@@ -6014,3 +6014,73 @@ M06 的可见性判定为 false ⇒ 建用例 **404 `TEST_PROJECT_NOT_FOUND`**�
 | 新增 2 条守卫 | **2/2 绿** |
 | 红验证 | 塞实现类 ⇒ **两条报红**；删除后零残留 |
 | 后端 `mvn clean install` | **2338 条 / 233 类 / 0 失败**；架构守卫 **220 条 / 0 失败** |
+
+---
+
+### 六十七、补 `ProjectArchitectureTest` + `RequirementArchitectureTest`：**M06/M07 的架构边界此前无人守**（2026-10-27）
+
+> 第三十三轮。上一轮查出「**文档承诺的守卫从不存在**」（`TestProvider`）⇒ 本轮把它做成**系统扫**。
+
+#### 一、先试「09 标了『已实现』的用例」（结论：**都说实话**）
+
+机械抽 09 里的「✅ 已实现」标注 ⇒ 逐条核对它指向的**具体文件**：
+- `m22_ui_ai_draft.mjs`（AI e2e）**存在**；`AiReportDraftButton.tsx` **存在**；
+- `m23_ui_chain.mjs`（Plugin e2e）**存在**。
+⇒ **这条线索走不通**（这些模块的标注可信）。
+
+#### 二、换判据：**09 里具名的测试类，代码里是否真有**
+
+机械抽 09 里的具名测试类（`XxxIntegrationTest` / `XxxArchitectureTest` / `XxxGuardTest`）
+⇒ **69 个**；与代码里实际存在的 **302 个** 测试类比对 ⇒ **12 处「09 提到、代码里没有」**。
+
+逐条核实后，**2 处是真缺口**：
+
+| 模块 | 09 原文 | 实测 |
+|---|---|---|
+| `Nexora_Project` **§4.1** | 「新建 `ProjectArchitectureTest`，规则与 `OrganizationArchitectureTest` 同构」+ **11 条**规则清单 | ⚠️ **该类不存在** |
+| `Nexora_Requirement` **§4.1** | 同一句、同样的清单 | ⚠️ **该类不存在** |
+
+⚠️ **关键**：代码里 18 个 `*ArchitectureTest` 中**没有这两个**；
+而 `ModuleArchitectureTest` **只有 5 条全平台通用规则**（循环依赖 / 核心不依赖业务 / Controller 三禁令），
+**不含** M06/M07 的**分层纪律**（领域不依赖框架 / api 不依赖实体 / Controller 不触达持久化…）
+与**跨模块依赖禁令**（09 的 192–196）。
+⇒ **M06 与 M07 的架构边界此前<u>无人守</u>**。
+
+#### 三、先核实「实现是否已违规」（决定是修实现还是补守卫）
+
+- M06 的跨模块 import：`organization` 只依赖 `.api` 与 `.domain.event`；`iam` 只依赖 `.api`；
+  `system` 只依赖 `.api`；**`audit`/`requirement`/`task`/`testcase` 零引用** ✅
+- M07 同样只依赖 `.api` 与 `.domain.event` ✅
+⇒ **实现本身合规**（只是缺守卫）⇒ **处置 = 补守卫**，不改实现。
+
+#### 四、新增两个架构守卫（照 `OrganizationArchitectureTest` 模板）
+
+| 类 | 规则 |
+|---|---|
+| `ProjectArchitectureTest` | **12 条**：其它模块只依赖 api / 领域不依赖框架 / api 不依赖实体 / 领域不依赖适配层 / Controller 不触达持久化 / 持久化不依赖 Web / **不依赖 M02·M03·M04 内部实现** / **不依赖 M05** / **不依赖 M07·M08·M09** / 分析范围非空 |
+| `RequirementArchitectureTest` | **10 条**：同上（跨模块部分对应 M07 的依赖方向） |
+
+⚠️ 每条都配**「分析范围非空」**锚点（`> 20` 个类）—— 防「包名写错 ⇒ 空匹配 ⇒ 恒真」。
+
+**红验证**：往 `Nexora_Project` 的**领域层**塞一个带 `@Component` 的类 ⇒
+`ProjectArchitectureTest.领域层不得依赖框架` **精确报红**
+（`Class <...ProbeViolation> is annotated with <org.springframework.stereotype.Component>`）；
+删掉后复绿、零残留。
+
+⚠️ **第一次红验证失败的原因值得记**：我先试「让 M06 违规依赖 M08 的 `Task`」——
+**编译直接失败**（Maven 的模块依赖不允许该 import）⇒ 用的是**旧 class**，红验证**根本没生效**。
+⇒ 改用**模块内违规**（领域层加 `@Component`）才生效。
+
+#### 五、剩余 10 处候选（已核实为**非缺口**）
+
+`ActorResolverTest` / `AuditTenantNormalizerTest` / `ChartTest` / `ContainerSectionParserTest` /
+`CouponTest` / `DashboardTest` / `DatasetTest` / `InvoiceTest` / `PaymentTest` / `RefundTest`
+—— 这些都是**领域/单元测试**，09 里是**举例说明「要测哪些对象」**，不是承诺类名。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| 新增 2 个架构守卫 | **22 条全绿**（12 + 10） |
+| 红验证 | 领域层塞 `@Component` ⇒ **精确报红**；零残留 |
+| 后端 `mvn clean install` | **2362 条 / 235 类 / 0 失败**；架构守卫 **242 条 / 0 失败** |

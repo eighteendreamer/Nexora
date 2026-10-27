@@ -535,7 +535,11 @@
 
 ## 4. 架构测试
 
-### 4.1 模块边界（新建 `RequirementArchitectureTest`，与 `OrganizationArchitectureTest` 同构）
+### 4.1 模块边界（`RequirementArchitectureTest`，与 `OrganizationArchitectureTest` 同构）
+
+> ⚠️ **2026-10-27 核实**：本类**长期不存在**（`ModuleArchitectureTest` 只有 5 条**全平台通用**规则，
+> 不含本模块的分层纪律与跨模块禁令）⇒ **已补上** `RequirementArchitectureTest`，
+> **10 条全绿**、**红验证已做**。下方清单即其规则来源。
 
 | # | 规则 | 断言 |
 |---|---|---|
