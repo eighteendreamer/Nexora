@@ -6626,3 +6626,42 @@ Guard / Matcher / Evaluator / Planner / Strategy / Handler / Validator / Factory
 | 红验证 | 去掉越界校验 ⇒ **5 条报红**；零残留 |
 | 守卫 | **1/1 绿**（清单 7 条 / 锚点 ≤7） |
 | 后端 `mvn clean install` | **2496 条 / 246 类 / 0 失败**；架构守卫 **255 条 / 0 失败** |
+
+---
+
+### 七十七、补 `RequirementAccessPolicyTest`（16/16 绿）：待补清单 **7 → 6**（2026-10-27）
+
+> 第四十三轮。`RequirementAccessPolicy`(M07) 与已做的 `TaskAccessPolicy`(M08) **同构**
+> ⇒ 照同一结构写，但**额外守住 M07 特有的三条**。
+
+#### 一、共有的两条（与 M08 同一论证）
+
+| 语义 | 怎么守 |
+|---|---|
+| **治理者恒通过** —— javadoc：「否则会有两处死锁 —— **租户管理员看得见、改不了**；以及**唯一负责人离职后需求无人能管**」 | `@ParameterizedTest @EnumSource` 对**每一个**角色要求都断言（含 `OWNER`）；治理者 + `NONE` 也通过 |
+| **未知角色一律 `NONE`**（决策 D40，fail-closed）—— 「若 M06 将来加了 `GUEST`，把它当作 `MEMBER` 会**越权**」 | 三档要求（`OWNER`/`MEMBER`/`VIEWER`）都断言**不通过**；**单独记一条**「要求本身是 `NONE` 时通过」（`atLeast` 是 `>=` 不是 `>`，与 M08 实测一致） |
+
+#### 二、M07 特有的三条（本类的价值所在）
+
+| # | javadoc 原文 | 本类怎么守 |
+|---|---|---|
+| 1 | 「**本类不做可见性判定**——可见性由 M06 的 `ProjectVisibilityFacade` 决定（决策 D2）」 | 断言公开方法里**没有 `visib`/`readable`/`canview`** —— 一旦出现就是**职责越界**（会绕过 M06 的 ORG 维度） |
+| 2 | 「角色判定必须排在可见性**之后**：否则会**泄露『这个需求存在』**（非成员会收到『角色不足』而不是 404）」 | 断言拒绝消息**只讲角色层面**、**不含需求 id / 标题**（那才是泄露） |
+| 3 | 「**唯一的例外是四眼原则**（`RequirementReviewPolicy`）—— **治理者不豁免内控规则**」 | 断言四眼判定**在另一个类里**，且本类**没有** `review`/`approve`/`reject` 方法 —— 合并会让治理者绕过四眼 |
+
+**红验证**：去掉 `actor.governor() ||` ⇒ **5 条报红**；复原后复绿、零残留。
+
+#### 三、待补清单 **7 → 6**
+
+剩余：`LoginAttemptPolicy`(M03) / `ProjectCodePolicy`(M06) /
+`RequirementCustomFieldValidator`·`RequirementPriorityValidator`(M07) /
+`TenantCodeUniquenessPolicy`·`TenantOwnershipPolicy`(M01)。锚点收紧为 `≤ 6`。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `RequirementAccessPolicyTest` | **16/16 绿** |
+| 红验证 | 去掉治理者恒通过 ⇒ **5 条报红**；零残留 |
+| 守卫 | **1/1 绿**（清单 6 条 / 锚点 ≤6） |
+| 后端 `mvn clean install` | **2512 条 / 247 类 / 0 失败**；架构守卫 **255 条 / 0 失败** |
