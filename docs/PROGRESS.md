@@ -6836,3 +6836,42 @@ https://docs.spring.io/spring-framework/reference/data-access/transaction/declar
 - `git diff --check` 通过；未执行后端全reactor、integration组、前端构建或浏览器联调：
   本轮只有项目单元测试、守卫清单与文档变更，已验证对应模块及应用默认架构门禁。
   未新增依赖或基础设施，既有编译参数废弃/Mockito动态agent警告未在本轮扩范围处理。
+
+---
+
+### 八十二、Nexora_Requirement 优先级字典纯判定直接补测（2026-10-28）
+
+承接八十一，按根工程计划§49推进剩余领域行为测试。先核实优先级值对象、写入口、
+M04字典快照及适配器边界；本轮仅补 `RequirementPriorityValidator` 的纯判定断言，
+不把省略priority的API成功用例当作字典校验的覆盖证明，不扩展自定义字段校验器。
+
+#### 实现与有效性
+
+- 新增 `RequirementPriorityValidatorTest`，参数化展开12条：null优先级允许；非null时null/空字典拒绝；
+  null元素/null编码不误放行、不产生空指针；匹配在末尾仍通过；code匹配而非label/value；
+  大小写和前缀不等价；格式合法的自定义编码按当前字典判定；同实例逐次使用当前输入，不缓存旧结果。
+- 初跑12条全绿。临时将 `item.code()` 改成 `item.label()`，编译成功并执行12条：
+  4 failures、1 error、0 skipped，能发现合法编码误拒及同标签错误编码误放行。
+  日志 `outputs/requirement-priority-red-label.log`；随后恢复code，生产源码与Git基线无差异。
+  本次没有穷举所有变异，不把编译失败或正常产品缺陷与有意错误注入混淆。
+- `DomainBehaviorTestCoverageGuardTest` 删除本项，上限2→1，仅剩 `RequirementCustomFieldValidator`。
+  清单只是人工复核的引用线索，不等于全仓覆盖率。独立只读审查未发现阻塞项。
+- 同步需求09 §2.6.1：只验证纯成员判定；503是应用/适配器责任，纯校验器收到null列表仍是400非法优先级。
+
+#### 保留的边界与验证状态
+
+- 所有字典夹具为启用项。M04返回包含停用项，当前M07按code存在判定；停用项能否新写入待契约明确，
+  不在本轮固化新规则。Facade存在但items运行异常的503分类需独立故障实测，本轮不声称已修复。
+- 不验证字典租户加载、平台回落、历史读降级或真实数据库写入。未新增依赖、基础设施、API或数据库迁移，
+  生产业务行为保持原版。既有源码与契约足以确认本轮机制，没有声称进行新的联网/GitHub方案研究。
+- 恢复后执行 `JAVA_HOME=E:/Jdk/jdk21 mvn -o -B -f backend/pom.xml -pl modules/Nexora_Requirement clean install`：
+  BUILD SUCCESS，8份本次Surefire XML合计78条、0失败/错误/跳过，含新增优先级12条；恢复后的jar已安装。
+  日志 `outputs/requirement-priority-restored.log`。生产目录 `git diff --exit-code` 无差异。
+- 安装恢复后的需求模块后，执行 `JAVA_HOME=E:/Jdk/jdk21 mvn -o -B -f backend/pom.xml -pl Nexora_App clean test`，
+  未使用groups或单类过滤：BUILD SUCCESS；48份本次XML合计256条、0失败/错误/跳过，
+  含RequirementArchitectureTest10条（纯ArchUnit规则确实执行）、领域测试引用守卫2条。
+  日志 `outputs/requirement-priority-app-regression.log`。需求与应用报告分别统计，不混算全仓旧报告。
+- `git diff --check` 通过。未执行全reactor、完整integration组、前端构建或浏览器联调：
+  本轮只变更测试、守卫清单和文档，已验证对应模块及应用默认架构门禁；不将此称为全链路验收。
+  既有编译参数废弃、Mockito动态agent及LF/CRLF提示未阻断验证，不在本轮扩大处理。
+- 验证通过后按一个逻辑工作包提交到本地，未推送远端。日志与HTML摘要保留在outputs，不纳入源码提交。

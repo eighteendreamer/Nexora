@@ -77,8 +77,7 @@ class DomainBehaviorTestCoverageGuardTest {
      * 往这里加条目**必须**在 commit message 里写明理由（否则它就成了「悄悄放行」）。
      */
     private static final Map<String, String> KNOWN_PENDING = Map.ofEntries(
-            Map.entry("RequirementCustomFieldValidator", "M07 Requirement —— 待补（自定义字段校验）"),
-            Map.entry("RequirementPriorityValidator", "M07 Requirement —— 待补（优先级字典）"));
+            Map.entry("RequirementCustomFieldValidator", "M07 Requirement —— 待补（自定义字段校验）"));
 
     /** 类名形态。 */
     private static final Pattern CLASS_DECL = Pattern.compile(
@@ -119,8 +118,8 @@ class DomainBehaviorTestCoverageGuardTest {
                 .as("⚠️ 已知待补清单已清空 ⇒ **请连这条断言一起删掉**（它存在的意义就是「盯着这张清单变短」）")
                 .isNotEmpty();
         assertThat(KNOWN_PENDING.size())
-                .as("待补清单只减不增（首轮 11 条，当前剩余 2 条）；新增条目必须说明理由")
-                .isLessThanOrEqualTo(2);
+                .as("待补清单只减不增（首轮 11 条，当前剩余 1 条）；新增条目必须说明理由")
+                .isLessThanOrEqualTo(1);
 
         assertThat(perModule.keySet())
                 .as("⚠️ 以下模块有「零测试的行为类」（**新增漂移**，不在已知待补清单里）"
