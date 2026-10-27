@@ -6570,3 +6570,59 @@ Guard / Matcher / Evaluator / Planner / Strategy / Handler / Validator / Factory
 | 红验证 | 两处各已做；零残留 |
 | 守卫 | **1/1 绿**（清单 8 条 / 锚点 ≤8） |
 | 后端 `mvn clean install` | **2479 条 / 245 类 / 0 失败**；架构守卫 **255 条 / 0 失败** |
+
+---
+
+### 七十六、补 `ArchiveTargetPolicyTest`：**「任意文件写入漏洞」的唯一防线此前零测试**（2026-10-27）
+
+> 第四十二轮。待补清单里 `ArchiveTargetPolicy`(M05 Audit) 的 javadoc **第一句**就是
+> 「**本类存在的唯一理由是安全**……没有这道校验，`POST /archive-batches` 就是一个
+> **任意文件写入漏洞**」⇒ 本轮优先补它。
+
+#### 一、它守的是什么（javadoc 逐字）
+
+> 「{@code targetUri} 由调用方给出……服务端**必须**校验它落在配置的归档根目录之内。
+> 没有这道校验，`POST /archive-batches` 就是一个**任意文件写入漏洞**：调用方可以把审计导到任意路径。」
+
+⚠️ 且它**有两个调用点**（javadoc 原文）：
+**应用服务在「建批次之前」先校验**（给出 400，而不是先建一条必然 FAILED 的批次再报错），
+**适配器在「真正写文件之前」再校验一次**（纵深防御）——
+「两处必须用同一套规则，否则会出现『**预检通过、实际写出根目录**』的错位」。
+
+#### 二、`ArchiveTargetPolicyTest`（17/17 绿）
+
+| 组 | 覆盖 |
+|---|---|
+| **越界必须拒** | `..` 逃逸 / **相邻目录名**（`/rootfoo` 不匹配根 `/root` —— ⚠️ 裸 `startsWith(String)` 会误放行，`Path.startsWith` 按**路径段**比才对）/ 无关绝对路径；根目录**本身**与多层子目录**允许** |
+| **相对路径** | 「**基本都会被拒**」—— javadoc：「相对路径的含义随启动目录变化，而归档目标一旦写错，数据就落到了无人看管的位置」⇒ **被拒是有意的** |
+| **三种写法** | `file:` URI / 裸路径；`file:` 前缀但 URI 非法 → `AUDIT_ARCHIVE_TARGET_INVALID`（**不是 500**） |
+| **空值** | `targetUri` null/空白 → 拒绝（**不是 NPE**）；根目录 null/空白 → **构造时**就拒 |
+| **`resolveFile`** | 文件名 = `<目录>/<分区名>.csv`（javadoc：「『目标目录』是环境信息，『文件名』是数据身份，后者**不该由请求方决定**」）；**自证不变式**（不依赖调用方记得先调 `resolveDirectory`）；分区名 `../escape` **在值对象就被卡死**（第一道防线） |
+| **根目录规范化** | 含 `..` 时构造即 `normalize()` —— 否则「预检通过、实际写出根目录」的错位 |
+
+**红验证**：把 `requireInsideRoot` 的判定改成 `if (false)`（= **引入那个漏洞**）⇒
+**5 条报红**；复原后复绿、零残留。
+
+#### 三、⚠️ 本轮踩的两个坑（都当场修）
+
+| # | 坑 | 修 |
+|---|---|---|
+| 1 | 我写了一条**凑数的用例**（`assertThat(方法集合).isNotEmpty()` —— 无意义的断言，只为「记录已知局限」） | **删掉**，把局限写进**类注释**（那里才合适）；`MEMORY.md`：不做假测试 |
+| 2 | 用例里手写 `"file://" + path` ⇒ **在 Windows 上抛** `IllegalArgumentException: Illegal character in authority`（`file://C:/...` 的 authority 段非法） | 改用**平台自己的** `Path.toUri()`（产出 `file:///C:/...`）⇒ 用例**平台无关** |
+
+⚠️ 第 2 条是「**假设了 Unix 形态**」的典型 —— 与 `MEMORY.md` 的「跨平台路径」同族。
+
+#### 四、待补清单 **8 → 7**
+
+剩余：`LoginAttemptPolicy`(M03) / `ProjectCodePolicy`(M06) / `RequirementAccessPolicy`·
+`RequirementCustomFieldValidator`·`RequirementPriorityValidator`(M07) /
+`TenantCodeUniquenessPolicy`·`TenantOwnershipPolicy`(M01)。锚点收紧为 `≤ 7`。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `ArchiveTargetPolicyTest` | **17/17 绿** |
+| 红验证 | 去掉越界校验 ⇒ **5 条报红**；零残留 |
+| 守卫 | **1/1 绿**（清单 7 条 / 锚点 ≤7） |
+| 后端 `mvn clean install` | **2496 条 / 246 类 / 0 失败**；架构守卫 **255 条 / 0 失败** |

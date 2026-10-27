@@ -75,8 +75,7 @@ class DomainBehaviorTestCoverageGuardTest {
      * 往这里加条目**必须**在 commit message 里写明理由（否则它就成了「悄悄放行」）。
      */
     private static final Map<String, String> KNOWN_PENDING = Map.ofEntries(
-            Map.entry("ArchiveTargetPolicy", "M05 Audit —— 待补（未读语义）"),
-            Map.entry("LoginAttemptPolicy", "M03 IAM —— 待补（登录锁定阈值）"),
+                        Map.entry("LoginAttemptPolicy", "M03 IAM —— 待补（登录锁定阈值）"),
             Map.entry("ProjectCodePolicy", "M06 Project —— 待补（编码 parse/normalize/唯一性）"),
             Map.entry("RequirementAccessPolicy", "M07 Requirement —— 待补"),
             Map.entry("RequirementCustomFieldValidator", "M07 Requirement —— 待补（自定义字段校验）"),
@@ -123,9 +122,9 @@ class DomainBehaviorTestCoverageGuardTest {
                 .as("⚠️ 已知待补清单已清空 ⇒ **请连这条断言一起删掉**（它存在的意义就是「盯着这张清单变短」）")
                 .isNotEmpty();
         assertThat(KNOWN_PENDING.size())
-                .as("⚠️ **待补清单只减不增**（首轮 11 条；已补 `ServerFilePathPolicy`/`TestCaseLinkPolicy`/`RequirementCodePolicy` ⇒ 现 ≤ 8）—— "
+                .as("⚠️ **待补清单只减不增**（首轮 11 条；已补 `ServerFilePathPolicy`/`TestCaseLinkPolicy`/`RequirementCodePolicy` ⇒ 现 ≤ 7）—— "
                         + "若你加了一条，请在 commit message 里写明理由")
-                .isLessThanOrEqualTo(8);
+                .isLessThanOrEqualTo(7);
 
         assertThat(perModule.keySet())
                 .as("⚠️ 以下模块有「零测试的行为类」（**新增漂移**，不在已知待补清单里）"
