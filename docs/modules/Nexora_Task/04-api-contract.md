@@ -329,6 +329,32 @@ boolean active = organizationAdapter.findEmployeeQuietly(tenantId, employeeId)
 > 若将来要给详情加员工姓名，请新加一个读路径方法并记 `EMPLOYEE_READ_FAILED`，
 > **不要**复用写路径的 `requireEmployee`（那会让「姓名解析失败」变成整页 503）。
 
+#### 1.7.5 M07 适配器的实现补齐表（2026-10-29）
+
+与 §1.7.2（M06）/ §1.7.4（M02）**同形态**：此前只判断 Bean 是否存在，
+零 `DataAccessException` 捕获。可达性：M07 的 `RequirementQueryFacadeImpl`
+只在 `IllegalArgumentException` 上做翻译，**不捕获数据访问异常**。
+
+| 方法 | 调用失败时 | 降级 `impact` |
+|---|---|---|
+| `requireByIds` / `isRequirementWritable` | 抛 503（`TASK_API_DEPENDENCY_MISSING`）并**保留 `cause`** | 不记录（写请求整体失败，响应无 `data`） |
+| `findAllByIdsQuietly` | 空映射 | `REQUIREMENT_READ_FAILED` |
+
+**`isRequirementWritable` 是本节最容易写错的一处**：它的返回值被塞进
+`TaskLinkPolicy.RequirementRef` 的「只读」标志位。失败时返回 `false` 会让
+`requireLinkable` 报 **409「需求只读」**——用户会去找需求负责人解锁，
+而真相是需求模块挂了。这与 §1.7.2 判据 2（`isProjectVisible` 失败必须抛 503）
+是同一条：**判定入口不能降级，展示入口才能降级**。
+
+**集成用例 180 此前是假绿（2026-10-29 修正）**：它桩的是 `NexoraException`，
+**不经过**适配器的 `catch`，而是直接冒到全局处理器被映射成 503——
+用例绿了，但「门面抛数据访问异常」这条分支一次都没跑到。
+改为 `DataAccessResourceFailureException`，并把断言从 `is5xxServerError()`
+收紧为 `isServiceUnavailable()`（5xx 里 500 也算，等于什么都没断言）。
+
+> 同一类假绿在 183（标签降级）也出现过，修法一致：**桩的类型必须是真实形态**，
+> 断言必须**窄到具体状态码**。
+
 ### 1.8 二次确认
 
 高危操作（`05-permission-matrix.md` §9 的 6 个）要求请求体带：

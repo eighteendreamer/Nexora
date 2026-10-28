@@ -7682,3 +7682,85 @@ workLogPolicy.requireActiveEmployee(active, employeeId);   // → 404
   M09→M02、M09→M07、M09→M08、`Nexora_Resource`→M06。
 - M09 的详情类端点是否补 `degradations`（需逐端点对照契约）。
 - 前端构建、浏览器联调。
+
+### 九十六、M08 的 M07 适配器补齐调用失败翻译（2026-10-29）
+
+#### 现象（上轮「未做」第 2 条的第二个）
+
+`Nexora_Task/infrastructure/RequirementFacadeAdapter` **零 `DataAccessException` 捕获**。
+可达性已核实：M07 的 `RequirementQueryFacadeImpl` 只在 `IllegalArgumentException`
+上做翻译（第 206 行），**不捕获数据访问异常** ⇒ 读库失败原样抛给调用方。
+于是「门面在、调用失败」变成 **500**，而契约 §1.7 第 5 条要求读降级 / 写拒绝。
+
+#### 最隐蔽的一处：`isRequirementWritable` 的返回值是「只读标志位」
+
+```java
+// TaskLinkCommandService#replaceRequirements
+refs.add(new TaskLinkPolicy.RequirementRef(
+        requirementId, snapshot.projectId(),
+        requirementAdapter.isRequirementWritable(tenantId, requirementId)));   // ← 塞进「只读」位
+...
+linkPolicy.requireLinkable(task.projectId(), refs);                            // ← false ⇒ 409
+```
+
+失败时返回 `false`，`requireLinkable` 会报 **409「需求只读」**——
+用户会去找需求负责人解锁，而真相是需求模块挂了。这与 §1.7.2 判据 2
+（`isProjectVisible` 失败必须抛 503）是同一条：**判定入口不能降级**。
+
+#### 假绿：集成用例 180 一直在测「全局处理器」
+
+180 号桩的是 `NexoraException`：
+
+```java
+.thenThrow(new NexoraException(TaskApiErrorCode.API_DEPENDENCY_MISSING, "模拟 M07 不可用"));
+```
+
+它**不经过**适配器的 `catch`（适配器只捕 `DataAccessException`），而是直接冒到
+全局处理器被映射成 503。用例是绿的，但「门面抛数据访问异常」这条分支
+**一次都没跑到**——与 183 原来的桩类型错误完全同型。
+
+两处都改：
+
+| 项 | 改前 | 改后 |
+|---|---|---|
+| 桩类型 | `NexoraException` | `DataAccessResourceFailureException`（真实形态） |
+| 断言 | `is5xxServerError()`（500 也算） | `isServiceUnavailable()`（503） |
+
+#### 新增集成用例 186：详情关联需求降级
+
+`requirementsOf` 在 `requirementIds.isEmpty()` 时**提前返回**，桩永不触发——
+**183 踩过的同一个坑**。所以用例先真的经 `PUT /tasks/{id}/requirements`
+挂上一条需求（顺带证明写路径本身是通的），再让 M07 读失败，
+断言 `data.requirements == []` + `degradations` 一条
+（`requirement` / `REQUIREMENT_READ_FAILED`）+ 接口仍 **200**。
+
+#### 改动
+
+| 文件 | 改动 |
+|---|---|
+| `Nexora_Task/infrastructure/RequirementFacadeAdapter` | 新增 `IMPACT_REQUIREMENT_READ_FAILED`；`degradations()` 改用 `merge(DEPENDENCY, declared)`；新增 `callStrict`（只捕 `DataAccessException` → 503 保留 `cause`）；`requireByIds` / `isRequirementWritable` 走 `callStrict`；`findAllByIdsQuietly` 捕获 → 空映射 + 降级；抽出 `index()` 统一滤 `null` |
+| `Nexora_Task/.../RequirementFacadeAdapterErrorTranslationTest`（新，11 条） | 写 503 保 cause、`isRequirementWritable` 失败 503 而非 `false`、写路径拒绝**不**记录降级（反向）、读失败降级、查不到**不算**降级（反向）、入参空短路不调门面、门面缺席读写分向、装配期与运行期并存、**不夹带别的 dependency**、编程错误不翻译、正常返回不包装且滤 `null` |
+| `Nexora_App/.../TaskDegradationIntegrationTest` | 180 桩类型与断言收紧；新增 186；类注释用例表补 186 |
+| `docs/modules/Nexora_Task/04-api-contract.md` | 新增 §1.7.5 M07 适配器实现表 + `isRequirementWritable` 的 409 陷阱 + 180 假绿的记录 |
+
+#### 验证
+
+- M08 `clean install`：**154 条**（143 + 11）、0 失败/错误/跳过。
+- 集成组：**889 条 / 0 失败 / 0 错误 / 0 跳过**（3 分 27 秒），888 + 186。
+
+变异（每次单独跑、恢复后确认无残留）：
+
+| 变异 | 结果 |
+|---|---|
+| `isRequirementWritable` 失败时 `return false`（复刻缺陷机制） | **2 红** |
+| `findAllByIdsQuietly` 去掉 `catch` | **1 红** |
+| `merge(null, declared)`（去掉 dependency 过滤） | **1 红** |
+| `IMPACT_REQUIREMENT_READ_FAILED` 改成与 `DEPENDENCY_UNAVAILABLE` 同值 | **1 红** |
+| 撤掉读路径捕获后**重装 M08 再跑集成** | **186 红**（证明它不是假绿） |
+
+#### 未做（下一轮）
+
+- 剩余 **5 个适配器**仍零 `DataAccessException` 捕获：
+  M06→M02、M09→M02、M09→M07、M09→M08、`Nexora_Resource`→M06。
+- M09 的详情类端点是否补 `degradations`（需逐端点对照契约）。
+- 前端构建、浏览器联调。
