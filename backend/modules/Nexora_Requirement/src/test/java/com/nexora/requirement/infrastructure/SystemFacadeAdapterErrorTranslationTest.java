@@ -21,7 +21,13 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * M04 门面调用失败时的错误翻译（04 §1.7.2 / §2.2）。
@@ -42,6 +48,16 @@ import org.springframework.beans.factory.ObjectProvider;
  * {@code NexoraException}（400 类），包成 503 会把「值填错了」说成「服务挂了」。
  */
 class SystemFacadeAdapterErrorTranslationTest {
+
+    @AfterEach
+    void clearRequest() {
+        RequestContextHolder.resetRequestAttributes();
+    }
+
+    private static void bindRequest() {
+        RequestContextHolder.setRequestAttributes(
+                new ServletRequestAttributes(new MockHttpServletRequest()));
+    }
 
     private static <T> ObjectProvider<T> provider(T value) {
         @SuppressWarnings("unchecked")
@@ -195,5 +211,70 @@ class SystemFacadeAdapterErrorTranslationTest {
         SystemFacadeAdapter adapter = adapter(dictionary, read, null);
         assertThat(adapter.dictionaryItems(7L, "PRIORITY")).isEmpty();
         assertThat(adapter.requireCustomFieldDefinitions(7L, "requirement")).isSameAs(definitions);
+    }
+
+    @Test
+    void 读路径运行期失败会体现在degradations里() {
+        // 这是本轮补的核心：门面 Bean 存在（装配期正常），但调用抛数据访问异常。
+        // 修复前 degradations() 会返回空，前端收到「没有标签/没有字段」却没有提示。
+        bindRequest();
+        DictionaryFacade dictionary = mock(DictionaryFacade.class);
+        when(dictionary.labelOf(anyLong(), anyString(), anyString()))
+                .thenThrow(new DataAccessResourceFailureException("boom"));
+
+        SystemFacadeAdapter adapter = adapter(dictionary, null, null);
+        assertThat(adapter.dictionaryLabel(7L, "PRIORITY", "HIGH")).isEmpty();
+
+        assertThat(DegradationCollector.collected())
+                .extracting(Degradation::dependency)
+                .containsExactly("system");
+        assertThat(adapter.degradations())
+                .as("降级必须被带进响应，否则前端看到空白却不知道为什么")
+                .extracting(Degradation::dependency)
+                .contains("system");
+    }
+
+    @Test
+    void 装配期降级与运行期降级合并后不重复() {
+        bindRequest();
+        DictionaryFacade dictionary = mock(DictionaryFacade.class);
+        when(dictionary.labelOf(anyLong(), anyString(), anyString()))
+                .thenThrow(new DataAccessResourceFailureException("boom"));
+
+        // Bean 缺失（装配期） + 本次调用失败（运行期）——仍只应有一条 system 记录
+        SystemFacadeAdapter missing = emptyAdapter();
+        assertThat(missing.degradations()).hasSize(1);
+
+        SystemFacadeAdapter adapter = adapter(dictionary, null, null);
+        adapter.dictionaryLabel(7L, "PRIORITY", "HIGH");
+        assertThat(adapter.degradations())
+                .as("装配期「整体不可用」与运行期「标签读失败」是两类影响，"
+                        + "必须各自保留；同键重复才去重")
+                .extracting(Degradation::impact)
+                .containsExactlyInAnyOrder("DEPENDENCY_UNAVAILABLE", "PRIORITY_LABEL_READ_FAILED");
+    }
+
+    @Test
+    void 标签失败与字段失败各自保留不被去重吞并() {
+        // 审查发现的缺陷：三处 record 原本共用 system|DEPENDENCY_UNAVAILABLE，
+        // putIfAbsent 会让「标签读不到」和「字段读不到」只留下先发生的那条，
+        // 提示内容取决于调用顺序。现在按 impact 区分。
+        bindRequest();
+        DictionaryFacade dictionary = mock(DictionaryFacade.class);
+        CustomFieldFacade read = mock(CustomFieldFacade.class);
+        when(dictionary.labelOf(anyLong(), anyString(), anyString()))
+                .thenThrow(new DataAccessResourceFailureException("标签库失败"));
+        when(read.definitions(anyLong(), anyString()))
+                .thenThrow(new DataAccessResourceFailureException("字段库失败"));
+
+        SystemFacadeAdapter adapter = adapter(dictionary, read, null);
+        adapter.dictionaryLabel(7L, "PRIORITY", "HIGH");
+        adapter.customFieldDefinitions(7L, "requirement");
+
+        assertThat(DegradationCollector.collected())
+                .as("两类失败都要保留，不能被去重合并成一条")
+                .extracting(Degradation::impact)
+                .containsExactlyInAnyOrder(
+                        "PRIORITY_LABEL_READ_FAILED", "CUSTOM_FIELD_READ_FAILED");
     }
 }

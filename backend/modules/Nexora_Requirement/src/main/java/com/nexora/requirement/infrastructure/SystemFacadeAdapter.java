@@ -2,6 +2,7 @@ package com.nexora.requirement.infrastructure;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.requirement.domain.RequirementErrorCode;
 import com.nexora.system.api.CustomFieldDefinitionSnapshot;
 import com.nexora.system.api.CustomFieldFacade;
@@ -50,8 +51,20 @@ public class SystemFacadeAdapter {
     /** 降级来源标识。 */
     private static final String DEPENDENCY = "system";
 
-    /** 降级影响标识：依赖整体不可用。 */
+    /** 降级影响标识：依赖整体不可用（装配期：门面 Bean 缺失）。 */
     private static final String IMPACT_UNAVAILABLE = "DEPENDENCY_UNAVAILABLE";
+
+    /**
+     * 降级影响标识：本次读取优先级标签失败（运行期）。
+     *
+     * <p>与 {@link #IMPACT_CUSTOM_FIELD_READ_FAILED} 分开：降级收集按
+     * {@code dependency + impact} 去重，若共用同一个 impact，
+     * 「标签读不到」与「字段读不到」会互相吞并，提示内容取决于调用顺序。
+     */
+    private static final String IMPACT_PRIORITY_LABEL_FAILED = "PRIORITY_LABEL_READ_FAILED";
+
+    /** 降级影响标识：本次读取自定义字段失败（运行期）。 */
+    private static final String IMPACT_CUSTOM_FIELD_READ_FAILED = "CUSTOM_FIELD_READ_FAILED";
 
     private final ObjectProvider<DictionaryFacade> dictionaryFacadeProvider;
     private final ObjectProvider<CustomFieldFacade> customFieldFacadeProvider;
@@ -84,13 +97,15 @@ public class SystemFacadeAdapter {
      * @return 降级记录；两个读门面都可用时为空列表
      */
     public List<Degradation> degradations() {
-        if (dictionaryAvailable() && customFieldAvailable()) {
-            return List.of();
-        }
-        return List.of(Degradation.of(
-                DEPENDENCY,
-                IMPACT_UNAVAILABLE,
-                "系统模块当前不可用，优先级标签与自定义字段暂时无法解析"));
+        List<Degradation> declared = dictionaryAvailable() && customFieldAvailable()
+                ? List.of()
+                : List.of(Degradation.of(
+                        DEPENDENCY,
+                        IMPACT_UNAVAILABLE,
+                        "系统模块当前不可用，优先级标签与自定义字段暂时无法解析"));
+        // 合并「运行期调用失败」的收集结果：门面可用但某次调用抛了数据访问异常时，
+        // 读路径会降级为空，若只按 Bean 是否存在判断，前端收到的是「空」而没有提示。
+        return DegradationCollector.merge(declared);
     }
 
     /**
@@ -202,10 +217,13 @@ public class SystemFacadeAdapter {
             return facade.labelOf(tenantId, typeCode, itemCode);
         } catch (DataAccessException failure) {
             // 读路径降级：标签解析不出来时返回空，而不是让整个详情接口 500（04 §1.7.1）。
-            // ⚠️ 已知局限：degradations() 只看 Bean 是否存在，因此这种运行期失败
-            // 不会出现在响应的 degradations 里——前端会看到「没有标签」但收不到提示。
-            // 要修需引入请求级降级收集；本轮不擅自引入新机制，已登记为待核实。
+            // 通过请求级收集上报：degradations() 会 merge 它，前端据此提示
+            // 「优先级标签暂时无法解析」，而不是只看到一个空的标签。
             log.warn("解析字典标签失败，降级为无标签（租户 {}，{}）", tenantId, itemCode, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_PRIORITY_LABEL_FAILED,
+                    "系统模块本次读取优先级标签失败，已降级为显示原始编码"));
             return Optional.empty();
         }
     }
@@ -229,12 +247,16 @@ public class SystemFacadeAdapter {
         } catch (DataAccessException failure) {
             // 读路径按契约降级（04 §1.7.1）：拿不到定义就当作「没有字段」，
             // 让详情页照常返回其余内容，而不是整页 500。
-            // ⚠️ 已知局限同 dictionaryLabel：此处的运行期失败不进 degradations。
+            // 同样通过请求级收集上报（与标签失败用不同 impact，避免被去重吞并）。
             // ⚠️ 写路径不得复用本方法——降级成空列表会让校验器把「依赖挂了」
             // 报成「字段不存在」（400），把用户引向错误的修复方向。
             // 写路径用 {@code requireCustomFieldDefinitions}。
             log.warn("读取自定义字段定义失败，按降级返回空列表（租户 {}，类型 {}）",
                     tenantId, entityType, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_CUSTOM_FIELD_READ_FAILED,
+                    "系统模块本次读取自定义字段失败，字段区域暂时为空"));
             return List.of();
         }
     }
@@ -290,6 +312,10 @@ public class SystemFacadeAdapter {
             // 读路径取值的调用方只有详情/单独拉取，按契约降级为空映射。
             log.warn("读取自定义字段取值失败，按降级返回空映射（租户 {}，{}#{}）",
                     tenantId, entityType, entityId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_CUSTOM_FIELD_READ_FAILED,
+                    "系统模块本次读取自定义字段失败，字段区域暂时为空"));
             return Map.of();
         }
     }

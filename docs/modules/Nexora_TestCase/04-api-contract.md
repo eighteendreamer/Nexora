@@ -1949,3 +1949,7 @@ public interface TestProvider {
 > ⚠️ 只捕 `DataAccessException`（`checkstyle:IllegalCatch` 禁 `catch RuntimeException`），
 > 编程错误照常抛出。单测 `SystemFacadeAdapterErrorTranslationTest`（4 条），
 > 变异撤批量降级后 1 error。
+
+> **运行期失败的降级记录（2026-10-28 补）**：`priorityLabel` / `priorityLabels` 降级为空时，
+> 现由 Core 的 `DegradationCollector` 记入本次请求，`degradations()` 汇总后随响应返回，
+> 前端据此提示「优先级标签暂时无法解析」。

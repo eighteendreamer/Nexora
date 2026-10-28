@@ -3,6 +3,7 @@ package com.nexora.task.infrastructure;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.system.api.CustomFieldDefinitionSnapshot;
 import com.nexora.system.api.CustomFieldFacade;
 import com.nexora.system.api.CustomFieldWriteFacade;
@@ -65,6 +66,17 @@ public class SystemFacadeAdapter {
     private static final String IMPACT_UNAVAILABLE = "DEPENDENCY_UNAVAILABLE";
 
     /**
+     * 降级影响标识：本次读取优先级标签失败（运行期）。
+     *
+     * <p>与「自定义字段读取失败」分开：降级收集按 {@code dependency + impact} 去重，
+     * 共用同一 impact 会让两类失败互相吞并，提示取决于调用顺序。
+     */
+    private static final String IMPACT_PRIORITY_LABEL_FAILED = "PRIORITY_LABEL_READ_FAILED";
+
+    /** 降级影响标识：本次读取自定义字段失败（运行期）。 */
+    private static final String IMPACT_CUSTOM_FIELD_READ_FAILED = "CUSTOM_FIELD_READ_FAILED";
+
+    /**
      * 自定义字段挂载的实体类型（<strong>小写</strong>，与 M04 的既有取值逐字一致）。
      *
      * <p>见类注释：契约 §10.2 的 {@code "TASK"} 与实际约定不符。
@@ -105,13 +117,15 @@ public class SystemFacadeAdapter {
      * @return 降级记录；两个读门面都可用时为空列表
      */
     public List<Degradation> degradations() {
-        if (dictionaryAvailable() && customFieldAvailable()) {
-            return List.of();
-        }
-        return List.of(Degradation.of(
-                DEPENDENCY,
-                IMPACT_UNAVAILABLE,
-                "系统模块当前不可用，优先级标签与自定义字段暂时无法解析"));
+        List<Degradation> declared = dictionaryAvailable() && customFieldAvailable()
+                ? List.of()
+                : List.of(Degradation.of(
+                        DEPENDENCY,
+                        IMPACT_UNAVAILABLE,
+                        "系统模块当前不可用，优先级标签与自定义字段暂时无法解析"));
+        // 合并运行期调用失败：门面在但某次读抛了数据访问异常时，读路径降级为空，
+        // 只按 Bean 判断会让前端收到「空」而没有提示。
+        return DegradationCollector.merge(declared);
     }
 
     /**
@@ -238,6 +252,10 @@ public class SystemFacadeAdapter {
         } catch (DataAccessException failure) {
             // 读路径降级：标签解析不出来时显示原始 code，而不是让列表/详情 500。
             log.warn("解析优先级标签失败，降级为无标签（租户 {}，{}）", tenantId, itemCode, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_PRIORITY_LABEL_FAILED,
+                    "系统模块本次读取优先级标签失败，已降级为显示原始编码"));
             return Optional.empty();
         }
     }
@@ -259,6 +277,10 @@ public class SystemFacadeAdapter {
         } catch (DataAccessException failure) {
             // 读路径降级：拿不到定义就当作「没有字段」，让详情照常返回其余内容。
             log.warn("读取自定义字段定义失败，按降级返回空列表（租户 {}）", tenantId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_CUSTOM_FIELD_READ_FAILED,
+                    "系统模块本次读取自定义字段失败，字段区域暂时为空"));
             return List.of();
         }
     }
@@ -279,6 +301,10 @@ public class SystemFacadeAdapter {
             return facade.values(tenantId, ENTITY_TYPE, taskId);
         } catch (DataAccessException failure) {
             log.warn("读取自定义字段取值失败，按降级返回空映射（租户 {}，任务 {}）", tenantId, taskId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_CUSTOM_FIELD_READ_FAILED,
+                    "系统模块本次读取自定义字段失败，字段区域暂时为空"));
             return Map.of();
         }
     }

@@ -1577,3 +1577,7 @@ public enum TaskApiErrorCode implements NexoraError {
 > （`checkstyle:IllegalCatch`）；门面「字典类型不存在返回空列表」不算调用失败，
 > 仍走「优先级不在字典中」的 400。
 > 单测 `SystemFacadeAdapterErrorTranslationTest`（6 条），变异撤写路径翻译后 1 failure。
+
+> **运行期失败的降级记录（2026-10-28 补）**：本节第 6 条的「读降级」此前只体现在返回值上，
+> `degradations` 仍按 Bean 是否存在判定，前端拿不到提示。现接入 Core 的
+> `DegradationCollector`（请求属性，非静态字段），`degradations()` 用 `merge(...)` 汇总。

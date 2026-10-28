@@ -1,6 +1,7 @@
 package com.nexora.testcase.infrastructure;
 
 import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.system.api.DictionaryFacade;
 import com.nexora.system.api.DictionaryItemSnapshot;
 import java.util.LinkedHashMap;
@@ -62,6 +63,15 @@ public class SystemFacadeAdapter {
     /** 降级影响标识：依赖整体不可用。 */
     private static final String IMPACT_UNAVAILABLE = "DEPENDENCY_UNAVAILABLE";
 
+    /**
+     * 降级影响标识：本次读取优先级标签失败（运行期）。
+     *
+     * <p>本模块只解析优先级标签（无自定义字段读取），但标签与「依赖整体不可用」
+     * 必须用<strong>不同的</strong> impact：降级收集按 {@code dependency + impact} 去重，
+     * 共用同一个会让两类失败互相吞并，最终留下哪条取决于调用顺序。
+     */
+    private static final String IMPACT_PRIORITY_LABEL_FAILED = "PRIORITY_LABEL_READ_FAILED";
+
     /** 优先级字典的类型码（M04 的既有字典，**M09 不新增**）。 */
     public static final String DICTIONARY_PRIORITY = "PRIORITY";
 
@@ -82,13 +92,15 @@ public class SystemFacadeAdapter {
      * @return 降级记录；系统模块可用时为空列表
      */
     public List<Degradation> degradations() {
-        if (available()) {
-            return List.of();
-        }
-        return List.of(Degradation.of(
-                DEPENDENCY,
-                IMPACT_UNAVAILABLE,
-                "系统模块当前不可用，优先级的中文标签暂时无法解析（将显示原始编码）"));
+        List<Degradation> declared = available()
+                ? List.of()
+                : List.of(Degradation.of(
+                        DEPENDENCY,
+                        IMPACT_UNAVAILABLE,
+                        "系统模块当前不可用，优先级的中文标签暂时无法解析（将显示原始编码）"));
+        // 合并运行期调用失败：门面在但本次读抛了数据访问异常时，标签降级为空，
+        // 只按 Bean 判断会让前端收到「没有标签」却没有提示。
+        return DegradationCollector.merge(declared);
     }
 
     /**
@@ -122,6 +134,10 @@ public class SystemFacadeAdapter {
             // 读路径降级：标签解析不出来时显示原始 code，而不是让列表/详情 500。
             // 契约 §2.2：依赖不可用的写操作才必须 503；读允许降级。
             log.warn("解析优先级标签失败，降级为无标签（租户 {}，{}）", tenantId, itemCode, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_PRIORITY_LABEL_FAILED,
+                    "系统模块本次读取优先级标签失败，已降级为显示原始编码"));
             return Optional.empty();
         }
     }
@@ -151,6 +167,10 @@ public class SystemFacadeAdapter {
         } catch (DataAccessException failure) {
             // 批量标签只是展示增强：拿不到就整批不显示，不能因此让列表接口失败。
             log.warn("批量解析优先级标签失败，降级为空映射（租户 {}）", tenantId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_PRIORITY_LABEL_FAILED,
+                    "系统模块本次读取优先级标签失败，已降级为显示原始编码"));
             return Map.of();
         }
         return labels;

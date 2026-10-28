@@ -10,6 +10,12 @@ import com.nexora.system.api.DictionaryFacade;
 import com.nexora.system.api.DictionaryItemSnapshot;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -23,6 +29,16 @@ import org.springframework.dao.DataAccessResourceFailureException;
  * <p>只捕 {@code DataAccessException}（checkstyle 禁 {@code catch RuntimeException}）。
  */
 class SystemFacadeAdapterErrorTranslationTest {
+
+    @AfterEach
+    void clearRequest() {
+        RequestContextHolder.resetRequestAttributes();
+    }
+
+    private static void bindRequest() {
+        RequestContextHolder.setRequestAttributes(
+                new ServletRequestAttributes(new MockHttpServletRequest()));
+    }
 
     private static <T> ObjectProvider<T> provider(T value) {
         @SuppressWarnings("unchecked")
@@ -69,5 +85,21 @@ class SystemFacadeAdapterErrorTranslationTest {
 
         assertThat(new SystemFacadeAdapter(provider(dictionary)).priorityLabels(7L))
                 .containsExactlyEntriesOf(java.util.Map.of("HIGH", "高"));
+    }
+
+    @Test
+    void 读路径运行期失败会体现在degradations里() {
+        bindRequest();
+        DictionaryFacade dictionary = mock(DictionaryFacade.class);
+        when(dictionary.items(anyLong(), anyString()))
+                .thenThrow(new DataAccessResourceFailureException("boom"));
+
+        SystemFacadeAdapter adapter = new SystemFacadeAdapter(provider(dictionary));
+        assertThat(adapter.priorityLabels(7L)).isEmpty();
+
+        assertThat(adapter.degradations())
+                .as("批量标签降级后必须能告诉前端为什么是空的")
+                .extracting(Degradation::dependency)
+                .contains("system");
     }
 }

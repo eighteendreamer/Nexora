@@ -1606,3 +1606,18 @@ public record RequirementSnapshot(
 > **Q1 是唯一可能影响 API 形状的一项**：若 `Result.failure` 不支持 `data`，
 > §4.6 的错误响应形状要改（把「哪几个子需求」放进 `message`，或改用一个
 > 「成功但带 `blockers`」的形状）。**编码前必须确认。**
+
+> **`degradations` 现在同时覆盖「运行期调用失败」（2026-10-28 补）**：
+> 原先适配器只按「门面 Bean 是否存在」（装配期事实）决定要不要给降级记录，
+> 因此 M04 在运行期抛数据访问异常、读路径降级为空时，响应里**没有任何提示**——
+> 用户看到「自定义字段区是空的」会以为本来就没配。
+> 现由 Core 的 `DegradationCollector`（基于 `RequestContextHolder` 的请求属性，
+> 与 `PersistentAuditEventPublisher` 同一取舍）记录本次请求内被降级的依赖，
+> 各适配器的 `degradations()` 用 `merge(...)` 汇总并按 `dependency + impact` 去重。
+> ⚠️ **去重不是「合并同类」**：不同影响必须用不同的 `impact` 值。
+> 若「优先级标签读不到」与「自定义字段读不到」共用同一个 impact，去重会让它们
+> 互相吞并，最终留下哪条取决于调用顺序——因此本模块分别使用
+> `PRIORITY_LABEL_READ_FAILED` 与 `CUSTOM_FIELD_READ_FAILED`，
+> 装配期的 `DEPENDENCY_UNAVAILABLE` 与它们各自并存。
+> ⚠️ 并发安全：容器挂在**请求属性**上而非适配器字段——后者是单例，会把 A 请求的失败报进 B。
+> ⚠️ 非 HTTP 线程（定时任务、事件订阅者）没有请求上下文，记录是空操作，这是正常情况。

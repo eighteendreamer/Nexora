@@ -17,6 +17,12 @@ import com.nexora.task.api.TaskApiErrorCode;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -39,6 +45,16 @@ import org.springframework.dao.DataAccessResourceFailureException;
  * （checkstyle IllegalCatch），且把业务错误包成 503 会掩盖真实原因。
  */
 class SystemFacadeAdapterErrorTranslationTest {
+
+    @AfterEach
+    void clearRequest() {
+        RequestContextHolder.resetRequestAttributes();
+    }
+
+    private static void bindRequest() {
+        RequestContextHolder.setRequestAttributes(
+                new ServletRequestAttributes(new MockHttpServletRequest()));
+    }
 
     private static <T> ObjectProvider<T> provider(T value) {
         @SuppressWarnings("unchecked")
@@ -135,5 +151,40 @@ class SystemFacadeAdapterErrorTranslationTest {
 
         assertThatThrownBy(adapter::requireDictionaryAvailable)
                 .isInstanceOf(NexoraException.class);
+    }
+
+    @Test
+    void 读路径运行期失败会体现在degradations里() {
+        bindRequest();
+        DictionaryFacade dictionary = mock(DictionaryFacade.class);
+        when(dictionary.labelOf(anyLong(), anyString(), anyString()))
+                .thenThrow(new DataAccessResourceFailureException("boom"));
+
+        SystemFacadeAdapter adapter = adapter(dictionary, null, null);
+        assertThat(adapter.priorityLabel(7L, "HIGH")).isEmpty();
+
+        assertThat(adapter.degradations())
+                .as("降级必须被带进响应，否则前端看到空白却不知道为什么")
+                .extracting(Degradation::dependency)
+                .contains("system");
+    }
+
+    @Test
+    void 装配期与运行期降级合并后不重复() {
+        bindRequest();
+        DictionaryFacade dictionary = mock(DictionaryFacade.class);
+        when(dictionary.labelOf(anyLong(), anyString(), anyString()))
+                .thenThrow(new DataAccessResourceFailureException("boom"));
+
+        SystemFacadeAdapter missing = new SystemFacadeAdapter(
+                provider(null), provider(null), provider(null));
+        assertThat(missing.degradations()).hasSize(1);
+
+        SystemFacadeAdapter adapter = adapter(dictionary, null, null);
+        adapter.priorityLabel(7L, "HIGH");
+        assertThat(adapter.degradations())
+                .as("装配期「整体不可用」与运行期「标签读失败」是两类影响，必须各自保留")
+                .extracting(Degradation::impact)
+                .containsExactlyInAnyOrder("DEPENDENCY_UNAVAILABLE", "PRIORITY_LABEL_READ_FAILED");
     }
 }

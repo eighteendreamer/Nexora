@@ -7080,3 +7080,59 @@ M04字典快照及适配器边界；本轮仅补 `RequirementPriorityValidator` 
 
 - 八十五登记的「读路径降级不进 `degradations`」在本轮同样适用（M08/M09 亦同形态），
   仍待「请求级降级收集」的方案决策，本轮不擅自引入。
+
+---
+
+### 八十七、请求级降级收集：让运行期失败进入 degradations（2026-10-28）
+
+承接八十五/八十六登记的遗留项。用户确认采用「请求属性收集」方案（而非适配器字段或自建 ThreadLocal）。
+
+#### 方案依据（复用仓内既有做法）
+
+`Nexora_Audit` 的 `PersistentAuditEventPublisher` 已用 `RequestContextHolder` 采集请求上下文，
+并明确写明「非 HTTP 线程下为空是正常情况」。本轮沿用同一取舍，**没有新造 ThreadLocal + Filter**：
+后者需要显式 finally 清理，漏清理就串线程；而 `RequestContextHolder` 由框架在请求结束时回收。
+
+#### 实现
+
+- 新增 Core 的 `DegradationCollector`：`record` 写入请求属性、`collected` 读出、
+  `merge` 把「装配期判定」与「运行期收集」汇总。按 `dependency + impact` 去重。
+- M07/M08/M09 适配器：三个读路径降级点（标签、字段定义、字段取值）各记一条；
+  `degradations()` 改为 `DegradationCollector.merge(装配期)`。
+- **不同影响用不同 `impact`**：`PRIORITY_LABEL_READ_FAILED` 与 `CUSTOM_FIELD_READ_FAILED`
+  分开，装配期的 `DEPENDENCY_UNAVAILABLE` 与之并存。
+  （若共用同一 impact，去重会让「标签读不到」与「字段读不到」互相吞并，
+  提示内容取决于调用顺序——这是自查与独立审查都指出的坑。）
+- 未新增依赖：Core 已有 `spring-boot-starter-web`；无迁移、无前端改动。
+
+#### 独立审查发现并已修复的问题（均为本轮自引入）
+
+| 问题 | 处理 |
+|---|---|
+| `synchronized (DegradationCollector.class)` 让**全 JVM 所有请求串行** | 改为锁**当前请求的属性对象**：不同请求互不阻塞，同一请求内才互斥 |
+| 三处 `record` 共用 `system\|DEPENDENCY_UNAVAILABLE`，去重互相吞并 | 拆分 impact（见上），并补测试断言两类失败各自保留 |
+| `existing()` 的 get→set 非原子 | 已被上述请求级锁覆盖；容器仍是每请求一份 |
+| M07 两处注释仍写「运行期失败不进 degradations」 | 与新行为矛盾，已改写 |
+
+#### 验证
+
+- 新增 `DegradationCollectorTest` 6 条（Core）：非 HTTP 空操作、同请求去重、不同依赖分别记录、
+  **两个请求互不串**、merge 保留两类、null 安全。
+- 三个模块测试各增断言：读路径运行期失败**确实出现在 `degradations()`**；
+  M07 另加「标签失败与字段失败各自保留」。
+- 变异验证（各自单独运行，避免 Maven 跳过后续模块）：
+  - 撤 `merge` 的收集循环 → Core 6 条中 **1 failure**；
+  - 撤 M07 一处 `record` → 11 条中 **1 failure**；
+  - 把两个 impact 改回共用 → M07 12 条中 **2 failures**。
+- 恢复后四模块 `clean install`：Core 110、M07 148、M08 102、M09 101，全部 0 失败/错误/跳过。
+- 应用默认 `clean test`：48 份 XML 合计 **256 条**、0 失败/错误/跳过。
+  上轮集成回归 7 条显式重跑仍全绿。
+- ⚠️ 过程中两次「测试失败」都是**旧断言与新语义冲突**（原先假设两类降级会合并成 1 条），
+  按新语义修正断言而非改回缺陷行为；`Nexora_TestCase ... SKIPPED` 仍是 Maven 在
+  前一模块失败后跳过后续模块，需分模块判定。
+
+#### 仍未覆盖
+
+- **异步线程**：`@Async` / 自建线程池不继承请求上下文，`record` 是空操作、降级会静默丢失。
+  当前各模块读路径都在请求线程内、未用 `@Async`；已在类注释登记，若将来引入需显式传递上下文。
+- 未运行全 reactor、前端构建或浏览器联调。
