@@ -34,6 +34,9 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code CustomFieldWriteFacade.replaceValues} 签名，M07 不自己实现增量合并
  * ——那会让「谁是取值的权威」变成两个答案。
  *
+ * <p><strong>提交空 {@code values} 表示「不修改」，不是「清空全部」</strong>（2026-10-28 修正）：
+ * 空集合不写库、不推进版本，也不触发必填校验。清空某个字段请提交该字段的空白值。
+ *
  * <p><strong>写入受需求终态限制</strong>（决策 D66）：自定义字段是<strong>需求本身的
  * 属性</strong>（与评论 / 附件这些协作痕迹不同），因此 {@code DONE} / {@code CANCELLED}
  * 时返回 409。这条判定在应用层，因为「终态」是一个需要读库的事实。

@@ -136,6 +136,11 @@ public class ProjectCustomFieldService {
      * <p>顺序是「校验 → 写入」：取值本身不合法（类型不符 / 引用无效 / 必填缺失）
      * 必须先得到它应有的 400，而不是被依赖不可用的 503 掩盖。
      *
+     * <p><strong>{@code values} 为空表示「不修改」，不是「清空全部」</strong>（2026-10-28 修正）：
+     * 与 M07 的 {@code RequirementCustomFieldService#replaceValues} 同一语义。空集合不写 M04、
+     * 不触发必填校验；要清空某个字段，提交该字段的空白值，它仍受必填与类型校验约束。
+     * 原先把空集合当「清空全部」，会在绕过必填的同时删掉全部取值。
+     *
      * @param projectId 项目标识
      * @param command   替换命令
      * @throws NexoraException 不可见（404）／已归档（409）／角色不足（403）／
@@ -146,6 +151,9 @@ public class ProjectCustomFieldService {
         ProjectAccessGuard.ProjectAccess access =
                 guard.requireWritableProject(projectId, ProjectRole.MEMBER);
         Map<Long, String> values = command == null ? null : command.values();
+        if (values == null || values.isEmpty()) {
+            return;
+        }
         validateValues(access.project().organizationId(), values);
         writeValues(projectId, values);
     }
@@ -158,7 +166,7 @@ public class ProjectCustomFieldService {
      * 因此创建路径先校验、后落库，让用户在没有任何写入发生时就拿到可修正的错误。
      *
      * @param organizationId 项目（或将要创建的项目）的归属企业，用于校验 {@code department} 引用
-     * @param values         字段标识 → 取值；{@code null} 或空表示无需校验
+     * @param values         字段标识 → 取值；{@code null} 或空表示本次不提交取值，无需校验
      * @throws NexoraException 取值不合法
      */
     public void validateValues(long organizationId, Map<Long, String> values) {
@@ -193,7 +201,7 @@ public class ProjectCustomFieldService {
      * 而库里没有，且没有任何信号。
      *
      * @param projectId 项目标识
-     * @param values    字段标识 → 取值；{@code null} 或空表示清空全部取值
+     * @param values    字段标识 → 取值；调用方保证非空（空集合在替换入口已按「不修改」返回）
      * @throws NexoraException 写入通道缺失或取值被 M04 拒绝
      */
     public void writeValues(long projectId, Map<Long, String> values) {

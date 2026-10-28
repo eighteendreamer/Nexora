@@ -148,6 +148,11 @@ public class RequirementCustomFieldService {
      * 因此与 {@code PATCH} 一样受 {@code DONE} / {@code CANCELLED} 限制
      * （而评论与附件是协作痕迹，不受限制）。
      *
+     * <p><strong>{@code values} 为空表示「不修改」，不是「清空全部」</strong>（2026-10-28 修正）：
+     * 空集合不会写 M04、不推进版本、也不触发必填校验。要清空某个字段，提交该字段的空白值，
+     * 它仍受必填与类型校验约束。原先把空集合当作「清空全部」，会绕过必填并删掉全部取值，
+     * 与「必填字段缺失 → 400」的契约自相矛盾。
+     *
      * @param requirementId 需求标识
      * @param command       替换命令
      * @throws NexoraException 不可见（404）／已归档（409）／角色不足（403）／
@@ -171,6 +176,19 @@ public class RequirementCustomFieldService {
                     "替换自定义字段取值必须提供 version（乐观锁）");
         }
         Map<Long, String> values = command.values();
+        if (values == null || values.isEmpty()) {
+            // 空集合表示「不修改」，不是「清空全部」。
+            //
+            // 2026-10-28 用真实入口实测确认过两条相反结果：空集合会走到 M04 的
+            // replaceValues，先 delete 该需求的全部取值，同时绕过必填校验；
+            // 而同一字段传空白值却被 REQUIREMENT_CUSTOM_FIELD_REQUIRED 拒绝。
+            // 对同一条规则给出两个答案，会让「必填」在清空路径上形同虚设。
+            //
+            // 因此这里直接返回：既不改数据，也不推进 version（没有发生变更，
+            // 推进版本会让并发方误以为有人改过）。要清空某个字段，请提交
+            // 该字段的空白值——那仍走整体替换，并照常受必填与类型校验约束。
+            return;
+        }
         validateValues(requirement.projectId(), values);
         systemAdapter.requireCustomFieldAvailable();
         requireVersion(requirement, command.version());
@@ -193,7 +211,7 @@ public class RequirementCustomFieldService {
                 String.valueOf(requirementId),
                 false,
                 // 只记「改了哪些字段标识」，**不含取值**：取值可能含敏感信息
-                "fieldIds=" + (values == null ? Set.of() : values.keySet())
+                "fieldIds=" + values.keySet()
                         + ", asRole=" + access.auditRole());
     }
 
@@ -205,7 +223,7 @@ public class RequirementCustomFieldService {
      * 因此创建路径先校验、后落库，让用户在没有任何写入发生时就拿到可修正的错误。
      *
      * @param projectId 需求（或将要创建的需求）的项目，用于 {@code project} 引用校验的旁证
-     * @param values    字段标识 → 取值；{@code null} 或空表示无需校验
+     * @param values    字段标识 → 取值；{@code null} 或空表示本次不提交取值，无需校验
      * @throws NexoraException 取值不合法（400）／依赖不可用（503）
      */
     public void validateValues(Long projectId, Map<Long, String> values) {
@@ -229,7 +247,7 @@ public class RequirementCustomFieldService {
      * 把取值写入 M04（调用其写入门面）。
      *
      * @param requirementId 需求标识
-     * @param values        字段标识 → 取值；{@code null} 或空表示清空全部取值
+     * @param values        字段标识 → 取值；调用方保证非空（空集合在替换入口已按「不修改」返回）
      * @throws NexoraException 写入通道缺失（503）或取值被 M04 拒绝
      */
     public void writeValues(long requirementId, Map<Long, String> values) {

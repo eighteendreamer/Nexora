@@ -6924,3 +6924,49 @@ M04字典快照及适配器边界；本轮仅补 `RequirementPriorityValidator` 
 - `git diff --check`通过；未运行全reactor、完整integration组、前端构建或浏览器联调，
   本轮仅测试、守卫和文档变更，不将门禁通过称为全链路验收。既有编译参数/Mockito/LF提示不扩改。
 - 验证通过后仅本地提交，不推送远端；日志与HTML保留outputs，不纳入业务源码。
+
+---
+
+### 八十四、自定义字段「空集合 = 不修改」语义修正（M06 + M07，2026-10-28）
+
+承接八十三留下的待核实项：`RequirementCustomFieldService.validateValues` 对空集合提前返回。
+本轮先用真实数据库、真实入口取证，再由用户确认业务方向，最后改动生产并补两端回归。
+
+#### 取证（改前）
+
+- 临时探针（已删除）在 `nexora_test` 真实库上调用 `validateValues`：
+  存在**启用且必填**的 requirement 字段时，`null` 与 `{}` 均**不抛异常**；
+  同一字段传空白值 `" "` 正常抛 `REQUIREMENT_CUSTOM_FIELD_REQUIRED`。
+- 缺口有两层：应用层早退**绕过必填**；即便透传，M04 的 `replaceValues` 会**先删除该对象全部取值**再插入，
+  因此「提交空表单」等于「清空全部 + 跳过校验」。04 §8.2 的错误表却写着「必填未提供 → 400」。
+- 用户决策：**空集合允许通过，但不能清空全部取值**；M06 与 M07 **两侧一起改**。
+
+#### 改动
+
+- M07 `RequirementCustomFieldService#replaceValues`：`values` 为 `null`/空时直接返回——
+  不写 M04、不推进 `version`、不触发必填校验。要清空某字段须提交该字段的空白值，仍受必填与类型校验约束。
+- M06 `ProjectCustomFieldService#replaceValues`：同一语义，避免同一前端组件在两条业务线上表现不一致。
+- 同步口径：需求 04 §8.2 与 09 用例 96（原写「空 map 表示清空」）、项目 04 §7.2 与 09 用例 165a；
+  以及两处控制器、请求 DTO、命令 record 的 javadoc。
+- 未改动 M04 的 `replaceValues` 整体替换实现本身：它是通用机制，语义由调用方决定；
+  本次只在两个业务入口收窄「空集合」的含义。
+
+#### 验证
+
+- 新增集成回归 7 条（需求 4、项目 3），断言的是**真实库副作用**：
+  空集合后取值仍在且 `version` 未变；显式空白值仍被必填拒绝且无副作用；非空集合仍是整体替换（未提交项被清空、`version` +1）。
+  鉴权链路用 `@MockitoBean` 固定，仓储与 M04 门面均为真实实现。
+- 反向验证：分别撤掉两个入口的空集合分支后重装再跑——需求 4 条中 **2 failures**、项目 3 条中 **1 failure**，
+  均编译通过并执行；恢复后 7 条全绿，`grep "false &&"` 无残留。
+- 恢复后安装 `modules/Nexora_Requirement,modules/Nexora_Project`：BUILD SUCCESS，需求模块 136 条全绿
+  （`outputs/custom-field-empty-restored-install.log`）。
+- 夹具坑记录：定义若用仓储直写，会绕过 M04 的 `CustomFieldDefinitionChangedEvent`，
+  门面读到旧缓存并报 `CUSTOM_FIELD_UNKNOWN`；测试改用 `CustomFieldCommandService.createDefinition`。
+  另一坑是 App 模块依赖本地仓库 jar，**改了模块必须先 install 再跑 App 测试**，否则测的是旧行为。
+- 应用默认 clean test：BUILD SUCCESS；48 份本次 XML 合计 256 条、0 失败/错误/跳过
+  （默认排除 `integration`，新增的 7 条集成用例已按显式命令单独跑过，不混算）；
+  日志 `outputs/custom-field-empty-app-regression.log`。
+- 显式集成回归日志：`outputs/custom-field-empty-values-final.log`（恢复前基线）、
+  `outputs/custom-field-empty-restored-verify.log`（恢复后 7 条全绿）；
+  变异日志 `outputs/custom-field-empty-red-requirement.log`、`outputs/custom-field-empty-red-project.log`。
+- 未运行全 reactor、前端构建或浏览器联调；前端如有依赖「空集合=清空」的调用方需按新语义核对（本次未改前端）。

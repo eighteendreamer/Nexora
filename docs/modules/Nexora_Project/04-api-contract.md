@@ -611,7 +611,8 @@ PUT /api/v1/projects/{id}/custom-fields
 
 | 项 | 说明 |
 |---|---|
-| 语义 | **整体替换**（不是增量）：未出现在 `values` 里的字段被清空。传 `null` 表示清空该字段 |
+| 语义 | **整体替换**（不是增量）：未出现在 `values` 里的字段被清空。传 `null` 值表示清空该字段 |
+| 空 `values` | **`null` / `{}` 表示「不修改」，不是「清空全部」**（2026-10-28 修正）：不写库、不触发必填校验。原先把它当「清空全部」会绕过必填并删光取值；要清空某字段请提交该字段的空白值 |
 | 为什么整体替换 | 与 M04 的 `PUT /custom-field-values` 语义一致（`ReplaceCustomFieldValuesRequest`）。增量语义需要「删除」与「未提供」两个不同的信号，而 JSON 只能表达 `null` |
 | 权限 | `project:custom-field:manage` + 项目角色 `≥ MEMBER` |
 | 校验 | `ProjectCustomFieldValidator`（`02-domain-model.md` §9.4）：定义存在、启用、必填、类型、引用完整性、敏感值形态 |

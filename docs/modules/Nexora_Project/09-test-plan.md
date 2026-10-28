@@ -483,6 +483,7 @@ PostgreSQL 会检测死锁并让其中一个失败（`40P01`）。**实现必须
 | 163 | 恢复归档**不需要**二次确认 | 无 `confirmed` → 200（D69） |
 | 164 | 转移负责人的二次确认 | 无 `confirmed` → 428 |
 | 165 | 自定义字段的整体替换 | 传 2 个字段（定义有 3 个）→ 第 3 个被清空（**整体替换语义**） |
+| 165a | **空 `values` 表示不修改**（2026-10-28 补） | 传 `{}` / `null` → 不写库、已有取值保留、不触发必填校验。与 M07 同语义；原先当「清空全部」会绕过必填并删光取值 |
 | 166 | 自定义字段的敏感值 | 400 `PROJECT_CUSTOM_FIELD_SENSITIVE_VALUE` |
 | 167 | **降级响应形状** | 组织模块不可用时，`GET /projects` 返回 200 + `data.degradations` 含 `ORGANIZATION_NAME`（`04-api-contract.md` §1.6） |
 | 168 | **写接口在依赖不可用时** | 503 `PROJECT_ORGANIZATION_UNAVAILABLE`（**不是降级成功**） |

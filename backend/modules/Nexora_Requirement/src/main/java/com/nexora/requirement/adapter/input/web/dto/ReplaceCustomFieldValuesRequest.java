@@ -18,7 +18,11 @@ import java.util.Map;
  * （{@code Map<Long, String>}，整体替换），本模块不自己实现增量合并——
  * 那会让「谁是取值的权威」变成两个答案。
  *
- * @param values  字段标识 → 取值（字符串键），可为 {@code null}（表示清空全部）
+ * <p><strong>{@code values} 为空不是「清空全部」</strong>（2026-10-28 修正）：
+ * {@code null} / {@code {}} 表示本次不提交取值，不写库也不推进版本。
+ * 要清空某个字段，提交该字段的空白值，它照常受必填与类型校验约束。
+ *
+ * @param values  字段标识 → 取值（字符串键）；{@code null} 或空表示不修改
  * @param version 乐观锁版本，必填
  */
 public record ReplaceCustomFieldValuesRequest(
