@@ -7523,3 +7523,79 @@ Surefire 汇总 **262 份 XML / 2675 条 / 0 失败 / 0 错误 / 5 跳过**。
 - 前端构建、浏览器联调、完整 integration 组仍未跑。
 - 异步（`@Async` / 线程池）场景的降级收集仍会静默丢失（`DegradationCollector`
   的已知局限，未变）。
+
+### 九十四、完整集成测试组首次跑通：888 条 / 1 失败 → 0 失败（2026-10-28）
+
+前几轮一直把「完整 integration 组未跑」列在「未做」里。本轮跑了：
+
+```bash
+mvn -pl Nexora_App test \
+    -Dnexora.test.excludedGroups= -Dgroups=integration \
+    -Dnexora.test.datasource=local
+```
+
+复用本机 `bigdata-major` 容器里的 `nexora_test` 库（**没有**拉镜像、**没有**起容器；
+`TestcontainersConfiguration` 在 `nexora.test.datasource=local` 时不生效）。
+
+**首次结果：888 条 / 1 失败。** 唯一失败暴露了一个单测发现不了的缺陷。
+
+#### 缺陷一：降级记录在响应里出现两次
+
+`TaskDegradationIntegrationTest` 的 182 号用例打出的响应里，
+`degradations` 有**两条完全相同**的 `project / VISIBLE_SCOPE_UNAVAILABLE`。
+
+根因不是「记了两次」，而是「**报**了两次」：
+
+| 环节 | 行为 |
+|---|---|
+| `DegradationCollector.merge(declared)` | 返回**整个请求**收集到的记录（不区分依赖） |
+| `AccessGuard#degradations()` | **逐个适配器拼接** 3–4 个 `degradations()` |
+| 结果 | 每个调过 merge 的适配器都把**同一份**全量记录再报一遍 |
+
+适配器测试只调**一个**适配器，所以永远测不出来——**这是集成测试的价值所在**。
+
+修法：`merge(String dependency, declared)` 按 `dependency` 过滤运行期记录。
+「本适配器的降级记录」从此名副其实；7 个适配器传入自己的 `DEPENDENCY`。
+
+#### 缺陷二：详情接口根本没有降级通道
+
+`TaskController#detail` 是 `Result.success(TaskDetailResponse.from(...))`——
+**没有**第二个参数。于是契约 §1.7 第 2 / 3 条要求的
+「详情 `myRole` = null + 降级」「空标签列表 + 降级」只兑现了**前半**：
+降级在适配器里被记录，却**没有通道送到响应**。前端看到空标签区，
+无从区分「这个任务没有标签」与「项目模块挂了」——与「403 vs 503」同一类错误。
+
+补 `TaskDetailQueryService#degradations()`（与 `TaskQueryService` 同形状），
+控制器带上它。
+
+#### 缺陷三：两条集成用例此前是「假绿」
+
+| 用例 | 为什么是假绿 | 改法 |
+|---|---|---|
+| 183 标签降级 | 任务**没有标签**时 `labelsOf` **提前返回**，根本不调 M06，桩永不触发 | 先经 `PUT /tasks/{id}/labels` 真挂一个标签 |
+| 184 迭代降级 | 看板**不带 `cycleId`** 时 `cycleView` 直接返回 null，`cyclesOf` 不被调用 | 带 `cycleId=999`，并断言降级条数与 impact |
+| 182 | 原本如实断言「降级记录未达成」（登记为缺口） | 已达成 ⇒ 升级为契约完整行为，`hasSize(1)` 正是防重复 |
+
+> 183 还纠正了一处**桩类型错误**：原来抛 `NexoraException`，而读路径
+> **只捕具体的数据访问异常**（`NexoraException` 是编程错误，应照常 500）。
+> 改成 `DataAccessResourceFailureException` 才是 M06 读库失败的真实形态。
+
+#### 验证
+
+- Core 112 条绿（新增 2 条：`每个适配器只合并自己依赖的运行期记录`、
+  `拼接多个适配器的降级记录不产生重复`）；
+- M07 178 / M08 125 / M09 119 条绿；
+- 集成组 **888 条 / 0 失败 / 0 错误 / 0 跳过**（4 分 16 秒）；
+  `TaskDegradationIntegrationTest` 6 条绿。
+- 变异：去掉 `dependency` 过滤 → Core **2 红**；
+  撤掉详情降级通道 → 183 报 `PathNotFoundException: $['degradations']`。
+
+#### 未做（本轮新发现，下一轮）
+
+- **M09 的详情类端点同样不带 `degradations`**（`TestProjectController#detail`
+  等 `Result.success(...)` 只有一个参数）。是否要补，取决于 M09 契约 §1.7
+  是否对每个端点都要求降级记录——需要逐个端点对照，不擅改。
+- **7 个适配器仍然零 `DataAccessException` 捕获**（本轮只统计、未修）：
+  M06→M02、M08→M02、M08→M07、M09→M02、M09→M07、M09→M08、
+  `Nexora_Resource`→M06。它们的可达性与读写分向需逐个核实。
+- 前端构建、浏览器联调仍未跑。
