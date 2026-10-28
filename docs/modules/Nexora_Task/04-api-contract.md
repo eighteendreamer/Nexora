@@ -176,6 +176,29 @@ registry.addInterceptor(new ModuleGuardInterceptor("task", moduleRegistry))
 > 反过来的话，一次跨模块故障会让**每个租户看到别人的任务**——
 > 这不是「降级」，这是**越权**。M07 的 §4.1.5 有同样的判断，M08 照抄。
 
+#### 1.7.1 待决策：写路径的项目角色解析失败，当前报 403 而不是 503（2026-10-28 登记）
+
+**现象**（M07 已实测并修复，M08 / M09 同形态）：`TaskAccessGuard#actorOf` 用**读路径**的
+`findEmployeeByUserIdQuietly` 解析「当前用户是哪个员工」。M02 **运行期故障**时它降级为空 →
+项目角色退化为 `NONE` → `requireAtLeast(NONE, MEMBER)` 抛
+`TASK_PROJECT_ROLE_INSUFFICIENT`（**403**）。403 的语义是「你没权限，去找管理员加角色」，
+而真相是「组织模块挂了，谁都得等」——**这是一条错误的用户指引**。
+
+**为什么这一轮不改**：M08 没有「依赖不可用 → 503」的错误码。`TASK_API_DEPENDENCY_MISSING`
+**不能借用**：它是 M08 调用其它模块 `api` 包时的**内部参数校验码**（HTTP 500），
+不是面向用户的依赖故障码（混用会让前端把「参数写错」和「依赖挂了」当成同一件事）。
+
+**三个候选**（与 M09 §1.7.1 同一张表）：
+
+| 方案 | 做法 | 代价 |
+|---|---|---|
+| A | 新增 `TASK_ORGANIZATION_UNAVAILABLE`（503），写路径改用 `require*` 版本 | 新增错误码 + 前端映射 + 契约同步 |
+| B | 维持 403，只在 `message` 里区分 | 前端无法按码分流；403 语义仍被污染 |
+| C | 把「用户 → 员工」解析上提到 Core 统一给 503 | 跨模块新机制，影响所有模块 |
+
+> **M07 已按 A 落地**，边界与判据见 `Nexora_Requirement/04-api-contract.md` §1.7.3。
+> 判据同一条：**只有门面抛出才算不可用**；返回空 `Optional` 是有效答案（仍是 403）。
+
 ### 1.8 二次确认
 
 高危操作（`05-permission-matrix.md` §9 的 6 个）要求请求体带：

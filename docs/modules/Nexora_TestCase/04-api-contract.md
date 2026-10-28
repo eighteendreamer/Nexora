@@ -173,6 +173,30 @@ M07（需求标题）、M08（任务标题）。**任一不可用时的表现**�
 }
 ```
 
+#### 1.7.1 待决策：写路径的项目角色解析失败，当前报 403 而不是 503（2026-10-28 登记）
+
+**现象**（M07 已实测并修复，M08 / M09 同形态）：写操作的项目角色要先由
+「当前用户 → 员工标识」（M02 `findEmployeeByUserId`）解析，再问 M06「该员工在项目里是什么角色」。
+该解析走的是**读路径**方法（`findEmployeeByUserIdQuietly`），M02 **运行期故障**时降级为空 →
+角色退化为 `NONE` → 抛 `TESTCASE_PROJECT_ROLE_INSUFFICIENT`（**403**）。
+
+**为什么这一轮不改**：M09 目前**没有**「依赖不可用 → 503」的错误码
+（`TestCaseErrorCode` 里没有任何 `*_UNAVAILABLE`）。新增一个错误码是**契约变更**
+（前端要处理新码、`05-permission-matrix.md` 的权限真值表要同步），
+不属于「实现补齐」，需要先拍板。
+
+**三个候选**：
+
+| 方案 | 做法 | 代价 |
+|---|---|---|
+| A | 新增 `TESTCASE_ORGANIZATION_UNAVAILABLE`（503），写路径改用 `require*` 版本 | 新增错误码 + 前端映射 + 契约同步 |
+| B | 维持 403，但在 `message` 里区分「依赖不可用」 | 前端无法按码分流；403 语义仍被污染 |
+| C | 把「用户 → 员工」的解析上提到 Core，由平台统一给出 503 | 跨模块新机制，影响所有模块 |
+
+> **M07 已按 A 落地**（`REQUIREMENT_ORGANIZATION_UNAVAILABLE` 早已存在，无需新增码），
+> 其边界与判据见 `Nexora_Requirement/04-api-contract.md` §1.7.3。
+> 判据同一条：**只有门面抛出才算不可用**；返回空 `Optional` 是有效答案（仍是 403）。
+
 ### 1.8 二次确认
 
 **六个高危动作**（`01-module-design.md` §10.2）要求请求体带 `confirmed: true`：

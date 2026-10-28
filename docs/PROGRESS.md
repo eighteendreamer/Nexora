@@ -7202,3 +7202,89 @@ M02 不可用时**读降级（显示 `#<员工id>`）、写拒绝（503）**；
   改需求标题仍会 403。即 D63 的「放行」目前只对治理者成立。这属于
   「权限判定依赖 M02」的架构问题，需先明确 D63 的预期范围，本轮不改。
 - 未运行全 reactor、前端构建或浏览器联调。
+
+---
+
+### 八十九、D63 边界收口：写路径角色解析失败必须是 503 而不是 403（2026-10-28）
+
+承接八十八末尾登记的「既有裂缝」。**先复现，再修**，不是照着描述改代码。
+
+#### 现象与实测（修复前）
+
+`RequirementAccessGuard#actorOf` 用**读路径**的 `findEmployeeByUserIdQuietly`
+解析「当前用户是哪个员工」。M02 运行期抛 `DataAccessResourceFailureException` 时它降级为空，
+项目角色退化为 `NONE`，`requireAtLeast(NONE, MEMBER)` 抛
+`REQUIREMENT_PROJECT_ROLE_INSUFFICIENT`（**403**）。
+
+新增 `RequirementAccessGuardDependencyFailureTest`（4 条）**先跑出红**：
+断言 503，实际 `REQUIREMENT_PROJECT_ROLE_INSUFFICIENT` —— 裂缝确认存在。
+
+**为什么这是缺陷而不是设计**：`04-api-contract.md` §1.7.2 明确写路径的 M02 故障是
+`REQUIREMENT_ORGANIZATION_UNAVAILABLE`（503）。403 的语义是「你没有权限，去找管理员加角色」，
+而真相是「组织模块挂了，谁都得等」——用户会去改一个改不动的配置。
+
+#### 与 D63 的关系（本轮把边界写清，不改 D63 的放行范围）
+
+D63 的「放行」只针对**负责人在职校验**（`RequirementCommandService#update` 已按此实现）。
+**项目角色解析是另一条硬依赖**：拿不到「我是谁」就**无法**判定角色，
+此时既不能放行（会变成越权），也不该谎报 403。因此本轮修的是**错误码准确性**，
+不是放宽或收紧任何人的实际权限——非治理者仍然被拒绝，只是原因变对了。
+
+#### 改动
+
+`RequirementAccessGuard`：
+
+- 新增 `requireCurrentEmployeeId()`（私有）：写路径的严格解析，走
+  `organizationAdapter.requireEmployeeByUserId`（八十八新增的写路径方法），失败即 503。
+- 新增 `requireActorOf(Requirement)` / `requireActorOfProject(long)`：写路径专用的 actor 构造。
+- `requireWritableRequirement` / `requireProjectCreatable` 改用 `require*` 版本。
+- `actorOf` / `actorOfProject` 保留给读路径（审计、展示），javadoc 明确标注
+  **「不要用它做写授权」**。
+
+**三个不引入依赖的分支**（否则会把治理者也一起挡在门外）：
+
+| 分支 | 理由 |
+|---|---|
+| 治理者（数据范围 `ALL`） | 角色判定恒通过，不需要员工标识 |
+| 无项目草稿 | 角色来自 `created_by`（账号标识），不查员工 |
+| 员工无档案（门面返回空 `Optional`） | **有效答案**，仍是 403；只有**抛出**才算模块不可用 |
+
+**顺序约束**：503 发生在 `requireVisibleRequirement`（404）与
+`requireProjectWritable`（409）**之后**，否则一次依赖故障会盖掉「这条需求不存在」，
+重新打开存在性泄露的口子。
+
+#### 验证
+
+- 新增测试 **4 条**：非治理者 503（修复前为 403）、治理者放行、无项目草稿放行、
+  员工无档案仍 403。
+- 变异验证（各自单独运行，恢复后 `git diff` 确认生产源码无残留）：
+  - 把 `requireActorOf` 改回 `actorOf` → **1 failure**，实际码从 503 变回
+    `REQUIREMENT_PROJECT_ROLE_INSUFFICIENT`；
+  - 去掉「治理者免依赖」分支（`governor ? currentEmployeeId() : requireCurrentEmployeeId()`
+    改成一律 `requireCurrentEmployeeId()`）→ **1 failure**（治理者用例）。
+- 恢复后 M07 `clean test`：**164 条**（160 + 4）、0 失败/错误/跳过。
+- 构建命令必须带 `-s E:/apache-maven-4.0.0/apache-maven-4.0.0-rc-5/conf/settings.xml`
+  （本机本地仓不在 `~/.m2`，见 `README.md` 已知坑 3），`JAVA_HOME` 固定 JDK 21。
+
+#### 文档同步
+
+- `Nexora_Requirement/04-api-contract.md`：新增 §1.7.3「D63 的放行到哪为止」，
+  含四行场景表与判据；§14 的 D63 行补注。
+- `Nexora_Requirement/05-permission-matrix.md`：新增 §6.2.1，
+  写清「⑤ 的前置依赖失败时 503 不是 403」与位置要求。
+
+#### 未做 / 遗留（同一形态，但需要先拍板）
+
+M08 `TaskAccessGuard#actorOf` 与 M09 `TestCaseAccessGuard` 是**同一形态**，
+但两个模块都**没有**「依赖不可用 → 503」的错误码：
+
+- M08 的 `TASK_API_DEPENDENCY_MISSING` **不能借用**——它是调用其它模块 `api` 包时的
+  内部参数码（500），不是面向用户的依赖故障码；
+- M09 的 `TestCaseErrorCode` 里没有任何 `*_UNAVAILABLE`。
+
+新增错误码是契约变更（前端要按码分流、权限真值表要同步），不属于「实现补齐」。
+已在 `Nexora_Task/04-api-contract.md` §1.7.1 与 `Nexora_TestCase/04-api-contract.md` §1.7.1
+登记三个候选方案（A 新增 503 码 / B 维持 403 但改文案 / C 上提到 Core 统一处理），
+**等拍板后再改**。
+
+其余未做：全 reactor 构建、前端构建、浏览器联调、完整 integration 组。
