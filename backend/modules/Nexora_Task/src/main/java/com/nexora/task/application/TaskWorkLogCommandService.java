@@ -85,7 +85,12 @@ public class TaskWorkLogCommandService {
             throw new NexoraException(TaskErrorCode.TASK_ASSIGNEE_NOT_FOUND, "工时登记人不能为空");
         }
         long employeeId = command.employeeId();
-        boolean active = organizationAdapter.findEmployeeQuietly(tenantId, employeeId)
+        // ⚠️ 必须走写路径的 requireEmployee（组织模块不可用 / 调用失败 → 503）。
+        //    原来用 findEmployeeQuietly(...).orElse(false)：那是**读**路径的失败方向，
+        //    「组织模块读不到」被翻译成「工时登记人不存在」（404），
+        //    用户会去改一个本来正确的 employeeId。
+        //    「查到了但已离职」仍是 404（由 TaskWorkLogPolicy 判），两者不能混。
+        boolean active = organizationAdapter.requireEmployee(tenantId, employeeId)
                 .map(employee -> !organizationAdapter.isResigned(employee))
                 .orElse(false);
         workLogPolicy.requireActiveEmployee(active, employeeId);
