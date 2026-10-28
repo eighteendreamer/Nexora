@@ -46,6 +46,7 @@ import org.springframework.test.web.servlet.MvcResult;
  *       <b>绝不能返回全部</b>（那是越权）</td></tr>
  *   <tr><td>183</td><td>M06 的 <code>labelsOf</code> 抛异常 → 详情</td><td><code>labels == []</code> + <code>degradations</code>，但接口本身 <b>200</b></td></tr>
  *   <tr><td>184</td><td>M06 的 <code>cyclesOf</code> 抛异常 → 看板</td><td>迭代为 <code>null</code> + <code>degradations</code>，接口 <b>200</b></td></tr>
+ *   <tr><td>186</td><td>M07 的 <code>findAllByIds</code> 抛异常 → 详情</td><td><code>requirements == []</code> + <code>degradations</code>，接口 <b>200</b></td></tr>
  * </table>
  *
  * <h2>⚠️ 为什么「读可降级、写必须失败」（`MEMORY.md` 4.3）</h2>
@@ -149,15 +150,68 @@ class TaskDegradationIntegrationTest extends AuthenticatedApiIntegrationTest {
     @DisplayName("⚠️⚠️ 180 M07 不可用 → **写关联拒绝**（fail-closed）")
     void M07不可用时写关联被拒() throws Exception {
         long taskId = 建任务("M07 挂了还想挂需求");
+        // ⚠️ 桩类型必须是 **DataAccessException**（2026-10-29 更正）：
+        //    原来抛的是 `NexoraException`，它**不经过**适配器的 catch，
+        //    而是直接冒到全局处理器被映射成 503 —— 用例是绿的，但
+        //    「门面调用抛数据访问异常」这条分支一次都没跑到（与 183 原桩类型错误同型）。
         when(requirementQueryFacade.findAllByIds(anyLong(), org.mockito.ArgumentMatchers.any()))
-                .thenThrow(new com.nexora.core.common.exception.NexoraException(
-                        com.nexora.task.api.TaskApiErrorCode.API_DEPENDENCY_MISSING,
-                        "模拟 M07 不可用"));
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException(
+                        "模拟 M07 库不可用"));
 
         perform(put("/api/v1/tasks/" + taskId + "/requirements")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"requirementIds\":[1,2],\"version\":0}"))
-                .andExpect(status().is5xxServerError());
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    @DisplayName("⚠️ 186 M07 的 findAllByIds 抛异常 → 详情 `requirements == []` + `degradations`，接口仍 200")
+    void M07读取失败时详情关联需求降级() throws Exception {
+        long taskId = 建任务("需求降级");
+        // ⚠️ 必须先**真的挂上**一条关联需求：`requirementsOf` 在
+        //    `requirementIds.isEmpty()` 时**提前返回**，根本不会调 M07，
+        //    桩永不触发（183 踩过的同一个坑：先挂标签，才测得到标签降级）。
+        when(requirementQueryFacade.findAllByIds(anyLong(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(java.util.List.of(需求快照()));
+        when(requirementQueryFacade.isRequirementWritable(anyLong(), anyLong())).thenReturn(true);
+        perform(put("/api/v1/tasks/" + taskId + "/requirements")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requirementIds\":[9001],\"version\":0}"))
+                .andExpect(status().isOk());
+
+        // 关联已落库，现在让 M07 **读**失败（真实形态：数据访问异常）
+        when(requirementQueryFacade.findAllByIds(anyLong(), org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException(
+                        "M07 库不可用"));
+
+        String body = perform(get("/api/v1/tasks/" + taskId))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        // ★ 方向：关联区为空（看得少），接口仍 200 —— 不是整页 500
+        assertThat((java.util.List<?>) JsonPath.read(body, "$.data.requirements"))
+                .as("读路径降级：关联需求解析不出来 ⇒ 空列表，而不是让详情打不开")
+                .isEmpty();
+        assertThat(JsonPath.<java.util.List<?>>read(body, "$.degradations"))
+                .as("空列表必须**配**一条降级记录，否则用户以为「这个任务本来就没关联需求」")
+                .hasSize(1);
+        assertThat(JsonPath.<String>read(body, "$.degradations[0].dependency"))
+                .isEqualTo("requirement");
+        assertThat(JsonPath.<String>read(body, "$.degradations[0].impact"))
+                .isEqualTo("REQUIREMENT_READ_FAILED");
+    }
+
+    /**
+     * 造一条与 {@code projectId} 同项目的需求快照。
+     *
+     * @return 需求快照
+     */
+    private com.nexora.requirement.api.RequirementSnapshot 需求快照() {
+        return new com.nexora.requirement.api.RequirementSnapshot(
+                9001L, TENANT_ID, projectId, "REQ-009001", "关联需求", "APPROVED",
+                "STORY", null, null, null, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z");
     }
 
     // ── 二、读路径必须降级（方向「看得少」）───────────────────────────
