@@ -181,6 +181,25 @@ public class RequirementAccessGuard {
     }
 
     /**
+     * 当前用户对应的员工标识（<strong>写路径用</strong>，不可用即 503）。
+     *
+     * <p>与 {@link #currentEmployeeId()} 的差别只有失败方向：写路径需要用它来判定
+     * 项目角色，<strong>拿不到答案就不能猜</strong>——猜成「没有员工档案」会让
+     * 一次依赖故障变成一条 403 权限拒绝。
+     *
+     * @return 员工标识；当前用户没有员工档案时为空
+     * @throws NexoraException 组织模块不可用（503）
+     */
+    private Optional<Long> requireCurrentEmployeeId() {
+        Optional<String> userId = currentUserIdValue();
+        if (userId.isEmpty()) {
+            return Optional.empty();
+        }
+        return organizationAdapter.requireEmployeeByUserId(tenantId(), userId.get())
+                .map(employee -> employee.id());
+    }
+
+    /**
      * 当前用户的可见项目集合（M06 的原始形态）。
      *
      * @return 可见项目集合；用户标识不可用或 M06 不可用时为 {@code none()}
@@ -284,7 +303,7 @@ public class RequirementAccessGuard {
         if (requirement.projectId() != null) {
             projectAdapter.requireWritableProject(tenantId(), requirement.projectId());
         }
-        RequirementActor actor = actorOf(requirement);
+        RequirementActor actor = requireActorOf(requirement);
         accessPolicy.requireAtLeast(actor, required);
         if (actor.governor()) {
             // 治理者绕过项目角色是一处权力集中点：频繁出现说明「项目角色配置不合理」
@@ -297,7 +316,60 @@ public class RequirementAccessGuard {
     }
 
     /**
-     * 构造调用方在某条需求上的访问上下文。
+     * 写路径专用的访问上下文：<strong>拿不到角色就报 503，不谎报 403</strong>。
+     *
+     * <p><strong>为什么需要它（2026-10-28 修复的真实缺陷）</strong>：
+     * {@link #actorOf} 用<strong>读路径</strong>的
+     * {@code findEmployeeByUserIdQuietly} 解析员工标识。M02 运行期故障时该方法
+     * 降级为空，项目角色随之退化为 {@code NONE}，于是
+     * {@code requireAtLeast(NONE, MEMBER)} 抛
+     * {@code REQUIREMENT_PROJECT_ROLE_INSUFFICIENT}（403）。
+     *
+     * <p>那是<strong>两个方向的错</strong>：契约 {@code 04-api-contract.md} §1.7.2
+     * 要求写路径的 M02 故障返回 {@code REQUIREMENT_ORGANIZATION_UNAVAILABLE}（503）；
+     * 而 403 会把用户引向「我没有权限，去找管理员加角色」，
+     * 真相却是「组织模块挂了，谁都得等」。
+     *
+     * <p><strong>与决策 D63 的关系（易混点）</strong>：D63 的「放行」只针对
+     * <strong>负责人在职校验</strong>（{@code RequirementCommandService#update}）。
+     * 项目角色解析是另一条依赖——拿不到「我是谁」就<strong>无法</strong>判定角色，
+     * 此时既不能放行（会变成越权），也不该谎报 403。
+     *
+     * <p><strong>三个不需要 M02 的分支照旧放行</strong>：
+     * <ol>
+     *   <li>治理者（数据范围 {@code ALL}）：角色无关紧要，判定恒通过；</li>
+     *   <li>无项目草稿：角色来自 {@code created_by}（账号标识），不查员工；</li>
+     *   <li>员工<strong>没有档案</strong>（门面返回空 {@code Optional}）：那是「确实不是成员」，
+     *       仍是 403——只有门面<strong>抛异常</strong>才算「模块不可用」。</li>
+     * </ol>
+     *
+     * @param requirement 需求
+     * @return 访问上下文
+     * @throws NexoraException 组织模块不可用（503）
+     */
+    public RequirementActor requireActorOf(Requirement requirement) {
+        boolean governor = governor();
+        if (requirement.projectId() == null) {
+            // 无项目草稿的角色只由 created_by 决定，不需要员工标识
+            return actorOf(requirement);
+        }
+        Optional<Long> employeeId = governor
+                ? currentEmployeeId()
+                : requireCurrentEmployeeId();
+        ProjectRole role = employeeId
+                .flatMap(id -> projectAdapter.projectRoleOf(
+                        tenantId(), requirement.projectId(), id))
+                .map(ProjectRole::fromContractValue)
+                .orElse(ProjectRole.NONE);
+        return RequirementActor.of(operator(), employeeId.orElse(null), role, governor);
+    }
+
+    /**
+     * 构造调用方在某条需求上的访问上下文（<strong>读路径用</strong>：审计、展示）。
+     *
+     * <p>⚠️ <strong>不要用它做写授权</strong>：它按读路径解析员工标识，
+     * M02 故障时会静默退化为 {@code NONE}，把「依赖挂了」变成 403。
+     * 写路径请用 {@link #requireActorOf(Requirement)}。
      *
      * @param requirement 需求
      * @return 访问上下文（实际角色 + 是否治理者）
@@ -335,7 +407,32 @@ public class RequirementAccessGuard {
         long tenantId = tenantId();
         projectAdapter.requireVisibleProject(tenantId, projectId);
         projectAdapter.requireWritableProject(tenantId, projectId);
-        accessPolicy.requireAtLeast(actorOfProject(projectId), ProjectRole.MEMBER);
+        accessPolicy.requireAtLeast(requireActorOfProject(projectId), ProjectRole.MEMBER);
+    }
+
+    /**
+     * 构造调用方在某个项目内的访问上下文（<strong>写路径用</strong>）。
+     *
+     * <p>与 {@link #actorOfProject} 的差别只有失败方向，理由同
+     * {@link #requireActorOf(Requirement)}：项目内的写操作必须先知道「我的角色」，
+     * 而角色要靠员工标识解析；解析不出来时应当报 503 而不是 403。
+     *
+     * <p>治理者不需要角色（判定恒通过），因此不为他引入这条硬依赖。
+     *
+     * @param projectId 项目标识
+     * @return 访问上下文
+     * @throws NexoraException 组织模块不可用（503）
+     */
+    public RequirementActor requireActorOfProject(long projectId) {
+        boolean governor = governor();
+        Optional<Long> employeeId = governor
+                ? currentEmployeeId()
+                : requireCurrentEmployeeId();
+        ProjectRole role = employeeId
+                .flatMap(id -> projectAdapter.projectRoleOf(tenantId(), projectId, id))
+                .map(ProjectRole::fromContractValue)
+                .orElse(ProjectRole.NONE);
+        return RequirementActor.of(operator(), employeeId.orElse(null), role, governor);
     }
 
     /**
@@ -376,7 +473,10 @@ public class RequirementAccessGuard {
     }
 
     /**
-     * 构造调用方在某个项目内的访问上下文。
+     * 构造调用方在某个项目内的访问上下文（<strong>读路径用</strong>）。
+     *
+     * <p>⚠️ 写路径请用 {@link #requireActorOfProject(long)}，理由同
+     * {@link #actorOf(Requirement)}。
      *
      * @param projectId 项目标识
      * @return 访问上下文
