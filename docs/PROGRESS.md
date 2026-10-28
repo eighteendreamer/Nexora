@@ -7297,3 +7297,55 @@ M08 `TaskAccessGuard#actorOf` 与 M09 `TestCaseAccessGuard` 是**同一形态**�
 **等拍板后再改**。
 
 其余未做：全 reactor 构建、前端构建、浏览器联调、完整 integration 组。
+
+---
+
+### 九十、创建需求不得静默丢失创建人员工标识（2026-10-28）
+
+承接八十九的同一判据，把「读路径降级被用在写路径」的扫描推到**写数据**这一侧。
+
+#### 现象与实测（修复前）
+
+`RequirementCommandService#create` 用 `guard.currentEmployeeId()` 取创建者员工标识——
+那是**读路径**方法。M02 运行期故障时它降级为空，于是 `created_by_employee_id` 写成 `null`
+而**创建照常成功**。
+
+新增 `RequirementCreateCreatorIdentityTest`（3 条）先跑出红：断言「M02 故障 → 503」，
+实际**没有抛任何异常**（创建成功）。
+
+#### 为什么这不是「少显示一个名字」
+
+`RequirementReviewPolicy#requireCanReview` 在 `createdByEmployeeId == null` 时**直接放行**
+（`01-module-design.md` §4.3.4：这条放行**只**用于「创建者没有员工档案」）。
+于是那条需求的四眼原则**永久失效**——创建者可以批准自己提的需求，
+系统不报错、审计也没有「这次放行了」的痕迹（`requirement.approve` 本来就恒 `highRisk = true`，
+所以连「异常偏高」都看不出来）。
+
+**一次几秒的依赖抖动，会留下一条永远可以自批的需求。** 这比 403 更隐蔽：
+403 至少会被用户报障，这个不会。
+
+#### 改动
+
+- `RequirementAccessGuard#requireCurrentEmployeeId` 由私有改为**公开**（写路径入口，
+  M02 抛出即 503），javadoc 补上「记录创建人」这一用途与后果。
+- `RequirementCommandService#create` 改用它，并把解析**提到 `codePolicy.next()` 之前**——
+  被拒绝的创建不该消耗一个需求编码。
+- **边界不变**：门面返回空 `Optional`（平台管理员代建，确实没有员工档案）仍照常创建，
+  写入 `null` 是文档写明的可空场景。
+
+#### 验证
+
+- 3 条测试：M02 抛出 → 503；门面返回空 → 正常创建；`createdByEmployeeId` 为 `null` 时
+  策略确实放行（钉住「为什么那个 null 不能由依赖故障产生」）。
+- 变异：把调用改回 `currentEmployeeId()` → **1 failure**（「Expecting code to raise a throwable」），
+  恢复后生产源码无残留。
+- M07 `clean install`：**168 条**（165 + 3）、0 失败/错误/跳过；
+  应用默认 `clean test`：48 份 XML **256 条**、0 失败/错误/跳过。
+
+#### 顺带核实（不改）
+
+M08 的 `TaskCommandService#create` 同样用 `guard.currentEmployeeId()` 写创建人，
+但 M08 的四眼原则比的是「**负责人 vs 确认人**」（`TaskVerificationPolicy`），
+创建人标识只作 `reporterEmployeeId` 缺省时的兜底（归属展示用），**不承载内控判定**，
+因此不构成同类缺陷。`TaskVerificationPolicy` 在确认人为空时直接 400「必须指定确认人」，
+不会静默放行。

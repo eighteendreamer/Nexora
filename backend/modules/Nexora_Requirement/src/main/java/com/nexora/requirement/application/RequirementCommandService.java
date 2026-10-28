@@ -192,11 +192,18 @@ public class RequirementCommandService {
             depth = check.newDepth();
         }
 
+        // ⚠️ 必须用写路径的严格解析（requireCurrentEmployeeId），不能用 currentEmployeeId：
+        // 后者在 M02 故障时降级为空，会把 created_by_employee_id 写成 null 而**创建照常成功**，
+        // 于是 RequirementReviewPolicy 对该需求**永久放行**四眼原则（01 §4.3.4 的放行只用于
+        // 「创建者没有员工档案」），创建者可以自批且无任何报错。
+        // 门面返回空 Optional（确实没有员工档案，如平台管理员代建）仍照常创建。
+        // 放在生成编码之前：被拒绝的创建不该消耗一个需求编码。
+        Long creatorEmployeeId = guard.requireCurrentEmployeeId().orElse(null);
+
         RequirementCode code = codePolicy.next(tenantId);
         Requirement draft = Requirement.createDraft(
                 tenantId, code, title, description, type, priority, command.projectId(),
-                parentId, depth, ownerEmployeeId, dueDate, operator,
-                guard.currentEmployeeId().orElse(null));
+                parentId, depth, ownerEmployeeId, dueDate, operator, creatorEmployeeId);
         Requirement saved = requirementRepository.insert(draft);
         if (!customFields.isEmpty()) {
             customFieldService.writeValues(saved.id(), customFields);

@@ -499,6 +499,15 @@ UPDATE project.requirement
 > 本稿的解法是**两个标识都存**：`created_by`（审计用，字符串）+ `created_by_employee_id`（内控用，`bigint` 可空）。
 > `created_by_employee_id` 可空的原因：创建者可能没有员工档案（平台管理员代建）。此时内控规则**放行**
 > （因为无法判定「他是不是创建者」），但审计里记 `highRisk = true`。
+>
+> ⚠️ **可空只有这一个原因（2026-10-28 补）**：**「M02 不可用」不是可空的原因**。
+> 实现曾用读路径的 `currentEmployeeId()` 取创建者标识，M02 运行期故障时它降级为空 →
+> `created_by_employee_id` 写成 `null` 而**创建照常成功**，于是
+> `RequirementReviewPolicy` 对该需求**永久放行**四眼原则——一次几秒的依赖抖动会留下
+> 一条**永远可以自批**的需求，且无任何报错。
+> 现在的做法：创建走写路径的 `requireCurrentEmployeeId()`，M02 **抛出**时返回
+> `REQUIREMENT_ORGANIZATION_UNAVAILABLE`（503）；门面**返回空**（确实没有员工档案）仍照常创建。
+> 判据与第八十九轮一致：**只有抛出才算模块不可用**。
 
 **记为决策 D7，需评审**。
 

@@ -184,13 +184,14 @@ public class RequirementAccessGuard {
      * 当前用户对应的员工标识（<strong>写路径用</strong>，不可用即 503）。
      *
      * <p>与 {@link #currentEmployeeId()} 的差别只有失败方向：写路径需要用它来判定
-     * 项目角色，<strong>拿不到答案就不能猜</strong>——猜成「没有员工档案」会让
-     * 一次依赖故障变成一条 403 权限拒绝。
+     * 项目角色、记录创建人，<strong>拿不到答案就不能猜</strong>——猜成「没有员工档案」
+     * 会让一次依赖故障变成一条 403 权限拒绝，或者更糟：
+     * 一条 {@code created_by_employee_id = null} 的需求（四眼原则对它永久失效）。
      *
      * @return 员工标识；当前用户没有员工档案时为空
      * @throws NexoraException 组织模块不可用（503）
      */
-    private Optional<Long> requireCurrentEmployeeId() {
+    public Optional<Long> requireCurrentEmployeeId() {
         Optional<String> userId = currentUserIdValue();
         if (userId.isEmpty()) {
             return Optional.empty();
