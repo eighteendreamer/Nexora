@@ -7240,6 +7240,9 @@ D63 的「放行」只针对**负责人在职校验**（`RequirementCommandServi
 - `requireWritableRequirement` / `requireProjectCreatable` 改用 `require*` 版本。
 - `actorOf` / `actorOfProject` 保留给读路径（审计、展示），javadoc 明确标注
   **「不要用它做写授权」**。
+- 同一族的第二个授权点：`RequirementCommentCommandService#delete` 判「作者本人 或
+  ≥ `OWNER` 或治理者」时也用了 `actorOf`，一并改为 `requireActorOf`。
+  这里的 403 更误导——用户明明是项目负责人、界面也显示他是，系统却说「不是」。
 
 **三个不引入依赖的分支**（否则会把治理者也一起挡在门外）：
 
@@ -7257,12 +7260,18 @@ D63 的「放行」只针对**负责人在职校验**（`RequirementCommandServi
 
 - 新增测试 **4 条**：非治理者 503（修复前为 403）、治理者放行、无项目草稿放行、
   员工无档案仍 403。
+- 另新增服务层测试 **1 条**（`RequirementCommentDeleteActorResolutionTest`）：
+  让 `requireActorOf` 抛 503，断言 `delete` 原样上抛。守卫自己的测试只能证明
+  `requireActorOf` 的行为，证明不了「这个调用点选了它」——把调用点改回 `actorOf`
+  后 stub 不再被触发，测试立刻失败。
 - 变异验证（各自单独运行，恢复后 `git diff` 确认生产源码无残留）：
   - 把 `requireActorOf` 改回 `actorOf` → **1 failure**，实际码从 503 变回
     `REQUIREMENT_PROJECT_ROLE_INSUFFICIENT`；
   - 去掉「治理者免依赖」分支（`governor ? currentEmployeeId() : requireCurrentEmployeeId()`
-    改成一律 `requireCurrentEmployeeId()`）→ **1 failure**（治理者用例）。
-- 恢复后 M07 `clean test`：**164 条**（160 + 4）、0 失败/错误/跳过。
+    改成一律 `requireCurrentEmployeeId()`）→ **1 failure**（治理者用例）；
+  - 把评论删除的调用点改回 `actorOf` → **1 failure**。
+- 恢复后 M07 `clean install`：**165 条**（160 + 4 + 1）、0 失败/错误/跳过。
+  应用默认 `clean test`：48 份 XML **256 条**、0 失败/错误/跳过。
 - 构建命令必须带 `-s E:/apache-maven-4.0.0/apache-maven-4.0.0-rc-5/conf/settings.xml`
   （本机本地仓不在 `~/.m2`，见 `README.md` 已知坑 3），`JAVA_HOME` 固定 JDK 21。
 

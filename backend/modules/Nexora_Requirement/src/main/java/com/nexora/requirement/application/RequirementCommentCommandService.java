@@ -188,7 +188,10 @@ public class RequirementCommentCommandService {
         String operator = guard.operator();
         Requirement requirement = guard.requireVisibleRequirement(requirementId);
         guard.requireProjectNotArchived(requirement);
-        RequirementActor actor = guard.actorOf(requirement);
+        // 这是**授权**判定（「作者本人 或 ≥ OWNER 或治理者」），必须用写路径的严格解析：
+        // 用 actorOf 会在 M02 故障时把「无法判定角色」静默读成 NONE，
+        // 于是「OWNER 删别人的评论」被报成 403 而不是依赖不可用（503）。
+        RequirementActor actor = guard.requireActorOf(requirement);
 
         RequirementComment comment = commentRepository.findById(tenantId, commentId)
                 .filter(found -> found.requirementId() == requirementId)
