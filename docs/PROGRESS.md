@@ -7599,3 +7599,86 @@ mvn -pl Nexora_App test \
   M06→M02、M08→M02、M08→M07、M09→M02、M09→M07、M09→M08、
   `Nexora_Resource`→M06。它们的可达性与读写分向需逐个核实。
 - 前端构建、浏览器联调仍未跑。
+
+### 九十五、M08 的 M02 适配器补齐调用失败翻译（2026-10-28）
+
+#### 现象（上轮「未做」第 2 条：7 个适配器之一）
+
+`Nexora_Task/infrastructure/OrganizationFacadeAdapter` **零 `DataAccessException` 捕获**：
+`requireActiveEmployee` 直接 `facade().findEmployee(...)`，
+`findEmployeeQuietly` / `findEmployeeByUserIdQuietly` 直接 `return facade.findXxx(...)`。
+
+可达性已核实：M02 的 `OrganizationQueryFacadeImpl` 只是
+`employeeRepository.findByTenantAndId(...).map(...)`，**不做异常翻译**，
+读库失败时把 Spring 的数据访问异常原样抛给调用方。
+于是「门面在、调用失败」会一路冒到全局处理器变成 **500**，而契约 §1.7 要求
+**写 503 / 读降级**。这与九十二 / 九十三轮修 M06 适配器是同一形态。
+
+#### 缺陷二：工时登记把「读不到」翻译成「员工不存在」
+
+比 500 更隐蔽的一处。`TaskWorkLogCommandService#add`：
+
+```java
+boolean active = organizationAdapter.findEmployeeQuietly(tenantId, employeeId)
+        .map(employee -> !organizationAdapter.isResigned(employee))
+        .orElse(false);
+workLogPolicy.requireActiveEmployee(active, employeeId);   // → 404
+```
+
+`findEmployeeQuietly` 是**读**路径的失败方向。M02 读失败 → 空 → `orElse(false)` →
+`TASK_ASSIGNEE_NOT_FOUND`（**404「工时登记人必须是本租户在职员工」**）。
+用户会去改一个本来正确的 `employeeId`，而真正的故障在另一个模块——
+与九十四轮修掉的「标签读不到被判成标签不属于该项目（400）」是同一类错误：
+**不是 500，而是一个看起来合理的 4xx**。
+
+#### M08 与 M07 的形态差别（这决定要不要保留 `findEmployeeQuietly`）
+
+| 模块 | `findEmployeeQuietly` 的调用点 | 结论 |
+|---|---|---|
+| M07 | 负责人 / 变更记录**姓名解析**（读） | 降级为空是对的，保留 |
+| M08 | **唯一**调用点是工时登记的写路径 | 被误用；契约 §3.3 只返回 `assigneeEmployeeId`、**不返回姓名** ⇒ 本模块没有「读员工」场景 ⇒ **删除** |
+
+#### 改动
+
+| 文件 | 改动 |
+|---|---|
+| `Nexora_Task/infrastructure/OrganizationFacadeAdapter` | 新增 `IMPACT_EMPLOYEE_READ_FAILED`；`degradations()` 改用 `merge(DEPENDENCY, declared)`；新增写路径 `requireEmployee`（失败 503 且保留 `cause`）；`requireActiveEmployee` 委托它；`findEmployeeByUserIdQuietly` 捕获 → 空 + 降级；**删除** `findEmployeeQuietly` |
+| `Nexora_Task/application/TaskWorkLogCommandService` | 登记工时的在职校验从读路径 `findEmployeeQuietly().orElse(false)` 改为写路径 `requireEmployee` |
+| `Nexora_Task/.../OrganizationFacadeAdapterErrorTranslationTest`（新，14 条） | 写 503 且保留 cause、不存在仍 404、离职仍 404、写路径拒绝**不**产生降级（反向）、读失败降级 `EMPLOYEE_READ_FAILED`、查不到**不算**降级（反向）、入参空短路且不调门面、门面缺席读写分向、装配期与运行期并存、**不夹带别的 dependency**、编程错误不翻译、正常返回不包装 |
+| `Nexora_Task/.../TaskWorkLogEmployeeLookupTest`（新，4 条） | 门面抛 → **503**（不是 404）、确实不存在 → 404、已离职 → 404、门面整体缺席 → 503 |
+| `docs/modules/Nexora_Task/04-api-contract.md` | §1.7 降级清单 **六种 → 七种**（补 `organization`）；新增 §1.7.4 M02 适配器实现表 + 工时缺陷 + 删除 `findEmployeeQuietly` 的理由；并**更正一处事实**：§1.7.1 称「运行期故障 → 403」，此前实现实为 500 |
+
+#### 待拍板项**未动**
+
+§1.7.1 的「写路径角色解析报 403 而不是 503」仍等 A/B/C/D 拍板。
+本轮只做了一件不改方向的事：把**运行期失败**从 500 改成与**装配期**一致的
+「降级为空 → 403 + 降级记录」。理由是契约 §1.7.1 描述的现状本来就是 403，
+此前实现与之不符——同一件事的两套表现，不是新的产品决策。
+
+#### 验证
+
+- M08 `clean install`：**143 条**（125 + 18）、0 失败/错误/跳过。
+- 集成组（`-Dgroups=integration -Dnexora.test.datasource=local`）：
+  **888 条 / 0 失败 / 0 错误 / 0 跳过**（3 分 47 秒），与上轮同口径。
+
+变异（每次单独跑、恢复后 `git diff` 确认无残留）：
+
+| 变异 | 结果 |
+|---|---|
+| `requireEmployee` 去掉 `catch` | **4 红**（适配器 3 + 工时 1） |
+| `findEmployeeByUserIdQuietly` 去掉 `catch` | **1 红**（DataAccessException 直接冒泡） |
+| `merge(null, declared)`（去掉 dependency 过滤） | **1 红**（夹带了 `project` 的记录） |
+| `IMPACT_EMPLOYEE_READ_FAILED` 改成与 `DEPENDENCY_UNAVAILABLE` 同值 | **1 红**（两类影响被吞并） |
+| 工时调用点改回「捕获后降级为空」（忠实复刻旧缺陷） | **2 红** |
+
+> 顺带记一个**假变异**：第一次把调用点改成 `.filter(employee -> false)`，测试**全绿**。
+> 因为 `requireEmployee` 在门面抛异常时**先抛**，`filter` 根本轮不到。
+> 只有复刻「吞掉异常再返回空」才打到缺陷本身——变异必须打在**缺陷机制**上，
+> 打在语法表面上会得到一条假绿。
+
+#### 未做（下一轮）
+
+- 剩余 **6 个适配器**仍零 `DataAccessException` 捕获：M06→M02、M08→M07、
+  M09→M02、M09→M07、M09→M08、`Nexora_Resource`→M06。
+- M09 的详情类端点是否补 `degradations`（需逐端点对照契约）。
+- 前端构建、浏览器联调。

@@ -161,7 +161,7 @@ registry.addInterceptor(new ModuleGuardInterceptor("task", moduleRegistry))
 }
 ```
 
-**M08 的降级清单（六种）**：
+**M08 的降级清单（七种）**：
 
 | # | `dependency` | 触发 | `impact` | 读接口的行为 | 写接口的行为 |
 |---|---|---|---|---|---|
@@ -171,10 +171,15 @@ registry.addInterceptor(new ModuleGuardInterceptor("task", moduleRegistry))
 | 4 | `project` | `ProjectQueryFacade.cyclesOf` 抛异常 | 迭代不可解析 | 迭代筛选失效 + 降级 | **不拒绝**（写迭代时才拒绝） |
 | 5 | `requirement` | `RequirementQueryFacade` 抛异常 | 关联需求不可解析 | 详情返回**空关联列表** + 降级 | **不拒绝**（写关联时才拒绝） |
 | 6 | `system` | `DictionaryFacade` / `CustomFieldFacade` 抛异常 | 优先级字典 / 自定义字段不可用 | 相关区块为空 + 降级 | 相关写操作拒绝 |
+| 7 | `organization` | `OrganizationQueryFacade.findEmployeeByUserId` 抛异常 | 当前用户的员工身份不可解析（`EMPLOYEE_READ_FAILED`） | 详情 `myRole` = `null`、评论人标识为空 + 降级 | 拒绝（`TASK_API_DEPENDENCY_MISSING`，见 §1.7.4） |
 
 > **第 1 条是本节最重要的一条**：M06 不可用时返回**空列表**而不是「全部」。
 > 反过来的话，一次跨模块故障会让**每个租户看到别人的任务**——
 > 这不是「降级」，这是**越权**。M07 的 §4.1.5 有同样的判断，M08 照抄。
+>
+> **第 7 条是 2026-10-28 补的**（此前清单只有六种，漏了 `organization`）。
+> M07 的 §1.7 早已登记 `organization` / `DEPENDENCY_UNAVAILABLE`，
+> 两模块对同一依赖的降级口径必须一致，否则前端要为每个模块写一套映射。
 
 #### 1.7.1 待决策：写路径的项目角色解析失败，当前报 403 而不是 503（2026-10-28 登记）
 
@@ -282,6 +287,47 @@ registry.addInterceptor(new ModuleGuardInterceptor("task", moduleRegistry))
 2. 每个读端点都必须**显式**把降级记录交给 `Result.success(data, degradations)`——
    不写就是没有，`@JsonInclude(NON_EMPTY)` 不会替你补；
 3. 写端点**不**返回降级记录（请求整体失败，响应无 `data`）。
+
+#### 1.7.4 M02 适配器的实现补齐表（2026-10-28）
+
+**先更正一处事实**：§1.7.1 描述现象时写「M02 **运行期故障**时它降级为空 →
+项目角色退化为 `NONE` → 403」。**此前实现与之不符**——
+`OrganizationFacadeAdapter#findEmployeeByUserIdQuietly` 没有任何 `DataAccessException` 捕获，
+运行期故障会一路冒到全局处理器变成 **500**。本轮补齐捕获后，
+实现才真正等于 §1.7.1 描述的「降级为空 + 403 + 降级记录」。
+
+> **这不改变待拍板项的方向**：403 是否应该改成 503，仍是 A/B/C/D 四选一（§1.7.1），
+> 本轮只让「运行期」与「装配期」两种失败走**同一条**路径——装配期 Bean 缺失
+> 一直是「降级为空 → 403」，运行期却给 500，这是同一件事的两套表现。
+
+| 方法 | 调用失败时 | 降级 `impact` |
+|---|---|---|
+| `requireEmployee` / `requireActiveEmployee` | 抛 503（`TASK_API_DEPENDENCY_MISSING`）并**保留 `cause`** | 不记录（写请求整体失败，响应无 `data`） |
+| `findEmployeeByUserIdQuietly` | 空 | `EMPLOYEE_READ_FAILED` |
+| `degradations()` | 装配期缺失 → `DEPENDENCY_UNAVAILABLE`；与运行期记录按 `dependency` 合并 | — |
+
+**判据同 §1.7.2**：① `impact` 必须按用户可见影响区分（共用 `DEPENDENCY_UNAVAILABLE`
+会让「整体缺席」与「这一次查询失败」互相吞并）；② **只有门面抛出才算调用失败**——
+返回空 `Optional` 是「确实没有这个员工」，翻成 404，不能翻成 503。
+
+**本轮同时修掉一处「读不到 ≠ 确实没有」**：`TaskWorkLogCommandService#add` 原先用
+
+```java
+boolean active = organizationAdapter.findEmployeeQuietly(tenantId, employeeId)
+        .map(employee -> !organizationAdapter.isResigned(employee))
+        .orElse(false);
+```
+
+`findEmployeeQuietly` 是**读**路径的失败方向。于是 M02 读失败 → `orElse(false)` →
+`TASK_ASSIGNEE_NOT_FOUND`（**404「工时登记人不存在」**）。用户会去改一个本来正确的
+`employeeId`，而真正的故障在另一个模块。现改为写路径的 `requireEmployee`（失败 503）。
+
+> ⚠️ **M08 与 M07 的形态不同，不要照抄**：M07 的 `findEmployeeQuietly` 服务于
+> 「负责人姓名解析」（读），降级为空是对的；M08 的契约 §3.3 只返回
+> `assigneeEmployeeId`、**不返回员工姓名**，本模块**没有**「读员工」的场景。
+> 因此 M08 的 `findEmployeeQuietly` 已**删除**——它当初唯一的调用点就是上面那段写路径。
+> 若将来要给详情加员工姓名，请新加一个读路径方法并记 `EMPLOYEE_READ_FAILED`，
+> **不要**复用写路径的 `requireEmployee`（那会让「姓名解析失败」变成整页 503）。
 
 ### 1.8 二次确认
 
