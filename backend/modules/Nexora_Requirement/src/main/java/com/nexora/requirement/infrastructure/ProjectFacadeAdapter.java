@@ -2,6 +2,7 @@ package com.nexora.requirement.infrastructure;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.project.api.ProjectQueryFacade;
 import com.nexora.project.api.ProjectSnapshot;
 import com.nexora.project.api.ProjectVisibilityFacade;
@@ -15,6 +16,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -49,6 +51,27 @@ import org.springframework.stereotype.Component;
  * 只要求其中之一存在会让「可见性缺失」变成静默的越权路径，因此
  * {@link #available()} 要求两者都在。
  *
+ * <p><strong>「缺失」与「调用失败」是两件事（2026-10-28 补齐）</strong>：
+ * 上表的「不可用」原先只覆盖「Bean 不存在」，运行期抛 {@code DataAccessException}
+ * 会一路冒到全局处理器变成 <strong>500</strong>。契约 {@code 04-api-contract.md} §1.7.2
+ * 与错误码定义（§2.2 的 {@code REQUIREMENT_PROJECT_UNAVAILABLE}「M06 的 Facade 调用失败」）
+ * 要求的是 <strong>503</strong>。现在两类都处理：
+ *
+ * <ul>
+ *   <li><strong>写路径</strong>（{@code requireVisibleProject} / {@code requireWritableProject}）：
+ *       抛出 → {@code REQUIREMENT_PROJECT_UNAVAILABLE}（503），保留 cause；</li>
+ *   <li><strong>读路径</strong>（{@code visibleProjects} / {@code findProjectQuietly} /
+ *       {@code projectNames} / {@code projectRoleOf} / {@code isProjectWritable}）：
+ *       降级为空并记入 {@link DegradationCollector}；</li>
+ *   <li><strong>{@code isProjectVisible}</strong> 是读路径里的<strong>判定</strong>入口
+ *       （调用方把 {@code false} 翻译成 404），因此失败时抛 503 而不是返回 {@code false}
+ *       ——否则「模块挂了」会变成「项目不存在」。</li>
+ * </ul>
+ *
+ * <p>降级记录按 {@code dependency + impact} 去重，因此三类读失败各用
+ * <strong>不同的 impact</strong>（可见范围 / 项目信息 / 项目角色）：
+ * 共用同一个会让它们互相吞并，提示内容取决于调用顺序。
+ *
  * <p><strong>为什么不缓存</strong>：项目快照与可见性的缓存是 M06 自己的职责。
  * 本模块自行加一层缓存会在 M06 未提供失效事件时让「项目归档后仍可写」，
  * 且没有失效入口（与 M06 对 M02 的取舍一致）。
@@ -66,6 +89,27 @@ public class ProjectFacadeAdapter {
 
     /** 降级影响标识：可见项目过多，列表已收窄为「与我相关」。 */
     private static final String IMPACT_TRUNCATED = "VISIBLE_SCOPE_TRUNCATED";
+
+    /**
+     * 降级影响标识：本次读取可见项目集合失败（运行期），列表按「什么都看不见」处理。
+     *
+     * <p>与 {@link #IMPACT_TRUNCATED} 分开：前者是<strong>故障</strong>（应显示错误条），
+     * 后者是<strong>范围被收窄</strong>（应引导用户按项目筛选）。两者混用会让前端
+     * 分不清「服务挂了」与「项目太多」。
+     */
+    private static final String IMPACT_VISIBLE_SCOPE_FAILED = "VISIBLE_SCOPE_UNAVAILABLE";
+
+    /** 降级影响标识：本次解析项目信息（名称 / 归属 / 可写性）失败（运行期）。 */
+    private static final String IMPACT_PROJECT_READ_FAILED = "PROJECT_READ_FAILED";
+
+    /**
+     * 降级影响标识：本次解析项目角色失败（运行期）。
+     *
+     * <p>与 {@link #IMPACT_PROJECT_READ_FAILED} 分开：角色失败时详情里的 {@code myRole}
+     * 为空（按钮会消失），与「项目名显示不出来」是两种不同的用户可见影响；
+     * 共用同一个 impact 会让它们按 {@code dependency + impact} 去重时互相吞并。
+     */
+    private static final String IMPACT_PROJECT_ROLE_FAILED = "PROJECT_ROLE_READ_FAILED";
 
     private final ObjectProvider<ProjectQueryFacade> queryFacadeProvider;
     private final ObjectProvider<ProjectVisibilityFacade> visibilityFacadeProvider;
@@ -92,13 +136,15 @@ public class ProjectFacadeAdapter {
      * @return 降级记录；项目模块可用时为空列表
      */
     public List<Degradation> degradations() {
-        if (available()) {
-            return List.of();
-        }
-        return List.of(Degradation.of(
-                DEPENDENCY,
-                IMPACT_UNAVAILABLE,
-                "项目模块当前不可用，需求列表暂时无法加载"));
+        List<Degradation> declared = available()
+                ? List.of()
+                : List.of(Degradation.of(
+                        DEPENDENCY,
+                        IMPACT_UNAVAILABLE,
+                        "项目模块当前不可用，需求列表暂时无法加载"));
+        // 合并运行期调用失败：门面在但某次读抛了数据访问异常时，读路径降级为空，
+        // 只按 Bean 判断会让前端看到「空列表 / #<id>」却不知道为什么。
+        return DegradationCollector.merge(declared);
     }
 
     /**
@@ -160,7 +206,19 @@ public class ProjectFacadeAdapter {
                     tenantId, userId);
             return VisibleProjects.none();
         }
-        return facade.visibleProjects(tenantId, userId, limit);
+        try {
+            return facade.visibleProjects(tenantId, userId, limit);
+        } catch (DataAccessException failure) {
+            // 读路径降级：范围拿不到就按「什么都看不见」处理（**不是** all()），
+            // 方向反了会让一次抖动升级成「任何租户成员都能看到全部需求」。
+            log.warn("查询可见项目失败，需求可见范围按「无」处理（租户 {}、用户 {}）",
+                    tenantId, userId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_VISIBLE_SCOPE_FAILED,
+                    "项目模块本次查询可见范围失败，需求列表已降级为空"));
+            return VisibleProjects.none();
+        }
     }
 
     /**
@@ -171,6 +229,24 @@ public class ProjectFacadeAdapter {
      * @param projectId 项目标识
      * @return 可见返回 {@code true}；不可用时返回 {@code false}
      */
+    /**
+     * 单个项目是否可见（读路径的<strong>判定</strong>入口，调用失败即 503）。
+     *
+     * <p><strong>为什么失败时抛 503 而不是返回 {@code false}</strong>：唯一调用方
+     * {@code RequirementAccessGuard#requireProjectReadable} 把 {@code false} 翻译成
+     * 404「项目不存在或无权访问」。依赖故障时返回 {@code false} 等于告诉用户
+     * 「这个项目不存在」——用户会去找管理员确认项目是否被删了，而真相是模块挂了。
+     * 与「员工不存在 ≠ 组织模块故障」同一条判据。
+     *
+     * <p>门面<strong>缺失</strong>时仍返回 {@code false}：那是「部署时就没装项目模块」，
+     * 不是运行期故障，写路径会先在 {@link #requireAvailable()} 处拒绝。
+     *
+     * @param tenantId  租户标识
+     * @param userId    用户标识
+     * @param projectId 项目标识
+     * @return 可见返回 {@code true}
+     * @throws NexoraException 项目模块本次调用失败（503）
+     */
     public boolean isProjectVisible(long tenantId, long userId, long projectId) {
         ProjectVisibilityFacade facade = visibilityFacadeProvider.getIfAvailable();
         if (facade == null) {
@@ -178,7 +254,15 @@ public class ProjectFacadeAdapter {
                     projectId, tenantId);
             return false;
         }
-        return facade.isProjectVisible(tenantId, userId, projectId);
+        try {
+            return facade.isProjectVisible(tenantId, userId, projectId);
+        } catch (DataAccessException failure) {
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_PROJECT_UNAVAILABLE,
+                    "查询项目可见性失败（租户 " + tenantId + "，项目 " + projectId + "），"
+                            + "已拒绝该请求",
+                    failure);
+        }
     }
 
     /**
@@ -194,7 +278,16 @@ public class ProjectFacadeAdapter {
             log.warn("项目查询门面不可用，项目 {} 的信息无法解析（租户 {}）", projectId, tenantId);
             return Optional.empty();
         }
-        return facade.findById(tenantId, projectId);
+        try {
+            return facade.findById(tenantId, projectId);
+        } catch (DataAccessException failure) {
+            log.warn("查询项目失败，项目 {} 的信息降级为空（租户 {}）", projectId, tenantId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_PROJECT_READ_FAILED,
+                    "项目模块本次查询项目失败，项目名称与归属暂时无法显示"));
+            return Optional.empty();
+        }
     }
 
     /**
@@ -220,10 +313,22 @@ public class ProjectFacadeAdapter {
             return Map.of();
         }
         Map<Long, String> names = new LinkedHashMap<>();
-        for (ProjectSnapshot snapshot : facade.findAllByIds(tenantId, projectIds)) {
-            if (snapshot != null) {
-                names.put(snapshot.id(), snapshot.name());
+        try {
+            for (ProjectSnapshot snapshot : facade.findAllByIds(tenantId, projectIds)) {
+                if (snapshot != null) {
+                    names.put(snapshot.id(), snapshot.name());
+                }
             }
+        } catch (DataAccessException failure) {
+            // 批量解析失败与单条失败是同一类影响：名称显示不出来。
+            // 已解析出的部分**不返回**——半截的映射会让调用方以为「其余项目没有名字」。
+            log.warn("批量查询项目名称失败，{} 个项目的名称降级为空（租户 {}）",
+                    projectIds.size(), tenantId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_PROJECT_READ_FAILED,
+                    "项目模块本次查询项目失败，项目名称与归属暂时无法显示"));
+            return Map.of();
         }
         return names;
     }
@@ -243,10 +348,21 @@ public class ProjectFacadeAdapter {
      */
     public ProjectSnapshot requireVisibleProject(long tenantId, long projectId) {
         requireAvailable();
-        return queryFacade().findById(tenantId, projectId)
-                .orElseThrow(() -> new NexoraException(
-                        RequirementErrorCode.REQUIREMENT_PROJECT_NOT_FOUND,
-                        "项目不存在或无权访问：" + projectId));
+        Optional<ProjectSnapshot> snapshot;
+        try {
+            snapshot = queryFacade().findById(tenantId, projectId);
+        } catch (DataAccessException failure) {
+            // 契约 04 §1.7.2：M06 的 Facade **调用失败** → REQUIREMENT_PROJECT_UNAVAILABLE（503）。
+            // 只有「抛出」才算失败：项目不存在时门面返回空 Optional，那是 404。
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_PROJECT_UNAVAILABLE,
+                    "查询项目失败（租户 " + tenantId + "，项目 " + projectId + "），"
+                            + "无法校验需求归属，已拒绝该写操作",
+                    failure);
+        }
+        return snapshot.orElseThrow(() -> new NexoraException(
+                RequirementErrorCode.REQUIREMENT_PROJECT_NOT_FOUND,
+                "项目不存在或无权访问：" + projectId));
     }
 
     /**
@@ -262,7 +378,19 @@ public class ProjectFacadeAdapter {
      */
     public void requireWritableProject(long tenantId, long projectId) {
         requireAvailable();
-        if (!queryFacade().isProjectWritable(tenantId, projectId)) {
+        boolean writable;
+        try {
+            writable = queryFacade().isProjectWritable(tenantId, projectId);
+        } catch (DataAccessException failure) {
+            // 同上：调用失败 → 503，不能退化成 409「项目已归档」。
+            // 那个错误会引导用户去恢复归档，而真正的问题是项目模块挂了。
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_PROJECT_UNAVAILABLE,
+                    "查询项目状态失败（租户 " + tenantId + "，项目 " + projectId + "），"
+                            + "无法确认项目是否已归档，已拒绝该写操作",
+                    failure);
+        }
+        if (!writable) {
             throw new NexoraException(
                     RequirementErrorCode.REQUIREMENT_PROJECT_ARCHIVED,
                     "项目已归档，不能写需求：" + projectId);
@@ -278,7 +406,21 @@ public class ProjectFacadeAdapter {
      */
     public boolean isProjectWritable(long tenantId, long projectId) {
         ProjectQueryFacade facade = queryFacadeProvider.getIfAvailable();
-        return facade != null && facade.isProjectWritable(tenantId, projectId);
+        if (facade == null) {
+            return false;
+        }
+        try {
+            return facade.isProjectWritable(tenantId, projectId);
+        } catch (DataAccessException failure) {
+            // 对外门面（isRequirementWritable）用：拿不到答案一律按「不可写」，
+            // 调用方据此拒绝写操作——失败方向指向更严。
+            log.warn("查询项目可写性失败，项目 {} 按不可写处理（租户 {}）", projectId, tenantId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_PROJECT_READ_FAILED,
+                    "项目模块本次查询项目失败，项目名称与归属暂时无法显示"));
+            return false;
+        }
     }
 
     /**
@@ -299,7 +441,19 @@ public class ProjectFacadeAdapter {
             log.warn("项目查询门面不可用，项目 {} 的角色无法解析（租户 {}）", projectId, tenantId);
             return Optional.empty();
         }
-        return facade.projectRoleOf(tenantId, projectId, employeeId);
+        try {
+            return facade.projectRoleOf(tenantId, projectId, employeeId);
+        } catch (DataAccessException failure) {
+            // 读路径降级：详情里的 myRole 为空（按钮消失），但页面仍能打开。
+            // 写路径不会走到这里——它用 require* 版本，失败即 503。
+            log.warn("查询项目角色失败，项目 {} 的角色降级为空（租户 {}、员工 {}）",
+                    projectId, tenantId, employeeId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_PROJECT_ROLE_FAILED,
+                    "项目模块本次查询项目角色失败，页面上的操作按钮可能不完整"));
+            return Optional.empty();
+        }
     }
 
     /**

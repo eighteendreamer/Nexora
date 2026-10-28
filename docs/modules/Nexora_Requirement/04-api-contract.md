@@ -233,6 +233,24 @@ M06 的降级来自「M02/M03/M04 不可用」。**M07 多了一处 M06 自己�
 > 实现见 `SystemFacadeAdapter`；写路径用 `requireCustomFieldDefinitions`（失败即 503），
 > 读路径用 `customFieldDefinitions` / `customFieldValues` / `dictionaryLabel`（降级为空）。
 
+> **M06 的实现补齐（2026-10-28）**：`ProjectFacadeAdapter` 此前**只判断 Bean 是否存在**，
+> 没有捕获任何 `DataAccessException`——运行期故障时写路径冒成 **500**、读路径不产生
+> `degradations`。现在按上表补齐：
+>
+> | 方法族 | 调用失败时 |
+> |---|---|
+> | `requireVisibleProject` / `requireWritableProject` | `REQUIREMENT_PROJECT_UNAVAILABLE`（503），保留 cause |
+> | `visibleProjects` | 降级为 `none()`（**不是** `all()`）+ impact `VISIBLE_SCOPE_UNAVAILABLE` |
+> | `findProjectQuietly` / `projectNames` / `isProjectWritable` | 降级为空 / `false` + impact `PROJECT_READ_FAILED` |
+> | `projectRoleOf` | 降级为空 + impact `PROJECT_ROLE_READ_FAILED`（详情 `myRole` 为空、按钮消失） |
+> | **`isProjectVisible`** | **抛 503**（不返回 `false`）——它是读路径里的**判定**入口，调用方把 `false` 翻成 404 |
+>
+> ⚠️ **三类读降级必须用不同 impact**：降级按 `dependency + impact` 去重，
+> 共用同一个会让提示内容取决于调用顺序。
+> ⚠️ **`isProjectVisible` 的例外**：返回 `false` 等于告诉用户「这个项目不存在」，
+> 而真相是模块挂了——与「员工不存在 ≠ 组织模块故障」同一条判据。
+
+
 > **唯一例外**：**更新需求基本信息时 M02 不可用 → 放行**（跳过「负责人在职校验」）。
 > 理由：「M02 挂了」不该阻止「改需求标题」——在职校验是**增强**，不是**核心**。
 > 但 `ownerEmployeeId` **本身**的变更仍要求 M02 可用（那是**核心**：不能把一个需求指派给

@@ -7349,3 +7349,69 @@ M08 的 `TaskCommandService#create` 同样用 `guard.currentEmployeeId()` 写创
 创建人标识只作 `reporterEmployeeId` 缺省时的兜底（归属展示用），**不承载内控判定**，
 因此不构成同类缺陷。`TaskVerificationPolicy` 在确认人为空时直接 400「必须指定确认人」，
 不会静默放行。
+
+---
+
+### 九十一、M06 门面调用失败翻译补齐（2026-10-28）
+
+八十五 / 八十六 / 八十八分别补了 M04 与 M02 的适配器，**M06 一直没补**。
+`ProjectFacadeAdapter` 只有「Bean 是否存在」的判断，**没有捕获任何 `DataAccessException`**。
+
+#### 现象
+
+M06 门面在、但调用抛数据访问异常时：
+
+- **写路径**（`requireVisibleProject` / `requireWritableProject`）冒到全局处理器变成 **500**；
+- **读路径**（可见范围 / 项目名 / 项目角色）不产生 `degradations`，
+  前端只看到空列表或空 `myRole`，不知道为什么。
+
+契约 `04-api-contract.md` §1.7.2 与错误码定义（§2.2：
+`REQUIREMENT_PROJECT_UNAVAILABLE`「M06 的 Facade 调用失败」）要求的是 **503**。
+
+#### 改动
+
+| 方法 | 调用失败时 |
+|---|---|
+| `requireVisibleProject` / `requireWritableProject` | `REQUIREMENT_PROJECT_UNAVAILABLE`（503），保留 cause |
+| `visibleProjects` | `none()`（**不是** `all()`）+ impact `VISIBLE_SCOPE_UNAVAILABLE` |
+| `findProjectQuietly` / `projectNames` / `isProjectWritable` | 空 / `false` + impact `PROJECT_READ_FAILED` |
+| `projectRoleOf` | 空 + impact `PROJECT_ROLE_READ_FAILED` |
+| `isProjectVisible` | **抛 503**（不返回 `false`） |
+
+两处判断值得单说：
+
+1. **`requireWritableProject` 不能退化成 409**：返回 `false` 会被翻译成
+   「项目已归档」，用户会去恢复归档，而真正的问题是项目模块挂了。
+2. **`isProjectVisible` 不能返回 `false`**：它是读路径里的**判定**入口，
+   调用方 `requireProjectReadable` 把 `false` 翻成 404「项目不存在或无权访问」。
+   依赖故障时返回 `false` 等于告诉用户「这个项目被删了」。它与
+   「员工不存在 ≠ 组织模块故障」是同一条判据。该入口也被
+   `RequirementTemplateCommandService`（写路径）使用，503 同样是正确方向。
+
+**三类读降级用不同 impact**：降级按 `dependency + impact` 去重，
+共用同一个会让提示内容取决于调用顺序（八十七轮踩过）。
+
+#### 验证
+
+- 新增 `ProjectFacadeAdapterErrorTranslationTest` **10 条**：写路径两处 503 并保留 cause、
+  项目不存在仍 404、已归档仍 409、**写路径拒绝时不产生降级记录**（反向断言）、
+  三类读降级各自进 `degradations`、`isProjectVisible` 抛 503、
+  **三类运行期降级互不吞并且与装配期记录并存**。
+- 变异验证（各自单独运行，恢复后 `git diff` 确认无残留）：
+  - 撤写路径异常翻译 → **2 failures**；
+  - `isProjectVisible` 改回 `return false` → **1 failure**；
+  - 把 `PROJECT_ROLE_READ_FAILED` 改成与 `PROJECT_READ_FAILED` 同值 → **2 failures**。
+- M07 `clean install`：**178 条**（168 + 10）、0 失败/错误/跳过；
+  应用默认 `clean test`：48 份 XML **256 条**、0 失败/错误/跳过。
+
+#### 全 reactor 基线（本轮同时补跑，此前一直缺这一项）
+
+`mvn clean install`（26 个项目）：**BUILD SUCCESS**，用时 12 分 39 秒；
+Surefire 汇总 **262 份 XML / 2675 条 / 0 失败 / 0 错误 / 5 跳过**。
+5 条跳过为既有 S3 端点未配置，非本轮引入。
+
+#### 未做
+
+- M08 / M09 的 M06 适配器（`TaskProjectFacadeAdapter` 等）是否同形态**未核实**，
+  且它们缺「依赖不可用 → 503」的错误码（已在八十九轮登记待拍板），本轮不动。
+- 前端构建、浏览器联调、完整 integration 组仍未跑。
