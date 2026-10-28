@@ -101,7 +101,7 @@ public class OrganizationFacadeAdapter {
                         "组织模块当前不可用，负责人姓名与创建者姓名暂时无法解析"));
         // 合并运行期调用失败：门面在但某次读抛了数据访问异常时，读路径降级为空，
         // 只按 Bean 判断会让前端看到「#<员工id>」却不知道为什么。
-        return DegradationCollector.merge(declared);
+        return DegradationCollector.merge(DEPENDENCY, declared);
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.nexora.task.application;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.common.response.Degradation;
 import com.nexora.project.api.ProjectLabelSnapshot;
 import com.nexora.requirement.api.RequirementSnapshot;
 import com.nexora.task.application.query.TaskDetailView;
@@ -107,6 +108,26 @@ public class TaskDetailQueryService {
         this.statusPolicy = statusPolicy;
         this.projectAdapter = projectAdapter;
         this.requirementAdapter = requirementAdapter;
+    }
+
+    /**
+     * 本次读响应的降级记录（无降级时为空列表）。
+     *
+     * <p>⚠️ <strong>2026-10-28 补</strong>：本类此前<strong>没有</strong>这个出口，
+     * 于是详情接口<strong>从不</strong>返回 {@code degradations}——而契约 §1.7 的
+     * 第 2 / 3 条明确要求「详情接口 {@code myRole} = null + 降级」
+     * 「详情返回空标签列表 + 降级」。降级在适配器里被记录、
+     * 却<strong>没有通道送到响应</strong>：前端看到空标签区，
+     * 无从区分「这个任务没有标签」与「项目模块挂了」。
+     *
+     * <p>它与 {@code TaskQueryService#degradations()} 同一形状，只是数据源是
+     * {@link TaskAccessGuard}——详情的降级（角色 / 标签 / 负责人 / 自定义字段）
+     * 都经由守卫汇总的四个适配器记录。
+     *
+     * @return 降级记录
+     */
+    public List<Degradation> degradations() {
+        return guard.degradations();
     }
 
     /**

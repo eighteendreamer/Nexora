@@ -100,7 +100,7 @@ public class SystemFacadeAdapter {
                         "系统模块当前不可用，优先级的中文标签暂时无法解析（将显示原始编码）"));
         // 合并运行期调用失败：门面在但本次读抛了数据访问异常时，标签降级为空，
         // 只按 Bean 判断会让前端收到「没有标签」却没有提示。
-        return DegradationCollector.merge(declared);
+        return DegradationCollector.merge(DEPENDENCY, declared);
     }
 
     /**

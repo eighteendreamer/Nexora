@@ -105,10 +105,30 @@ public final class DegradationCollector {
      * <p>装配期的那条通常文案更完整（例如「系统模块当前不可用」），因此<strong>先放</strong>它，
      * 运行期的同键记录不会覆盖。
      *
-     * @param declared 装配期判定的降级（可为 {@code null}）
+     * <h2>⚠️ 为什么必须传 {@code dependency}</h2>
+     *
+     * <p>早期签名是 {@code merge(declared)}——它把<strong>整个请求</strong>收集到的
+     * 降级全部返回。这在「只有一个消费者」时看不出问题，但各模块的
+     * {@code AccessGuard#degradations()} 是<strong>逐个适配器拼接</strong>的：
+     *
+     * <pre>
+     * all.addAll(projectAdapter.degradations());     // merge → 本次请求的全部记录
+     * all.addAll(systemAdapter.degradations());      // merge → 同样的全部记录（重复！）
+     * </pre>
+     *
+     * <p>于是<strong>一条降级会在响应里出现 N 次</strong>（N = 调用了 merge 的适配器个数）。
+     * 2026-10-28 的集成用例 {@code TaskDegradationIntegrationTest} 实测到了两条重复的
+     * {@code VISIBLE_SCOPE_UNAVAILABLE}——单测发现不了，因为适配器测试只调一个适配器。
+     *
+     * <p>因此本方法按 {@code dependency} <strong>过滤</strong>运行期记录：
+     * 「本适配器的降级记录」从此名副其实，拼接也不会重复。
+     *
+     * @param dependency 本适配器负责的依赖标识（如 {@code "project"}）；
+     *                   为 {@code null} 时不过滤（仅用于「只有一个消费者」的场景）
+     * @param declared   装配期判定的降级（可为 {@code null}）
      * @return 去重后的降级列表
      */
-    public static List<Degradation> merge(List<Degradation> declared) {
+    public static List<Degradation> merge(String dependency, List<Degradation> declared) {
         Map<String, Degradation> merged = new LinkedHashMap<>();
         if (declared != null) {
             for (Degradation degradation : declared) {
@@ -118,7 +138,9 @@ public final class DegradationCollector {
             }
         }
         for (Degradation degradation : collected()) {
-            merged.putIfAbsent(key(degradation), degradation);
+            if (dependency == null || dependency.equals(degradation.dependency())) {
+                merged.putIfAbsent(key(degradation), degradation);
+            }
         }
         return List.copyOf(merged.values());
     }

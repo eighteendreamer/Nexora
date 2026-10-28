@@ -144,7 +144,7 @@ public class ProjectFacadeAdapter {
                         "项目模块当前不可用，需求列表暂时无法加载"));
         // 合并运行期调用失败：门面在但某次读抛了数据访问异常时，读路径降级为空，
         // 只按 Bean 判断会让前端看到「空列表 / #<id>」却不知道为什么。
-        return DegradationCollector.merge(declared);
+        return DegradationCollector.merge(DEPENDENCY, declared);
     }
 
     /**

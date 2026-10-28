@@ -173,7 +173,12 @@ public class TaskController {
     @RequiresPermission("task:view")
     @GetMapping("/{taskId}")
     public Result<TaskDetailResponse> detail(@PathVariable long taskId) {
-        return Result.success(TaskDetailResponse.from(detailQueryService.detail(taskId)));
+        // ⚠️ 必须带 degradations：契约 §1.7 第 2 / 3 条要求详情的
+        //    「myRole = null」「空标签列表」**同时**给出降级记录，
+        //    否则前端无法区分「本来就没有」与「项目模块挂了」。
+        return Result.success(
+                TaskDetailResponse.from(detailQueryService.detail(taskId)),
+                detailQueryService.degradations());
     }
 
     /**

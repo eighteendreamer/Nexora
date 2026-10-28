@@ -184,25 +184,46 @@ class TaskDegradationIntegrationTest extends AuthenticatedApiIntegrationTest {
         assertThat((java.util.List<?>) JsonPath.read(body, "$.data.records"))
                 .as("★ M06 不可用 ⇒ 任务池必须是**空**，返回全部就是越权")
                 .isEmpty();
-        // ⚠️ **降级记录（`degradations`）本轮<u>未达成</u>** —— 如实断言「现状」，不假装通过：
-        //    契约 §1.7 要求「抛异常 ⇒ 任务池返回空列表 **+ 降级**」，本轮只达成了**前半**。
-        //    原因：`TaskQueryService.degradations()` 是**无状态**的（只读 bean 存在性），
-        //    而「本次调用抛过异常」是**请求态** ⇒ 记它需要**请求级状态传递**（架构级改动）。
-        //    ⚠️ 已登记在 `OPEN-DECISIONS.md`（O-64 的姊妹条）。
-        //    ⇒ 本用例只断言**已达成且是安全方向**的那一半：**空列表**（而不是「全部」）。
-        assertThat(body)
-                .as("⚠️ 现状：降级记录未产生（`degradations` 因 NON_EMPTY 不序列化）—— 见 O-64 附注")
-                .doesNotContain("\"degradations\"");
+        // ✅ 降级记录（`degradations`）此前**未达成**（`TaskQueryService.degradations()`
+        //    是**无状态**的，只读 bean 存在性；「本次调用抛过异常」是**请求态**）。
+        //    第八十七轮引入请求级 `DegradationCollector`、第九十二轮把 M06 适配器的
+        //    「调用抛异常」分支接上之后，这一半**已达成** —— 于是从「如实断言现状」
+        //    升级为「断言契约要求的完整行为」。
+        // ⚠️ `hasSize(1)` 是**关键**：各模块的 `AccessGuard#degradations()` 是逐个适配器
+        //    拼接的，而每个适配器都调 `DegradationCollector.merge(...)`。若 merge 不过滤
+        //    `dependency`，同一条记录会被拼接 N 次（2026-10-28 实测到 2 条重复）。
+        assertThat(JsonPath.<java.util.List<?>>read(body, "$.degradations"))
+                .as("契约 §1.7 第 1 条：M06 不可用 ⇒ 空列表 **+ 一条**降级记录")
+                .hasSize(1);
+        assertThat(JsonPath.<String>read(body, "$.degradations[0].dependency"))
+                .isEqualTo("project");
+        assertThat(JsonPath.<String>read(body, "$.degradations[0].impact"))
+                .as("impact 要能区分「可见范围读失败」与「模块整体不可用」")
+                .isEqualTo("VISIBLE_SCOPE_UNAVAILABLE");
     }
 
     @Test
     @DisplayName("⚠️ 183 M06 的 labelsOf 抛异常 → 详情 `labels == []` + `degradations`，接口仍 200")
     void M06标签失效时详情降级() throws Exception {
         long taskId = 建任务("标签降级");
+        // ⚠️ **先让任务真的挂上一个标签**：`TaskDetailQueryService#labelsOf` 在
+        //    `labelIds` 为空时**提前返回**，根本不会调 M06 —— 少了这一步，
+        //    本用例会「通过」但一次都没走到被守的分支（假绿，2026-10-28 实测发现）。
         when(projectQueryFacade.labelsOf(anyLong(), anyLong()))
-                .thenThrow(new com.nexora.core.common.exception.NexoraException(
-                        com.nexora.task.api.TaskApiErrorCode.API_DEPENDENCY_MISSING,
-                        "模拟 M06 labelsOf 不可用"));
+                .thenReturn(java.util.List.of(
+                        new com.nexora.project.api.ProjectLabelSnapshot(
+                                9_701_001L, projectId, "BUG", "缺陷", "#f00")));
+        perform(put("/api/v1/tasks/" + taskId + "/labels")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"labelIds\":[9701001],\"version\":0}"))
+                .andExpect(status().isOk());
+
+        // 再让 M06 读标签失败。
+        // ⚠️ 抛 **DataAccessException**（M06 读库失败时的真实异常类型）而不是
+        //    `NexoraException`：读路径**只捕具体的数据访问异常**——把编程错误
+        //    （参数写错抛的 `NexoraException`）也吞成「降级」会让缺陷静默。
+        when(projectQueryFacade.labelsOf(anyLong(), anyLong()))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("模拟库不可用"));
 
         String body = perform(get("/api/v1/tasks/" + taskId))
                 .andExpect(status().isOk())
@@ -211,10 +232,13 @@ class TaskDegradationIntegrationTest extends AuthenticatedApiIntegrationTest {
                 .getContentAsString();
 
         assertThat(JsonPath.<java.util.List<?>>read(body, "$.data.labels"))
-                .as("标签取不到 ⇒ 空数组（而不是 500）")
+                .as("标签取不到 ⇒ 空数组（而不是 500，也不是「每个标签都已删除」）")
                 .isEmpty();
-        // ⚠️ 降级记录同 182：契约要求但本轮未达成（见 182 的注释）。这里**不断言**它，
-        //    以免用「假装通过」掩盖缺口 —— 缺口已登记在 O-64 附注。
+        assertThat(JsonPath.<java.util.List<?>>read(body, "$.degradations"))
+                .as("契约 §1.7 第 3 条：空标签列表 **+ 一条**降级")
+                .hasSize(1);
+        assertThat(JsonPath.<String>read(body, "$.degradations[0].impact"))
+                .isEqualTo("LINK_METADATA_UNRESOLVED");
     }
 
     /**
@@ -244,13 +268,15 @@ class TaskDegradationIntegrationTest extends AuthenticatedApiIntegrationTest {
     @DisplayName("⚠️ 184 M06 的 cyclesOf 抛异常 → 看板迭代为 null + `degradations`，接口 200")
     void M06迭代失效时看板降级() throws Exception {
         when(projectQueryFacade.cyclesOf(anyLong(), anyLong()))
-                .thenThrow(new com.nexora.core.common.exception.NexoraException(
-                        com.nexora.task.api.TaskApiErrorCode.API_DEPENDENCY_MISSING,
-                        "模拟 M06 cyclesOf 不可用"));
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("模拟库不可用"));
 
         // ⚠️ 看板的 projectId 是 **@PathVariable**（`TaskProjectController` 的类级
         //    `@RequestMapping("/api/v1/projects/{projectId}")` + `@GetMapping("/tasks/board")`）
-        String body = perform(get("/api/v1/projects/" + projectId + "/tasks/board"))
+        // ⚠️ **必须带 `cycleId`**：`cycleView(...)` 在 `cycleId == null` 时直接返回 null，
+        //    根本不会调 `cyclesOf` —— 少了这个参数本用例会「通过」但一次都没走到被守的分支
+        //    （假绿，2026-10-28 实测发现）。
+        String body = perform(get("/api/v1/projects/" + projectId + "/tasks/board")
+                        .param("cycleId", "999"))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
@@ -259,6 +285,11 @@ class TaskDegradationIntegrationTest extends AuthenticatedApiIntegrationTest {
         assertThat(JsonPath.<Object>read(body, "$.data.cycle"))
                 .as("迭代取不到 ⇒ null（而不是 500）")
                 .isNull();
+        assertThat(JsonPath.<java.util.List<?>>read(body, "$.degradations"))
+                .as("契约 §1.7 第 4 条：迭代不可解析 ⇒ **一条**降级")
+                .hasSize(1);
+        assertThat(JsonPath.<String>read(body, "$.degradations[0].impact"))
+                .isEqualTo("LINK_METADATA_UNRESOLVED");
     }
 
     // ── 辅助 ─────────────────────────────────────────────────────────

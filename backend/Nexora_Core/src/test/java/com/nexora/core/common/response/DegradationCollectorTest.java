@@ -44,7 +44,7 @@ class DegradationCollectorTest {
         DegradationCollector.record(SYSTEM);
 
         assertThat(DegradationCollector.collected()).isEmpty();
-        assertThat(DegradationCollector.merge(List.of(SYSTEM))).containsExactly(SYSTEM);
+        assertThat(DegradationCollector.merge("system", List.of(SYSTEM))).containsExactly(SYSTEM);
     }
 
     @Test
@@ -86,14 +86,48 @@ class DegradationCollectorTest {
     }
 
     @Test
-    void 合并时装配期记录优先且仍保留运行期新增项() {
+    void 合并时装配期记录优先且仍保留本依赖的运行期新增项() {
         bindNewRequest();
-        Degradation runtime = Degradation.of("organization", "DEPENDENCY_UNAVAILABLE", "运行期失败");
+        Degradation runtime = Degradation.of("system", "PRIORITY_LABEL_READ_FAILED", "运行期失败");
         DegradationCollector.record(runtime);
 
-        List<Degradation> merged = DegradationCollector.merge(List.of(SYSTEM));
+        List<Degradation> merged = DegradationCollector.merge("system", List.of(SYSTEM));
 
         assertThat(merged).containsExactly(SYSTEM, runtime);
+    }
+
+    @Test
+    void 每个适配器只合并自己依赖的运行期记录() {
+        bindNewRequest();
+        Degradation projectFailure =
+                Degradation.of("project", "VISIBLE_SCOPE_UNAVAILABLE", "可见范围读失败");
+        DegradationCollector.record(projectFailure);
+
+        List<Degradation> fromProject = DegradationCollector.merge("project", List.of());
+        List<Degradation> fromSystem = DegradationCollector.merge("system", List.of());
+
+        assertThat(fromProject).containsExactly(projectFailure);
+        assertThat(fromSystem)
+                .as("system 适配器不得把 project 的失败也报一遍——否则拼接时出现重复")
+                .isEmpty();
+    }
+
+    @Test
+    void 拼接多个适配器的降级记录不产生重复() {
+        bindNewRequest();
+        Degradation projectFailure =
+                Degradation.of("project", "VISIBLE_SCOPE_UNAVAILABLE", "可见范围读失败");
+        DegradationCollector.record(projectFailure);
+
+        // 复刻 AccessGuard#degradations() 的拼接方式
+        List<Degradation> all = new java.util.ArrayList<>();
+        all.addAll(DegradationCollector.merge("project", List.of()));
+        all.addAll(DegradationCollector.merge("organization", List.of()));
+        all.addAll(DegradationCollector.merge("system", List.of()));
+
+        // ⚠️ 2026-10-28 集成用例实测到过 2 条重复：merge 不过滤依赖时，
+        //    每个调用方都会把**整个请求**的收集结果再报一遍。
+        assertThat(all).containsExactly(projectFailure);
     }
 
     @Test
@@ -102,6 +136,6 @@ class DegradationCollectorTest {
         DegradationCollector.record(null);
 
         assertThat(DegradationCollector.collected()).isEmpty();
-        assertThat(DegradationCollector.merge(null)).isEmpty();
+        assertThat(DegradationCollector.merge("system", null)).isEmpty();
     }
 }

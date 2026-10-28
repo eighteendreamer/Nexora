@@ -141,7 +141,7 @@ public class ProjectFacadeAdapter {
                         "项目模块当前不可用，用例列表与项目相关字段暂时无法加载"));
         // 合并运行期调用失败：门面在但某次读抛了数据访问异常时，读路径降级为空，
         // 只按 Bean 判断会让前端收到「空」而没有提示。
-        return DegradationCollector.merge(declared);
+        return DegradationCollector.merge(DEPENDENCY, declared);
     }
 
     /**

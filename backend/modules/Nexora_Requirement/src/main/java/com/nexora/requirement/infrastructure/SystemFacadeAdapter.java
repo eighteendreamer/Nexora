@@ -105,7 +105,7 @@ public class SystemFacadeAdapter {
                         "系统模块当前不可用，优先级标签与自定义字段暂时无法解析"));
         // 合并「运行期调用失败」的收集结果：门面可用但某次调用抛了数据访问异常时，
         // 读路径会降级为空，若只按 Bean 是否存在判断，前端收到的是「空」而没有提示。
-        return DegradationCollector.merge(declared);
+        return DegradationCollector.merge(DEPENDENCY, declared);
     }
 
     /**
