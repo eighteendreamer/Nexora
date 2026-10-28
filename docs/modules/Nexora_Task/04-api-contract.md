@@ -262,6 +262,27 @@ registry.addInterceptor(new ModuleGuardInterceptor("task", moduleRegistry))
    写路径（`requireLabelsOf`）则**必须**用严格版本：否则 M06 故障时每个
    合法标签都会被判成「标签不属于该项目」（400）。
 
+#### 1.7.3 降级记录怎么进响应（2026-10-28 集成实测补齐）
+
+**降级「被记录」不等于「被送达」**。本轮集成组（888 条）抓出两个只在 HTTP 层
+才看得见的缺口：
+
+| 缺口 | 现象 | 修法 |
+|---|---|---|
+| 记录**重复** | 一条 `project / VISIBLE_SCOPE_UNAVAILABLE` 在 `degradations` 里出现 **2 次** | `DegradationCollector.merge(dependency, declared)` 按依赖过滤；各适配器传自己的 `DEPENDENCY` |
+| 详情**无通道** | `TaskController#detail` 只写 `Result.success(view)`，**从不**带 `degradations` | `TaskDetailQueryService#degradations()` + 控制器带上 |
+
+**为什么单测发现不了**：适配器测试只调**一个**适配器；而 `AccessGuard#degradations()`
+是**逐个适配器拼接**的——每个调过 `merge` 的适配器都会把整个请求的记录再报一遍。
+这类缺陷只有「完整请求走一遍」才暴露。
+
+**因此本节的 `degradations` 有三条实现约束**：
+
+1. 适配器的 `degradations()` **只能**返回自己 `dependency` 的记录；
+2. 每个读端点都必须**显式**把降级记录交给 `Result.success(data, degradations)`——
+   不写就是没有，`@JsonInclude(NON_EMPTY)` 不会替你补；
+3. 写端点**不**返回降级记录（请求整体失败，响应无 `data`）。
+
 ### 1.8 二次确认
 
 高危操作（`05-permission-matrix.md` §9 的 6 个）要求请求体带：
