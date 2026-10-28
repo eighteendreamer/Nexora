@@ -1567,3 +1567,13 @@ public enum TaskApiErrorCode implements NexoraError {
 | **Q10** | `entityType` 用 `"TASK"` 还是 `"task"`？ | ⚠️ **需在编码前核对 M04 的既有取值**。M07 的 `02-domain-model.md` 提到 M04 的 `entityType`；本稿按 M06/M07 的**大写下划线风格**假设为 `"TASK"`，**编码前必须打开 `CustomFieldFacade` 的实现确认**。**登记为编码前的第一项检查** |
 | **Q11** | 实施文档 §45 是否允许「树视图不分页」？ | ⚠️ **需核对 §45 原文**。本稿的判断是「树受 `maxDepth` 限制即可」，**若 §45 要求所有列表都分页，则需要改为按根分页**。登记为待评审（D53 的补充） |
 | **Q12** | M07 的契约是否真的把 `{cid}` 改成了 `{commentId}`？ | ✅ **已核对**（M07 的 `04-api-contract.md` §14 记录了这处修正）。**M08 从第一稿就用描述性命名** |
+
+> **2026-10-28 补齐实现**：上述第 6 条的「抛异常」分支此前**没有实现**——
+> `SystemFacadeAdapter` 只判断了门面 Bean 是否存在，运行期调用失败会冒到全局处理器变成 500。
+> 现按本表补齐：`dictionaryItems` / `replaceCustomFieldValues` 在
+> `DataAccessException` 时抛 `TASK_API_DEPENDENCY_MISSING`（503）；
+> `priorityLabel` / `customFieldDefinitions` / `customFieldValues` 降级为空。
+> ⚠️ 只捕 `DataAccessException`：项目禁止 `catch RuntimeException`
+> （`checkstyle:IllegalCatch`）；门面「字典类型不存在返回空列表」不算调用失败，
+> 仍走「优先级不在字典中」的 400。
+> 单测 `SystemFacadeAdapterErrorTranslationTest`（6 条），变异撤写路径翻译后 1 failure。

@@ -10,6 +10,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -115,7 +116,14 @@ public class SystemFacadeAdapter {
             log.warn("字典门面不可用，优先级 {} 的标签无法解析（租户 {}）", itemCode, tenantId);
             return Optional.empty();
         }
-        return facade.labelOf(tenantId, DICTIONARY_PRIORITY, itemCode);
+        try {
+            return facade.labelOf(tenantId, DICTIONARY_PRIORITY, itemCode);
+        } catch (DataAccessException failure) {
+            // 读路径降级：标签解析不出来时显示原始 code，而不是让列表/详情 500。
+            // 契约 §2.2：依赖不可用的写操作才必须 503；读允许降级。
+            log.warn("解析优先级标签失败，降级为无标签（租户 {}，{}）", tenantId, itemCode, failure);
+            return Optional.empty();
+        }
     }
 
     /**
@@ -134,10 +142,16 @@ public class SystemFacadeAdapter {
             return Map.of();
         }
         Map<String, String> labels = new LinkedHashMap<>();
-        for (DictionaryItemSnapshot item : facade.items(tenantId, DICTIONARY_PRIORITY)) {
-            if (item != null && item.enabled()) {
-                labels.put(item.code(), item.label());
+        try {
+            for (DictionaryItemSnapshot item : facade.items(tenantId, DICTIONARY_PRIORITY)) {
+                if (item != null && item.enabled()) {
+                    labels.put(item.code(), item.label());
+                }
             }
+        } catch (DataAccessException failure) {
+            // 批量标签只是展示增强：拿不到就整批不显示，不能因此让列表接口失败。
+            log.warn("批量解析优先级标签失败，降级为空映射（租户 {}）", tenantId, failure);
+            return Map.of();
         }
         return labels;
     }

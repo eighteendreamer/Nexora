@@ -7031,3 +7031,52 @@ M04字典快照及适配器边界；本轮仅补 `RequirementPriorityValidator` 
 
 - 停用字典项的新写入规则仍待契约明确；未运行全 reactor、前端构建或浏览器联调。
   本轮改动只涉及 M07 适配器与调用点，未新增依赖、迁移或配置。
+
+---
+
+### 八十六、M08/M09 门面调用失败的翻译补齐（2026-10-28）
+
+承接八十五：M07 补完后，同形态缺口在 Task（M08）与 TestCase（M09）的
+`SystemFacadeAdapter` 仍然存在——都只判断门面 Bean 是否存在，运行期调用失败会变成 500。
+
+#### 契约依据（先查再改）
+
+- 两模块契约本就写明了正确行为，是**实现缺口**而非设计分歧：
+  - `Nexora_Task/04-api-contract.md` §1.7 第 6 条：「`DictionaryFacade` / `CustomFieldFacade`
+    抛异常 → 读『相关区块为空 + 降级』、写『相关写操作拒绝』」。
+  - `Nexora_TestCase/04-api-contract.md` §2.2：`TESTCASE_API_DEPENDENCY_MISSING` 为 **503**。
+- 核实了一处易混：M07/M06 的 `*_API_DEPENDENCY_MISSING` 是 **500**，
+  但它是**供 M08/M09 调用 api 包**时的「参数非法」内部契约码，不面向 HTTP 客户端；
+  与本轮使用的 `REQUIREMENT_DICTIONARY_UNAVAILABLE`（503）职责不同，无冲突。
+
+#### 实现
+
+- **M08 Task**（5 处）：`dictionaryItems`、`replaceCustomFieldValues` 在
+  `DataAccessException` 时抛 `TASK_API_DEPENDENCY_MISSING`（503）；
+  `priorityLabel`、`customFieldDefinitions`、`customFieldValues` 降级为空。
+- **M09 TestCase**（2 处）：`priorityLabel`、`priorityLabels` 均降级为空——
+  该适配器**只服务读路径**，标签是展示增强，契约的 503 约束的是写操作。
+- 两处都只捕 `DataAccessException`（`checkstyle:IllegalCatch` 禁 `catch RuntimeException`），
+  业务异常与编程错误原样上抛；「字典类型不存在返回空列表」不算调用失败，仍走 400。
+- ⚠️ 有意**未**改 Task 的写路径校验结构：其契约声明自定义字段由 M04 校验、
+  结果透传（`TASK_CUSTOM_FIELD_INVALID`），与 M07 自持校验器的设计不同。本轮不动该设计。
+
+#### 验证
+
+- 新增单测 10 条（Task 6、TestCase 4）：写路径 503 并保留 cause、空列表不算失败、
+  编程错误不被伪装、读路径降级、Bean 缺失时读写分向、正常返回不被包装。
+- 变异验证：撤 Task 写路径翻译 → 该模块 6 条中 **1 failure**；
+  撤 TestCase 批量降级 → 4 条中 **1 error**。
+  ⚠️ 首轮把两模块放在同一次运行里做变异时，Maven 在 Task 失败后**跳过**了 TestCase，
+  日志里 `Nexora_TestCase ... SKIPPED`——那不是「测试没抓到」，而是模块没跑。
+  改为**分别单独运行**后才得到有效证据，这点记下来避免误判为假绿。
+- 恢复后两模块 `clean install`：各 100 条、0 失败/错误/跳过，BUILD SUCCESS
+  （`outputs/task-testcase-error-translation-restored.log`）；无 `UncheckedIOException` 残留。
+- 应用默认 `clean test`：48 份 XML 合计 **256 条**、0 失败/错误/跳过
+  （`outputs/task-testcase-error-translation-app.log`）。
+- 同步两模块 04 契约，标注「补齐实现」与其边界；未新增依赖、迁移或前端改动。
+
+#### 遗留
+
+- 八十五登记的「读路径降级不进 `degradations`」在本轮同样适用（M08/M09 亦同形态），
+  仍待「请求级降级收集」的方案决策，本轮不擅自引入。

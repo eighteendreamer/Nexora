@@ -15,6 +15,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -173,7 +174,17 @@ public class SystemFacadeAdapter {
         if (facade == null) {
             return List.of();
         }
-        return facade.items(tenantId, typeCode);
+        try {
+            return facade.items(tenantId, typeCode);
+        } catch (DataAccessException failure) {
+            // 契约 §2.2 / §1.7：依赖模块「调用失败」→ 503（TASK_API_DEPENDENCY_MISSING）。
+            // 只有「抛出」才算调用失败；字典类型不存在时门面返回空列表，
+            // 那必须继续走 400「优先级不在字典中」，否则会把输入错误说成服务故障。
+            throw new NexoraException(
+                    TaskApiErrorCode.API_DEPENDENCY_MISSING,
+                    "读取字典 " + typeCode + " 失败（租户 " + tenantId + "），无法校验优先级，已拒绝该写操作",
+                    failure);
+        }
     }
 
     /**
@@ -222,7 +233,13 @@ public class SystemFacadeAdapter {
             log.warn("字典服务不可用，优先级 {} 的标签无法解析（租户 {}）", itemCode, tenantId);
             return Optional.empty();
         }
-        return facade.labelOf(tenantId, DICTIONARY_TYPE_PRIORITY, itemCode);
+        try {
+            return facade.labelOf(tenantId, DICTIONARY_TYPE_PRIORITY, itemCode);
+        } catch (DataAccessException failure) {
+            // 读路径降级：标签解析不出来时显示原始 code，而不是让列表/详情 500。
+            log.warn("解析优先级标签失败，降级为无标签（租户 {}，{}）", tenantId, itemCode, failure);
+            return Optional.empty();
+        }
     }
 
     /**
@@ -237,7 +254,13 @@ public class SystemFacadeAdapter {
             log.warn("自定义字段服务不可用，{} 的字段定义无法读取（租户 {}）", ENTITY_TYPE, tenantId);
             return List.of();
         }
-        return facade.definitions(tenantId, ENTITY_TYPE);
+        try {
+            return facade.definitions(tenantId, ENTITY_TYPE);
+        } catch (DataAccessException failure) {
+            // 读路径降级：拿不到定义就当作「没有字段」，让详情照常返回其余内容。
+            log.warn("读取自定义字段定义失败，按降级返回空列表（租户 {}）", tenantId, failure);
+            return List.of();
+        }
     }
 
     /**
@@ -252,7 +275,12 @@ public class SystemFacadeAdapter {
         if (facade == null) {
             return Map.of();
         }
-        return facade.values(tenantId, ENTITY_TYPE, taskId);
+        try {
+            return facade.values(tenantId, ENTITY_TYPE, taskId);
+        } catch (DataAccessException failure) {
+            log.warn("读取自定义字段取值失败，按降级返回空映射（租户 {}，任务 {}）", tenantId, taskId, failure);
+            return Map.of();
+        }
     }
 
     /**
@@ -273,6 +301,15 @@ public class SystemFacadeAdapter {
                     "系统自定义字段模块尚未提供取值写入门面（CustomFieldWriteFacade），"
                             + "任务级自定义字段取值暂时无法写入；本次请求已拒绝，未做任何改动");
         }
-        facade.replaceValues(tenantId, ENTITY_TYPE, taskId, values);
+        try {
+            facade.replaceValues(tenantId, ENTITY_TYPE, taskId, values);
+        } catch (DataAccessException failure) {
+            // 只捕 DataAccessException：M04 的取值校验异常是可修正的 400，
+            // 由调用方翻译成 TASK_CUSTOM_FIELD_INVALID，不能在这里包成 503。
+            throw new NexoraException(
+                    TaskApiErrorCode.API_DEPENDENCY_MISSING,
+                    "写入自定义字段取值失败（租户 " + tenantId + "，任务 " + taskId + "），本次写入已回滚",
+                    failure);
+        }
     }
 }

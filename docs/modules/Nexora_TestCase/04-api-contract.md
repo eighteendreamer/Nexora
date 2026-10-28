@@ -1941,3 +1941,11 @@ public interface TestProvider {
 | **A-4** | 前端 `lib/api-client.ts` 的 `PageResult<T>` 字段名 | 契约与前端必须一致（§1.2 说 `records`）。**M09 编码前核实** |
 | **A-5** | **M06 的 `ProjectQueryFacade.labelsOf` 是否只为 M07/M08 加了 `limit`** | §7.2 校验标签引用要用它。**确认签名**（不要假设） |
 | **A-6** | `ProjectVisibilityFacade.visibleProjects` 的返回值形状与上限语义 | §4.3 的池视图依赖它 |
+
+> **2026-10-28 补齐实现**：`SystemFacadeAdapter` 的 `priorityLabel` / `priorityLabels`
+> 此前未处理门面运行期异常，字典抖动会让列表/详情整页 500。
+> 现两者都降级为空（`Optional.empty()` / `Map.of()`）并记 WARN——
+> 本适配器**只服务读路径**，标签是展示增强，契约 §2.2 的 503 约束的是写操作。
+> ⚠️ 只捕 `DataAccessException`（`checkstyle:IllegalCatch` 禁 `catch RuntimeException`），
+> 编程错误照常抛出。单测 `SystemFacadeAdapterErrorTranslationTest`（4 条），
+> 变异撤批量降级后 1 error。
