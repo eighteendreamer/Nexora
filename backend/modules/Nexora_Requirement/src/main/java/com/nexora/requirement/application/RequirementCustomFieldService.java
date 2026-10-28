@@ -232,8 +232,12 @@ public class RequirementCustomFieldService {
         }
         long tenantId = guard.tenantId();
         systemAdapter.requireCustomFieldAvailable();
-        List<CustomFieldDefinitionSnapshot> definitions = systemAdapter.customFieldDefinitions(
-                tenantId, RequirementCustomFieldValidator.ENTITY_TYPE);
+        // 写路径用 require* 版本：M04 调用抛异常时必须 503，
+        // 不能降级成空列表——那会把「依赖挂了」报成「字段不存在」（400），
+        // 让用户去改一个本来正确的输入。
+        List<CustomFieldDefinitionSnapshot> definitions =
+                systemAdapter.requireCustomFieldDefinitions(
+                        tenantId, RequirementCustomFieldValidator.ENTITY_TYPE);
         validator.validate(
                 tenantId,
                 definitions,

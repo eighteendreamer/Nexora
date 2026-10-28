@@ -289,9 +289,25 @@
 本次不验证字典租户加载、平台回落、历史读降级或真实数据库写入。
 
 后续核实边界（本次不改变行为）：M04门面返回含停用项，当前M07只校验code存在；
-新写入是否必须拒绝停用项需明确契约。适配器目前只将门面Bean缺席映射为503，
-门面存在但items调用抛运行异常时未统一翻译，尚需独立故障实测并确认04“调用失败”的分类边界。
-这两项不得被本次纯函数测试通过掩盖，也不直接当作已修复。
+新写入是否必须拒绝停用项需明确契约，本轮未改。
+
+**门面调用失败已补齐**（2026-10-28）：原先适配器只把「Bean 缺席」映射为 503，
+门面存在但调用抛异常时会退化成 500。现按 04 §1.7.2 补齐——
+写路径（`dictionaryItems`、`requireCustomFieldDefinitions`、`replaceCustomFieldValues`）
+在捕获 `DataAccessException` 时返回 503；读路径（`dictionaryLabel`、`customFieldDefinitions`、
+`customFieldValues`）降级为空，不让详情页整页失败。
+⚠️ 只捕具体基础设施异常：项目禁止 `catch RuntimeException`（checkstyle IllegalCatch），
+业务异常与编程错误原样上抛，避免把「值填错了」误报成「服务挂了」。
+新增 `SystemFacadeAdapterErrorTranslationTest`（9 条）覆盖两个方向；
+两轮变异（撤字典翻译、撤写路径定义翻译）各 1 failure。
+停用字典项的新写入规则仍待契约明确，不在本轮扩大。
+
+**降级记录未覆盖运行期失败（已知局限，待决策）**：`SystemFacadeAdapter.degradations()`
+目前只按「门面 Bean 是否存在」判定，因此上述读路径在 `DataAccessException` 下
+虽已降级为空，却**不会**出现在响应的 `degradations` 里——前端看到的是
+「没有字段/没有标签」而收不到提示，与 04 §1.7 要求的「带 degradations」不完全一致。
+补齐它需要请求级降级收集（每次调用是否失败是运行期事实，无法由无状态的适配器事后回答），
+属于新机制引入，本轮不擅自决定；当前实现已在代码注释中如实标注该局限。
 
 #### 2.6.2 自定义字段纯判定实现对照（2026-10-28）
 
@@ -308,11 +324,15 @@
 server现分支拒绝只作为现状断言，不声称M10未交付（该类注释已过期），也不在此接线。
 不声称覆盖用例95/96的真实替换落库、98/99的503/读降级或100的应用调用参数。
 
-**待核实调用链**：`RequirementCustomFieldService.validateValues` 对null/空map提前返回；
-M04写门面实现仅转发给 `CustomFieldCommandService.replaceValues`，后者只遍历本次传入的键做单项校验，不能因其Javadoc写“含必填”
-就认定它检查了缺失的必填字段。纯校验器对空map的必填拒绝不证明应用入口已接上；
-需独立入口故障/事务实测，结合用例94与96明确“清空”与“启用必填”的优先关系后再改生产。
-本次不擅定该业务规则，也不将这一风险写成已修复。
+**空集合语义已在第八十四轮修正**（2026-10-28）：`RequirementCustomFieldService#replaceValues`
+与 M06 的 `ProjectCustomFieldService#replaceValues` 对 `null`/空 `values` 直接返回——
+不写库、不推进版本、不触发必填校验；要清空某字段须提交该字段的空白值。
+原先的「空 map = 清空全部」会绕过必填并删光取值，与用例94自相矛盾。
+回归见 `RequirementCustomFieldEmptyValuesIntegrationTest`（4 条）与
+`ProjectCustomFieldEmptyValuesIntegrationTest`（3 条），断言真实库副作用。
+
+`validateValues` 仍保留「空集合免校验」的早退，这与新语义一致（空集合表示不提交取值，
+不是「提交了空值」）；它不再是一条绕过路径。
 
 ### 2.7 `RequirementAccessPolicy`（项目角色 + 治理者）
 

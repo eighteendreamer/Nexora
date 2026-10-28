@@ -14,6 +14,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -137,22 +138,47 @@ public class SystemFacadeAdapter {
     }
 
     /**
-     * 读优先级字典项（写路径校验用，不可用时返回空列表）。
+     * 读优先级字典项（写路径校验用）。
      *
      * <p>调用方应<strong>先</strong>调 {@link #requireDictionaryAvailable()}——
-     * 否则「字典不可用」会被读成「字典里没有任何优先级」，从而把 503 变成
+     * 否则「门面 Bean 缺失」会被读成「字典里没有任何优先级」，从而把 503 变成
      * 一个 400「优先级不在字典中」，把用户引向错误的修复方向。
+     *
+     * <p><strong>两种「拿不到」的方向不同</strong>：
+     * <ul>
+     *   <li>门面 Bean 缺失 → 返回空列表（由前置的 {@code require*} 负责拒绝）；</li>
+     *   <li>门面调用抛 {@link DataAccessException} → 抛 503，不降级——
+     *       那才是契约里的「调用失败」。</li>
+     * </ul>
      *
      * @param tenantId 租户标识
      * @param typeCode 字典类型编码
-     * @return 字典项列表；不可用时为空列表
+     * @return 字典项列表；仅门面 Bean 缺失时为空列表
+     * @throws NexoraException 门面调用失败（503）
      */
     public List<DictionaryItemSnapshot> dictionaryItems(long tenantId, String typeCode) {
         DictionaryFacade facade = dictionaryFacadeProvider.getIfAvailable();
         if (facade == null) {
             return List.of();
         }
-        return facade.items(tenantId, typeCode);
+        try {
+            return facade.items(tenantId, typeCode);
+        } catch (DataAccessException failure) {
+            // 契约 04 §1.7.2 / §2.2：M04「调用失败」→ 503，不能让它退化成 500。
+            //
+            // ⚠️ 只有「抛出」才算调用失败。门面约定「字典类型不存在返回空列表」，
+            // 那种情况是「这个租户没配」，必须继续走 400 非法优先级；
+            // 若在这里把空列表也翻译成 503，用户会被告知「服务不可用」，而实际是值填错了。
+            //
+            // ⚠️ 只捕 DataAccessException（库/连接失败这一类）：M04 自己的缓存层已经把
+            // Redis 故障降级为「直读数据库」，因此这里剩下会抛的就是数据访问层。
+            // 业务异常（400/409）与编程错误照常上抛——项目禁 catch RuntimeException
+            // （checkstyle IllegalCatch），且把「值填错了」包成 503 会误导用户。
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_DICTIONARY_UNAVAILABLE,
+                    "读取字典 " + typeCode + " 失败（租户 " + tenantId + "），无法校验优先级，已拒绝该写操作",
+                    failure);
+        }
     }
 
     /**
@@ -172,7 +198,16 @@ public class SystemFacadeAdapter {
             log.warn("字典服务不可用，{} 的标签无法解析（租户 {}）", itemCode, tenantId);
             return Optional.empty();
         }
-        return facade.labelOf(tenantId, typeCode, itemCode);
+        try {
+            return facade.labelOf(tenantId, typeCode, itemCode);
+        } catch (DataAccessException failure) {
+            // 读路径降级：标签解析不出来时返回空，而不是让整个详情接口 500（04 §1.7.1）。
+            // ⚠️ 已知局限：degradations() 只看 Bean 是否存在，因此这种运行期失败
+            // 不会出现在响应的 degradations 里——前端会看到「没有标签」但收不到提示。
+            // 要修需引入请求级降级收集；本轮不擅自引入新机制，已登记为待核实。
+            log.warn("解析字典标签失败，降级为无标签（租户 {}，{}）", tenantId, itemCode, failure);
+            return Optional.empty();
+        }
     }
 
     /**
@@ -189,7 +224,51 @@ public class SystemFacadeAdapter {
             log.warn("自定义字段服务不可用，{} 的字段定义无法读取（租户 {}）", entityType, tenantId);
             return List.of();
         }
-        return facade.definitions(tenantId, entityType);
+        try {
+            return facade.definitions(tenantId, entityType);
+        } catch (DataAccessException failure) {
+            // 读路径按契约降级（04 §1.7.1）：拿不到定义就当作「没有字段」，
+            // 让详情页照常返回其余内容，而不是整页 500。
+            // ⚠️ 已知局限同 dictionaryLabel：此处的运行期失败不进 degradations。
+            // ⚠️ 写路径不得复用本方法——降级成空列表会让校验器把「依赖挂了」
+            // 报成「字段不存在」（400），把用户引向错误的修复方向。
+            // 写路径用 {@code requireCustomFieldDefinitions}。
+            log.warn("读取自定义字段定义失败，按降级返回空列表（租户 {}，类型 {}）",
+                    tenantId, entityType, failure);
+            return List.of();
+        }
+    }
+
+    /**
+     * 读自定义字段定义（<strong>写路径用</strong>，失败即拒绝）。
+     *
+     * <p>与 {@link #customFieldDefinitions} 的区别只有一处，但这一处很关键：
+     * 写路径拿不到定义时<strong>必须返回 503</strong>，不能降级成空列表——
+     * 那会让「依赖不可用」被翻译成「你填的字段不存在」（400），
+     * 用户会去改一个本来正确的输入。
+     *
+     * @param tenantId   租户标识
+     * @param entityType 实体类型（{@code requirement}）
+     * @return 定义列表（门面正常返回，可能是空列表：表示本租户没配字段）
+     * @throws NexoraException 门面缺失（503）或数据访问异常（503）
+     */
+    public List<CustomFieldDefinitionSnapshot> requireCustomFieldDefinitions(
+            long tenantId, String entityType) {
+        CustomFieldFacade facade = customFieldFacadeProvider.getIfAvailable();
+        if (facade == null) {
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE,
+                    "自定义字段服务不可用，无法校验自定义字段，已拒绝该写操作");
+        }
+        try {
+            return facade.definitions(tenantId, entityType);
+        } catch (DataAccessException failure) {
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE,
+                    "读取自定义字段定义失败（租户 " + tenantId + "，类型 " + entityType
+                            + "），无法校验，已拒绝该写操作",
+                    failure);
+        }
     }
 
     /**
@@ -205,7 +284,14 @@ public class SystemFacadeAdapter {
         if (facade == null) {
             return Map.of();
         }
-        return facade.values(tenantId, entityType, entityId);
+        try {
+            return facade.values(tenantId, entityType, entityId);
+        } catch (DataAccessException failure) {
+            // 读路径取值的调用方只有详情/单独拉取，按契约降级为空映射。
+            log.warn("读取自定义字段取值失败，按降级返回空映射（租户 {}，{}#{}）",
+                    tenantId, entityType, entityId, failure);
+            return Map.of();
+        }
     }
 
     /**
@@ -228,6 +314,17 @@ public class SystemFacadeAdapter {
                     "系统自定义字段模块尚未提供取值写入门面（CustomFieldWriteFacade），"
                             + "需求级自定义字段取值暂时无法写入；本次请求已拒绝，未做任何改动");
         }
-        facade.replaceValues(tenantId, entityType, entityId, values);
+        try {
+            facade.replaceValues(tenantId, entityType, entityId, values);
+        } catch (DataAccessException failure) {
+            // 只捕 DataAccessException：M04 对取值格式/必填校验抛的是自己的
+            // NexoraException（400 类），那是用户可修正的错误，必须原样上抛——
+            // 包成 503 会把「值填错了」说成「服务挂了」。
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE,
+                    "写入自定义字段取值失败（租户 " + tenantId + "，" + entityType + "#" + entityId
+                            + "），本次写入已回滚",
+                    failure);
+        }
     }
 }

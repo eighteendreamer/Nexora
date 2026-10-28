@@ -6970,3 +6970,64 @@ M04字典快照及适配器边界；本轮仅补 `RequirementPriorityValidator` 
   `outputs/custom-field-empty-restored-verify.log`（恢复后 7 条全绿）；
   变异日志 `outputs/custom-field-empty-red-requirement.log`、`outputs/custom-field-empty-red-project.log`。
 - 未运行全 reactor、前端构建或浏览器联调；前端如有依赖「空集合=清空」的调用方需按新语义核对（本次未改前端）。
+
+---
+
+### 八十五、M04 门面调用失败的 503 翻译（Nexora_Requirement，2026-10-28）
+
+承接八十三/八十四留下的第二项待核实边界。先核对契约再动手：04 §1.7.2 与 §2.2 明确
+「M04 的 `DictionaryFacade` 调用失败 → 503」，§1.7.1 要求读路径降级。
+而实现里只判断了「Bean 是否存在」，门面抛异常会一路冒到全局处理器变成 500。
+
+#### 为什么之前没做
+
+`backend/config/checkstyle/checkstyle.xml` 的 `IllegalCatch` **禁止捕获
+`Exception` / `Throwable` / `RuntimeException`**，全仓此前没有任何豁免先例。
+仓库内既有做法（`AiInvoker` 捕 `DataAccessException`、`SysRedisCache` 捕 `DataAccessException`
+与 `JacksonException`）都是**只捕具体基础设施异常，并注明编程错误照常抛出**。
+本轮沿用该纪律，未添加任何 `SuppressWarnings` 或规则豁免。
+
+#### 实现
+
+- `SystemFacadeAdapter` 六个门面调用点按路径分向：
+  - **写路径拒绝**：`dictionaryItems`（字典）、`requireCustomFieldDefinitions`（新增，
+    自定义字段定义）、`replaceCustomFieldValues`（写入门面）在 `DataAccessException` 时
+    翻译成 `REQUIREMENT_DICTIONARY_UNAVAILABLE` / `REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE`（503），
+    并把原异常作为 cause 保留。
+  - **读路径降级**：`dictionaryLabel`、`customFieldDefinitions`、`customFieldValues`
+    返回空并记 WARN，避免详情页整页 500。
+- 拆出 `requireCustomFieldDefinitions` 的原因：原 `customFieldDefinitions` **同时被读写两路调用**，
+  而两路的失败方向相反。写路径若复用降级版，「依赖挂了」会被校验器报成
+  「字段不存在」（400），把用户引向错误的修复方向。`RequirementCustomFieldService#validateValues`
+  已改用它。
+- 边界判定：**只有抛出才算调用失败**。门面约定「字典类型不存在返回空列表」，
+  那必须继续走 400 非法优先级；把空列表也翻成 503 会把用户的输入错误说成服务故障。
+  `NexoraException`（400/409 类业务错误）与编程错误（如 NPE）**原样上抛**。
+
+#### 验证
+
+- 新增 `SystemFacadeAdapterErrorTranslationTest` 9 条：字典写路径翻译且保留 cause、
+  空列表不算失败、业务异常原样上抛、编程错误不被伪装成 503、读路径三方法降级、
+  写路径定义读取成功/失败两态、写入门面业务异常与非业务异常分流、Bean 全缺席时读写分向、正常返回不被包装。
+- 两轮可编译变异各 **1 failure**：分别把字典写路径、写路径定义读取的 `catch` 类型改掉
+  （等价于原始缺陷）。日志 `outputs/facade-error-translation-red.log`、`...-red2.log`。
+  恢复后 `grep` 无 `UncheckedIOException` 残留。
+- 恢复后需求模块 `install`：BUILD SUCCESS，**145 条**（原 136 + 新增 9）全绿；
+  日志 `outputs/facade-error-translation-final.log`。
+  显式重跑上轮集成回归 7 条仍全绿（`outputs/facade-error-translation-integration.log`）。
+- 应用默认 `clean test`：BUILD SUCCESS；48 份 XML 合计 **256 条**、0 失败/错误/跳过
+  （`integration` 默认排除，已单独显式跑过）；日志 `outputs/facade-error-translation-app-regression.log`。
+- 同步需求 04 §1.7.2（写明「调用失败」= DataAccessException）与 09 §2.6.1（移除已解决的待核实描述）。
+#### 独立审查发现的局限（如实登记，未修）
+
+- **读路径降级不进 `degradations`**：`degradations()` 仍只按「门面 Bean 是否存在」判定，
+  运行期 `DataAccessException` 导致标签/定义/取值降级为空时，响应里**没有**提示记录，
+  与 04 §1.7「降级需带 degradations」不完全一致。补齐需要「请求级降级收集」这一新机制
+  （失败是运行期事实，无状态适配器无法事后回答），本轮不擅自引入；代码注释与 09 已如实标注。
+- 已修正审查指出的注释不一致：`dictionaryItems` 原写「不可用时返回空列表」，
+  与实际（调用失败抛 503、仅 Bean 缺失才空）不符，现已改写并说明两种「拿不到」的方向差异。
+
+#### 未做
+
+- 停用字典项的新写入规则仍待契约明确；未运行全 reactor、前端构建或浏览器联调。
+  本轮改动只涉及 M07 适配器与调用点，未新增依赖、迁移或配置。

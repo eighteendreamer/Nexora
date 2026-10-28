@@ -222,6 +222,17 @@ M06 的降级来自「M02/M03/M04 不可用」。**M07 多了一处 M06 自己�
 | M03 | 无法判定权限 | `UNAUTHORIZED` | 401/403 |
 | M04 | 拿不到字典 / 自定义字段定义 | `REQUIREMENT_DICTIONARY_UNAVAILABLE` / `REQUIREMENT_CUSTOM_FIELD_UNAVAILABLE` | 503 |
 
+> **「调用失败」的确切含义（2026-10-28 补齐实现）**：指门面**抛出**数据访问类异常
+> （`DataAccessException` 及其子类，如连接中断、库不可用）。
+> ⚠️ 门面约定「字典类型不存在返回空列表」，那是**租户没配**，必须继续走
+> 400「优先级不在字典中」——若把它也翻译成 503，用户会被告知「服务不可用」，
+> 而实际是值填错了。
+> ⚠️ 业务异常（`NexoraException`，400/409 类）与编程错误**原样上抛**：
+> 项目禁止 `catch RuntimeException`（`checkstyle:IllegalCatch`，§51），
+> 也不应把「值填错了」包装成「依赖挂了」。
+> 实现见 `SystemFacadeAdapter`；写路径用 `requireCustomFieldDefinitions`（失败即 503），
+> 读路径用 `customFieldDefinitions` / `customFieldValues` / `dictionaryLabel`（降级为空）。
+
 > **唯一例外**：**更新需求基本信息时 M02 不可用 → 放行**（跳过「负责人在职校验」）。
 > 理由：「M02 挂了」不该阻止「改需求标题」——在职校验是**增强**，不是**核心**。
 > 但 `ownerEmployeeId` **本身**的变更仍要求 M02 可用（那是**核心**：不能把一个需求指派给
