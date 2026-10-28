@@ -180,10 +180,19 @@ M07（需求标题）、M08（任务标题）。**任一不可用时的表现**�
 该解析走的是**读路径**方法（`findEmployeeByUserIdQuietly`），M02 **运行期故障**时降级为空 →
 角色退化为 `NONE` → 抛 `TESTCASE_PROJECT_ROLE_INSUFFICIENT`（**403**）。
 
-**为什么这一轮不改**：M09 目前**没有**「依赖不可用 → 503」的错误码
-（`TestCaseErrorCode` 里没有任何 `*_UNAVAILABLE`）。新增一个错误码是**契约变更**
-（前端要处理新码、`05-permission-matrix.md` 的权限真值表要同步），
+**为什么这一轮不改**：M09 的 `TestCaseErrorCode`（面向 HTTP 的内部码）里
+**没有**任何 `*_UNAVAILABLE`；可用的 503 码是 `api` 包里的
+`TESTCASE_API_DEPENDENCY_MISSING`。新增一个面向用户的「组织模块不可用」码是
+**契约变更**（前端要处理新码、`05-permission-matrix.md` 的权限真值表要同步），
 不属于「实现补齐」，需要先拍板。
+
+> ⚠️ **2026-10-28 补充**：`TESTCASE_API_DEPENDENCY_MISSING` 的 HTTP 状态确实是 **503**
+> （§2.2 已写明），因此「能不能用它」不是状态码问题，而是**语义边界**问题——
+> 它是跨模块契约码，`message` 面向调用方开发者（「调用参数非法……或依赖模块不可用」），
+> 与「M02 运行期故障」共用会让前端无法区分「编程错误」与「运行期故障」。
+> **且 §1.7 第 1 行已经规定「M06 不可用时写接口拒绝 `TESTCASE_API_DEPENDENCY_MISSING`」**，
+> 于是同一种「依赖不可用」出现了两条规则（M06 用一个码、M02 要新开一个码）。
+> 拍板时请一并决定是否统一，见 `Nexora_Task/04-api-contract.md` §1.7.1 的方案 D。
 
 **三个候选**：
 
@@ -196,6 +205,30 @@ M07（需求标题）、M08（任务标题）。**任一不可用时的表现**�
 > **M07 已按 A 落地**（`REQUIREMENT_ORGANIZATION_UNAVAILABLE` 早已存在，无需新增码），
 > 其边界与判据见 `Nexora_Requirement/04-api-contract.md` §1.7.3。
 > 判据同一条：**只有门面抛出才算不可用**；返回空 `Optional` 是有效答案（仍是 403）。
+
+#### 1.7.2 M06 适配器的实现补齐表（2026-10-28，commit `2f6f0d7`）
+
+**「不可用」有两种**，此前只处理了第一种：门面 Bean **缺失**（装配期），
+以及门面存在但**调用抛 `DataAccessException`**（运行期）。
+M06 的 `ProjectQueryFacadeImpl` / `ProjectVisibilityFacadeImpl` **不做**异常翻译，
+读库失败时把 Spring 的数据访问异常原样抛出——因此第二种是**可达**的。
+此前它一路冒到全局处理器变成 **500**，与本节开头「而不是 500」相反。
+
+| 方法 | 调用失败时 | 降级 `impact` |
+|---|---|---|
+| `requireVisibleProject` / `requireWritableProject` / `requireLabelsOf` / `requireLabelsInProject` | 抛 503（`TESTCASE_API_DEPENDENCY_MISSING`）并**保留 `cause`** | 不记录（写请求整体失败，响应无 `data`） |
+| `isProjectVisible` | **抛 503** | 不记录 |
+| `findProjectQuietly` / `isProjectWritable` | 空 / `false` | `PROJECT_READ_FAILED` |
+| `findLabelsQuietly` / `labelNames` | 空 `Optional` / 空映射 | `LINK_METADATA_UNRESOLVED` |
+| `projectRoleOf` | 空 | `PROJECT_ROLE_READ_FAILED` |
+| `projectNames` | 空映射（**不是半截映射**） | `PROJECT_READ_FAILED` |
+| `visibleProjects` | `none()`（**不是 `all()`**） | `VISIBLE_SCOPE_UNAVAILABLE` |
+
+**与 M08 同一组判据**（详见 `Nexora_Task/04-api-contract.md` §1.7.2）：
+`impact` 必须按用户可见影响区分；`isProjectVisible` 是判定入口、失败抛 503
+（否则被 `TestCaseAccessGuard#requireVisibleTestCase` 翻译成
+404「用例不存在或无权访问」）；读不到 ≠ 确实没有（`findLabelsQuietly` 返回
+`Optional`），而写路径必须用严格版本 `requireLabelsOf`。
 
 ### 1.8 二次确认
 

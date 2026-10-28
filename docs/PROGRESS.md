@@ -7415,3 +7415,111 @@ Surefire 汇总 **262 份 XML / 2675 条 / 0 失败 / 0 错误 / 5 跳过**。
 - M08 / M09 的 M06 适配器（`TaskProjectFacadeAdapter` 等）是否同形态**未核实**，
   且它们缺「依赖不可用 → 503」的错误码（已在八十九轮登记待拍板），本轮不动。
 - 前端构建、浏览器联调、完整 integration 组仍未跑。
+
+### 九十二、M08 的 M06 适配器补齐调用失败翻译（2026-10-28）
+
+#### 现象（上轮「未做」项，本轮核实为**同形态缺陷**）
+
+`TaskProjectFacadeAdapter`（`Nexora_Task/infrastructure/ProjectFacadeAdapter`）
+与 M07 修复前一样：**只判断 Bean 是否存在**，零 `DataAccessException` 捕获。
+唯一有 catch 的是 `visibleProjects`（2026-10-26 修过）。
+
+**这条分支可达**，不是理论情况：读了 M06 的两个门面实现
+（`ProjectQueryFacadeImpl` / `ProjectVisibilityFacadeImpl`），它们
+**不做异常翻译**——读库失败时把 Spring 的 `DataAccessException` 原样抛出。
+于是 M08 的读路径**500**，与契约 §1.7 首句「而不是 500」逐字相反。
+
+#### 读代码时顺带发现的三处「凭空断言」
+
+这三处不是 500，而是**说了没有证据的话**，比 500 更坏：
+
+| 位置 | 原行为 | 真相 |
+|---|---|---|
+| `TaskDetailQueryService#labelsOf` | 项目标签读不到 → `byId` 为空 → 每个标签渲染成 `TaskLabelView.deleted(...)` | 标签还在 M06 里，只是这次没读到。界面显示「标签已删除」 |
+| `TaskDetailQueryService#assigneeActive` | 用**写路径**的 `membersOf`（`requireAvailable()` + 503） | 一个布尔值让整个详情页 503 |
+| `TaskLinkCommandService#replaceLabels` | 用**读路径**的 `labelsOf` 取项目标签 | 降级为空 ⇒ 每个**合法**标签被判成「标签不属于该项目」（400） |
+
+第三处尤其隐蔽：它不是 500，而是一个**看起来合理**的 400。
+
+#### 改动
+
+- 读路径 `find*Quietly` 全部捕获 `DataAccessException` → 降级 + `DegradationCollector.record`；
+- 写路径新增 `callStrict(action, Supplier)` 统一翻译为 503 并**保留根因**，
+  避免六个 `require*` 各写一遍 try/catch 迟早漏一个；
+- `isProjectVisible` 改抛 503：它是**判定入口**，`false` 会被
+  `TaskAccessGuard#requireProjectReadable` 翻成 404「项目不存在或无权访问」；
+- `findLabelsQuietly` / `findMembersQuietly` 返回 `Optional`——
+  **「读不到」与「确实没有」必须是两件事**，这是把「凭空断言」从类型上堵掉：
+  调用方拿不到 `List`，必须显式处理「读不到」那一支；
+- `membersOf` 更名 `requireMembersOf`（严格），新增 `requireLabelsOf`（严格），
+  写路径改用它；
+- 五个 `impact` 分开：`VISIBLE_SCOPE_UNAVAILABLE` / `PROJECT_READ_FAILED` /
+  `PROJECT_ROLE_READ_FAILED` / `PROJECT_MEMBER_READ_FAILED` /
+  `LINK_METADATA_UNRESOLVED`（去重键是 `dependency + impact`）。
+
+#### 验证
+
+- 新增 `ProjectFacadeAdapterErrorTranslationTest` **19 条** +
+  `TaskProjectDegradationCallSiteTest` **4 条**（详情两条 + 反向一条 + 写标签一条）。
+- M08 `clean install`：**12 份 XML / 125 条**、0 失败/错误/跳过（此前 121 条）。
+- 变异验证（分模块单独跑，每次恢复后确认无残留）：
+  - `isProjectVisible` 改回 `return false` → **1 红**；
+  - `requireLabelsInProject` 改用读路径 → **1 红**，实际码
+    `503 → TASK_LABEL_NOT_IN_PROJECT`；
+  - `requireWritableProject` 改用读路径 → **1 红**，实际码
+    `503 → TASK_PROJECT_ARCHIVED`（「项目已归档」是不存在的事实）；
+  - 详情标签降级改回空映射 → **1 红**，断言输出 `deleted=true`；
+  - `assigneeActive` 改回 `orElse(false)` → **1 红**；
+  - `TaskLinkCommandService` 改回读路径 → **1 红**。
+
+#### 未做
+
+- `TASK_ORGANIZATION_UNAVAILABLE`（写路径角色解析 403 → 503）仍待拍板；
+  本轮把该条目的**事实错误**改正（`TASK_API_DEPENDENCY_MISSING` 是 **503**，
+  不是「500」），并新增方案 D 与一处契约内部矛盾的说明，见下节。
+
+### 九十三、M09 的 M06 适配器同形态补齐（2026-10-28）
+
+`Nexora_TestCase/infrastructure/ProjectFacadeAdapter` 与 M08 修复前完全同形态：
+**零** `DataAccessException` 捕获（连 `visibleProjects` 都没有）。按 M08 的形状补齐，
+少了成员 / 迭代两族（M09 没有这两个字段）。
+
+**没有补调用点测试，判据如下**：M09 的 `labelsOf` 在适配器之外**没有读调用点**
+（`labelNames` 无外部调用者），因此不存在「把降级读成事实」的调用点可测；
+判定入口 `isProjectVisible` 由适配器测试直接钉住。这与 M08 需要调用点测试的
+理由不同——M08 的 `TaskDetailQueryService` 确实消费了标签与成员降级。
+
+#### 验证
+
+- 新增 `ProjectFacadeAdapterErrorTranslationTest` **18 条**。
+- M09 `clean install`：**13 份 XML / 119 条**、0 失败/错误/跳过。
+- 变异验证：
+  - `isProjectVisible` 改回 `return false` → **1 红**；
+  - `requireLabelsInProject` 改用读路径 → **1 红**，
+    实际码 `503 → TEST_CASE_TAG_NOT_IN_PROJECT`。
+
+#### 文档更正（重要）
+
+登记 M08 / M09 待决策条目时写的依据有一处**事实错误**，本轮改正：
+
+- 原文：`TASK_API_DEPENDENCY_MISSING` 是「内部参数校验码（HTTP 500）」。
+- 实际：`TaskApiErrorCode.API_DEPENDENCY_MISSING` 的 `httpStatus()` 是
+  **`SERVICE_UNAVAILABLE`（503）**，且 `TaskApiErrorCode` 类注释逐字解释了
+  为什么取 503 而不是 M06/M07 的 500。
+- ⇒「不能借用」的**结论保留**，但依据换成**语义边界**：它是 `api` 包里的
+  跨模块契约码，`message` 面向调用方开发者；与「M02 运行期故障」共用会让
+  前端无法区分「编程错误」与「运行期故障」。
+
+**顺带发现一处契约内部矛盾**（已登记，待一并拍板）：
+§1.7 降级清单第 1 行**已经**规定「M06 不可用时写接口拒绝
+`TASK_API_DEPENDENCY_MISSING`」，实现里 `ProjectFacadeAdapter.unavailable()`
+也正是这么做的。于是同一种「依赖不可用」出现两条规则——
+**M06 挂了用一个码，M02 挂了要新开一个码**。为此在 M08 §1.7.1 增加
+**方案 D**（与 §1.7 统一，不新增码），并在 M09 §1.7.1 交叉引用。
+是否采纳仍需拍板，本轮不改行为。
+
+#### 未做
+
+- 前端构建、浏览器联调、完整 integration 组仍未跑。
+- 异步（`@Async` / 线程池）场景的降级收集仍会静默丢失（`DegradationCollector`
+  的已知局限，未变）。

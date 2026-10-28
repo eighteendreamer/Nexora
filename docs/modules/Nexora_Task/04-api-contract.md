@@ -184,9 +184,33 @@ registry.addInterceptor(new ModuleGuardInterceptor("task", moduleRegistry))
 `TASK_PROJECT_ROLE_INSUFFICIENT`（**403**）。403 的语义是「你没权限，去找管理员加角色」，
 而真相是「组织模块挂了，谁都得等」——**这是一条错误的用户指引**。
 
-**为什么这一轮不改**：M08 没有「依赖不可用 → 503」的错误码。`TASK_API_DEPENDENCY_MISSING`
-**不能借用**：它是 M08 调用其它模块 `api` 包时的**内部参数校验码**（HTTP 500），
-不是面向用户的依赖故障码（混用会让前端把「参数写错」和「依赖挂了」当成同一件事）。
+**为什么这一轮不改**：M08 没有**面向用户**的「组织模块不可用」错误码。
+`TASK_API_DEPENDENCY_MISSING` **不能直接借用**——理由不是 HTTP 状态，而是**语义**：
+
+> ⚠️ **2026-10-28 更正一处事实错误**：本节此前写「它是内部参数校验码（HTTP 500）」，
+> 与实现不符。`TaskApiErrorCode.API_DEPENDENCY_MISSING` 的 `httpStatus()` 是
+> **`SERVICE_UNAVAILABLE`（503）**，且 `TaskApiErrorCode` 的类注释逐字解释了为什么
+> 取 503 而不是 M06/M07 的 500。**旧说法作废**；「不能借用」的结论保留，
+> 但依据换成下面这条。
+
+真正的障碍是**码的语义边界**：`TASK_API_DEPENDENCY_MISSING` 是 `api` 包里的
+**跨模块契约码**，它的 `message` 面向**调用方开发者**（「调用参数非法……
+或依赖模块不可用」）。把它同时当作**面向终端用户**的「组织模块不可用」，
+前端拿到同一个码时无法区分两件完全不同的事：
+
+| 触发者 | 含义 | 该谁处理 |
+|---|---|---|
+| M09 / M13 调用 M08 的 `api` 时传错参数 | **本平台的编程错误** | 开发者（开发期就会暴露） |
+| M02 挂掉导致角色解析失败 | **运行期故障** | 运维 / 等待恢复 |
+
+> ⚠️ **同时暴露出一处契约内部矛盾（新登记，待一并拍板）**：
+> 本节 §1.7 的降级清单第 1 行**已经**规定「M06 不可用时写接口拒绝
+> `TASK_API_DEPENDENCY_MISSING`」，实现里的 `ProjectFacadeAdapter.unavailable()`
+> 也正是这么做的（commit `6f34f09` 起写路径调用失败同样走它）。
+> 也就是说：**「M06 挂了」用 `TASK_API_DEPENDENCY_MISSING`，「M02 挂了」却要新增一个码**
+> ——同一种「依赖不可用」，两条规则。
+> ⇒ 拍板时请一并回答：**是把「依赖不可用」统一到一个码（可能不需要方案 A），
+> 还是给「组织」单独开码、并说明为什么项目与组织的处理不同。**
 
 **三个候选**（与 M09 §1.7.1 同一张表）：
 
@@ -195,9 +219,48 @@ registry.addInterceptor(new ModuleGuardInterceptor("task", moduleRegistry))
 | A | 新增 `TASK_ORGANIZATION_UNAVAILABLE`（503），写路径改用 `require*` 版本 | 新增错误码 + 前端映射 + 契约同步 |
 | B | 维持 403，只在 `message` 里区分 | 前端无法按码分流；403 语义仍被污染 |
 | C | 把「用户 → 员工」解析上提到 Core 统一给 503 | 跨模块新机制，影响所有模块 |
+| **D（新）** | 与 §1.7 第 1 行统一：写路径依赖不可用一律 `TASK_API_DEPENDENCY_MISSING` | 无需新增码；但需接受该码同时承载「编程错误」与「运行期故障」 |
 
 > **M07 已按 A 落地**，边界与判据见 `Nexora_Requirement/04-api-contract.md` §1.7.3。
 > 判据同一条：**只有门面抛出才算不可用**；返回空 `Optional` 是有效答案（仍是 403）。
+
+#### 1.7.2 M06 适配器的实现补齐表（2026-10-28，commit `6f34f09`）
+
+**「不可用」有两种**，此前只处理了第一种：
+
+| # | 情况 | 此前行为 | 现在行为 |
+|---|---|---|---|
+| 1 | 门面 Bean **缺失**（装配期） | 读降级 / 写 503 | 不变 |
+| 2 | 门面存在但**调用抛 `DataAccessException`**（运行期） | **500** | 见下表 |
+
+> M06 的 `ProjectQueryFacadeImpl` / `ProjectVisibilityFacadeImpl` **不做**异常翻译，
+> 读库失败时把 Spring 的数据访问异常原样抛给调用方——因此第 2 种是**可达**的，
+> 不是理论情况。
+
+| 方法 | 调用失败时 | 降级 `impact` |
+|---|---|---|
+| `requireVisibleProject` / `requireWritableProject` / `requireLabelsOf` / `requireMembersOf` / `requireCycleInProject` / `requireLabelsInProject` / `requireProjectMember` | 抛 503（`TASK_API_DEPENDENCY_MISSING`）并**保留 `cause`** | 不记录（写请求整体失败，响应无 `data`） |
+| `isProjectVisible` | **抛 503** | 不记录 |
+| `findProjectQuietly` / `isProjectWritable` | 空 / `false` | `PROJECT_READ_FAILED` |
+| `findLabelsQuietly` / `findMembersQuietly` | 空 `Optional` | `LINK_METADATA_UNRESOLVED` / `PROJECT_MEMBER_READ_FAILED` |
+| `cyclesOf` | 空列表 | `LINK_METADATA_UNRESOLVED` |
+| `projectRoleOf` | 空 | `PROJECT_ROLE_READ_FAILED` |
+| `projectNames` | 空映射（**不是半截映射**） | `PROJECT_READ_FAILED` |
+| `visibleProjects` | `none()`（**不是 `all()`**） | `VISIBLE_SCOPE_UNAVAILABLE` |
+
+**三条必须守住的判据**：
+
+1. **`impact` 必须按「用户可见影响」区分**：`DegradationCollector` 按
+   `dependency + impact` 去重，共用一个值会让不同缺失互相吞并，
+   最终留下哪条取决于调用顺序。
+2. **`isProjectVisible` 是判定入口，不是展示入口**：它失败必须抛 503。
+   返回 `false` 会被 `TaskAccessGuard#requireProjectReadable` 翻译成
+   404「项目不存在或无权访问」——用户会去找管理员要权限，而真相是模块挂了。
+3. **读不到 ≠ 确实没有**：`findLabelsQuietly` / `findMembersQuietly` 返回
+   `Optional`。都返回空列表会让详情页把每个标签渲染成「已删除」、
+   把「读不到成员」读成「负责人已不在项目内」——两句没有证据的事实陈述。
+   写路径（`requireLabelsOf`）则**必须**用严格版本：否则 M06 故障时每个
+   合法标签都会被判成「标签不属于该项目」（400）。
 
 ### 1.8 二次确认
 
