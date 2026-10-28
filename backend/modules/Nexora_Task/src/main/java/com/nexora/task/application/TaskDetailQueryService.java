@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -203,8 +204,14 @@ public class TaskDetailQueryService {
         if (task.assigneeEmployeeId() == null) {
             return true;
         }
-        return projectAdapter.membersOf(tenantId, task.projectId()).stream()
-                .anyMatch(member -> member.employeeId() == task.assigneeEmployeeId());
+        // ⚠️ 用读路径的 findMembersQuietly（不是写路径的 requireMembersOf）：
+        //    详情页为一个布尔值让整页 503 不划算，契约 §1.7 要求读接口降级。
+        //    ⚠️ 读不到成员时返回 true（**不**断言「负责人已不在项目内」）：
+        //    那句警告是一句事实陈述，没有证据就不能说——与「403 vs 503」同一条判据。
+        return projectAdapter.findMembersQuietly(tenantId, task.projectId())
+                .map(members -> members.stream()
+                        .anyMatch(member -> member.employeeId() == task.assigneeEmployeeId()))
+                .orElse(true);
     }
 
     /**
@@ -219,8 +226,16 @@ public class TaskDetailQueryService {
         if (labelIds.isEmpty()) {
             return List.of();
         }
+        // ⚠️ 读不到项目标签时返回空列表，**不**把每个标签都标成「已删除」：
+        //    后者是一句凭空的断言（标签还在 M06 里，只是这次没读到）。
+        //    契约 §1.7 第 3 条要求「详情返回空标签列表 + 降级」，不是「全部已删除」。
+        Optional<List<ProjectLabelSnapshot>> snapshots =
+                projectAdapter.findLabelsQuietly(tenantId, task.projectId());
+        if (snapshots.isEmpty()) {
+            return List.of();
+        }
         Map<Long, ProjectLabelSnapshot> byId = new LinkedHashMap<>();
-        for (ProjectLabelSnapshot snapshot : projectAdapter.labelsOf(tenantId, task.projectId())) {
+        for (ProjectLabelSnapshot snapshot : snapshots.get()) {
             byId.put(snapshot.id(), snapshot);
         }
         List<TaskLabelView> views = new ArrayList<>(labelIds.size());

@@ -181,7 +181,12 @@ public class TaskLinkCommandService {
 
         List<Long> labelIds = distinct(command.labelIds());
         List<Long> previousLabelIds = labelRepository.labelIdsOf(tenantId, taskId);
-        List<Long> projectLabelIds = projectAdapter.labelsOf(tenantId, task.projectId()).stream()
+        // ⚠️ 用写路径的 requireLabelsOf（不是读路径的 findLabelsQuietly）：
+        //    后者在 M06 故障时降级为空，于是每个**合法**标签都会被判成
+        //    「标签不属于该项目」（400）——用户会以为自己的标签坏了，
+        //    而真相是项目模块挂了（应为 503）。
+        List<Long> projectLabelIds = projectAdapter.requireLabelsOf(tenantId, task.projectId())
+                .stream()
                 .map(ProjectLabelSnapshot::id)
                 .toList();
         linkPolicy.requireLabelsInProject(projectLabelIds, labelIds);
