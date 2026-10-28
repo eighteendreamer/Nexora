@@ -7136,3 +7136,69 @@ M04字典快照及适配器边界；本轮仅补 `RequirementPriorityValidator` 
 - **异步线程**：`@Async` / 自建线程池不继承请求上下文，`record` 是空操作、降级会静默丢失。
   当前各模块读路径都在请求线程内、未用 `@Async`；已在类注释登记，若将来引入需显式传递上下文。
 - 未运行全 reactor、前端构建或浏览器联调。
+
+---
+
+### 八十八、M02 门面调用失败翻译与写路径误降级修正（2026-10-28）
+
+承接八十七的同一模式，把 M07 对 M02 的依赖按契约补齐，并修掉一处因此暴露的**真实缺陷**。
+
+#### 契约依据
+
+`01-module-design.md` §4.5.4 与 `04-api-contract.md` §1.7.2 已写明：
+M02 不可用时**读降级（显示 `#<员工id>`）、写拒绝（503）**；
+唯一例外是决策 D63——**更新需求基本信息**且负责人未被变更时放行。
+
+#### 改动
+
+- `OrganizationFacadeAdapter` 四个调用点：
+  - 写路径 `requireEmployee` / `requireDepartment` → `DataAccessException` 时抛
+    `REQUIREMENT_ORGANIZATION_UNAVAILABLE`（503），保留 cause；
+  - 读路径 `findEmployeeQuietly` / `findEmployeeByUserIdQuietly` → 降级为空并记
+    `DegradationCollector`（impact `EMPLOYEE_READ_FAILED`）；
+  - `degradations()` 改用 `merge(...)`。
+  - 新增写路径方法 `requireEmployeeByUserId`（见下）。
+- **边界**：员工不存在时门面返回空 `Optional`，那是 400「员工不存在或已离职」（用户该换人）；
+  **只有抛出**才是 503。两者对用户的指引相反，不能合并。
+- 部门查询只在写路径（自定义字段 `department` 引用校验），失败即 503，**不产生**降级记录；
+  因此该模块只有一个运行期 impact 常量。
+
+#### 修掉的真实缺陷（自查 + 独立审查）
+
+`RequirementCustomFieldService#userExists` 是**写**路径的自定义字段引用校验，
+却调用了读路径的 `findEmployeeByUserIdQuietly`。该方法在 M02 运行期抛异常时降级成
+「查不到」，于是校验返回 `false`，上游报 **400「引用的用户不存在」**——
+用户会去改一个本来正确的输入。这与该方法自身的 javadoc（「M02 不可用时抛 503 而不是返回 false」）
+和 04 §1.7.2 都相反，且**此前无任何测试覆盖**。
+
+修法：新增 `OrganizationFacadeAdapter#requireEmployeeByUserId`（写路径，失败即 503），
+`userExists` 改用它。
+
+#### 验证
+
+- 新增 `OrganizationFacadeAdapterErrorTranslationTest` **11 条**：写路径 503 保留 cause、
+  员工不存在必须是 **400 BAD_REQUEST**（不是 503）、部门写路径 503、
+  **写路径拒绝时不产生降级记录**（反向断言）、读路径两方法降级并进入 `degradations()`、
+  **装配期与运行期两类记录合并后都保留**（覆盖此前未测到的 merge 分支）、
+  编程错误不被伪装、门面缺席时读写分向、正常返回不被包装。
+- 新增 `CustomFieldUserReferenceWritePathTest` **1 条**（服务层）：
+  构造 user 类型字段 + M02 抛异常，断言 `validateValues` 抛 **503**。
+- 变异验证（各自单独运行）：
+  - 撤写路径 `requireEmployee` 翻译 → 适配器测试 **1 failure**；
+  - 撤读路径 `record` → **1 failure**；
+  - **把 `userExists` 改回读路径方法 → 服务层测试 1 failure，
+    实际错误码从 503 变成 `REQUIREMENT_CUSTOM_FIELD_REFERENCE_INVALID`（400）**，
+    精确复现了缺陷。
+- 一处自引入的假绿已删除：最初写的「调用点守卫」只测适配器，**变异证明它抓不到
+  服务层选错方法**（把调用改回读路径后仍全绿），因此改为真正的服务层测试。
+  同时删掉一条无实质断言的凑数用例。
+- 恢复后 M07 `clean install`：**160 条**、0 失败/错误/跳过。
+  应用默认 `clean test`：48 份 XML **256 条**、0 失败/错误/跳过。集成回归 7 条全绿。
+
+#### 未做 / 遗留
+
+- 独立审查指出 D63 有一条**既有**裂缝（非本轮引入）：`actorOf` 依赖
+  `currentEmployeeId()`，M02 挂掉 → 员工标识为空 → 角色 `NONE` → 非治理者
+  改需求标题仍会 403。即 D63 的「放行」目前只对治理者成立。这属于
+  「权限判定依赖 M02」的架构问题，需先明确 D63 的预期范围，本轮不改。
+- 未运行全 reactor、前端构建或浏览器联调。

@@ -1621,3 +1621,13 @@ public record RequirementSnapshot(
 > 装配期的 `DEPENDENCY_UNAVAILABLE` 与它们各自并存。
 > ⚠️ 并发安全：容器挂在**请求属性**上而非适配器字段——后者是单例，会把 A 请求的失败报进 B。
 > ⚠️ 非 HTTP 线程（定时任务、事件订阅者）没有请求上下文，记录是空操作，这是正常情况。
+
+> **M02 的运行期调用失败也已按同一规则处理（2026-10-28 补）**：
+> `OrganizationFacadeAdapter` 的 `requireEmployee` / `requireDepartment`（写路径）
+> 在 `DataAccessException` 时抛 `REQUIREMENT_ORGANIZATION_UNAVAILABLE`（503）；
+> `findEmployeeQuietly` / `findEmployeeByUserIdQuietly`（读路径）降级为空并记入
+> `DegradationCollector`，impact 为 `EMPLOYEE_READ_FAILED`。
+> ⚠️ **员工不存在 ≠ 组织模块不可用**：门面返回空 `Optional` 时是 400
+> 「员工不存在或已离职」（用户该换个人），只有**抛出**才是 503。
+> 两者对用户的指引完全相反，不能合并。
+> ⚠️ 部门查询只在写路径（自定义字段 `department` 引用校验），失败即 503、不产生降级记录。

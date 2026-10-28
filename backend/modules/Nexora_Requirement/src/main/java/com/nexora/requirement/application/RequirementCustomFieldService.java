@@ -279,8 +279,12 @@ public class RequirementCustomFieldService {
      */
     private boolean userExists(long tenantId, long userId) {
         organizationAdapter.requireAvailable();
+        // ⚠️ 必须用 require* 版本，不能用 findEmployeeByUserIdQuietly（读路径）：
+        // 后者在门面运行期抛异常时会降级成「查不到」，于是这里返回 false，
+        // 上游把「组织模块挂了」报成 400「引用的用户不存在」——与本方法的 javadoc
+        // 和 04 §1.7.2 都相反，用户会去改一个本来正确的输入。
         return organizationAdapter
-                .findEmployeeByUserIdQuietly(tenantId, String.valueOf(userId))
+                .requireEmployeeByUserId(tenantId, String.valueOf(userId))
                 .isPresent();
     }
 

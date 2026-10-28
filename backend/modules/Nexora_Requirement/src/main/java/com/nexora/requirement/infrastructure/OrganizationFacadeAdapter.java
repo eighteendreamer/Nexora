@@ -3,6 +3,7 @@ package com.nexora.requirement.infrastructure;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.organization.api.DepartmentSnapshot;
 import com.nexora.organization.api.EmployeeSnapshot;
 import com.nexora.organization.api.OrganizationQueryFacade;
@@ -12,6 +13,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -57,6 +59,17 @@ public class OrganizationFacadeAdapter {
     /** 降级影响标识：依赖整体不可用。 */
     private static final String IMPACT_UNAVAILABLE = "DEPENDENCY_UNAVAILABLE";
 
+    /**
+     * 降级影响标识：本次解析员工姓名失败（运行期）。
+     *
+     * <p>部门查询只在<strong>写</strong>路径（自定义字段引用校验），失败即 503，
+     * 不产生降级记录；因此这里只有一个运行期影响标识。
+     * 若将来给部门加上读路径降级，必须再定义一个<strong>不同的</strong> impact——
+     * 降级收集按 {@code dependency + impact} 去重，共用同一个会让两类失败互相吞并。
+     */
+    private static final String IMPACT_EMPLOYEE_READ_FAILED = "EMPLOYEE_READ_FAILED";
+
+
     /** M02 的员工状态取值：已离职（**不是** {@code INACTIVE}）。 */
     private static final String STATUS_RESIGNED = "RESIGNED";
 
@@ -80,13 +93,15 @@ public class OrganizationFacadeAdapter {
      * @return 降级记录；组织模块可用时为空列表
      */
     public List<Degradation> degradations() {
-        if (available()) {
-            return List.of();
-        }
-        return List.of(Degradation.of(
-                DEPENDENCY,
-                IMPACT_UNAVAILABLE,
-                "组织模块当前不可用，负责人姓名与创建者姓名暂时无法解析"));
+        List<Degradation> declared = available()
+                ? List.of()
+                : List.of(Degradation.of(
+                        DEPENDENCY,
+                        IMPACT_UNAVAILABLE,
+                        "组织模块当前不可用，负责人姓名与创建者姓名暂时无法解析"));
+        // 合并运行期调用失败：门面在但某次读抛了数据访问异常时，读路径降级为空，
+        // 只按 Bean 判断会让前端看到「#<员工id>」却不知道为什么。
+        return DegradationCollector.merge(declared);
     }
 
     /**
@@ -121,7 +136,18 @@ public class OrganizationFacadeAdapter {
      */
     public Optional<EmployeeSnapshot> requireEmployee(long tenantId, long employeeId) {
         requireAvailable();
-        return facade().findEmployee(tenantId, employeeId);
+        try {
+            return facade().findEmployee(tenantId, employeeId);
+        } catch (DataAccessException failure) {
+            // 契约 01 §4.5.4 / 04 §1.7.2：写路径调用失败 → 503。
+            // 只有「抛出」才算失败：员工不存在时门面返回空 Optional，那是 400，
+            // 由调用方翻译成「员工不存在」，不能在这里变成「服务不可用」。
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_ORGANIZATION_UNAVAILABLE,
+                    "查询员工失败（租户 " + tenantId + "，员工 " + employeeId + "），"
+                            + "无法校验负责人，已拒绝该写操作",
+                    failure);
+        }
     }
 
     /**
@@ -166,7 +192,17 @@ public class OrganizationFacadeAdapter {
             log.warn("组织模块不可用，员工 {} 的姓名无法解析（租户 {}）", employeeId, tenantId);
             return Optional.empty();
         }
-        return facade.findEmployee(tenantId, employeeId);
+        try {
+            return facade.findEmployee(tenantId, employeeId);
+        } catch (DataAccessException failure) {
+            // 读路径降级：姓名解析不出来时显示 #<员工id>，不让详情整页 500。
+            log.warn("查询员工失败，降级显示 #{}（租户 {}）", employeeId, tenantId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_EMPLOYEE_READ_FAILED,
+                    "组织模块本次查询员工失败，员工姓名暂时无法解析（显示为 #<员工id>）"));
+            return Optional.empty();
+        }
     }
 
     /**
@@ -188,7 +224,41 @@ public class OrganizationFacadeAdapter {
             log.warn("组织模块不可用，账号 {} 对应的员工无法解析（租户 {}）", userId, tenantId);
             return Optional.empty();
         }
-        return facade.findEmployeeByUserId(tenantId, userId);
+        try {
+            return facade.findEmployeeByUserId(tenantId, userId);
+        } catch (DataAccessException failure) {
+            log.warn("按账号查询员工失败，降级为空（租户 {}，账号 {}）", tenantId, userId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_EMPLOYEE_READ_FAILED,
+                    "组织模块本次查询员工失败，员工姓名暂时无法解析（显示为 #<员工id>）"));
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * 按账号查员工（<strong>写路径用</strong>，用于自定义字段的 {@code user} 引用校验）。
+     *
+     * <p>与 {@link #findEmployeeByUserIdQuietly} 的区别只有失败方向：
+     * 校验「引用的用户是否存在」时，拿不到答案<strong>必须拒绝写入</strong>（503），
+     * 不能降级成「查不到」——那会把「组织模块挂了」报成 400「用户不存在」。
+     *
+     * @param tenantId 租户标识
+     * @param userId   账号标识
+     * @return 员工快照，不存在时为空
+     * @throws NexoraException 组织模块不可用（503）
+     */
+    public Optional<EmployeeSnapshot> requireEmployeeByUserId(long tenantId, String userId) {
+        requireAvailable();
+        try {
+            return facade().findEmployeeByUserId(tenantId, userId);
+        } catch (DataAccessException failure) {
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_ORGANIZATION_UNAVAILABLE,
+                    "按账号查询员工失败（租户 " + tenantId + "，账号 " + userId + "），"
+                            + "无法校验自定义字段引用，已拒绝该写操作",
+                    failure);
+        }
     }
 
     /**
@@ -202,7 +272,17 @@ public class OrganizationFacadeAdapter {
     public Optional<DepartmentSnapshot> requireDepartment(
             long tenantId, long departmentId) {
         requireAvailable();
-        return facade().findDepartment(tenantId, departmentId);
+        try {
+            return facade().findDepartment(tenantId, departmentId);
+        } catch (DataAccessException failure) {
+            // 写路径（自定义字段的 department 引用校验）：调用失败 → 503，
+            // 不能退化成「部门不存在」的 400，那会让用户去改一个正确的输入。
+            throw new NexoraException(
+                    RequirementErrorCode.REQUIREMENT_ORGANIZATION_UNAVAILABLE,
+                    "查询部门失败（租户 " + tenantId + "，部门 " + departmentId + "），"
+                            + "无法校验引用，已拒绝该写操作",
+                    failure);
+        }
     }
 
     /**
