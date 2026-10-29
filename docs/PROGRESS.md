@@ -7810,3 +7810,108 @@ linkPolicy.requireLinkable(task.projectId(), refs);                            /
 - M09 的详情类端点是否补 `degradations`（需逐端点对照契约）。
 - M09 §1.7.1（M02 故障 → 写授权 403）待拍板（方案 A/B/C，见契约）。
 - 前端构建、浏览器联调。
+
+### 九十八、M06→M02 与 M11→M06 两个适配器补齐（2026-10-29）
+
+#### 现象（上轮「未做」第 1 条的最后两个）
+
+| 适配器 | 此前的形态 | 后果 |
+|---|---|---|
+| `Nexora_Project/infrastructure/OrganizationFacadeAdapter` | 只判 Bean 是否存在，**零 `DataAccessException` 捕获** | 运行期故障 → **500** |
+| `Nexora_Resource/infrastructure/ProjectFacadeAdapter` | 同上 | 运行期故障 → **500** |
+
+可达性核实：M02 的 `OrganizationQueryFacadeImpl` 只是
+`repository.findByTenantAndId(...).map(...)`；M06 的
+`ProjectQueryFacadeImpl` / `ProjectVisibilityFacadeImpl` 只在
+`IllegalArgumentException` 上翻译——**两者都不捕获数据访问异常**，
+读库失败原样抛给调用方。因此「门面在、调用失败」是**可达**的。
+
+#### 缺陷一：M06 的写路径降级会变成「看起来合理的 4xx」
+
+M06 是三处 M02 适配器里**唯一同时有读写两条路径**的（M07/M08/M09 的已在第 95–97 轮修完）：
+
+```java
+requireOrganization(...)   // 降级为空 → PROJECT_ORGANIZATION_NOT_FOUND（404「归属企业不存在」）
+requireEmployee(...)       // 降级为空 → PROJECT_MEMBER_EMPLOYEE_NOT_FOUND（404「员工不存在」）
+requireActiveEmployee(...) // 降级为 false → PROJECT_MEMBER_EMPLOYEE_INACTIVE（409「已离职或已禁用」）
+```
+
+三个都是「看起来合理的 4xx」——**比 500 更难排查**，因为用户和排查者
+都会相信错误码给出的方向。判据与第 96 轮完全一致：**判定入口不能降级**。
+
+#### 缺陷二：M11 的 `confirmLink` 从**读路径**里捞目标项目
+
+比 M06 更隐蔽的一处。`ResourceQueryService#confirmLink`：
+
+```java
+List<ProjectBrief> candidates = assembler.candidates();   // ← 读路径
+ProjectBrief target = candidates.stream()
+        .filter(project -> project.id() == projectId)
+        .findFirst()
+        .orElseThrow(() -> new NexoraException(
+                ResourceErrorCode.RESOURCE_PROJECT_NOT_FOUND, ...));   // → 400
+```
+
+`candidates()` 会调 M06 的 `visibleProjects`。修好适配器后它**降级为空列表**，
+于是「项目模块挂了」被翻成 **400「关联的目标项目不存在」**——
+用户会去核对一个本来正确的项目 id，或怀疑自己没有权限。
+
+#### 改动
+
+| 文件 | 改动 |
+|---|---|
+| `Nexora_Project/.../OrganizationFacadeAdapter` | 新增 `IMPACT_ORGANIZATION_READ_FAILED`；`degradations()` 改 `merge(DEPENDENCY, declared)`；新增 `callStrict`（只捕 `DataAccessException` → 503 保 `cause`）；三个 `require*` 走它；五个 `find*Quietly` 捕获 → 空 + 降级 |
+| `Nexora_Project/.../OrganizationFacadeAdapterErrorTranslationTest`（新，19 条） | 写 503 保 cause（企业 / 员工 / 在职状态各一条）、写失败**不**记降级（反向）、不存在仍 404 / 不在职仍 409（反向）、五个读路径降级、同名失败只记一条、查不到**不算**降级、门面缺席读写分向、装配期与运行期并存、**不夹带别的依赖**、空账号短路、编程错误不翻译、正常返回不包装 |
+| `Nexora_Resource/.../ProjectFacadeAdapter` | 新增 `requireVisibleProject`（写判定，`callStrict` → 503 保 cause）；`visibleProjects` / `projectsByIds` 捕获 → 空 + WARN；抽出 `doVisibleProjects` 保持原逻辑 |
+| `Nexora_Resource/domain/ResourceErrorCode` | **新增** `RESOURCE_DEPENDENCY_UNAVAILABLE`（503） |
+| `Nexora_Resource/.../ResourceViewAssembler` | 新增 `requireVisibleProject` 委托（把快照映射成 `ProjectBrief`） |
+| `Nexora_Resource/.../ResourceQueryService#confirmLink` | 目标项目校验从读路径 `candidates()` 改为写路径 `requireVisibleProject` |
+| `Nexora_Resource/.../ProjectFacadeAdapterErrorTranslationTest`（新，11 条） | 写 503 保 cause（可见性查询 / unrestricted 查详情两条分支各一）、不可见返回空（有效业务答案、不白跑 findById）、可见且存在返回快照、无用户短路、两条读路径降级、确实没有可见项目不算降级、unrestricted 走 `findAllByTenant`（空 id 集不能走 `findAllByIds`）、编程错误不翻译 |
+| `Nexora_Resource/.../ResourceApplicationLinkedEventPublishTest` | 桩跟随新路径（补 `requireVisibleProject` 与 `currentUserId`）；**新增 1 条**「候选集为空也能确认」 |
+
+> **M11 为什么读路径不给 `degradations`**：本模块的读接口在契约里
+> **没有**该字段，前端 `api.ts` 也明确写「一个都不带」，设计 §2.10 规定的表现是
+> 「项目名显示 `#12`」。补降级提示属**契约变更**（前端要加渲染位），本轮不做。
+> 因此读路径只记 WARN 日志——这与 M06/M07/M08/M09（读接口有该字段）**不同，
+> 是契约差异而非遗漏**。
+
+#### 验证
+
+- M06 `clean install`：**157 条 / 0 失败 / 0 错误 / 0 跳过**（138 + 19）。
+- M11 `clean install`：**164 条 / 0 失败 / 0 错误 / 0 跳过**（153 + 11 + 1 新用例）。
+- 集成组：**889 条 / 0 失败 / 0 错误 / 0 跳过**（3 分 43 秒），与上轮同口径。
+
+变异（每次单独跑、恢复后确认 `git diff` 无残留）：
+
+| 变异 | 结果 |
+|---|---|
+| M06 `callStrict` 去掉 catch（复刻缺陷机制） | **4 红** |
+| M06 读路径绕过 catch | **1 红** |
+| M06 `merge(null, declared)`（去掉 dependency 过滤） | **1 红** |
+| M11 `callStrict` 去掉 catch | **2 红** |
+| M11 读路径绕过 catch | **1 红** |
+| M11 `confirmLink` 退回读路径 `candidates()` | **0 红 → 补用例后 1 红** |
+
+> ⚠️ **记一次真实的假绿**：M11 那个变异第一次跑是 **BUILD SUCCESS**。
+> 原因：测试给 `candidates()` **和** `requireVisibleProject` 都做了桩，
+> 两条路径都能拿到目标项目，退回读路径时用例照样通过。
+> 补的用例把**读路径候选集桩成空列表**——只有写路径能成功，
+> 于是退回读路径立刻报 400。**桩不能同时满足两条候选路径，否则测不出走的是哪条。**
+
+#### 「7 个适配器」清零
+
+第 94 轮登记的「7 个适配器仍零 `DataAccessException` 捕获」到本轮**全部修完**：
+
+| 轮次 | 适配器 |
+|---|---|
+| 95 | M08→M02 |
+| 96 | M08→M07 |
+| 97 | M09→M02 / M09→M07 / M09→M08 |
+| 98 | **M06→M02 / M11→M06** |
+
+#### 未做（下一轮）
+
+- M09 的详情类端点是否补 `degradations`（需逐端点对照契约）。
+- M09 §1.7.1（M02 故障 → 写授权 403）待拍板（方案 A/B/C，见契约）。
+- M11 读接口是否补 `degradations`（**契约变更**，需先拍板）。
+- 前端构建、浏览器联调。

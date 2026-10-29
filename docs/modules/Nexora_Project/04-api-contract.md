@@ -141,14 +141,39 @@
 | **只有「读」才有降级成功响应** | 「写」在依赖不可用时一律**失败**（`PROJECT_ORGANIZATION_UNAVAILABLE`），因为写需要真实校验（企业存在、员工在职），拿不到就不能放行 |
 | 前端必须展示降级提示 | 静默降级会让「组织模块挂了」表现为「企业名都是数字」，而没人知道为什么（`01-module-design.md` §4.6.3） |
 
-> **⚠️ 实现修正（2026-09-20 核对）**：`degradations` **当前未实现**——
-> Core 的 `PageResult` 没有承载该字段的位置，M06 的实现只做**日志降级**，
-> 响应里不返回该数组，`organizationName` 为 `null` 时前端无从区分
-> 「企业没填名」与「组织模块挂了」。
->
-> **这削弱了本节的设计意图**（「前端必须展示降级提示」），
-> 是**已知缺口**而非有意取舍。要补需要先给 `PageResult` 或响应体加承载位，
-> 属跨模块（Core）改动，记为待办。
+> **✅ 实现已补齐（2026-10-29 核对，更正本条旧说法）**：
+> 原文说「`degradations` 当前未实现、只做日志降级」——**已不成立**。
+> 实际实现是 `Result.success(data, degradations)` 的**响应级**承载
+> （`ProjectController` 三处 + `ProjectMemberController` 一处），
+> 不依赖 `PageResult` 加字段。因此本节的设计意图（「前端必须展示降级提示」）
+> **已经在兑现**，不再是缺口。
+
+#### 1.6.1 M02 适配器的实现补齐表（2026-10-29，第九十八轮）
+
+**「不可用」有两种**，此前只处理了第一种：门面 Bean **缺失**（装配期），
+以及门面存在但**调用抛 `DataAccessException`**（运行期）。
+M02 的 `OrganizationQueryFacadeImpl` 只是
+`repository.findByTenantAndId(...).map(...)`，**不做异常翻译** ⇒ 第二种**可达**。
+此前它一路冒到 `GlobalExceptionHandler` 的兜底分支变成 **500**。
+
+| 方法 | 调用失败时 | 降级 `impact` |
+|---|---|---|
+| `requireOrganization` / `requireEmployee` / `requireActiveEmployee` | 抛 **503**（`PROJECT_ORGANIZATION_UNAVAILABLE`）并**保留 `cause`** | 不记录（写请求整体失败，响应无 `data`） |
+| `findOrganizationQuietly` / `findEmployeeQuietly` / `findEmployeeByUserIdQuietly` / `findDepartmentQuietly` | 空 `Optional` | `ORGANIZATION_READ_FAILED` |
+| `listDepartmentsQuietly` | 空列表 | `ORGANIZATION_READ_FAILED` |
+| `degradations()` | 装配期那条 `ORGANIZATION_NAME_UNAVAILABLE` + 运行期 `ORGANIZATION_READ_FAILED` | — |
+
+**写路径为什么不能降级**（三个都是「看起来合理的 4xx」）：
+
+| 方法 | 降级后的后果 |
+|---|---|
+| `requireOrganization` | 空 → `PROJECT_ORGANIZATION_NOT_FOUND`（**404**），用户会去核对一个本来正确的企业 id |
+| `requireEmployee` | 空 → `PROJECT_MEMBER_EMPLOYEE_NOT_FOUND`（**404**） |
+| `requireActiveEmployee` | `false` → `PROJECT_MEMBER_EMPLOYEE_INACTIVE`（**409**「已离职或已禁用」），排查者会去查一个状态正常的员工 |
+
+与 M08 的 `isTaskWritable`、M09 的 `isRequirementWritable` 是同一条判据：
+**判定入口不能降级**。`degradations()` 用 `merge(DEPENDENCY, declared)`，
+只合并本适配器的记录（否则上层逐适配器拼接时一条降级会报 N 次）。
 
 ---
 

@@ -478,12 +478,41 @@ echo "== images ==";     docker images --no-trunc --format '{{json .}}'; echo "r
 | `RESOURCE_VERSION_CONFLICT` | 409 | 乐观锁（`data` 带 `{version}`） |
 | `RESOURCE_PROJECT_NOT_FOUND` | 400 | 关联的目标项目不存在 |
 | `RESOURCE_SERVER_NOT_FOUND` | 404 | 服务器不存在（由 M10 的门面给出） |
+| `RESOURCE_DEPENDENCY_UNAVAILABLE` | 503 | **依赖模块运行期故障**（2026-10-29 新增，见 §5.2） |
 | `CONFIRMATION_REQUIRED` | 428 | **平台统一码**（`Nexora_Core.ErrorCode`） |
 
 > ⚠️ **最后一行用平台的 `CONFIRMATION_REQUIRED`，不新造 `RESOURCE_` 前缀的版本** ——
 > M10 在这一处**踩过**（我新造了 `SERVER_CONFIRMATION_REQUIRED`，
 > 而平台早有 `CONFIRMATION_REQUIRED`）。**同一个 428 两个 `code` 会让前端写两套分支。**
 > **判据：平台已有同义 code → 复用；没有 → 模块自建。**
+
+### 5.2 M06 适配器的运行期故障处理（2026-10-29，第九十八轮）
+
+**「不可用」有两种**：门面 Bean **缺失**（装配期），以及门面存在但
+**调用抛 `DataAccessException`**（运行期）。M06 的
+`ProjectQueryFacadeImpl` / `ProjectVisibilityFacadeImpl` **不做异常翻译** ⇒
+后者**可达**。此前本模块的 `ProjectFacadeAdapter` **零捕获**，
+于是它一路冒到 `GlobalExceptionHandler` 的兜底分支变成 **500**。
+
+| 用途 | 方法 | 失败时 |
+|---|---|---|
+| **读**：列表页建议候选 | `visibleProjects` | 空列表 + WARN 日志 |
+| **读**：已确认关联的项目名 | `projectsByIds` | 空列表 + WARN 日志（界面显示 `#12`） |
+| **写判定**：确认关联前校验目标项目 | `requireVisibleProject` | **503** `RESOURCE_DEPENDENCY_UNAVAILABLE`，保留 `cause` |
+
+**为什么写判定必须 503**：`confirmLink` 原本从 `candidates()`（**读路径**）里
+捞目标项目。读路径在查询失败时降级为空列表 ⇒「项目模块挂了」被翻成
+`RESOURCE_PROJECT_NOT_FOUND`（**400**「关联的目标项目不存在」），
+用户会去核对一个本来正确的项目 id，或怀疑自己没有权限。
+这与 M08 的 `isTaskWritable`、M09 的 `isRequirementWritable` 是同一条：
+**判定入口不能降级**。
+
+**为什么读路径不返回 `degradations`**：本模块的读接口在契约里
+**没有**该字段（前端 `api.ts` 亦声明「一个都不带」），设计 §2.10 规定的表现是
+「项目名显示 `#12`」。补降级提示属**契约变更**（前端要加渲染位），未做。
+
+**降级方向不越权**：读降级返回**空**候选集（「不给建议」），
+绝不放宽为「全部项目」——否则会建议一个用户打不开的项目。
 
 ---
 
