@@ -7764,3 +7764,49 @@ linkPolicy.requireLinkable(task.projectId(), refs);                            /
   M06→M02、M09→M02、M09→M07、M09→M08、`Nexora_Resource`→M06。
 - M09 的详情类端点是否补 `degradations`（需逐端点对照契约）。
 - 前端构建、浏览器联调。
+
+### 九十七、M09 的 M02 / M07 / M08 适配器补齐调用失败翻译（2026-10-29）
+
+#### 现象（上轮「未做」5 个中的 3 个）
+
+`Nexora_TestCase/infrastructure` 的 `OrganizationFacadeAdapter`（M02）、
+`RequirementFacadeAdapter`（M07）、`TaskFacadeAdapter`（M08）此前**零
+`DataAccessException` 捕获**。可达性核实：三个上游门面 Impl 均不做数据访问
+异常翻译，读库失败原样抛出 ⇒ 运行期 **500**。§1.7.2（M06 适配器，第 93 轮）
+已定下同型判据，本轮按同一组判据补齐。
+
+#### 改动
+
+| 文件 | 改动 |
+|---|---|
+| `OrganizationFacadeAdapter` | `findEmployeeByUserIdQuietly` 捕获 → 空 + `EMPLOYEE_READ_FAILED`；`degradations()` 改 `merge(DEPENDENCY, declared)`；删全仓零调用的 `findEmployeeQuietly` |
+| `RequirementFacadeAdapter` | `findQuietly` 捕获 → 空 + `REQUIREMENT_READ_FAILED`；`requireLinkable`（快照 + `isRequirementWritable`）走 `callStrict` → 503 保 `cause`；删全仓零调用的 `titles()` / `isWritable()` |
+| `TaskFacadeAdapter` | `findQuietly` 捕获 → 空 + `TASK_READ_FAILED`；`requireLinkable`（`findById` + `isTaskWritable`）走 `callStrict` → 503 保 `cause` |
+| 三份 `*ErrorTranslationTest`（新，共 37 条） | 读降级、正常「不存在」不算降级、写 503 保 cause、404/409 有效结果不被吞、门面缺席、装配期与运行期合并、过滤其他 dependency、编程异常不翻译 |
+
+**关键判据（与第 96 轮一致）**：`isRequirementWritable` / `isTaskWritable` 的
+返回值会被塞进「只读」位，失败返 `false` 会报 409「只读」——判定入口必须
+503 不能降级；桩必须用 `DataAccessResourceFailureException` + 断言具体 503。
+
+**§1.7.1 保持不变**：`TestCaseAccessGuard#roleOf` 经 M02 解析失败仍是
+降级记录 + 最终 403（角色退化为 `NONE`）。改成 503 是契约变更（需新增面向
+用户的错误码），已登记待拍板，本轮未动。
+
+#### 验证
+
+- M09 `clean install`：**156 条 / 0 失败 / 0 错误 / 0 跳过**（此前 119 + 新增 37）。
+- 集成组：**889 条 / 0 失败 / 0 错误 / 0 跳过**（约 3 分 51 秒；本轮首次跑因
+  Docker Desktop 未启动、PG 5432 拒连而全量报错，拉起 bigdata-major 后复跑通过）。
+
+变异（撤分支 → 红 → 恢复绿，复刻缺陷机制而非语法表面）：
+
+- 撤 `isRequirementWritable` / `isTaskWritable` 的 `callStrict`（改返 `false`）→ 各红
+- 撤读路径捕获 → 红
+- `merge` 去掉 dependency 过滤 → 红
+
+#### 未做（下一轮）
+
+- 剩余 **3 个适配器**仍零 `DataAccessException` 捕获：M06→M02、`Nexora_Resource`→M06。
+- M09 的详情类端点是否补 `degradations`（需逐端点对照契约）。
+- M09 §1.7.1（M02 故障 → 写授权 403）待拍板（方案 A/B/C，见契约）。
+- 前端构建、浏览器联调。

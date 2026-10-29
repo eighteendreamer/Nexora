@@ -230,6 +230,33 @@ M06 的 `ProjectQueryFacadeImpl` / `ProjectVisibilityFacadeImpl` **不做**异�
 404「用例不存在或无权访问」）；读不到 ≠ 确实没有（`findLabelsQuietly` 返回
 `Optional`），而写路径必须用严格版本 `requireLabelsOf`。
 
+#### 1.7.3 M02 / M07 / M08 适配器的实现补齐表（2026-10-29，第九十七轮）
+
+§1.7.2 只补了 M06 适配器。M02 / M07 / M08 三个适配器此前同样**零
+`DataAccessException` 捕获**——可达性核实：M02 / M07 / M08 的门面 Impl
+都不做数据访问异常翻译，读库失败原样抛给调用方 ⇒ **500**。
+
+| 适配器 | 调用失败时 | 降级 `impact` |
+|---|---|---|
+| `OrganizationFacadeAdapter`（M02） | `findEmployeeByUserIdQuietly` 捕获 → 空 `Optional` | `EMPLOYEE_READ_FAILED` |
+| `RequirementFacadeAdapter`（M07） | `findQuietly` 捕获 → 空 | `REQUIREMENT_READ_FAILED` |
+| `RequirementFacadeAdapter`（M07） | `requireLinkable`（快照 + `isRequirementWritable`）走 `callStrict` → 503 保 `cause` | 不记录（写请求整体失败） |
+| `TaskFacadeAdapter`（M08） | `findQuietly` 捕获 → 空 | `TASK_READ_FAILED` |
+| `TaskFacadeAdapter`（M08） | `requireLinkable`（`findById` + `isTaskWritable`）走 `callStrict` → 503 保 `cause` | 不记录（写请求整体失败） |
+
+判据与 §1.7.2 一致：**判定入口不能降级**——`isRequirementWritable` /
+`isTaskWritable` 的返回值会被 `TestCaseLinkPolicy` 塞进「只读」位，失败返回
+`false` 会报 409「需求 / 任务只读」，让用户去找负责人解锁而真相是模块挂了。
+`degradations()` 一律用 `merge(DEPENDENCY, declared)` 只合并自身依赖的记录。
+
+**§1.7.1 不变**：`TestCaseAccessGuard#roleOf` 经 M02 解析角色失败仍走
+`EMPLOYEE_READ_FAILED` 降级 + 最终 403，未改成 503——那是契约变更，仍待拍板。
+
+新增单元测试三份（`OrganizationFacadeAdapterErrorTranslationTest` /
+`RequirementFacadeAdapterErrorTranslationTest` / `TaskFacadeAdapterErrorTranslationTest`），
+桩一律用 `DataAccessResourceFailureException`（适配器只捕 `DataAccessException`，
+桩 `NexoraException` 会绕过 catch 走全局处理器——M07 第 96 轮 180 号假绿同型）。
+
 ### 1.8 二次确认
 
 **六个高危动作**（`01-module-design.md` §10.2）要求请求体带 `confirmed: true`：
