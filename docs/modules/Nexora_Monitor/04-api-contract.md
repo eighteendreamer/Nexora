@@ -320,14 +320,12 @@ POST /api/v1/monitor/alerts/99/ack
 | Network（**标签**） | 2（`kind` = `NETWORK_*`） | ⚠️ 不新增页面（`00-scope` §1.5） |
 | Traffic（**标签**） | 2（`kind` = `NETWORK_*` / `TCP_CONNECTIONS`） | ⚠️ §42 的展示档位挂在**这里** |
 | Applications | 5–9 | 探测项 + 记录 |
-| **Containers** | **15**（§2.6） | ✅ 来源已定（cAdvisor，D5）；**后端已就绪**，⚠️ **前端页面待做**（`00-scope` §9.5） |
+| **Containers** | **15**（§2.6） | ✅ 来源已定（cAdvisor，D5）；后端与 `/monitor/containers` 页面均已交付（`00-scope` §9.5） |
 | Alerts | 10–12 | |
 | Rules | 13–14 | |
 
 ---
 
-## 六、下一步
+## 六、后续限制
 
-1. ⚠️ **前端 `/monitor/containers` 页面**（后端已就绪 —— `00-scope` §9.5 第 1 条）；
-2. ⚠️ 容器监控的其余登记项（housekeeping 调大时的速率偏差 / 每服务器端口 / 与 M11 清单合并）——
-   逐条见 `00-scope` §9.5。
+容器页面 `/monitor/containers` 已交付。仍未解决的容器监控限制为：housekeeping 调大时的速率偏差、每服务器独立端口，以及与 M11 容器清单合并；逐条见 `00-scope` §9.5。

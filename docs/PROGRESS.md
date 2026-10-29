@@ -2212,11 +2212,17 @@ M03 / M06 / M07 / M08 的契约**逐字写 201**（多数约定）→ 已补 `@R
 - ⚠️ **仍未做**（`00-scope` §9.5）：housekeeping 调大时的速率偏差 / 每服务器端口（需 M10 加字段）/
   与 M11 清单合并（需 M11 加 `api` 包）。
 
-#### 十、未完成事项（如实登记）
+#### 十、2026-10-29 续：容器页 Vitest 回归与契约状态校正
 
-- ⚠️ **M12 前端的其余页面级测试仍缺**（本模块测试从本轮起有 `module` / `display` 两处；
-  `09-test-plan` §七 的 496–515 大多由 **e2e 脚本**覆盖，未全部落成 vitest —— 如实登记）；
-  页面必须处理「两种空」与 `null` 速率（不许补 0）；其余登记项见 `00-scope` §9.5；
+- ✅ **新增两个前端测试文件、8 项用例**：`ContainersPage.test.tsx` 的 6 项覆盖真实空列表与 cAdvisor 降级空态、impact 过滤、CPU 单核口径及 250% 展示、速率 `null` 与 `0`、服务器切换；`use-monitor.test.tsx` 的 2 项验证按 `serverId` 隔离查询和 `null` 时禁用请求。
+- ✅ 组件测试仅 mock Select 交互，避免 jsdom 缺少 `scrollIntoView`；页面表格与降级提示仍由真实组件渲染。
+- ✅ 验证：聚焦 Vitest 2 个文件 / 8 项全绿；`typecheck` 通过；全前端 `format:check` 通过；`lint` 0 错误、3 条既有 Fast Refresh 警告（`badge.tsx`、`button.tsx`、`tabs.tsx`）。
+- ✅ `docs/modules/Nexora_Monitor/04-api-contract.md` 已将容器页面从过期的「前端待做」更新为已交付，保留 housekeeping 速率偏差、每服务器端口、与 M11 清单合并三项限制。
+- 本轮未重跑浏览器联调 / E2E 或后端测试，也未启动 Vite、浏览器/CDP 或后端服务。
+
+#### 十一、未完成事项（如实登记）
+
+- ⚠️ **M12 其他页面级 Vitest 覆盖仍不完整**（容器页关键行为已于 2026-10-29 补测；其余页面测试未全部落地）。测试计划中的列项或 E2E 脚本覆盖不等同于 Vitest 页面覆盖；其余登记项见 `00-scope` §9.5；
 - ⚠️⚠️ **新发现（2026-10-12，属 <u>M10</u>）**：**M10 的 raw 样本清理从未被调用** ——
   `ServerMetricSampleRepository.deleteOlderThan`（含 `ServerCommandLogRepository` 的同名方法）
   **没有任何生产调用方**（全仓逐处核对）→ raw「7 天保留」**实际未运行**。
