@@ -1,6 +1,7 @@
 package com.nexora.testcase.application;
 
 import com.nexora.core.common.pagination.PageSlice;
+import com.nexora.core.common.response.Degradation;
 import com.nexora.testcase.application.query.TestCaseSummaryView;
 import com.nexora.testcase.domain.model.TestCase;
 import com.nexora.testcase.domain.model.TestCaseStatus;
@@ -10,6 +11,7 @@ import com.nexora.testcase.domain.repository.TestCaseRepository;
 import com.nexora.testcase.domain.repository.TestProjectRepository;
 import com.nexora.testcase.domain.repository.TestSuiteRepository;
 import com.nexora.testcase.infrastructure.SystemFacadeAdapter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +69,28 @@ public class TestCaseQueryService {
         this.testProjectRepository = testProjectRepository;
         this.testSuiteRepository = testSuiteRepository;
         this.systemAdapter = systemAdapter;
+    }
+
+    /**
+     * 本次读响应的降级记录（无降级时为空列表）。
+     *
+     * <p>用例摘要里的 {@code priorityLabel} 来自 M04（契约 §1.7 的展示层缺数据），
+     * 其余 {@code testProjectName} / {@code testSuiteName} 是**本模块自己的表**，
+     * 不跨模块、不会降级。
+     *
+     * <p>⚠️ <strong>必须单独合并 {@code systemAdapter}</strong>：
+     * {@link TestCaseAccessGuard#degradations()} 只汇总四个门面
+     * （project / organization / requirement / task），
+     * <strong>不含 M04</strong>——它不需要 M04 做任何判定。
+     * 若这里只转发 guard，优先级标签降级时响应里不会有任何提示，
+     * 用户看到的是「优先级显示成 {@code P1} 原始编码」却不知道为什么。
+     *
+     * @return 降级记录
+     */
+    public List<Degradation> degradations() {
+        List<Degradation> all = new ArrayList<>(guard.degradations());
+        all.addAll(systemAdapter.degradations());
+        return List.copyOf(all);
     }
 
     /**

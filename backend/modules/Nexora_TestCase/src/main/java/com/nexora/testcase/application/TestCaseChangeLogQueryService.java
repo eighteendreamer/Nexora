@@ -1,11 +1,13 @@
 package com.nexora.testcase.application;
 
 import com.nexora.core.common.pagination.PageSlice;
+import com.nexora.core.common.response.Degradation;
 import com.nexora.testcase.application.query.TestCaseChangeLogView;
 import com.nexora.testcase.domain.model.TestCase;
 import com.nexora.testcase.domain.model.TestCaseChangeLog;
 import com.nexora.testcase.domain.repository.TestCaseChangeLogRepository;
 import com.nexora.testcase.infrastructure.OrganizationFacadeAdapter;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +47,19 @@ public class TestCaseChangeLogQueryService {
         this.guard = guard;
         this.changeLogRepository = changeLogRepository;
         this.organizationAdapter = organizationAdapter;
+    }
+
+    /**
+     * 本次读响应的降级记录（无降级时为空列表）。
+     *
+     * <p>变更记录的 {@code operatorName} 来自 M02。组织模块不可用时该列为
+     * {@code null}——不把降级带出去，前端会把「组织模块挂了」显示成
+     * 「这个人没有名字」（契约 §1.7 第 1 行）。
+     *
+     * @return 降级记录
+     */
+    public List<Degradation> degradations() {
+        return guard.degradations();
     }
 
     /**

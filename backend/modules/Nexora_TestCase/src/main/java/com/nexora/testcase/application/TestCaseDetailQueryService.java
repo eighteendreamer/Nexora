@@ -1,5 +1,6 @@
 package com.nexora.testcase.application;
 
+import com.nexora.core.common.response.Degradation;
 import com.nexora.testcase.application.query.TestCaseAttachmentView;
 import com.nexora.testcase.application.query.TestCaseDetailView;
 import com.nexora.testcase.application.query.TestCaseLinkView;
@@ -128,6 +129,28 @@ public class TestCaseDetailQueryService {
      * @throws com.nexora.core.common.exception.NexoraException
      *         项目模块不可用（503）／用例不存在或不可见（404）
      */
+    /**
+     * 本次读响应的降级记录（无降级时为空列表）。
+     *
+     * <p>详情视图里有三类跨模块解析出来的名字：
+     * <ul>
+     *   <li>{@code requirementTitle} ← M07（契约 §1.7 第 4 行）</li>
+     *   <li>{@code taskTitle} ← M08（第 5 行）</li>
+     *   <li>{@code createdByName} / {@code updatedByName} ← M02（第 1 行）</li>
+     * </ul>
+     *
+     * <p>三者不可用时都降级为 {@code null}。缺了这一半，前端会把
+     * 「依赖模块挂了」读成「这条用例本来就没关联需求 / 这个人没填名字」——
+     * 用户会去核对一个本来正确的事实。
+     *
+     * <p>判定与文案的定义在适配器里（「同一规则只能有一个可信实现」），本方法只做转发。
+     *
+     * @return 降级记录
+     */
+    public List<Degradation> degradations() {
+        return guard.degradations();
+    }
+
     @Transactional(readOnly = true)
     public TestCaseDetailView detail(long testCaseId) {
         long tenantId = guard.tenantId();

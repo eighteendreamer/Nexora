@@ -2,12 +2,14 @@ package com.nexora.testcase.application;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
+import com.nexora.core.common.response.Degradation;
 import com.nexora.testcase.application.query.TestProjectView;
 import com.nexora.testcase.domain.model.TestProject;
 import com.nexora.testcase.domain.model.TestProjectStatus;
 import com.nexora.testcase.domain.repository.TestCaseRepository;
 import com.nexora.testcase.domain.repository.TestProjectRepository;
 import com.nexora.testcase.infrastructure.OrganizationFacadeAdapter;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +53,19 @@ public class TestProjectQueryService {
         this.testProjectRepository = testProjectRepository;
         this.testCaseRepository = testCaseRepository;
         this.organizationAdapter = organizationAdapter;
+    }
+
+    /**
+     * 本次读响应的降级记录（无降级时为空列表）。
+     *
+     * <p>测试项目视图里的 {@code createdByName} 来自 M02。组织模块不可用时该列为
+     * {@code null}——不把降级带出去，前端会把「组织模块挂了」显示成
+     * 「这个人没有名字」（契约 §1.7 第 1 行）。
+     *
+     * @return 降级记录
+     */
+    public List<Degradation> degradations() {
+        return guard.degradations();
     }
 
     /**

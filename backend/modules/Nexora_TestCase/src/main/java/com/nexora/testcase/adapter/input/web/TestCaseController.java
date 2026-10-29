@@ -105,7 +105,8 @@ public class TestCaseController {
                 keyword, pageNumber, pageSize);
         return Result.success(PageResult.of(
                 slice.items().stream().map(TestCaseSummaryResponse::from).toList(),
-                slice.pageNumber(), slice.pageSize(), slice.total()));
+                slice.pageNumber(), slice.pageSize(), slice.total()),
+                queryService.degradations());
     }
 
     /**
@@ -137,7 +138,8 @@ public class TestCaseController {
                 keyword, pageNumber, pageSize);
         return Result.success(PageResult.of(
                 slice.items().stream().map(TestCaseSummaryResponse::from).toList(),
-                slice.pageNumber(), slice.pageSize(), slice.total()));
+                slice.pageNumber(), slice.pageSize(), slice.total()),
+                queryService.degradations());
     }
 
     /**
@@ -169,7 +171,8 @@ public class TestCaseController {
                 keyword, pageNumber, pageSize);
         return Result.success(PageResult.of(
                 slice.items().stream().map(TestCaseSummaryResponse::from).toList(),
-                slice.pageNumber(), slice.pageSize(), slice.total()));
+                slice.pageNumber(), slice.pageSize(), slice.total()),
+                queryService.degradations());
     }
 
     /**
@@ -200,8 +203,12 @@ public class TestCaseController {
     @RequiresPermission("testcase:view")
     @GetMapping("/test-cases/{testCaseId}")
     public Result<TestCaseDetailResponse> detail(@PathVariable long testCaseId) {
+        // ⚠️ 带降级记录：详情里的 requirementTitle / taskTitle / createdByName
+        //    来自 M07 / M08 / M02。三者不可用时都降级为 null——不带这一半，
+        //    前端会把「依赖模块挂了」读成「本来就没关联需求 / 这个人没填名字」。
         return Result.success(
-                TestCaseDetailResponse.from(detailQueryService.detail(testCaseId)));
+                TestCaseDetailResponse.from(detailQueryService.detail(testCaseId)),
+                detailQueryService.degradations());
     }
 
     /**

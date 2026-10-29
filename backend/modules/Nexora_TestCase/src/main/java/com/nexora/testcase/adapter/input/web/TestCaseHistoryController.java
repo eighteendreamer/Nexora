@@ -69,9 +69,11 @@ public class TestCaseHistoryController {
             @RequestParam(defaultValue = "20") int pageSize) {
         PageSlice<com.nexora.testcase.application.query.TestCaseVersionView> slice =
                 versionQueryService.list(testCaseId, pageNumber, pageSize);
+        // ⚠️ 带降级记录：createdByName 来自 M02（契约 §1.7 第 1 行）
         return Result.success(PageResult.of(
                 slice.items().stream().map(TestCaseVersionResponse::from).toList(),
-                slice.pageNumber(), slice.pageSize(), slice.total()));
+                slice.pageNumber(), slice.pageSize(), slice.total()),
+                versionQueryService.degradations());
     }
 
     /**
@@ -87,8 +89,10 @@ public class TestCaseHistoryController {
     public Result<TestCaseVersionResponse.Detail> versionDetail(
             @PathVariable long testCaseId,
             @PathVariable int versionNo) {
+        // ⚠️ 带降级记录：createdByName 来自 M02
         return Result.success(TestCaseVersionResponse.Detail.from(
-                versionQueryService.detail(testCaseId, versionNo)));
+                versionQueryService.detail(testCaseId, versionNo)),
+                versionQueryService.degradations());
     }
 
     /**
@@ -108,8 +112,10 @@ public class TestCaseHistoryController {
             @RequestParam(defaultValue = "20") int pageSize) {
         PageSlice<com.nexora.testcase.application.query.TestCaseChangeLogView> slice =
                 changeLogQueryService.list(testCaseId, pageNumber, pageSize);
+        // ⚠️ 带降级记录：operatorName 来自 M02
         return Result.success(PageResult.of(
                 slice.items().stream().map(TestCaseChangeLogResponse::from).toList(),
-                slice.pageNumber(), slice.pageSize(), slice.total()));
+                slice.pageNumber(), slice.pageSize(), slice.total()),
+                changeLogQueryService.degradations());
     }
 }

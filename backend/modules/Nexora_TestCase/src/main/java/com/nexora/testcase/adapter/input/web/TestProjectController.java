@@ -88,11 +88,13 @@ public class TestProjectController {
             @RequestParam(defaultValue = "20") int pageSize) {
         PageSlice<TestProjectView> slice = queryService.list(
                 projectId, TestCaseWebSupport.testProjectStatusOf(status), pageNumber, pageSize);
+        // ⚠️ 带降级记录：createdByName 来自 M02（契约 §1.7 第 1 行）
         return Result.success(PageResult.of(
                 slice.items().stream().map(TestProjectResponse::from).toList(),
                 slice.pageNumber(),
                 slice.pageSize(),
-                slice.total()));
+                slice.total()),
+                queryService.degradations());
     }
 
     /**
@@ -124,7 +126,9 @@ public class TestProjectController {
     @RequiresPermission("testcase:view")
     @GetMapping("/test-projects/{testProjectId}")
     public Result<TestProjectResponse> detail(@PathVariable long testProjectId) {
-        return Result.success(TestProjectResponse.from(queryService.detail(testProjectId)));
+        // ⚠️ 带降级记录：createdByName 来自 M02
+        return Result.success(TestProjectResponse.from(queryService.detail(testProjectId)),
+                queryService.degradations());
     }
 
     /**
