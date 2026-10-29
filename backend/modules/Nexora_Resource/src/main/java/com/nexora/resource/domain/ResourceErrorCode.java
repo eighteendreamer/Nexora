@@ -89,7 +89,22 @@ public enum ResourceErrorCode implements NexoraError {
             "RESOURCE_PROJECT_NOT_FOUND", "关联的目标项目不存在", HttpStatus.BAD_REQUEST),
     /** 服务器不存在（由 M10 的门面给出，本模块透传）。 */
     RESOURCE_SERVER_NOT_FOUND(
-            "RESOURCE_SERVER_NOT_FOUND", "服务器不存在", HttpStatus.NOT_FOUND);
+            "RESOURCE_SERVER_NOT_FOUND", "服务器不存在", HttpStatus.NOT_FOUND),
+
+    /**
+     * 依赖模块不可用（运行期，<strong>503</strong>）。
+     *
+     * <p>只用于<strong>写路径的判定入口</strong>：确认关联前校验目标项目存在且可见。
+     * 若把这种失败降级成「候选集为空」，会报 {@code RESOURCE_PROJECT_NOT_FOUND}
+     * （<strong>400</strong>「关联的目标项目不存在」）——用户会去核对一个本来正确的
+     * 项目 id，而真相是项目模块读库失败。
+     *
+     * <p><strong>读路径不用它</strong>：读降级为「不显示项目名」（设计 §2.10 的
+     * {@code #12}），并带一条 {@code degradations} 记录。
+     */
+    RESOURCE_DEPENDENCY_UNAVAILABLE(
+            "RESOURCE_DEPENDENCY_UNAVAILABLE", "依赖模块不可用，暂时无法完成该操作",
+            HttpStatus.SERVICE_UNAVAILABLE);
 
     private final String code;
     private final String message;

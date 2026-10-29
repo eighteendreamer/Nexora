@@ -54,6 +54,9 @@ class ResourceApplicationLinkedEventPublishTest {
     private static final long APPLICATION_ID = 5L;
     private static final long PROJECT = 7L;
 
+    /** 当前登录用户标识（{@code confirmLink} 用它做可见性判定）。 */
+    private static final long USER = 100L;
+
     private ResourceAccessGuard guard;
     private ResourceWriteSupport writeSupport;
     private ResourceApplicationRepository applicationRepository;
@@ -73,11 +76,18 @@ class ResourceApplicationLinkedEventPublishTest {
 
         when(guard.tenantId()).thenReturn(TENANT);
         when(guard.operator()).thenReturn("zhangsan");
+        when(guard.currentUserId()).thenReturn(USER);
         when(guard.requireServer(SERVER)).thenReturn(new ServerSnapshot(
                 SERVER, TENANT, "prod-web-01", "10.0.0.1", 22, "deploy", "DEV", "ONLINE",
                 null, null, true));
         when(inventoryRepository.loadByServer(TENANT, SERVER)).thenReturn(ResourceInventory.EMPTY);
         when(assembler.candidates()).thenReturn(List.of(new ProjectBrief(PROJECT, "P7", "Dify 平台")));
+        // ⚠️ confirmLink 的目标项目校验走**写路径**（requireVisibleProject），
+        //    不走读路径 candidates() ——后者查询失败会降级为空列表，
+        //    会把「项目模块挂了」伪装成「目标项目不存在」（400）。
+        //    因此这里也要桩写路径，否则会走到 orElseThrow 报 400。
+        when(assembler.requireVisibleProject(TENANT, USER, PROJECT))
+                .thenReturn(java.util.Optional.of(new ProjectBrief(PROJECT, "P7", "Dify 平台")));
         when(assembler.applicationView(any(), any(int.class), any(), any(), any()))
                 .thenReturn(mock(ApplicationView.class));
 
@@ -146,6 +156,29 @@ class ResourceApplicationLinkedEventPublishTest {
                 .isInstanceOf(com.nexora.core.common.exception.NexoraException.class);
 
         verify(writeSupport, org.mockito.Mockito.never()).publish(any());
+    }
+
+    @Test
+    @DisplayName("⚠️⚠️ 确认关联走写路径校验：候选集为空也能确认（不是从 candidates 里捞）")
+    void 确认关联不依赖读路径候选集() {
+        ResourceApplication application = linked(null, 0L);
+        when(guard.requireApplication(APPLICATION_ID)).thenReturn(application);
+        when(applicationRepository.updateWithVersion(any())).thenAnswer(call ->
+                java.util.Optional.of(call.getArgument(0)));
+
+        // ⚠️ 关键：把**读路径**候选集桩成空列表。
+        //    candidates() 是读路径，项目模块查询失败时它就会降级成空列表——
+        //    若 confirmLink 还从它里面捞目标项目，这里就会报
+        //    RESOURCE_PROJECT_NOT_FOUND（400「目标项目不存在」），
+        //    而真相是项目模块挂了。写路径有自己的可见性判定，不受候选集影响。
+        when(assembler.candidates()).thenReturn(List.of());
+
+        service.confirmLink(APPLICATION_ID, PROJECT, 0L);
+
+        // 写路径被调用（证明校验确实走了 requireVisibleProject）
+        verify(assembler).requireVisibleProject(TENANT, USER, PROJECT);
+        // 且事件照常发出（操作成功）
+        assertThat(captureEvent().action()).isEqualTo("CONFIRMED");
     }
 
     /**

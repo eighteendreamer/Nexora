@@ -267,11 +267,12 @@ public class ResourceQueryService {
 
         writeSupport.requireVersion(version, application.version());
 
-        // ⚠️ 目标项目**必须存在且可见** —— 否则会存下一个用户打不开的关联
-        List<ProjectBrief> candidates = assembler.candidates();
-        ProjectBrief target = candidates.stream()
-                .filter(project -> project.id() == projectId)
-                .findFirst()
+        // ⚠️ 目标项目**必须存在且可见** —— 否则会存下一个用户打不开的关联。
+        //    ⚠️ 不能走 assembler.candidates()：那是读路径（项目模块查询失败时
+        //       降级为空列表），会让「项目模块挂了」被翻成 400「目标项目不存在」，
+        //       用户会去核对一个本来正确的 id。这里用写路径的严格校验，失败即 503。
+        ProjectBrief target = assembler
+                .requireVisibleProject(guard.tenantId(), guard.currentUserId(), projectId)
                 .orElseThrow(() -> new NexoraException(
                         ResourceErrorCode.RESOURCE_PROJECT_NOT_FOUND,
                         "关联的目标项目不存在或不可见：" + projectId));

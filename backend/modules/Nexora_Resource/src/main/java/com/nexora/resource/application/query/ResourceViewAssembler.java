@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
@@ -112,6 +113,30 @@ public class ResourceViewAssembler {
                 application.serverId(), serverName,
                 application.projectId(), projectName, application.confirmedAt(),
                 suggestion, containerCount, application.version());
+    }
+
+    /**
+     * 校验「目标项目存在且当前用户可见」（<strong>写路径</strong>，{@code confirmLink} 用）。
+     *
+     * <p><strong>为什么不能复用 {@link #candidates()}</strong>：那是<strong>读路径</strong>，
+     * 项目模块查询失败时降级为<strong>空列表</strong>。用它来判定会让
+     * 「项目模块挂了」被翻成 {@code RESOURCE_PROJECT_NOT_FOUND}（<strong>400</strong>
+     * 「关联的目标项目不存在」）——用户会去核对一个本来正确的项目 id，
+     * 或怀疑自己没有权限，而真相在另一个模块。
+     *
+     * <p>这与 M08 的 {@code isTaskWritable}、M09 的 {@code isRequirementWritable}
+     * 是同一条判据：<strong>判定入口不能降级</strong>。
+     *
+     * @param tenantId  租户标识
+     * @param userId    用户标识
+     * @param projectId 目标项目标识
+     * @return 项目简介；存在但不在可见范围内时为空
+     * @throws com.nexora.core.common.exception.NexoraException 项目模块调用失败（503）
+     */
+    public Optional<ProjectBrief> requireVisibleProject(long tenantId, long userId, long projectId) {
+        return projectFacade
+                .requireVisibleProject(tenantId, userId, projectId)
+                .map(project -> new ProjectBrief(project.id(), project.code(), project.name()));
     }
 
     /**
