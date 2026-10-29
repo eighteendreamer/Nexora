@@ -257,6 +257,44 @@ M06 的 `ProjectQueryFacadeImpl` / `ProjectVisibilityFacadeImpl` **不做**异�
 桩一律用 `DataAccessResourceFailureException`（适配器只捕 `DataAccessException`，
 桩 `NexoraException` 会绕过 catch 走全局处理器——M07 第 96 轮 180 号假绿同型）。
 
+#### 1.7.4 降级记录到响应的通道（2026-10-29，第九十九轮）
+
+**本节 §1.7 的表格此前只兑现了一半**：适配器确实记录了降级（§1.7.2 / §1.7.3），
+但 **web 层 35 处 `Result.success(...)` 没有一处传第二个参数** ——
+降级被记下来却**没有通道送到响应**。前端看到空值，仍无从区分
+「本来就没有」与「依赖挂了」。这与第 94 轮修的 M08 `TaskController#detail`
+是同一缺陷形态。
+
+| 端点 | 转发来源 | 对应 §1.7 行 |
+|---|---|---|
+| `GET /test-cases/{id}` | `TestCaseDetailQueryService#degradations` | 1 / 4 / 5（M02 / M07 / M08） |
+| `GET /test-cases/{id}/versions` | `TestCaseVersionQueryService#degradations` | 1（M02） |
+| `GET /test-cases/{id}/versions/{no}` | 同上 | 1（M02） |
+| `GET /test-cases/{id}/change-logs` | `TestCaseChangeLogQueryService#degradations` | 1（M02） |
+| `GET /projects/{id}/test-projects` | `TestProjectQueryService#degradations` | 1（M02） |
+| `GET /test-projects/{id}` | 同上 | 1（M02） |
+| `GET /testcases`、`/projects/{id}/testcases`、`/test-projects/{id}/test-cases` | `TestCaseQueryService#degradations` | 1 / 3（M02 / M04） |
+
+**⚠️ `TestCaseQueryService` 必须自己合并 M04**：
+`TestCaseAccessGuard#degradations()` 只汇总四个门面
+（project / organization / requirement / task），**不含 M04**——
+guard 不需要 M04 做任何判定。而用例摘要的 `priorityLabel` 来自 M04，
+若列表只转发 guard，优先级标签降级时响应里不会有任何提示，
+用户看到「优先级显示成 `P1` 原始编码」却不知道为什么。
+
+**⚠️ 哪些读端点不需要**（判据：视图里有没有跨模块解析出来的字段）：
+
+| 端点 | 为什么不需要 |
+|---|---|
+| `GET /test-cases/{id}/tags` | 只返回 `labelId` 列表，**不解析名称** |
+| `GET /test-cases/{id}/links` | 用例自己的外部链接表，**不跨模块** |
+| `GET /test-cases/{id}/attachments` | 同模块表 |
+| `GET /test-suites/**` | 套件树只用本模块的名称 |
+
+**⚠️ `degradations` 无降级时字段整个缺席**（`Result` 的既定契约），
+不是空数组。写断言时不能用 `JsonPath.read("$.degradations")` 直接读，
+`PathNotFoundException` 会被误读成失败。
+
 ### 1.8 二次确认
 
 **六个高危动作**（`01-module-design.md` §10.2）要求请求体带 `confirmed: true`：

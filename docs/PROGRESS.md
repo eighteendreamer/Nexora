@@ -7915,3 +7915,70 @@ ProjectBrief target = candidates.stream()
 - M09 §1.7.1（M02 故障 → 写授权 403）待拍板（方案 A/B/C，见契约）。
 - M11 读接口是否补 `degradations`（**契约变更**，需先拍板）。
 - 前端构建、浏览器联调。
+
+### 九十九、M09 降级记录补齐到响应（2026-10-29）
+
+#### 现象（前几轮一直挂着的「M09 详情端点是否补 `degradations`」）
+
+核对结论：**确实没有**。`Nexora_TestCase` 的 web 层有 **35 处 `Result.success(...)`**，
+**没有一处**传第二个参数。适配器里的降级记录（§1.7.2 / §1.7.3 两轮刚修完）被记下来了，
+却**没有通道送到响应**——前端看到空值，仍无从区分「本来就没有」与「依赖挂了」。
+
+这与第 94 轮修的 M08 `TaskController#detail` 是**同一缺陷形态**：
+「降级在适配器里被记录，却到不了响应」。
+
+#### 顺带抓到的真实缺口：`guard.degradations()` 不含 M04
+
+`TestCaseAccessGuard#degradations()` 只汇总四个门面
+（project / organization / requirement / task）——**没有 `systemAdapter`**。
+而用例摘要的 `priorityLabel` 来自 M04（`SystemFacadeAdapter.priorityLabels`）。
+
+因此「列表只转发 `guard.degradations()`」会让优先级标签降级**完全无声**：
+用户看到「优先级显示成 `P1` 原始编码」，而不知道是字典模块挂了。
+`TestCaseQueryService#degradations()` 必须**自己合并 M04**。
+
+#### 改动
+
+| 文件 | 改动 |
+|---|---|
+| `TestCaseQueryService` | 新增 `degradations()`：`guard.degradations()` + **`systemAdapter.degradations()`**（M04 只在列表用，guard 不含它） |
+| `TestCaseDetailQueryService` | 新增 `degradations()` 转发 guard |
+| `TestCaseVersionQueryService` / `TestCaseChangeLogQueryService` / `TestProjectQueryService` | 各自新增 `degradations()` 转发 guard |
+| `TestCaseController` | 详情 + 三个列表端点带降级（4 处） |
+| `TestCaseHistoryController` | 版本列表 / 版本详情 / 变更记录带降级（3 处） |
+| `TestProjectController` | 列表 / 详情带降级（2 处） |
+| `Nexora_App/.../TestCaseDegradationIntegrationTest`（新，8 条） | 详情三类名字各自降级（M02/M07/M08）、版本列表 / 变更记录 / 测试项目列表三个端点的通道、M04 优先级标签降级、无降级时字段缺席 |
+
+**刻意没加的端点**（判据：视图里有没有跨模块解析出来的字段）：
+`/tags`（只返回 labelId，不解析名称）、`/links`、`/attachments`（本模块表）、
+`/test-suites/**`（套件树只用本模块名称）。
+
+#### 测试过程中踩到的三个坑（都记在用例注释里）
+
+| 坑 | 表现 | 修法 |
+|---|---|---|
+| `degradations` 无降级时**字段整个缺席** | `JsonPath.read("$.degradations")` 抛 `PathNotFoundException`，被误读成断言失败 | 辅助方法捕获该异常返回空列表 |
+| 版本列表**空集合不解析姓名** | `list` 对 `slice.items()` 做 stream，空集合时 `employeeNameOfOperator` 根本不调，桩永不触发 | 先制造一条版本记录 |
+| 改**标题**不产生版本 | `VERSION_TRIGGERING_FIELDS` 只有 `steps` / `precondition` / `expectedResult` | 改「前置条件」而非标题 |
+
+> 第 2、3 条是 183「空集合提前返回」的同一个坑，
+> 而且**第 3 条在修第 2 条时又踩了一层**——以为「更新就会产生版本」，
+> 实际是「只有特定字段的更新才产生版本」。
+
+#### 验证
+
+- M09 `clean install`：**156 条 / 0 失败 / 0 错误 / 0 跳过**。
+- 集成组：**897 条 / 0 失败 / 0 错误 / 0 跳过**（3 分 19 秒），889 + 8。
+
+变异（每次单独跑、恢复后确认无残留）：
+
+| 变异 | 结果 |
+|---|---|
+| 详情端点去掉 `degradations` 参数 | **3 红** |
+| `TestCaseQueryService` 不合并 M04，只转发 guard | **1 红** |
+
+#### 未做（下一轮）
+
+- M09 §1.7.1（M02 故障 → 写授权 403）待拍板（方案 A/B/C）。
+- M11 读接口是否补 `degradations`（**契约变更**，需先拍板）。
+- 前端构建、浏览器联调。
