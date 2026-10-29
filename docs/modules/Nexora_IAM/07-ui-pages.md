@@ -114,9 +114,9 @@ frontend/src/modules/iam/
 - **基本信息**：编码（内置角色只读）、名称、作用域、描述
 - **权限点**：`PermissionTree`（按 `resource` 分组的多选树），**全量替换提交**；
   高危权限点用警示色标注
-- **菜单权限**：`MenuPermissionTree`，勾选该角色可见的菜单，**全量替换提交**。
-  树来自 M04 的 `GET /api/v1/system/menus/tree`（需 `system:menu:view`），
-  提交的是菜单**编码**（`menuCodes`）而不是标识——菜单重建不会打断已有配置
+- **菜单权限**：仅对同时拥有 `iam:role:manage` 与 `system:menu:view` 的用户显示该 Tab；`MenuPermissionTree` 用于勾选该角色可见的菜单，**全量替换提交**。
+  树来自 M04 的 `GET /api/v1/system/menus/tree`（需 `system:menu:view`），只有同时具备以上两项权限时才发起查询；
+  提交的是菜单**编码**（`menuCodes`）而不是标识——菜单重建不会打断已有配置。前端显隐不代替后端权限校验。
 - **继承**：父角色列表 + 添加 / 移除；候选父角色**排除自身与自身后代**
   （与 M02 部门树的防成环同理）
 

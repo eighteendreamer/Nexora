@@ -141,8 +141,8 @@ export const iamApi = {
    *
    * 菜单目录的权威来源是 M04 System，因此这里调的是 `/system/menus/tree` 而不是
    * `/iam/menus/tree`——IAM 只保留「谁能看见」，不再转发一份菜单目录。
-   * 该接口需要 `system:menu:view`：能配置角色菜单的角色（平台管理员 / 租户所有者）
-   * 都持有它。
+   * 该接口需要 `system:menu:view`。角色详情页仅在同时具备 `iam:role:manage` 与
+   * `system:menu:view` 时展示菜单配置并发起查询；后端仍独立校验权限。
    */
   menuTree: () => api.get<MenuNode[]>(`/system/menus/tree`),
 

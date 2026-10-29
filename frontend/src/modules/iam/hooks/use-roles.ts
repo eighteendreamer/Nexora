@@ -47,9 +47,13 @@ export function usePermissions(resource?: string) {
   });
 }
 
-/** 菜单树。 */
-export function useMenuTree() {
-  return useQuery({ queryKey: roleKeys.menuTree(), queryFn: () => iamApi.menuTree() });
+/** 菜单树。只有调用方确认具备所需权限时才允许查询。 */
+export function useMenuTree(enabled: boolean) {
+  return useQuery({
+    queryKey: roleKeys.menuTree(),
+    queryFn: () => iamApi.menuTree(),
+    enabled,
+  });
 }
 
 /** 创建角色。 */

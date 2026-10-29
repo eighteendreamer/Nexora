@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-09-18
+**最后更新**：2026-10-29
 
 > **需要项目方拍板的事项集中在 [`OPEN-DECISIONS.md`](OPEN-DECISIONS.md)**：
 > 含阻塞性的租户解析契约、Flyway 乱序迁移，以及各模块的功能缺口。
@@ -7982,3 +7982,23 @@ ProjectBrief target = candidates.stream()
 - M09 §1.7.1（M02 故障 → 写授权 403）待拍板（方案 A/B/C）。
 - M11 读接口是否补 `degradations`（**契约变更**，需先拍板）。
 - 前端构建、浏览器联调。
+
+### 一百、O-4 角色详情菜单权限区块门控（2026-10-29）
+
+#### 改动
+
+- `RoleDetailPage` 仅在当前用户同时拥有 `iam:role:manage` 与 `system:menu:view` 时显示「菜单权限」Tab、内容区，并允许请求 M04 菜单树。
+- `useMenuTree(enabled)` 将权限条件交给 TanStack Query 的 `enabled`，避免未授权时仍请求 `/system/menus/tree`。
+- 更新 IAM 页面契约、API 注释与 O-4 台账。后端权限未改；前端显隐只用于体验控制，后端仍独立校验。
+- 新增三种权限组合测试：仅有角色查看（即使有菜单查看仍不可见）、两项所需权限齐全、角色管理存在但缺菜单查看；分别断言 Tab 和请求行为。
+- 测试审查发现 spy 调用历史会跨用例累积，已在 `beforeEach` 重置，避免“未调用”断言被前一用例污染。
+
+#### 验证
+
+- 聚焦角色详情用例：**3 条通过**。
+- 前端完整测试：**92 个文件 / 757 条通过**。
+- `npm run format:check`：通过。
+- `npm run lint`：0 错误，3 条既有 Fast Refresh 警告（`badge.tsx`、`button.tsx`、`tabs.tsx`）。
+- `npm run build`：TypeScript 与 Vite 生产构建通过；既有主 chunk 大于 500 kB 的警告未处理。
+- `git diff --check`：通过。
+- 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。

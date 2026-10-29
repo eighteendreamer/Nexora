@@ -15,6 +15,7 @@ import { useParams } from "react-router-dom";
 import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
+import { usePermission } from "@/app/permissions/permission-context";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -62,10 +63,13 @@ type UpdateFormValues = z.infer<typeof updateSchema>;
 export function RoleDetailPage() {
   const params = useParams<{ roleId: string }>();
   const roleId = Number(params.roleId);
+  const { can } = usePermission();
+  const canManageRoles = can(IAM_PERMISSIONS.ROLE_MANAGE);
+  const canConfigureMenus = canManageRoles && can("system:menu:view");
 
   const detail = useRoleDetail(roleId);
   const allPermissions = usePermissions();
-  const menuTree = useMenuTree();
+  const menuTree = useMenuTree(canConfigureMenus);
   const allRoles = useRoleList();
   const updateRole = useUpdateRole(roleId);
   const deleteRole = useDeleteRole(roleId);
@@ -142,7 +146,7 @@ export function RoleDetailPage() {
             <Tabs defaultValue="permissions">
               <TabsList>
                 <TabsTrigger value="permissions">权限点</TabsTrigger>
-                <TabsTrigger value="menus">菜单权限</TabsTrigger>
+                {canConfigureMenus ? <TabsTrigger value="menus">菜单权限</TabsTrigger> : null}
                 <TabsTrigger value="inheritance">继承</TabsTrigger>
                 <TabsTrigger value="basic">基本信息</TabsTrigger>
               </TabsList>
@@ -177,45 +181,47 @@ export function RoleDetailPage() {
                 </Card>
               </TabsContent>
 
-              <TabsContent value="menus">
-                <Card>
-                  <CardHeader className="flex-row items-start justify-between">
-                    <div>
-                      <CardTitle className="text-sm">菜单可见性</CardTitle>
-                      <p className="text-xs text-muted-foreground">
-                        只决定「谁能看见」，不决定能做什么——能力仍由权限点决定。
-                        保存为全量替换：未勾选的菜单会从该角色移除。
-                      </p>
-                    </div>
-                    <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
-                      <Button
-                        size="sm"
-                        disabled={!menusChanged || replaceMenus.isPending}
-                        onClick={() => setSaveMenusOpen(true)}
-                      >
-                        保存菜单
-                      </Button>
-                    </Can>
-                  </CardHeader>
-                  <CardContent>
-                    {menuTree.error ? (
-                      <p className="text-sm text-destructive">
-                        菜单目录加载失败：{String(menuTree.error)}
-                      </p>
-                    ) : (menuTree.data ?? []).length === 0 ? (
-                      <p className="text-sm text-muted-foreground">
-                        菜单尚未初始化。菜单由 M04 System 维护，当前无数据时无法配置。
-                      </p>
-                    ) : (
-                      <MenuPermissionTree
-                        nodes={menuTree.data ?? []}
-                        selected={draftMenuSet}
-                        onChange={setDraftMenus}
-                      />
-                    )}
-                  </CardContent>
-                </Card>
-              </TabsContent>
+              {canConfigureMenus ? (
+                <TabsContent value="menus">
+                  <Card>
+                    <CardHeader className="flex-row items-start justify-between">
+                      <div>
+                        <CardTitle className="text-sm">菜单可见性</CardTitle>
+                        <p className="text-xs text-muted-foreground">
+                          只决定「谁能看见」，不决定能做什么——能力仍由权限点决定。
+                          保存为全量替换：未勾选的菜单会从该角色移除。
+                        </p>
+                      </div>
+                      <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                        <Button
+                          size="sm"
+                          disabled={!menusChanged || replaceMenus.isPending}
+                          onClick={() => setSaveMenusOpen(true)}
+                        >
+                          保存菜单
+                        </Button>
+                      </Can>
+                    </CardHeader>
+                    <CardContent>
+                      {menuTree.error ? (
+                        <p className="text-sm text-destructive">
+                          菜单目录加载失败：{String(menuTree.error)}
+                        </p>
+                      ) : (menuTree.data ?? []).length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                          菜单尚未初始化。菜单由 M04 System 维护，当前无数据时无法配置。
+                        </p>
+                      ) : (
+                        <MenuPermissionTree
+                          nodes={menuTree.data ?? []}
+                          selected={draftMenuSet}
+                          onChange={setDraftMenus}
+                        />
+                      )}
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              ) : null}
 
               <TabsContent value="inheritance">
                 <Card>

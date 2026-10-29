@@ -2329,7 +2329,7 @@ M07 的附件**只登记元数据**，端点只有四个：列表 / **登记元�
 
 | 编号 | 事项 | 现状 | 建议 |
 |---|---|---|---|
-| O-4 | 角色配置页菜单树的权限缺口 | 该页调 `/system/menus/tree`（需 `system:menu:view`）；只有 `PLATFORM_ADMIN`/`TENANT_OWNER` 有，而它们恰好也是仅有的持有 `iam:role:manage` 的角色。但只有 `iam:role:view` 的角色（如 `TENANT_ADMIN`）打开该 Tab 会加载失败 | **按 `role:manage` 控制 Tab 显隐**（看不到就不点，比给权限点保守） |
+| ~~**O-4**~~ | ✅ **已解决（2026-10-29）**：角色详情的菜单配置区受角色管理权限控制 | 原记录误称 `TENANT_ADMIN` 打开菜单 Tab 会 403。实际 `TENANT_ADMIN` 持有 `system:menu:view`；风险角色是仅有 `iam:role:view`、没有 `iam:role:manage` / `system:menu:view` 的企业级只读角色（如 `ORG_OWNER`、`ORG_ADMIN`）。详情页原先无条件请求 M04 菜单树，因而出现 403。 | 已按原推荐方案实施并保留后端边界：只有同时具备 `iam:role:manage` 与 `system:menu:view` 的用户能看到「菜单权限」Tab并触发菜单树查询。没有放宽 `system:menu:view` 或角色菜单写接口的后端权限；页面显隐仅为体验控制。回归测试覆盖缺少任一权限及两项权限齐全三种情形。 |
 | O-5 | M04 的国际化 / 文件配置接口未交付 | 契约 §9 有 `GET/PUT /system/i18n` 与 `/system/file-configs`，但只建了表与实体，**没有 Controller** | 补齐，或从契约里删掉并标注「后续交付」 |
 | ~~**O-6**~~ | ✅ **已解决（2026-10-25）** —— 原事项：M04 的主题读缓存未做 | 主题变更会发 `ThemeChangedEvent`，但**没有订阅者**，读的仍是数据库 | ✅ **已落地**：新增 `CachedThemeRepository`（**`@Primary` 装饰器**，照 `CachedSystemConfigRepository` 同形）+ `SysCacheInvalidationListener.onThemeChanged`（**补上那个缺失的订阅方**）+ `SysCacheKeys.theme(...)`。⚠️ **这不是新决策** —— `01-module-design.md` §8 的「读缓存 + 变更时精确失效」模式早已写明，缺的是**把一个漏掉的读路径接进现成模式**（该模块已有 4 个 `Cached*Repository`）。守卫 `ThemeCacheWiringGuardTest`（3 条，**红验证已做**）；`01` 已补 §8.1 回写 |
 | O-7 | 部门移动/停用事件订阅未接线 | M03 的 `EffectivePermissionResolver` **尚无缓存**，订阅了是空转 | 先做缓存，再接订阅；否则是假接线 |
