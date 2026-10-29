@@ -2,17 +2,18 @@ package com.nexora.testcase.infrastructure;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.task.api.TaskQueryFacade;
 import com.nexora.task.api.TaskSnapshot;
 import com.nexora.testcase.api.TestCaseApiErrorCode;
 import com.nexora.testcase.domain.TestCaseErrorCode;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -51,6 +52,23 @@ import org.springframework.stereotype.Component;
  * 它是 {@code String} 且调用方必须处理未知值，而 {@code isTaskWritable} 的
  * fail-closed 语义（依赖不可用时返回 {@code false}）是快照的 {@code status}
  * 字段表达不了的（{@code 02-domain-model.md} §9.1.2 的说明）。
+ *
+ * <p><strong>「不可用」有两种（2026-10-29 补齐第二种）</strong>：
+ *
+ * <ol>
+ *   <li>门面 Bean <strong>缺失</strong>——装配期事实，由 {@link #available()} 判定；</li>
+ *   <li>门面存在但<strong>调用抛 {@code DataAccessException}</strong>——运行期事实。</li>
+ * </ol>
+ *
+ * <p>此前只处理第一种：M08 的 {@code TaskQueryFacadeImpl} 只捕
+ * {@code IllegalArgumentException} 与 {@code DateTimeParseException}，
+ * <strong>不捕获数据访问异常</strong>。于是第二种失败会冒到全局处理器变成
+ * <strong>500</strong>，而契约要求<strong>读降级 / 写拒绝</strong>。
+ *
+ * <p><strong>为什么删掉了 {@code titles} 与 {@code isWritable}</strong>（2026-10-29）：
+ * 全仓检索确认两者<strong>零调用点</strong>。更要紧的是 {@code isWritable} 的
+ * 失败方向是「依赖缺失返回 {@code false}」——一旦有人把它接到「判定入口」，
+ * 就会把「模块挂了」报成「目标不可写」（409）。<strong>留着等于留一个陷阱。</strong>
  */
 @Component("testCaseTaskFacadeAdapter")
 public class TaskFacadeAdapter {
@@ -62,6 +80,14 @@ public class TaskFacadeAdapter {
 
     /** 降级影响标识：依赖整体不可用。 */
     private static final String IMPACT_UNAVAILABLE = "DEPENDENCY_UNAVAILABLE";
+
+    /**
+     * 降级影响标识：本次读取关联任务失败（运行期）。
+     *
+     * <p>必须与 {@link #IMPACT_UNAVAILABLE} <strong>不同</strong>：降级收集按
+     * {@code dependency + impact} 去重，共用一个值会让两类影响互相吞并。
+     */
+    private static final String IMPACT_TASK_READ_FAILED = "TASK_READ_FAILED";
 
     private final ObjectProvider<TaskQueryFacade> facadeProvider;
 
@@ -77,16 +103,18 @@ public class TaskFacadeAdapter {
     /**
      * 任务模块不可用造成的降级记录（可用时为空列表）。
      *
-     * @return 降级记录；任务模块可用时为空列表
+     * @return 降级记录；任务模块可用且本次无调用失败时为空列表
      */
     public List<Degradation> degradations() {
-        if (available()) {
-            return List.of();
-        }
-        return List.of(Degradation.of(
-                DEPENDENCY,
-                IMPACT_UNAVAILABLE,
-                "任务模块当前不可用，用例关联的任务标题暂时无法解析"));
+        List<Degradation> declared = available()
+                ? List.of()
+                : List.of(Degradation.of(
+                        DEPENDENCY,
+                        IMPACT_UNAVAILABLE,
+                        "任务模块当前不可用，用例关联的任务标题暂时无法解析"));
+        // ⚠️ 必须按 dependency 过滤：本方法是逐个适配器拼接的，
+        //    返回整个请求的记录会让同一条降级出现 N 次（2026-10-28 集成实测）。
+        return DegradationCollector.merge(DEPENDENCY, declared);
     }
 
     /**
@@ -114,7 +142,7 @@ public class TaskFacadeAdapter {
      *
      * @param tenantId 租户标识
      * @param taskId   任务标识，可为 {@code null}
-     * @return 任务快照；不可用、入参为空或不存在时为空
+     * @return 任务快照；不可用、入参为空、不存在或查询失败时为空
      */
     public Optional<TaskSnapshot> findQuietly(long tenantId, Long taskId) {
         if (taskId == null) {
@@ -125,44 +153,17 @@ public class TaskFacadeAdapter {
             log.warn("任务模块不可用，任务 {} 的标题无法解析（租户 {}）", taskId, tenantId);
             return Optional.empty();
         }
-        return facade.findById(tenantId, taskId);
-    }
-
-    /**
-     * 批量解析「任务标识 → 任务标题」（读路径用，避免列表页 N+1）。
-     *
-     * @param tenantId 租户标识
-     * @param taskIds  任务标识集合
-     * @return 任务标识 → 标题；不可用时为空映射
-     */
-    public Map<Long, String> titles(long tenantId, List<Long> taskIds) {
-        if (taskIds == null || taskIds.isEmpty()) {
-            return Map.of();
+        try {
+            return facade.findById(tenantId, taskId);
+        } catch (DataAccessException failure) {
+            // 读路径降级：标题显示成「任务 #123」，不让详情整页 500。
+            log.warn("查询任务失败，降级为空（租户 {}，任务 {}）", tenantId, taskId, failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_TASK_READ_FAILED,
+                    "任务模块本次查询任务失败，关联任务的标题暂时无法解析"));
+            return Optional.empty();
         }
-        TaskQueryFacade facade = facadeProvider.getIfAvailable();
-        if (facade == null) {
-            log.warn("任务模块不可用，{} 个任务的标题无法解析（租户 {}）", taskIds.size(), tenantId);
-            return Map.of();
-        }
-        Map<Long, String> titles = new LinkedHashMap<>();
-        for (TaskSnapshot snapshot : facade.findAllByIds(tenantId, taskIds)) {
-            if (snapshot != null) {
-                titles.put(snapshot.id(), snapshot.title());
-            }
-        }
-        return titles;
-    }
-
-    /**
-     * 任务是否可写（跨模块判定，依赖不可用时 <strong>fail-closed</strong>）。
-     *
-     * @param tenantId 租户标识
-     * @param taskId   任务标识
-     * @return 可写返回 {@code true}；不可用或不可写返回 {@code false}
-     */
-    public boolean isWritable(long tenantId, long taskId) {
-        TaskQueryFacade facade = facadeProvider.getIfAvailable();
-        return facade != null && facade.isTaskWritable(tenantId, taskId);
     }
 
     /**
@@ -189,7 +190,11 @@ public class TaskFacadeAdapter {
         TaskQueryFacade facade = facade();
 
         // ① 存在性
-        TaskSnapshot snapshot = facade.findById(tenantId, taskId)
+        //    ⚠️ 写路径必须用 callStrict：调用失败时若降级成空 Optional，
+        //    会被下一行翻成 404「要关联的任务不存在」——用户会去核对一个
+        //    本来就正确的 id，而真相是任务模块挂了。
+        TaskSnapshot snapshot = callStrict(
+                "读取关联任务", () -> facade.findById(tenantId, taskId))
                 .orElseThrow(() -> new NexoraException(
                         TestCaseErrorCode.TEST_CASE_LINK_TARGET_NOT_FOUND,
                         "要关联的任务不存在：" + taskId));
@@ -205,12 +210,32 @@ public class TaskFacadeAdapter {
         }
 
         // ③ 可写性（跨模块 fail-closed 判定）
-        if (!facade.isTaskWritable(tenantId, taskId)) {
+        //    ⚠️ 同样用 callStrict：`isTaskWritable` 本身在 M06 不可用时
+        //    返回 false（fail-closed，这是**有效答案**），但**调用抛异常**不是答案。
+        if (!callStrict(
+                "校验任务可写性", () -> facade.isTaskWritable(tenantId, taskId))) {
             throw new NexoraException(
                     TestCaseErrorCode.TEST_CASE_LINK_TARGET_NOT_WRITABLE,
                     "该任务当前不可修改（它可能已完结，或其所属项目已归档）：" + taskId);
         }
         return snapshot;
+    }
+
+    /**
+     * 写路径调用：只把「门面抛出 {@code DataAccessException}」翻译成 503。
+     *
+     * @param action 动作名（进错误信息，便于定位是哪一步失败）
+     * @param call   实际调用
+     * @param <T>    返回类型
+     * @return 调用结果
+     * @throws NexoraException 任务模块调用失败（503，保留 cause）
+     */
+    private <T> T callStrict(String action, Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (DataAccessException failure) {
+            throw unavailable(action, failure);
+        }
     }
 
     /**
@@ -236,5 +261,19 @@ public class TaskFacadeAdapter {
         return new NexoraException(
                 TestCaseApiErrorCode.API_DEPENDENCY_MISSING,
                 "任务模块不可用，无法校验关联目标的可用性，已拒绝该写操作");
+    }
+
+    /**
+     * 构造「任务模块调用失败」异常。
+     *
+     * @param action 动作名
+     * @param cause  根因（必须保留：运维靠它区分「连不上库」与「业务拒绝」）
+     * @return 异常（503）
+     */
+    private static NexoraException unavailable(String action, Throwable cause) {
+        return new NexoraException(
+                TestCaseApiErrorCode.API_DEPENDENCY_MISSING,
+                "任务模块调用失败（" + action + "），无法校验关联目标的可用性，已拒绝该写操作",
+                cause);
     }
 }
