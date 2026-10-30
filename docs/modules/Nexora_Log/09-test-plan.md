@@ -443,9 +443,9 @@ M12 的重心是「计数器差分 + 时间桶 + 出站探测 + 去抖」。本�
 | 791 | 新建 / 编辑源与规则：提交带 `confirmed: true`；428 时提示刷新 | |
 | 792 | ⚠️ 无 `log:source:manage`：「新建 / 编辑 / 立即采集 / 停用」**不渲染** | `07` §4.4；`SourcesPage.test.tsx` 断言仅有 `log:view` 时新建/编辑/立即采集都不渲染，列表仍可查看 |
 | 793 | ⚠️ 规则页告警状态**三联**（null=从未触发 / FIRING / RESOLVED） | |
-| 794 | ⚠️ 规则表单：`VOLUME` **隐藏** `pattern`；`REGEX` 前端预编译提示 | |
-| 795 | ⚠️ 启用规则时 **M20 工作流提示**常驻（`06` §3.1 第 2 条） | |
-| 796 | ⚠️ 无 `log:rule:manage`：规则写按钮不渲染 | |
+| 794 | ⚠️ 规则表单：`VOLUME` **隐藏** `pattern`；`REGEX` 前端预编译提示 | `RulesPage.test.tsx` 断言三种条件类型下 pattern 输入的显隐与文案；`REGEX` 填 `(` 后点创建 → 显示编译提示且**不进二次确认、不发请求** |
+| 795 | ⚠️ 启用规则时 **M20 工作流提示**常驻（`06` §3.1 第 2 条） | `RulesPage.test.tsx` 断言表单内同时出现 `log.alert.fired` 与 `log.alert.resolved`，且「创建」仍可用（提示不阻断） |
+| 796 | ⚠️ 无 `log:rule:manage`：规则写按钮不渲染 | `RulesPage.test.tsx` 断言仅有 `log:view` 时新建/编辑都不渲染，列表仍可查看；有权限时两者都在 |
 | 797 | ⚠️ `describeLogError`：无映射时**回落后端 message**（设计内行为） | `log-display.test.ts` 用带 `code` 的真实 `Error` 断言回落后端 `message`；有映射时给可操作文案 |
 | 798 | ⚠️ `module.test.ts`：3 项 `navItems`、label **不与其它模块重名**、`order: 140` | |
 | 799 | ⚠️ **TD-14**：共享时间范围选择器在 audit 与 log 两侧都用**同一个组件**（import 断言） | |
