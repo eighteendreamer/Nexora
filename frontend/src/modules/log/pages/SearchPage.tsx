@@ -21,7 +21,7 @@
 import { Loader2, Pause, Play, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { presetRange } from "@/components/time-range/time-range";
+import { presetRange, validateTimeRange } from "@/components/time-range/time-range";
 import { TimeRangePicker } from "@/components/time-range/time-range-picker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -74,6 +74,7 @@ interface AppliedQuery {
 
 export function SearchPage() {
   const limits = useLogLimits();
+  const maxDays = limits.data ? Math.max(1, Math.ceil(limits.data.maxSpanHours / 24)) : 7;
 
   // ── 筛选控件（草稿态）────────────────────────────────────
   const [preset, setPreset] = useState(DEFAULT_PRESET);
@@ -83,6 +84,16 @@ export function SearchPage() {
   const [keyword, setKeyword] = useState("");
   const [regex, setRegex] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(false);
+
+  /**
+   * 时间范围非法（含**超过 `maxSpanHours`**）时**拦住不发请求**。
+   *
+   * ⚠️ 与 audit 的 D86 同一手法：让用户填完条件后才收到 400 是糟糕的体验，
+   * 且会让人误以为系统坏了（`07-ui-pages` §3.2「检索按钮」）。
+   * 文案由共享选择器给出（含**当前跨度**与**上限**，用户才知道缩到多小）；
+   * 这里只负责**不让请求发出去** —— 按钮禁用 + 提交函数再守一次（回车键也走它）。
+   */
+  const rangeInvalid = validateTimeRange(range, maxDays) !== null;
 
   // ── 定格参数 + 翻页 / 跟随的累积态 ────────────────────────
   const [applied, setApplied] = useState<AppliedQuery | null>(null);
@@ -133,6 +144,10 @@ export function SearchPage() {
 
   /** 点「检索」：定格当前筛选并清空累积态。 */
   function applySearch() {
+    // ⚠️ 回车键也走这里 —— 只禁用按钮挡不住它。
+    if (rangeInvalid) {
+      return;
+    }
     setFollowing(false);
     setExtraLines([]);
     setExpanded(null);
@@ -265,7 +280,6 @@ export function SearchPage() {
   const baseLines = following
     ? followLines
     : [...(firstPage.data?.data.lines ?? []), ...extraLines];
-  const maxDays = limits.data ? Math.max(1, Math.ceil(limits.data.maxSpanHours / 24)) : 7;
 
   return (
     <div className="space-y-4">
@@ -370,7 +384,7 @@ export function SearchPage() {
             />
             区分大小写
           </label>
-          <Button size="sm" onClick={applySearch}>
+          <Button size="sm" disabled={rangeInvalid} onClick={applySearch}>
             <Search className="mr-1 size-3.5" />
             检索
           </Button>

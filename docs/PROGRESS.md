@@ -8009,6 +8009,25 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百一十四、M13 检索页超限拦截修复与「两种空」回归（2026-10-30）
+
+#### 改动
+
+- **修复缺陷**：`SearchPage` 此前只由共享 `TimeRangePicker` 显示超限文案，**点「检索」仍会发请求**（与 `07-ui-pages` §3.2「提交前按 `maxSpanHours` 校验」不符）。按 audit 的 D86 同一手法补上两道防线：`rangeInvalid` 时禁用「检索」按钮，`applySearch` 内再守一次（回车键也走该函数）。
+- 新增 `frontend/src/modules/log/pages/SearchPage.test.tsx` 三项页面回归：超限时不发请求（`useLogSearch` 仍收到 `null`、`enabled=false`）且显示跨度与上限文案；降级空结果显示「未取得日志（见上方说明）」并带 `LOG_STORAGE_UNAVAILABLE` 提示；无降级空结果显示「这个范围内没有匹配的日志」，两者互斥。
+- 更新 M13 测试计划用例 775/778。
+
+#### 验证
+
+- 聚焦页面测试：**1 个文件 / 3 项通过**。
+- 变异验证（3 次，各自 1 红后恢复）：去掉按钮 `disabled` → 775 红；去掉 `applySearch` 守卫 → 775 红且报出「`useLogSearch` 收到非空参数、enabled=true」（即请求真的发了）；把两句空态合成一句 → 778 降级分支红、非降级分支仍绿（证明必须两条断言都在）。
+- `npm --prefix frontend run typecheck`、`format:check`：通过。
+- 未启动 Vite、浏览器/CDP、后端服务或容器。
+
+#### 未做
+
+- M13 前端用例 773/774/776/777、780–787、789–791、793–796 仍未覆盖。
+
 ### 一百一十三、M13 日志源页权限与「只停用不删除」回归（2026-10-30）
 
 #### 改动
