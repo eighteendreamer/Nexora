@@ -8009,7 +8009,7 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
-### 一百二十四、M03 预估工时列宽缺陷：10000 存不进库（2026-10-30）
+### 一百二十四、M08 预估工时列宽缺陷：10000 存不进库（2026-10-30）
 
 #### 这是本轮最重要的发现
 
@@ -8053,13 +8053,13 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
 
 | 模块 | 列 | 结论 |
 |---|---|---|
-| M03 | `estimated_hours` | **已修** |
-| M03 | `task_work_log.hours numeric(5,2)` | 够用（CHECK `<= 24`，需 2 位整数，有 3 位） |
+| M08 | `estimated_hours` | **已修** |
+| M08 | `task_work_log.hours numeric(5,2)` | 够用（CHECK `<= 24`，需 2 位整数，有 3 位） |
 | M11 | `cpu_usage_pct numeric(5,2)` | 够用（CHECK `BETWEEN 0 AND 100`，需 3 位，正好 3 位） |
 | M11 | `load1/5/15 numeric(8,2)` | 无上界约束，容量 6 位整数足够 |
 | M12 | `numeric(20,4)` ×4 | 16 位整数，无风险 |
 
-**全仓只有 M03 这一处**。
+**全仓只有 M08 这一处**。
 
 #### 集成组结果（904 项）
 
@@ -8069,7 +8069,70 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `curl :3100/ready` 返回 502。**不是代码问题**。
 - 处理：`docker start nexora-loki`（重启**既有**容器，未拉镜像、未起新容器），
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
-- 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M03 部分（API 12 + 持久化 18）单独验证通过。
+- 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
+
+### 一百三十一、M03/M04 枚举守卫：取「最后一次定义」才不是假绿（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_IAM/src/test/.../domain/model/IamEnumConsistencyTest.java`（**10 项**）。
+  覆盖 `ck_iam_user_status` / `ck_iam_role_scope` / `ck_iam_role_status` /
+  `ck_iam_user_role_scope_type`（`RoleScope` 的**第二处落列**）/ `ck_iam_user_role_data_scope`，
+  以及三条正则约束（`Username` / `RoleCode` / `PermissionCode`）的**探针等价**比对。
+  核心一条是 `DataScopeType#requiresValue()` 的集合 == `ck_iam_user_role_scope_value` 的 `NOT IN` 列表。
+- 新增 `Nexora_System/src/test/.../domain/model/SystemEnumConsistencyTest.java`（**11 项**）。
+  覆盖 `MenuType` / `ConfigValueType` / `FieldType` 与六个值对象正则。
+  三条跨文件规则：`requiresPermission()` ↔ `ck_sys_menu_permission_required` 的豁免类、
+  `externalName()` ↔ `ck_sys_custom_field_type` 的大小写桥接、
+  `SystemConfig#VAULT_PREFIX` ↔ `ck_sys_config_sensitive_not_plaintext` 的 `LIKE 'vault://%'`。
+- `09-test-plan.md` 两模块各新增一节（IAM §2.7、System §2.6），含变异表与陷阱说明。
+- **未改任何生产代码**（本轮两次疑似漂移核实后都是误报，见下）。
+
+#### 核实掉的两个误报
+
+- `UserStatus` 上一轮 grep 只见 `ACTIVE, DISABLED`，疑为缺 `LOCKED`。实际**有** `LOCKED`，
+  是 grep 漏抓。不是缺陷。
+- `V300` 的 `ck_iam_menu_type` 看起来正对应 M04 的 `MenuType`，实际它所在的
+  `core.iam_menu` **已被 `V301` `DROP TABLE` 删除**，菜单权威来源是 `core.sys_menu`（`V400`）。
+  照着写会得到**永远绿的空转守卫**。已在 IAM 测试里留一条用例把这件事钉住。
+
+#### 本轮唯一的新方法论：同一个约束可能被定义过两次
+
+`ck_sys_config_key_format` 在 `V401` 是 `^[a-z][a-z0-9.]{2,127}$`（不含连字符），
+`V404` 又 `DROP` 后重建为 `^[a-z][a-z0-9.-]{2,127}$`。**按文件名取约束会拿到旧版**，
+结论要么冤枉生产代码、要么在真漂移时仍然全绿。
+测试改为按版本顺序扫全部迁移、取最后一次定义（`latestBlock` 用 `lastIndexOf` 而不是 `indexOf`，
+因为同一文件里 `DROP CONSTRAINT X` 出现在 `ADD CONSTRAINT X` 之前）。
+
+**并加了反向对照**：只改 `V401` 的旧正则 → **0 红**；改 `V404` 的生效定义 → 2 红。
+只改旧定义而测试不动，才说明取到的是新版。这是本轮唯一新增的验证手法，
+此前几轮的变异都是「改坏 → 报红」，没有「改坏不该生效的地方 → 保持绿」这一半。
+
+#### 验证
+
+- 变异 13 次：IAM 6 次（`requiresValue` 去掉 `DEPARTMENT`、三个正则各改一处、
+  `V300` 删 `'LOCKED'`、`V300` 的 `ck_iam_role_scope` 删 `'PLATFORM'`）→ **6 红**；
+  M04 6 次（`externalName`→`name()`、`requiresPermission`→`== BUTTON`、
+  `ConfigKey` `{2,127}`→`{3,127}`、`VAULT_PREFIX`→`"vault:/"`、`V403` 删 `'multi_select'`、
+  `V404` 去 `-`）→ **7 红**；另 1 次反向对照 → **0 红**。
+- IAM 侧观察到**守卫独立性**：`V300` 的 `ck_iam_role_scope` 删 `'PLATFORM'` 只红
+  `角色作用域` 一条，`分配作用域` 不红（它读 `ck_iam_user_role_scope_type`）。
+  两条都红反而说明有一条是假的。
+- `Nexora_IAM`：9 份 XML / **75 条** / 0 失败（65 + 新增 10）。
+- `Nexora_System`：5 份 XML / **32 条** / 0 失败（21 + 新增 11）。
+- 全部变异已**定向还原**，`git diff` 对两模块为空（字节级）。
+
+#### 顺手发现的既有不一致（未改）
+
+- `FieldType` 的 Javadoc 写「12 种」，实际枚举 **13 个**（`V403` 的 CHECK 也是 13 个）。
+  代码与库层一致，只是文档数字过时。
+- `ck_sys_module_name_format`（`module_name ~ '^[a-z][a-z0-9-]{1,63}$'`）**在领域层没有对应校验**——
+  `ModuleRegistration` 只判非空。模块是代码注册的、非用户输入，风险低，未动。
+
+#### 未做
+
+- 剩余 18 个模块的枚举守卫仍未补（本轮完成 M03/M04 两个）。
+- 未启动 Vite、浏览器/CDP 或后端服务；未跑集成组（本轮改动只有单元测试）。
 
 ### 一百三十、M09 套件移动的子树重写（用例 48–50）（2026-10-30）
 
@@ -8138,12 +8201,12 @@ M09 的套件树**支持移动**（M07/M08 的树只增不迁），而「一次�
 
 | 有守卫 | 无守卫 |
 |---|---|
-| M03 `TaskEnumConsistencyTest`、M09 `TestCaseEnumConsistencyTest` | 其余 **20 个**（M06/M07/M10/M11/M12/M13/M17/M19/M20… 合计 100+ 处 `IN` 约束） |
+| M08 `TaskEnumConsistencyTest`、M09 `TestCaseEnumConsistencyTest` | 其余 **20 个**（M06/M07/M10/M11/M12/M13/M17/M19/M20… 合计 100+ 处 `IN` 约束） |
 
 不是每处 `IN` 都对应 Java 枚举（有些是 M04 字典 code），但**每处「枚举落列」都是同一个风险**：
 给枚举加值忘了改 SQL → 编译通过、单测全绿 → 第一次真实写入时 500。
 
-本轮先补 M07（与 M03/M09 最同型，且它的四眼原则让这条守卫价值最高）。
+本轮先补 M07（与 M08/M09 最同型，且它的四眼原则让这条守卫价值最高）。
 
 #### 改动
 
@@ -8199,7 +8262,7 @@ M09 的套件树**支持移动**（M07/M08 的树只增不迁），而「一次�
     策略里再写一份 `String.format` 编译器不会发现）、`of(1000000)` 不截断、
     13 位拒绝、**`of(0)` 拒绝**（`%06d` 会生成 `TC000000`，格式完全合法，
     放行就产生一条「序号 0」的用例而序列表里没有这个号）。
-- **新增 `TestCaseEnumConsistencyTest`（9 项）**，覆盖用例 73–78。与 M03 同型：
+- **新增 `TestCaseEnumConsistencyTest`（9 项）**，覆盖用例 73–78。与 M08 同型：
   读 `V900`/`V901`/`V903` 解析 `IN (...)` 与 `Enum#name()` 比对。
   - **「若存在」两处命名与计划不同**：计划的 `TestCaseChangeType` 实际是 `ChangeType`
     （库层约束存在，7 值含 `VERSION`）；计划的 `AttachmentKind` 实际是 `UploadStatus`。
@@ -8245,7 +8308,7 @@ M09 的套件树**支持移动**（M07/M08 的树只增不迁），而「一次�
 - 用例 48/49/50（子树 path/depth 重写、`affectedCount`）需集成测试，`SuitePathTest`
   只覆盖纯函数路径推导。
 
-### 一百二十七、M03 工时规则用例 93–95（2026-10-30）
+### 一百二十七、M08 工时规则用例 93–95（2026-10-30）
 
 #### 改动
 
@@ -8282,7 +8345,7 @@ M09 的套件树**支持移动**（M07/M08 的树只增不迁），而「一次�
 - 模块全量：`-pl modules/Nexora_Task test` **227 项 / 0 失败**（213 + 14）。
 - 生产代码 `git status -- src/main` 零差异。
 
-#### M03 单元测试现状
+#### M08 单元测试现状
 
 用例 1–95 的**单元测试已全部有落点**：`TaskStatusPolicyTest`(12)、`TaskPathTest`(12)、
 `TaskHierarchyPolicyTest`(19)、`TaskAccessPolicyTest`(17)、`TaskCodePolicyTest`(7)、
@@ -8290,7 +8353,7 @@ M09 的套件树**支持移动**（M07/M08 的树只增不迁），而「一次�
 `TaskLinkPolicyTest`(13)、`TaskWorkLogPolicyTest`(14)。
 下一轮转向 M09 的 `SuiteTreePolicyTest`（41–54）与 `TestCaseCodePolicyTest`（67–72）。
 
-### 一百二十六、M03 枚举 ↔ 库层 CHECK 一致性守卫（2026-10-30）
+### 一百二十六、M08 枚举 ↔ 库层 CHECK 一致性守卫（2026-10-30）
 
 #### 改动
 
@@ -8309,8 +8372,8 @@ M09 的套件树**支持移动**（M07/M08 的树只增不迁），而「一次�
 
 给枚举加一个值、忘了改 SQL：**编译通过、单测全绿**，直到第一次真实插入才被
 `ck_task_type` 拒绝 —— 而那是 500 不是 400。反方向（删 SQL 的值）同理。
-这是 `00-scope` §5 坑 #5「Java 类型 ↔ 列类型不匹配」在 M03 的落点
-（M03 无 jsonb 列，同族问题落在枚举列与数值列上）。
+这是 `00-scope` §5 坑 #5「Java 类型 ↔ 列类型不匹配」在 M08 的落点
+（M08 无 jsonb 列，同族问题落在枚举列与数值列上）。
 
 #### 变异验证（三处同时打坏，各打各的）
 
@@ -8335,7 +8398,7 @@ M09 的套件树**支持移动**（M07/M08 的树只增不迁），而「一次�
 - **M09 可能有同型守卫缺口**：`TestCase` 的枚举若也对应 `ck_test_case_*` 的 `IN` 列表，
   值得照此形态补一份（下一轮核实）。
 
-### 一百二十五、M03 工时值对象用例 79–86（2026-10-30）
+### 一百二十五、M08 工时值对象用例 79–86（2026-10-30）
 
 #### 改动
 
@@ -8369,7 +8432,7 @@ M09 的套件树**支持移动**（M07/M08 的树只增不迁），而「一次�
 - 用例 74–78 要求「枚举 ↔ 库层 CHECK 逐字比对」（读迁移文件解析）。这是**跨文件一致性守卫**，
   不是单测能覆盖的，需单独设计（解析 SQL 的 `IN` 列表），留待下轮。
 
-### 一百二十三、M03 任务编码策略用例 67–70（2026-10-30）
+### 一百二十三、M08 任务编码策略用例 67–70（2026-10-30）
 
 #### 改动
 
