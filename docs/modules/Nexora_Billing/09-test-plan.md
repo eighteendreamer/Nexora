@@ -55,6 +55,71 @@
 | 2140 | 平台租户（0）不能订阅 | 400 `TENANT_NOT_BILLABLE` |
 | 2141 | ⚠️ 反射断言：`Plan` **没有 `changePrice`** | 形状保证（`01` D2107） |
 
+### 1.4 `BillingEnumConsistencyTest`（枚举 / 值对象 ↔ 库层 CHECK，16 例）
+
+**为什么需要这一节**：`V2100` 有 40 条 `CHECK`，其中 7 个枚举、5 处正则、3 条业务规则
+在领域层**各写了一遍**。漂移的后果是「领域层放行、库层拒绝」→ 用户看到 **500** 而不是 400。
+
+| # | 用例 | 比对的库层对象 |
+|---|---|---|
+| 1 | `订阅状态与库层一致` | `ck_billing_subscription_status` |
+| 2 | `账单状态与库层一致` | `ck_billing_invoice_status` |
+| 3 | `支付状态与库层一致` | `ck_billing_payment_status` |
+| 4 | `退款状态与库层一致` | `ck_billing_refund_status` |
+| 5 | `折扣类型与库层一致` | `ck_billing_coupon_type` |
+| 6 | `计费周期与库层一致` | `ck_billing_plan_period` |
+| 7 | `支付渠道与库层一致` | `ck_billing_payment_provider`（5 值，v1 只实现 `MANUAL`） |
+| 8 | **★ `订阅终态时间戳与库层一致`** | `ck_billing_subscription_terminal` |
+| 9 | **★ `账单终态时间戳与库层一致`** | `ck_billing_invoice_paid_shape` + `_void_shape` |
+| 10 | **★ `金额三件套与库层一致`** | `ck_billing_invoice_amounts`（5 个子句） |
+| 11 | **★ `试用天数上限与库层一致`** | `ck_billing_plan_trial` 的上界 |
+| 12 | **★ `百分比折扣上限与库层一致`** | `ck_billing_coupon_percent` 的 `BETWEEN 1 AND 10000` |
+| 13 | **⚠️ `币种正则与库层一致`** | **四处** `*_currency`（plan / invoice / payment / refund） |
+| 14 | `商品编码正则与库层一致` | `ck_billing_product_code` |
+| 15 | `券码正则与库层一致` | `ck_billing_coupon_code` |
+| 16 | `用量指标正则与库层一致` | `ck_billing_usage_metric` |
+
+**第 8/9 条比的是「终态集合」，不是单个值。**
+`ck_billing_subscription_terminal` 把状态分两组：`CANCELLED` / `EXPIRED` 各自必须有对应时间戳，
+其余三个两个时间戳都为空。这两组合起来正好等于 `SubscriptionStatus#isTerminal()` 的集合，
+而终态还有第二个定义——**没有出口**（`allowedTargets()` 为空）。用例同时断言
+`isTerminal() == allowedTargets().isEmpty()`，防止出现「状态机说有出口、时间戳规则说它是终态」的自相矛盾。
+`InvoiceStatus` **没有** `isTerminal()`，所以第 9 条直接用「没有出口」推导，不给生产代码加方法。
+
+**第 10 条是「一条规则五个子句」，不能只比一个数字。** 库层要求
+`subtotal/discount/total` 三者非负、`discount <= subtotal`、`total = subtotal - discount`。
+领域层不是一句 if，而是三段机制：`Money` 构造器拒绝负数（类型级）、
+`Money#minus` 在减出负数时抛（顺带保证恒等式）、`MoneyMath#total` 是唯一算法。
+用例逐个机制对上每个子句，并显式断言「折扣 10001 > 小计 10000」被拒。
+
+**第 13 条是「同一正则四处落列」。** `^[A-Z]{3}$` 落在 plan / invoice / payment / refund
+四个列上。只测一处会漏：放宽币种时改了一个、忘了另外三处，对应表就 500。
+用例对四个约束各跑一遍同一组探针。
+
+**变异验证（10 次，10 红）**：
+
+| 变异 | 红项 |
+|---|---|
+| `SubscriptionStatus#isTerminal()` 加上 `PAST_DUE` | 第 8 条（两处断言同时红） |
+| `InvoiceStatus#allowedTargets()` 让 `PAID` 能到 `VOID` | 第 9 条 |
+| `Money` 币种正则 `^[A-Z]{3}$` → `^[A-Za-z]{3}$` | 第 13 条 |
+| `Plan.HARD_MAX_TRIAL_DAYS` 90 → 91 | 第 11 条 |
+| `PercentBp.FULL` 10000 → 9999 | 第 12 条 |
+| `Product.CODE` `{1,31}` → `{2,31}` | 第 14 条 |
+| `UsageRecord.METRIC` `{1,63}` → `{2,63}` | 第 16 条 |
+| `Coupon.CODE` `{2,32}` → `{3,32}` | 第 15 条 |
+| `V2100` 的 `ck_billing_plan_currency` 改成 `^[a-z]{3}$` | 第 13 条（SQL 方向） |
+| `V2100` 的 `ck_billing_coupon_type` 加 `'BOGUS'` | 第 5 条（SQL 方向） |
+
+注意第 1 条（`订阅状态与库层一致`）在「`isTerminal()` 加 `PAST_DUE`」时**保持绿**——
+那条只比枚举取值集合，与终态判定无关。这正是分工正确的证据。
+
+**如实登记的观察（未改代码）**：`Invoice` / `Payment` / `Refund` / `Subscription` 的构造器
+**不校验**金额恒等式与时间戳双向条件，只有 `copy()` 系列方法维持它。
+与 M02 `Employee` 不同，这里**没有可达的 500 路径**（所有变更都经 `copy()`，
+`restore()` 只读库里已满足约束的行），因此不加推测性不变式，仅记录。
+若将来出现批量导入或补录路径，须先补构造器校验。
+
 ---
 
 ## 二、持久化集成（真库）
