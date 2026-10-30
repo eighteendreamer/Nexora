@@ -137,6 +137,78 @@ M01–M04 的测试重点是「功能正确」；M05 的测试重点是**三条�
 | `保留期_未超出在线窗口不可归档` | `AUDIT_ARCHIVE_NOT_ELIGIBLE` |
 | `保留期_判定按分区整体而非部分` | 分区是整块 detach 的物理单位 |
 
+### 2.7 枚举 / 值对象与库层约束的一致性（`AuditEnumConsistencyTest`，12 项）
+
+**为什么需要这一节**：`V500`–`V502` 共 16 条 `CHECK`，其中 3 个枚举、4 条业务规则、
+3 处字面量在领域层**各写了一遍**。漂移的后果分两种：领域层放行 → 库层拒绝 → **500**；
+或者反过来，库层放行的值领域层造不出来。
+
+| # | 用例 | 比对的库层对象 |
+|---|---|---|
+| 1 | `审计结果与库层一致` | `ck_audit_log_result`（三态） |
+| 2 | `操作主体类型与库层一致` | `ck_audit_log_actor_type`（4 个） |
+| 3 | `归档批次状态与库层一致` | `ck_audit_archive_batch_status` |
+| 4 | `动作形态与库层一致` | `ck_audit_log_action_format`（探针） |
+| 5 | **★ `非法动作归一名与库层一致`** | 该约束里显式放行的 `'unknown.invalid'` |
+| 6 | **★★ `脱敏掩码与库层一致`** | `V502` 负向先行断言里的 `***REDACTED***` |
+| 7 | **★ `操作人豁免与库层一致`** | `ck_audit_log_operator_required` 的 `IN` 列表 |
+| 8 | **★ `校验和豁免与库层一致`** | `ck_audit_archive_batch_verified_has_checksum` |
+| 9 | **★ `导出目标豁免与库层一致`** | `ck_audit_archive_batch_detached_has_target` |
+| 10 | **★ `两道闸门只差一个状态`** | 上述两条豁免集合之差必须恰好是 `VERIFIED` |
+| 11 | **★ `分区名的不对称是设计决定`** | `ck_audit_archive_batch_partition_format` |
+| 12 | `用户代理长度与库层一致` | `ck_audit_log_user_agent_length` 的 512 |
+
+**第 6 条是本模块最值钱的一条。** `SensitiveValueRedactor.MASK`（`***REDACTED***`）
+被嵌进 `V502` 正则的负向先行断言里。两者一旦漂移：应用层把 `password=Abc123!`
+脱敏成新掩码，而库层只认旧掩码 → **每一条已正确脱敏的记录都被拒绝** → 插入失败 →
+降级 → 审计被丢弃。表现为「脱敏越有效，审计丢得越多」，且只有真实数据库能发现
+（这正是 `V502` 当初的由来）。用例做三件事：取到 `V502`（而不是 `V500`）的版本、
+把正则里的 `\*` 还原后与 `MASK` 逐字符比对、再跑一次 `redact()` 确认 `MASK`
+真的是脱敏产物而不是别的常量。
+
+**⚠️ 又一个「同一约束定义两次」**：`ck_audit_log_detail_no_secret` 在 `V500` 定义过，
+`V502` 又 `DROP` 后重建。按文件名取会拿到旧版，**恰好测不到第 6 条**。
+
+**⚠️ 解析坑：库层正则被拆成两段相邻字符串字面量**（PostgreSQL 会拼接）：
+```sql
+OR detail !~* '\m(password|passwd|...|credential)'
+             '\s*[:=]\s*(?!\*\*\*REDACTED\*\*\*(?:\s|$))\S+'
+```
+只取第一段会得到半条正则，第 6 条就永远比不到掩码。解析器改为「从运算符起收集全部
+相邻字面量并拼接」。
+
+**第 8–10 条是「哪些状态豁免」的集合守卫。** 三条约束都是豁免式写法，
+豁免集合多一个 = 那个状态可以跳过闸门（`DETACHED` 却没有 `target_uri`
+= 数据既不在库里也不在任何地方）。第 10 条进一步断言两个集合**只差 `VERIFIED` 一个**——
+校验和是 `VERIFIED` 的准入条件，导出目标是 `DETACHED` 的准入条件，两道闸门不能合并也不能乱序。
+
+**第 11 条守护的是一个刻意的不对称。** 库层放行 `audit_log` 与 `audit_log_default`，
+而 `ArchivePartitionName` **刻意只接受** `audit_log_YYYY_MM`——库层要允许运维记录搬运过程，
+应用层归档流程不接受 DEFAULT 分区（它不是「一个时间段」）。若有人「顺手」放宽值对象，
+就等于允许归档 DEFAULT 分区。用例还顺手钉住注入防线：`audit_log_2026_03; DROP TABLE ...` 被拒。
+
+**变异验证（8 次，8 红）**：
+
+| 变异 | 红项 |
+|---|---|
+| `SensitiveValueRedactor.MASK` → `***HIDDEN***` | 第 6 条 |
+| `AuditAction.INVALID_VALUE` → `unknown.bad` | 第 5 条 |
+| `AuditLog` 的操作人判定漏掉 `ANONYMOUS` | 第 7 条 |
+| `ArchivePartitionName` 正则放宽成也接受 `audit_log(_default)` | 第 11 条 |
+| `AuditLog.MAX_USER_AGENT_LENGTH` 512 → 1024 | 第 12 条 |
+| `V501` 校验和豁免加 `'VERIFIED'` | 第 8、10 条 |
+| `V501` 导出目标豁免删 `'VERIFIED'` | 第 9、10 条 |
+| `V502` 去掉放行掩码的负向先行断言 | 第 6 条 |
+
+第 1–3 条（纯枚举集合）在上述任何变异下都保持绿——分工正确。
+全部变异已定向还原，`src/main` 的 `git diff` 为空（字节级）。
+`Nexora_Audit` **92 条**全绿（80 + 新增 12）。
+
+**如实登记的观察（未改代码）**：`AuditArchiveBatchRepositoryImpl#toDomain` 用
+`ArchivePartitionName.of(entity.getPartitionName())` 反序列化。若运维直接用 SQL 记下
+`partition_name = 'audit_log_default'` 的批次，应用层**读不出来**（值对象拒绝它）。
+这是设计不对称的已知代价，不是缺陷；处理方式应由运维走正确分区，或另开需求放宽读取侧。
+
 ---
 
 ## 3. 集成测试
