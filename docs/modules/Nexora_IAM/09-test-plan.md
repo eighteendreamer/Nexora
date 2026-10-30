@@ -96,6 +96,62 @@
 | `PermissionCode_超过三段应拒绝` | 三级上限 |
 | `PasswordHash_不含算法标识应拒绝` | 散列格式 |
 
+### 2.7 枚举 / 值对象与库层约束的一致性（`IamEnumConsistencyTest`，10 项）
+
+**为什么需要这一节**：本节之前，`Username` / `RoleCode` / `PermissionCode` 的正则、
+`DataScopeType.requiresValue()` 的集合，都与 `V300` 的 `CHECK` 约束**各写了一遍**。
+两边漂移的后果是「领域层放行、库层拒绝」——用户拿到 **500** 而不是 400，
+日志里只有一句 `violates check constraint`。这类漂移**不会让任何编译或单测失败**。
+
+| # | 用例 | 比对的库层对象 | 落点 |
+|---|---|---|---|
+| 1 | `用户状态与库层一致` | `ck_iam_user_status` | `UserStatus`（含 `LOCKED`） |
+| 2 | `角色作用域与库层一致` | `ck_iam_role_scope` | `RoleScope` |
+| 3 | `角色状态与库层一致` | `ck_iam_role_status` | `RoleStatus` |
+| 4 | `分配作用域与库层一致` | `ck_iam_user_role_scope_type` | `RoleScope`（**第二处落列**） |
+| 5 | `数据范围类型与库层一致` | `ck_iam_user_role_data_scope` | `DataScopeType`（6 值） |
+| 6 | **★ `数据范围必须给参数与库层一致`** | `ck_iam_user_role_scope_value` 的 `NOT IN` | `DataScopeType.requiresValue()` |
+| 7 | `登录名正则与库层一致` | `ck_iam_user_username_format` | `Username` 的 `Pattern` |
+| 8 | `角色编码正则与库层一致` | `ck_iam_role_code_format` | `RoleCode` 的 `Pattern` |
+| 9 | `权限点编码正则与库层一致` | `ck_iam_permission_code_format` | `PermissionCode` 的 `Pattern` |
+| 10 | **⚠️ `菜单约束已随表迁走`** | `ck_iam_menu_type` + `V301` 的 `DROP TABLE` | 防假守卫（见下） |
+
+**第 6 条是本节的核心**：`ck_iam_user_role_scope_value` 规定
+`data_scope_type IN (ORGANIZATION, DEPARTMENT, DEPARTMENT_AND_SUB)` 时
+`data_scope_value` 必须非空。领域层用 `requiresValue()` 表达同一条规则，
+再由 `DataScope#validateValue` 消费。库层多一个类型而枚举没跟 → 该类型可以
+**不带范围参数入库**，直到读取时 `parseDataScope` 才抛异常（历史脏数据）；
+枚举多一个类型而库层没跟 → 某条写路径漏填就进库了。两种都不报错。
+
+**第 7–9 条用「探针等价」而不是比对正则字面量**：值对象把 `Pattern` 声明成
+`private`，且比字面量更该测的是「同一个字符串两边判定是否相同」。探针覆盖每条正则的
+上下界与每类非法字符（如 `{3,31}` 的 `abc`/`abcd`/32 位/33 位、`{1,2}` 段的
+`a`/`a:b`/`a:b:c`/`a:b:c:d`、每段的首字符与 `_ . - / @ 空格`）。
+任何一侧漂移都会让某个探针分歧，失败信息里会同时打印探针、库层正则与方向。
+
+**第 10 条不是比对，是拦住一条会被写出来的假守卫**：`V300` 里确实有
+`ck_iam_menu_type ('DIRECTORY','MENU','BUTTON')`，看起来正好对应 M04 的 `MenuType`。
+但它所在的 `core.iam_menu` 已被 `V301` `DROP TABLE` 删除，菜单权威来源迁到了
+M04 的 `core.sys_menu`（`ck_sys_menu_type`）。照着 `V300` 写一条 `MenuType` 比对会得到
+**永远绿的空转守卫**。该用例断言 `V301` 确实删了表，把这件事钉在测试里。
+`VisibleMenuAssembler` 里的 `"DIRECTORY"` 字面量是**刻意**的——IAM 不能引用
+`com.nexora.system.domain.model.MenuType`（跨模块只能走 Public API / Facade），
+`MenuType` 与 `ck_sys_menu_type` 的一致性由 M04 侧的 `SystemEnumConsistencyTest` 守卫。
+
+**变异验证（6 次，共 6 红）**：
+
+| 变异 | 红项 |
+|---|---|
+| `requiresValue()` 去掉 `DEPARTMENT` | 第 6 条 |
+| `Username` 正则 `{3,31}` → `{2,31}` | 第 7 条（探针 `abc`） |
+| `RoleCode` 正则 `{1,31}` → `{2,31}` | 第 8 条（探针 `AB`） |
+| `PermissionCode` 正则 `{1,2}` → `{1,3}` | 第 9 条（探针 `a:b:c:d`） |
+| `V300` 删 `'LOCKED'` | 第 1 条 |
+| `V300` 的 `ck_iam_role_scope` 删 `'PLATFORM'` | 第 2 条（**第 4 条不红**——它读的是另一个约束） |
+
+最后一行是这套守卫的**独立性证据**：同一个 `RoleScope` 枚举落在两个列上，
+改一处只红一处。若两条都红，说明两条守卫读的是同一个文件位置，其中一条是假的。
+
 ---
 
 ## 3. 集成测试
