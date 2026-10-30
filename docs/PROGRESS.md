@@ -8071,6 +8071,65 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百三十二、M02 离职日期的双向条件：领域层漏了一半（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_Organization/src/test/.../domain/model/OrganizationEnumConsistencyTest.java`（**10 项**）。
+  覆盖 6 个状态枚举 + `ck_organization_code_format` / `ck_department_path_format` 的探针等价，
+  外加 `ck_department_level` 的偏移量守卫。
+- **修一个真缺口**：`Employee` 构造器补 `assertResignedAtMatchesStatus()`。
+- `09-test-plan.md` 新增 §2.6。
+
+#### 真缺口：库层是双向等价，领域层只做了一半
+
+`V200` 的约束是
+
+```sql
+CONSTRAINT ck_employee_resigned_at
+    CHECK ((status = 'RESIGNED') = (resigned_at IS NOT NULL))
+```
+
+**这是等价，不是单向蕴含**。反方向同样被强制：非离职状态不得带离职日期。
+只按「离职必须有日期」理解，会漏掉一类脏数据——员工复职时忘了清 `resigned_at`，
+报表里出现「在职但有离职日期」的人，这种行不会报错，只会让统计口径悄悄错掉。
+
+领域层 `resign()` 覆盖了正向（`Objects.requireNonNull(resignedAt)`），
+但**反向没有任何人管**：构造器只做 `Objects.requireNonNull` 赋值。
+`rehydrate` 与将来的批量导入都经过构造器，都能造出 `ACTIVE + resignedAt != null`
+的员工，然后被库层拒绝——用户拿到 **500** 而不是 400。
+
+这与 M08 的 `estimated_hours numeric(6,2)` 是同一族：**领域层允许、库层拒绝 = 500**。
+区别是那次是「容量不够」，这次是「规则只写了一半」。
+
+#### 两次测试自身的错误（都先跑红了才发现）
+
+- **`MaterializedPaths.depth("/1/")` 返回 0，不是 1**。我最初断言它等于库层的
+  `level >= 1` 下界，跑出 `expected: 1 but was: 0`。核查后确认**代码是对的、测试是错的**：
+  `depth()` 是 0 基（数边的条数），`Department.level` 是 1 基（`levelFor(null) = 1`）。
+  改成断言**偏移量**（`depth("/1/") + 1 == 库层下界`）后才有意义——它盯的正是
+  「有人把 level 改成直接取 depth()」这个漂移，那会让根部门变成 0 级 → 建根部门 500。
+- **变异时把 `Employee` 的 javadoc 开头误删了**（`old_string` 多吃了一行），
+  导致结构损坏。用 `git diff` 逐行核对后修复，再重做变异。教训：变异编辑也要回读结果。
+
+#### 验证
+
+- 变异 5 次，**5 红**且一一对应：`resigned` 判定改成 `resignedAt != null`（恒等式永真）、
+  `OrganizationCode` `{1,31}`→`{2,31}`、`V200` 删 `'PENDING'`、
+  `ck_department_level` `>= 1`→`>= 2`、`ck_department_path_format` 去掉尾斜杠。
+- `Nexora_Organization` 单元 **155 条** / 0 失败（145 + 新增 10）。
+- 集成组 **63 条** / 0 失败（`OrganizationApiIntegrationTest` 28、仓储 25、订阅 1、
+  其余树/企业/员工/部门/团队/岗位仓储类）。**这是本轮唯一需要跑集成的一次**——
+  改了领域不变式，必须证明既有数据写入路径不被破坏。
+- 全部变异已定向还原，`src/main/resources` 的 `git diff` 为空（字节级）。
+
+#### 未做
+
+- 剩余 16 个模块的枚举守卫仍未补（已做 M03/M04/M02）。
+- `DepartmentCode` / `PositionCode` / `TeamCode` / `EmployeeNo` 的
+  `^[A-Za-z0-9_-]{1,32}$` 在库层**没有对应 CHECK**（只有 `varchar(32)` 管长度）。
+  领域层更严，不会造成 500，因此不加守卫，仅记录。
+
 ### 一百三十一、M03/M04 枚举守卫：取「最后一次定义」才不是假绿（2026-10-30）
 
 #### 改动
