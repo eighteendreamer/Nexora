@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-10-29
+**最后更新**：2026-10-30
 
 > **需要项目方拍板的事项集中在 [`OPEN-DECISIONS.md`](OPEN-DECISIONS.md)**：
 > 含阻塞性的租户解析契约、Flyway 乱序迁移，以及各模块的功能缺口。
@@ -8008,3 +8008,25 @@ ProjectBrief target = candidates.stream()
 - `npm run build`：TypeScript 与 Vite 生产构建通过；既有主 chunk 大于 500 kB 的警告未处理。
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
+
+### 一百零一、M12 告警页 Vitest 回归（2026-10-30）
+
+#### 改动
+
+- 新增 `frontend/src/modules/monitor/pages/AlertsPage.test.tsx`，4 项页面回归覆盖状态与级别过滤、筛选变化回到第 1 页、确认与静默分别提交各自 mutation、静默需在独立对话框确认时长、缺少权限时按钮仍可见且禁用并带原生 `title` 说明。
+- 筛选测试仅替换 Radix Select 交互为原生 select；列表表格、权限上下文与确认/静默对话框均使用真实组件。mutation 的调用参数与交互前不调用均有精确断言。
+- `09-test-plan.md` 用例 503–506 已链接到 `AlertsPage.test.tsx`；测试判据与生产行为未改。
+
+#### 验证
+
+- `npm --prefix frontend run test -- --pool=vmThreads src/modules/monitor/pages/AlertsPage.test.tsx`：**4 条通过**。
+- `npm --prefix frontend run test -- --pool=vmThreads`：**95 个文件、769 项测试通过**；stderr 有两条 jsdom 导航未实现提示，进程退出码为 0。
+- `npm --prefix frontend run typecheck`：通过。
+- `npm --prefix frontend run format:check`：通过；新增测试已用 Prettier 格式化。
+- `npm --prefix frontend run lint`：0 错误、3 条既有 Fast Refresh 警告（`badge.tsx`、`button.tsx`、`tabs.tsx`）。
+- Vitest 默认 worker 在 `src/test/setup.ts` 注册 `afterEach` 时失败，导致既有 `ContainersPage.test.tsx` 也在 0 tests 阶段失败；同一既有用例在 `vmThreads` 下 6 条通过。本轮以兼容 worker 验证，不改全局 Vitest 配置。
+- 未启动 Vite、浏览器/CDP 或后端服务。
+
+#### 未做
+
+- M12 其余页面级 Vitest 覆盖仍未全部落地；本次只覆盖告警页。
