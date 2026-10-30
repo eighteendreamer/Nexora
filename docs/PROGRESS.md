@@ -8071,6 +8071,73 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百三十四、M05 枚举守卫：脱敏掩码在 Java 与 SQL 里各写一遍（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_Audit/src/test/.../domain/model/AuditEnumConsistencyTest.java`（**12 项**）。
+- `09-test-plan.md` 新增 §2.7（含变异表与两个解析坑）。
+- **未改任何生产代码** —— 本轮只补守卫。
+
+#### 最值钱的一条：脱敏掩码的跨文件一致性
+
+`SensitiveValueRedactor.MASK`（`***REDACTED***`）被嵌进 `V502` 正则的负向先行断言里。
+两者一旦漂移：应用层把 `password=Abc123!` 脱敏成新掩码，库层只认旧掩码 →
+**每条已正确脱敏的记录都被拒绝** → 插入失败 → 降级 → 审计被丢弃。
+表现为「脱敏越有效，审计丢得越多」，且只有真实数据库能发现——这正是 `V502` 当初的由来。
+
+用例做三件事：取到 `V502`（而不是 `V500`）的版本、把正则里的 `\*` 还原后与 `MASK`
+逐字符比对、再跑一次 `redact()` 确认 `MASK` 真的是脱敏产物而不是别的常量。
+
+#### 两个解析坑
+
+- **又一个「同一约束定义两次」**：`ck_audit_log_detail_no_secret` 在 `V500` 定义过，
+  `V502` 又 `DROP` 后重建。按文件名取会拿到旧版，**恰好测不到掩码那条**。
+- **库层正则被拆成两段相邻字符串字面量**（PostgreSQL 会拼接）：
+  ```sql
+  OR detail !~* '\m(password|...|credential)'
+               '\s*[:=]\s*(?!\*\*\*REDACTED\*\*\*(?:\s|$))\S+'
+  ```
+  只取第一段会得到半条正则，掩码那条永远比不到。解析器改为「从运算符起收集全部
+  相邻字面量并拼接」。这是首次遇到跨行字符串拼接，`REGEX_LITERAL` 的
+  `'([^']*)'` 单次匹配不够用。
+
+#### 三条「豁免集合」守卫
+
+归档批次的三条约束都是豁免式写法。豁免集合多一个 = 那个状态可以跳过闸门
+（`DETACHED` 却没有 `target_uri` = 数据既不在库里也不在任何地方）。
+进一步断言两个豁免集合**只差 `VERIFIED` 一个**——校验和是 `VERIFIED` 的准入条件，
+导出目标是 `DETACHED` 的准入条件，两道闸门不能合并也不能乱序。
+
+#### 一条守护「刻意不对称」的守卫
+
+库层 `ck_audit_archive_batch_partition_format` 放行 `audit_log` 与 `audit_log_default`，
+而 `ArchivePartitionName` **刻意只接受** `audit_log_YYYY_MM`。`02-domain-model` 已说明这是
+设计决定（库层要允许运维记录搬运过程，应用层归档流程不接受 DEFAULT 分区）。
+用例把这个不对称钉住：若有人「顺手」放宽值对象，就等于允许归档 DEFAULT 分区。
+
+#### 验证
+
+- 变异 8 次，**8 红**：`MASK` → `***HIDDEN***`、`INVALID_VALUE` → `unknown.bad`、
+  操作人判定漏掉 `ANONYMOUS`、分区名正则放宽、UA 上限 512→1024、
+  `V501` 校验和豁免加 `VERIFIED`、`V501` 导出目标豁免删 `VERIFIED`、
+  `V502` 去掉负向先行断言。
+- 第 1–3 条（纯枚举集合）在任何变异下保持绿——分工正确。
+- `Nexora_Audit` **92 条** / 0 失败（80 + 新增 12）。
+- 全部变异已定向还原，`src/main` 的 `git diff` 为空（字节级）。
+- 未跑集成组（改动只有单元测试）。
+
+#### 如实登记的观察（未改代码）
+
+`AuditArchiveBatchRepositoryImpl#toDomain` 用 `ArchivePartitionName.of(...)` 反序列化。
+若运维直接用 SQL 记下 `partition_name = 'audit_log_default'` 的批次，应用层**读不出来**
+（值对象拒绝它）。这是设计不对称的已知代价；处理方式应由运维走正确分区，
+或另开需求放宽读取侧——**不擅自改**，因为放宽值对象会连带允许归档 DEFAULT 分区。
+
+#### 未做
+
+- 剩余 14 个模块的枚举守卫仍未补（已做 M02/M03/M04/M05/M15）。
+
 ### 一百三十三、M15 枚举守卫：终态集合与「一条规则五个子句」（2026-10-30）
 
 #### 改动
