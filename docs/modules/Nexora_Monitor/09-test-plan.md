@@ -406,8 +406,8 @@ $ command -v netstat → /usr/bin/netstat
 | 475 | ⚠️ `monitor:*` 的权限点**恰好是那 4 个** | `IamPermissionCatalogTest.监控权限点恰好四个`（2026-10-30 补；此前 M12 计划过但**从未落进代码**，抓到「`monitor:view` 被顶替」的是集成测试而非守卫） |
 | 476 | ⚠️ `high_risk` **恰好**是 `probe:manage` 与 `rule:manage` | `IamPermissionCatalogTest.监控高危点恰好两个`（2026-10-30 补）。⚠️ `monitor:alert:handle` **刻意不是**高危 |
 | 477 | 权限点描述不含 markdown 标记 | 已有通用守卫 |
-| 478 | ⚠️ **错误码恰好是那 20 个** | 「恰好」 |
-| 479 | ⚠️ **错误码的 HTTP 状态与 `04` §四 一致** | 逐条 |
+| 478 | ⚠️ **错误码恰好是那 20 个** | `MonitorErrorCodeTest.exactlyTheTwentyContractCodes`（2026-10-30 新建；`containsExactlyElementsOf` 按 `04` §四 顺序逐条）+ `enumNameMatchesCode`（枚举名与 `code()` 逐字一致，防复制粘贴改错码）。⚠️ 变异：改错一个码字符串 → 478 与 479 同时红 |
+| 479 | ⚠️ **错误码的 HTTP 状态与 `04` §四 一致** | `MonitorErrorCodeTest.httpStatusMatchesContract`（整张「码 → 状态」表比对 + 按 404/409 两类归纳）。⚠️ 变异：`ALERT_STATE_INVALID` 的 409 改 400 → 只有本行红 |
 | 480 | ⚠️ **`MetricKind` 恰好 15 个**，且与 `04` 的 `metric-kinds` 响应一致 | `MonitorDomainInvariantsTest.345 exactlyFifteenKinds`（`containsExactly` 15 个）+ `MetricQueryServiceTest`（`metricKinds()` 条数 == `MetricKind.values().length`） |
 | 481 | ⚠️ **`AlertState` 恰好 4 个** | `MonitorDomainInvariantsTest.alertStateClosedSet`（2026-10-30 补，`containsExactly` OK/PENDING/FIRING/RESOLVED）。⚠️ 与 M13 的两态**刻意不同** |
 | 482 | ⚠️ **`ProbeKind` 恰好 3 个** | 同上 `probeKindClosedSet`（HTTP/TCP/PORT） |

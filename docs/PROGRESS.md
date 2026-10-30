@@ -8009,6 +8009,36 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百二十二、M12 错误码契约守卫 + M17 权限守卫（2026-10-30）
+
+#### 改动
+
+- **新增 `MonitorErrorCodeTest`**（M12 用例 478/479）：把 `04` §四 的 20 行契约**逐字抄成一张表**（`LinkedHashMap`，顺序与文档一致），断言：
+  - `values()` 恰好是那 20 个码（`containsExactlyElementsOf`，多一个/少一个都红）；
+  - 枚举名与 `code()` **逐字一致**（防 `X("Y", …)` 这种复制粘贴错码 —— 编译通过、前端文案静默错位）；
+  - 「码 → HTTP 状态」整表相等，并按 404（4 个）/409（4 个）归纳一次，让「状态选取原则」可读；
+  - 不定义 `MONITOR_CONFIRMATION_REQUIRED`（复用平台码，`MEMORY.md` 4.5）；
+  - 每条 `message()` 非空（空消息会渲染成空白提示）。
+- **补 M17 的 1017/1018**：`IamPermissionCatalogTest` 新增 `数据库权限点恰好三个`、`数据库高危点恰好两个`。⚠️ 这两条的测试计划**早已写着落点是 `IamPermissionCatalogTest`**，但该文件里没有对应方法，全仓也搜不到 `database:connection:manage` 的测试引用 —— 「文档承诺 ≠ 已覆盖」，本轮补齐。
+
+#### 验证
+
+- `MonitorErrorCodeTest`：**5 项通过**；`Nexora_Monitor` 模块全量 **171 项通过**。
+- `IamPermissionCatalogTest`（真库）：**34 项通过**（32 + 2）。
+- 变异验证（5 次，各自命中后恢复）：
+  - `MONITOR_ALERT_STATE_INVALID` 的 409 改 400 → 只有 `httpStatusMatchesContract` 红；
+  - `MONITOR_PROBE_INTERVAL_INVALID` 的码串改成 `…_TIMEOUT_…` → 478 + `enumNameMatchesCode` + 479 三条红；
+  - 加第 21 个码 → 478 + 479 红；
+  - `database:connection:view` 标成高危 + `database:query:execute` 改名 → 1017 与 1018 同时红。
+- **TDD 说明（如实）**：这 7 条都是**契约守卫**，实现早已符合契约，因此首次运行即绿 —— 红是由**变异**证明的（仓库既有纪律），不是「先红后绿」。真正的红→绿仍要靠变异。
+- **测试库残留再次出现**：改名变异在 `core.iam_permission` 留下 `database:query:run`（Flyway 不自动清），删行后才转绿；`high_risk` 标志则由启动时的目录 upsert 自动纠正。
+- 未启动 Vite、浏览器/CDP 或新容器（复用 `bigdata-major` 的 PG）。
+
+#### 未做
+
+- M12 用例 514（轮询间隔可配）仍待产品口径，未实现。
+- 其余模块的权限守卫（storage/resource/project/testcase/task/server/requirement/report/plugin/billing/ai）尚未逐条核对「测试计划承诺 vs 实际存在」——M17 这一例说明**这类虚假落点可能不止一处**。
+
 ### 一百二十一、M12 权限目录守卫与枚举闭集补齐（2026-10-30）
 
 #### 改动

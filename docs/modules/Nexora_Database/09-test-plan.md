@@ -172,8 +172,8 @@ PG：`databases`=单元素、`schemas`=public/information_schema 等、`tables`/
 
 | # | 断言 | 落点 |
 |---|---|---|
-| 1017 | `database:*` 权限点**恰好 3 个** | `IamPermissionCatalogTest` |
-| 1018 | `high_risk` 恰好 `connection:manage` / `query:execute` | 集合相等 |
+| 1017 | `database:*` 权限点**恰好 3 个** | `IamPermissionCatalogTest.数据库权限点恰好三个`（`containsExactlyInAnyOrder` view / connection:manage / query:execute）。⚠️ 2026-10-30 核实：本行原写「落点 `IamPermissionCatalogTest`」，但该文件里**没有对应方法**（全仓也搜不到 `database:connection:manage` 的测试引用）—— 文档承诺 ≠ 已覆盖，本轮补齐 |
+| 1018 | `high_risk` 恰好 `connection:manage` / `query:execute` | `IamPermissionCatalogTest.数据库高危点恰好两个`（同上，2026-10-30 补）。⚠️ 变异：把 `connection:view` 标成高危 → 本行与 1017 同时红 |
 | 1019 | ⚠️ `TENANT_MEMBER` 对 `database:` **恰好 0 个**（**正向断言空集**——第一例的写法） | 同上 |
 | 1020 | `TENANT_MEMBER` 全集恰好 11 个（**全平台总量守卫**——回归 M13 事故的守卫会自动覆盖本模块改动的误伤） | 已有守卫确认覆盖 |
 | 1021 | `PLATFORM_ADMIN` 持有全部已注册 `database:*` | 既有通用守卫确认覆盖 |

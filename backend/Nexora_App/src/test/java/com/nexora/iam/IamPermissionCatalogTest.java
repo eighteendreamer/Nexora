@@ -438,6 +438,45 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️ database:* 的权限点<u>恰好</u>是那 3 个（M17 的 1017）")
+    void 数据库权限点恰好三个() {
+        // ⚠️ M17 的 09 用例 1017 **早就写着落点是本类**，但一直没有对应方法 ——
+        //    「文档说覆盖了」与「真的覆盖了」在测试结果上看起来一样（2026-10-30 补齐）。
+        // ⚠️ 「恰好 3 个」而不是 4 个：`database:history:view` **刻意不存在**
+        //    （Nexora_Database/05-permission-matrix.md §1.4：它是 connection:view 的影子，
+        //    没有闭合意义）—— 多一个就是死配置，少一个会让某端点谁都调不到。
+        Set<String> database =
+                registeredCodes().stream()
+                        .filter(code -> code.startsWith("database:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(database)
+                .containsExactlyInAnyOrder(
+                        "database:connection:view",
+                        "database:connection:manage",
+                        "database:query:execute");
+    }
+
+    @Test
+    @DisplayName("⚠️ database 的高危点<u>恰好</u>是 connection:manage 与 query:execute（M17 的 1018）")
+    void 数据库高危点恰好两个() {
+        // ⚠️ 两个理由缺一不可（Nexora_Database/05-permission-matrix.md §1.2 / §1.3）：
+        //    ① `connection:manage` 决定**平台拿什么凭据连哪儿**；
+        //    ② `query:execute` 能读该连接可达的**任意数据**（§15 直接命中）。
+        //    ⚠️ 漏标高危 → 高危操作**不弹二次确认**；多标 → 骚扰用户。两者都不报错。
+        Set<String> highRisk =
+                IamPermissionCatalog.PERMISSION_POINTS.stream()
+                        .filter(IamPermissionCatalog.PermissionPoint::highRisk)
+                        .map(IamPermissionCatalog.PermissionPoint::code)
+                        .filter(code -> code.startsWith("database:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(highRisk)
+                .containsExactlyInAnyOrder(
+                        "database:connection:manage", "database:query:execute");
+    }
+
+    @Test
     @DisplayName("⚠️⚠️ 普通成员持有<u>恰好</u>那 16 个权限（全集守卫 —— 防「改清单时静默丢/换一行」）")
     void 普通成员持有恰好那16个权限() {
         IamPermissionCatalog.BuiltInRoleDefinition member = IamPermissionCatalog.BUILT_IN_ROLES.stream()
