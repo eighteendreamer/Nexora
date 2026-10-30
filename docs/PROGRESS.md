@@ -8071,6 +8071,81 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百四十一、M17 数据库枚举守卫：密文前缀必须是正则（V1003 的本地对照）（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_Database/src/test/java/com/nexora/database/domain/model/DatabaseEnumConsistencyTest.java`（**18 项**）。
+- `docs/modules/Nexora_Database/09-test-plan.md` 新增 §6.1（18 项表 + 密文前缀 + 三分支穷举 + 字节边界 + 单侧登记 + 变异表）。
+- 本模块 **27 条唯一命名 `CHECK`** 逐条被引用（`grep` 反向核过）。
+
+#### 最值钱：密文前缀必须是正则，不是 `LIKE`
+
+`V1000`（M10）曾写 `CHECK (encrypted_secret LIKE 'v%:')`。PG 的 `LIKE` 是**整串匹配**，
+语义是「以 `v` 开头**且以 `:` 结尾**」——真实密文 `v1:<base64>` 末尾是 base64 字符，
+**永远不满足** ⇒ 任何凭据都插不进去，凭据功能从交付起就是坏的。`V1700` 写成
+`~ '^v[0-9]+:'`，并把这段历史写在了约束旁边。
+
+用例 10 四条断言：① 块里**不含** `LIKE`、含 `^v[0-9]+:`；② 真实密文形态**放行**；
+③ `ciphertext.endsWith(":")` 为 **false**（把旧写法的成因钉死）；
+④ 领域层同样拒绝明文密码（**两层都要有**）。
+
+#### 第二：历史状态形状是**三分支**
+
+5 个状态分 3 组：`REJECTED`（必有规则号、必无计数）/ `SUCCEEDED+TRUNCATED`（必无规则号、
+必有行数与耗时且非负）/ `TIMEOUT+FAILED`（必无规则号、必无行数，**耗时可有**）。
+穷举 `2^3`，断言放行数恰好 `2^可选列数`（前两组各 1，后两组各 **2**），
+再把五个工厂产出的行**逐个与解析出的子句比对**。
+⚠️ 「超时可带耗时」是刻意的：超时是「在**第 N ms** 中止」，抹掉它会让排查失去唯一线索。
+
+#### 第三：SQL 上限按**字节**，边界要凑准
+
+库层 `octet_length(sql_text) <= 65536` ↔ `SqlText` 的 `getBytes(UTF_8).length`。
+第一次写 `"中".repeat(65536/3)` 断言 65536 字节，实际是 **65535**——**整数除法把边界挪走了 1**。
+改成 `repeat(21845) + "a"` 才恰好 65536；另补 `"中".repeat(21846)`（65538 字节、21846 字符）
+证明「按字符数判定会放行」。
+
+#### ⚠️ 一处「库层单侧 + 上游兜住」：空白 SQL
+
+`SqlText` 只判 `null` 与字节数 ⇒ `new SqlText("   ")` **能构造出来**，而库层
+`btrim(sql_text) <> ''` 会拒 ⇒ 若真走到库层就是 **500**。上游 `ReadOnlySqlValidator`
+把空/空白归到「单语句」违规，路径上安全。用例 15 因此同时断言：库层有那条 CHECK、
+领域层**不**校验空白（钉住现状）、**校验器必须拒空白**（这条才是真守卫）。
+
+#### ⚠️ 两处「库层单侧」：`tenant_id > 0` 与 `version >= 0`
+
+租户来自上下文、`version` 由仓储维护，请求体里都没有 ⇒ `0` 不可达（同 M14 判据）。
+用例 8/11/16 用 `accepts(...) == true` 钉住「领域层不校验」的现状。
+
+#### 验证
+
+- `DatabaseEnumConsistencyTest`：**18 条 / 0 失败**。
+- `Nexora_Database` 全量单测：**191 条 / 0 失败**；9 份 XML / **191 个 `testcase` 元素**（与 console 一致）。
+- 变异 **24 次，24 红**（15 次迁移 + 9 次领域层），全部定向还原，`src/main` 与 `V1700` diff 为空。
+- 解析陷阱：三分支按 `\s+OR\s+\(` 切且状态锚点要同时支持 `status = 'X'` 与 `status IN (...)`；
+  唯一索引断言用 `containsPattern` **整行**匹配（只 `contains("WHERE deleted_at")` 会被别的索引满足）。
+
+#### 未做（剩余清单更新，**以本节为准**）
+
+本轮补完 **M17 Database**。已做 **15 个**模块的枚举守卫：
+`Server`(52)、`CICD`(47)、`Task`(45)、`TestCase`(44)、`Billing`(40)、`Requirement`(38)、
+`Notification`(34)、`Monitor`(34)、`Project`(31)、`Log`(28)、**`Database`(27)**、
+`Organization`(15)、`IAM`(15)、`Audit`(15)、`System`(13)。
+
+**未补 7 个（合计 99 条唯一命名 `CHECK`）**：
+
+| 模块 | 编号 | 命名 CHECK |
+|---|---|---|
+| `Nexora_Deployment` | M15 | 22 |
+| `Nexora_AI` | M22 | 18 |
+| `Nexora_Resource` | M11 | 14 |
+| `Nexora_Storage` | M19 | 13 |
+| `Nexora_Report` | M18 | 12 |
+| `Nexora_Artifact` | M16 | 12 |
+| `Nexora_Tenant` | M01 | 8 |
+
+下一站建议 **M15 Deployment（22 条）** 或 **M22 AI（18 条）**。
+
 ### 一百四十、M12 监控枚举守卫：计数断言抓不到「换了哪一列」（2026-10-30）
 
 #### 改动
@@ -8139,7 +8214,7 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   缩进不固定）；本模块有**两种拒绝异常**（聚合 `NexoraException` / record `IllegalArgumentException`），
   `accepts()` 两者都算拒绝但**其他异常必须冒出来**，否则 NPE 被吞成「拒绝」= 假绿。
 
-#### 未做（剩余清单更新，**以本节为准**）
+#### 未做（**⚠️ 本段清单已被第一百四十一轮取代，见那一节的表**）
 
 本轮补完 **M12 Monitor**。已做 **14 个**模块的枚举守卫：
 `Server`(52)、`CICD`(47)、`Task`(45)、`TestCase`(44)、`Billing`(40)、`Requirement`(38)、

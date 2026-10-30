@@ -186,6 +186,147 @@ PG：`databases`=单元素、`schemas`=public/information_schema 等、`tables`/
 | 1028 | 检查器规则号恰好 R1–R6（文案映射全覆盖） | 前后端各一条 |
 | 1029–1036 | （预留：实现期发现的清单类守卫） | — |
 
+### 6.1 ✅ 已落地：`DatabaseEnumConsistencyTest`（18 项，2026-10-30）
+
+**测试类不抄库层字面量，而是从迁移文件里解析出来比对。** 抄一份副本只能证明「我抄得对」。
+本模块 **27 条唯一命名 `CHECK` 逐条被引用**（`grep` 反向核过，没有一条漏网）。
+
+> 与 §四 4.1 的关系：4.1 是「真插一条」的**集成**验证（V1700 的 39 项转永久，需要数据库）；
+> 本节是**不依赖数据库的静态守卫**（`mvn test` 就跑）。4.1 抓「DDL 写错了」，
+> 本节抓「改了一边没改另一边」。
+
+| # | 用例 | 守的约束 |
+|---|---|---|
+| 1 | ★ 连接家族与库层一致 | `ck_database_connection_kind` + 默认端口落在 `port` 区间 |
+| 2 | ★ 连接状态与库层一致 | `ck_database_connection_status` |
+| 3 | ★ 端口两侧边界 | `ck_database_connection_port`（1 / 65535 接受，0 / 65536 拒） |
+| 4 | ★ 连接名形状 | `_not_blank` + `_length`(64) + 列宽 + 控制字符 |
+| 5 | **★ 主机名注入面** | `_host_shape`（禁 `?` `/` 空白、≤255）+ 领域层更严（控制字符） |
+| 6 | ★ 数据库名形状 | `_database_shape`（可空 + 禁引号/空白 + ≤63）+ 列宽 63 |
+| 7 | ★ 连接参数是 JSON 对象 | `_params_object` + 键白名单**单侧** |
+| 8 | ★ 连接标识与库层一致 | `_credential_positive` / `_server_positive` / `_version_non_negative` |
+| 9 | ★ 凭据账号形状 | `_username_shape` + 列宽 128 |
+| 10 | **★★ 密文前缀与密钥格式一致** | `_secret_prefix`（**正则不是 LIKE**）+ `_secret_not_blank` |
+| 11 | ★ 凭据轮换与版本非负 | `_rotation_non_negative` / `_version_non_negative` + `replace` 只递增 `rotation_no` |
+| 12 | ★ 历史状态与库层一致 | `ck_database_query_history_status` |
+| 13 | **★★ 历史状态形状三分支穷举** | `_status_shape`（5 状态分 3 组，穷举 `2^3`） |
+| 14 | ★ SQL 上限按 UTF-8 字节 | `_sql_size`（`octet_length` ≤ 65536）↔ `SqlText.MAX_BYTES` |
+| 15 | ★ SQL 非空白由校验器兜住 | `_sql_not_blank` + 领域层不校验空白（**如实登记**） |
+| 16 | ★ 历史标识为正 | 三处 `*_positive`（tenant / connection / user） |
+| 17 | ★ 软删部分唯一索引 | 两处 `WHERE deleted_at IS NULL` + 凭据 1:1 两侧互为防呆 |
+| 18 | ★ 软引用与占位符 | 无 `FOREIGN KEY` / 无 `${` / 历史表无 `deleted_at` |
+
+#### ★★ 用例 10：密文前缀必须是**正则**，不是 `LIKE`
+
+M10 的 `V1000` 曾写 `CHECK (encrypted_secret LIKE 'v%:')`。PG 的 `LIKE` 是**整串匹配**，
+因此它的语义是「以 `v` 开头**且以 `:` 结尾**」—— 真实密文 `v1:<base64>` 末尾是 base64 字符，
+**永远不满足** ⇒ **任何凭据都插不进去**，凭据功能从交付起就是坏的。
+
+用例 10 做四件事：
+
+1. 断言块里**不含** `LIKE`、且含 `^v[0-9]+:`；
+2. 把正则解析出来，用**真实密文形态** `v1:q83v…` 探测 → 必须放行；
+3. 断言 `ciphertext.endsWith(":")` 为 **false** —— 把旧写法的成因钉死；
+4. 断言领域层 `DatabaseCredential` 同样拒绝明文密码（**两层都要有**）。
+
+#### ★★ 用例 13：三分支穷举 + 五个工厂反查
+
+`ck_database_query_history_status_shape` 把 5 个状态分成三组：
+
+| 分支 | 必有 | 必空 |
+|---|---|---|
+| `REJECTED` | `violation_rule` | `row_count`、`elapsed_millis` |
+| `SUCCEEDED` / `TRUNCATED` | `row_count`（≥0）、`elapsed_millis`（≥0） | `violation_rule` |
+| `TIMEOUT` / `FAILED` | — | `violation_rule`、`row_count`（**耗时可有**） |
+
+穷举 `2^3 = 8` 种组合，断言每种状态放行的组合数**恰好 `2^可选列数`**
+（前两组各 **1**，`TIMEOUT`/`FAILED` 各 **2**）；再把五个工厂
+（`rejected` / `succeeded` / `truncated` / `timeout` / `failed`）产出的行
+**逐个与解析出的子句比对**（`present ⊇ required` ∧ `present ∩ forbidden = ∅`）。
+
+> ⚠️ 「`TIMEOUT`/`FAILED` 的 `elapsed_millis` 可有」是刻意的：超时是
+> 「在**第 N ms** 中止」，那是**已知信息**，抹掉它会让超时排查失去唯一线索。
+> 用例 13 用两个方向（带耗时 / 不带耗时）各造一条，把这条不对称钉住。
+
+#### ★ 用例 14：上限按**字节**，不是字符
+
+库层是 `octet_length(sql_text) <= 65536`，领域层 `SqlText` 用 `getBytes(UTF_8).length`——
+**同一口径**。用例 14 的边界必须**凑出恰好 65536 字节**：
+
+```java
+// ⚠️ 65536 / 3 = 21845（余 1）⇒ 只写 repeat(21845) 是 65535 字节，边界差 1
+String justFits = "中".repeat(SqlText.MAX_BYTES / 3) + "a";
+```
+
+> 第一次写时直接 `"中".repeat(MAX_BYTES / 3)`，断言 65536 实际得到 **65535** ——
+> **整数除法把边界挪走了 1**。补一条 `"中".repeat(21846)`（65538 字节、21846 字符）
+> 证明「按字符数判定会放行」。
+
+#### ⚠️ 用例 15：空白 SQL 是**库层单侧**，由只读校验器兜住
+
+`SqlText` 只判 `null` 与字节数 ⇒ `new SqlText("   ")` **能构造出来**，而库层
+`btrim(sql_text) <> ''` 会拒 ⇒ 若空白 SQL 真走到库层就是 **500**。
+上游 `ReadOnlySqlValidator.validate` 把空/空白归到「单语句」违规，因此路径上是安全的。
+
+用例 15 因此断言三件事：库层有那条 CHECK、领域层**不**校验空白（钉住现状）、
+**校验器必须拒空白**。第三条才是真正的守卫 —— 哪天有人把校验器从路径里摘掉，它会红。
+
+#### ⚠️ 两处「库层单侧」：`tenant_id > 0` 与 `version >= 0`
+
+租户来自上下文、`version` 由仓储维护，**请求体里都没有它们** ⇒ `0` 不可达（同 M14 的判据）。
+用例 8/11/16 用 `accepts(...) == true` 把「领域层不校验」这个**现状**钉住 ——
+若哪天有人给聚合补了校验，这几条会红，提示把断言改成「抛」。
+
+#### 变异验证：24 次，24 红
+
+| # | 变异 | 红 |
+|---|---|---|
+| 1 | `V1700` 密文前缀改回 `LIKE 'v%:'`（V1003 事故复现） | 1 |
+| 2 | `V1700` 密文前缀允许无版本号（`[0-9]+`→`[0-9]*`） | 1 |
+| 3 | `V1700` 主机名放过 `?` | 1 |
+| 4 | `V1700` 主机名限长 255→256 | 1 |
+| 5 | `V1700` 数据库名放过引号 | 1 |
+| 6 | `V1700` 连接家族少 `MYSQL` | 1 |
+| 7 | `V1700` 连接状态多一个 `PENDING` | 1 |
+| 8 | `V1700` 端口上界 65535→65534 | 1 |
+| 9 | `V1700` 连接名限长 64→32 | 1 |
+| 10 | `V1700` `params` 形状改 `array` | 1 |
+| 11 | `V1700` 历史状态少 `FAILED` | 1 |
+| 12 | `V1700` `TIMEOUT`/`FAILED` 也禁耗时 | 1 |
+| 13 | `V1700` 成功族不再要求行数非负 | 1 |
+| 14 | `V1700` SQL 上限 65536→65535 | 1 |
+| 15 | `V1700` SQL 非空白改成只判空串 | 1 |
+| 16 | `V1700` 连接名唯一索引丢掉软删谓词 | 1 |
+| 17 | `V1700` 凭据 1:1 索引丢掉软删谓词 | 1 |
+| 18 | `HostName` 放过 `?` | 1 |
+| 19 | `PortNumber` 上界 65535→65534 | 1 |
+| 20 | `ConnectionName` 限长 64→32 | 1 |
+| 21 | `DatabaseName` 放过引号 | 1 |
+| 22 | `SqlText` 上限 65536→65535 | 1 |
+| 23 | `DatabaseCredential` 不再校验密文前缀 | 1 |
+| 24 | `DatabaseKind.MYSQL` 默认端口 3306→3307 | 1 |
+
+> 迁移变异必须**字节级还原**（读原字节 → 改 → 跑 → 写回原字节 → 断言字节一致），
+> 否则 Flyway 报 `checksum mismatch`。每轮结束用 `git diff --stat -- src/main` 核验为空。
+
+#### 解析陷阱（与 M05 / M10 / M12 / M13 / M14 / M20 同一族）
+
+| 陷阱 | 本模块的落点 | 解法 |
+|---|---|---|
+| 同一约束定义多次 | 本模块**没有** | 仍统一走「取最后一次」 |
+| 约束名**前缀重叠** | `ck_database_connection_name_not_blank` / `_name_length` 同族 | 词边界 `CONSTRAINT\s+<name>\b` |
+| 多分支约束切分 | `ck_database_query_history_status_shape`（三分支） | 按 `\s+OR\s+\(` 切；状态锚点同时支持 `status = 'X'` 与 `status IN (...)` |
+| `BETWEEN` 解析 | `ck_database_connection_port` | `BETWEEN\s+(\d+)\s+AND\s+(\d+)` |
+| 块必须在语句边界截断 | 同 M20 | `;` 与下一个 `CONSTRAINT` 取**近者** |
+| 唯一索引断言 | 三个 `uk_*` 都带 `WHERE deleted_at IS NULL` | 用 `containsPattern` **整行**匹配（只 `contains("WHERE deleted_at")` 会被别的索引满足） |
+
+#### 验证
+
+- `DatabaseEnumConsistencyTest`：**18 条 / 0 失败**。
+- `Nexora_Database` 全量单测：**191 条 / 0 失败**；9 份 XML / **191 个 `testcase` 元素**（与 console 一致）。
+- 24 次变异全部定向还原，`git diff --stat -- src/main` 为空（含 `V1700` 的字节级还原）。
+- 未跑集成组（本轮改动只有单元测试）。
+
 ---
 
 ## 七、前端测试（用例 1037–1050）
