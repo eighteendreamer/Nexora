@@ -447,7 +447,7 @@ $ command -v netstat → /usr/bin/netstat
 | 509 | 探测「立即探测」的结果展示（**失败也是 200**） | `ProbesPage.test.tsx` 经 `onSuccess` 断言成功条含延迟与状态码；`success=false` 仍以「探测失败：原因」的结果条展示 |
 | 510 | ⚠️ **`describeMonitorError` 回落后端 message**（无映射时） | `monitor-display.test.ts` 用带 `code` 的真实 `Error` 断言回落后端 `message`（既有覆盖，本轮补登记） |
 | 511 | 空列表的渲染 | `ProbesPage.test.tsx` 空列表显示引导文案，且不渲染空表格 |
-| 512 | ⚠️ **菜单可见性**：无 `monitor:view` 时不显示「监控」菜单 | |
+| 512 | ⚠️ **菜单可见性**：无 `monitor:view` 时不显示「监控」菜单 | `module.test.ts` 钉住五个入口都映射 `monitor:view`，缺该权限时侧栏一项都不显示 |
 | 513 | 探测详情页的可用率（`probe_result` 聚合） | `ProbeDetailPage.test.tsx` 用当前页 20 条/总量 40 条验证 7/20 = 35% 且显示「当前页」口径；空记录不显示 0% |
 | 514 | ⚠️ **轮询间隔可配**（`VITE_MONITOR_POLL_MS`，与 M20 同一手法） | |
 | 515 | ⚠️ **`Container` 页已注册且<u>有侧栏入口</u>**（2026-10-12 改写：原措辞是 D5 未定时「不出现在路由里」——D5 已落地，本条的意图转为「**页面怎么被进入**」） | `module.test.ts` 用「恰好 5 项」钉住 |

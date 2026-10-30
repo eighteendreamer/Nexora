@@ -8009,6 +8009,24 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百一十一、M12 监控菜单权限可见性回归（2026-10-30）
+
+#### 改动
+
+- 在 `frontend/src/modules/monitor/module.test.ts` 增加用例 512：钉住五个侧栏入口都映射 `monitor:view`；缺该权限时过滤结果为空（一个入口都不显示），有该权限时五项全部保留。
+- 更新 M12 测试计划用例 512；模块描述符与 `NAV_PERMISSIONS` 未修改。
+- 变异验证：把 `/monitor` 的映射改成 `monitor:probe:manage` → 用例变红（菜单映射漂移会被抓住）；恢复后转绿。
+
+#### 验证
+
+- 聚焦模块测试：**1 个文件 / 7 项通过**。
+- `npm --prefix frontend run typecheck`、`format:check`：通过。
+- 未启动 Vite、浏览器/CDP、后端服务或容器。
+
+#### 未做
+
+- 用例 514（轮询间隔可配）仍属未定产品规则（见一百零九），未实现。
+
 ### 一百一十、M12 探测结果与空列表呈现回归（2026-10-30）
 
 #### 改动

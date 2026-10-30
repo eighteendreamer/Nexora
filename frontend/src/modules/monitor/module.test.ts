@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { REGISTERED_MODULES } from "@/app/module-registry";
+import {
+  filterNavItemsByPermission,
+  NAV_PERMISSIONS,
+  REGISTERED_MODULES,
+} from "@/app/module-registry";
 
 import { monitorModule } from "./module";
+import { MONITOR_PERMISSIONS } from "./permissions";
 
 /**
  * M12 模块描述符与「三处必须与后端一致」的守门（+ 侧栏入口）。
@@ -50,6 +55,22 @@ describe("monitorModule 描述符与后端一致", () => {
       "监控告警",
       "告警规则",
     ]);
+  });
+
+  it("⚠️ 五个入口都要求 monitor:view：没有它时侧栏一个都不显示", () => {
+    // ⚠️ 猜错权限点会把本该显示的菜单藏起来（比「显示后 403」更糟）—— 逐项钉住映射。
+    expect(monitorModule.navItems.map((item) => NAV_PERMISSIONS[item.to])).toEqual(
+      monitorModule.navItems.map(() => MONITOR_PERMISSIONS.VIEW),
+    );
+
+    const withoutView = filterNavItemsByPermission(monitorModule.navItems, new Set(["task:view"]));
+    expect(withoutView).toEqual([]);
+
+    const withView = filterNavItemsByPermission(
+      monitorModule.navItems,
+      new Set([MONITOR_PERMISSIONS.VIEW]),
+    );
+    expect(withView.map((item) => item.to)).toEqual(monitorModule.navItems.map((item) => item.to));
   });
 
   it("已登记进 REGISTERED_MODULES", () => {
