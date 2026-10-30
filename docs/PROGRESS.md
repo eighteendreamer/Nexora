@@ -8009,6 +8009,33 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百一十七、M13 检索页筛选、上下文展开与源列表降级（2026-10-30）
+
+#### 改动
+
+- **行为补齐（`07` §3.2）**：源下拉此前只渲染 `source.name`，缺「（类型）」——同名不同类型的源无法区分；改为「名称（类型）」，类型走既有的 `formatSourceKind`（系统单元 / 日志文件 / 容器日志），已停用源仍带「（已停用）」。
+- **行为补齐（`07` §3.8）**：源列表查询失败时页面此前完全无反应（两个下拉空着、像「一台服务器都没有」）——改为 `sources.isError` 时两个下拉 `disabled` + 一行提示「源列表读取失败 —— 服务器与日志源下拉暂不可用，可直接用时间范围 + 关键字检索」。**检索按钮不受影响**：时间与关键字不依赖源列表，不能因为「下拉没数据」把整页变成错误页。
+- `SearchPage.test.tsx` 增加 6 项回归：
+  - 773 服务器下拉按 `serverName` 去重、缺名退回 `#id`；源下拉「名称（类型）」+（已停用）；直调 `useQuery` 的 `queryFn` 证明底层是 `logApi.sources(null, {page:1,pageSize:100})`；
+  - 774 预设初值 `1h`、检索窗口跨度 ≈1 小时，切 `24h` 后 ≈24 小时（比差值，不比绝对时刻）；
+  - 776 label 由「关键字（包含）」变「关键字（正则）」且 placeholder 换成正则示例，请求带 `regex: true`；
+  - 777 毫秒时间、源 badge、原文逐字相等且类名含 `whitespace-pre-wrap`；
+  - 783 源列表 `isError` → 两下拉禁用 + 提示，检索仍以 `enabled=true` 发出；
+  - 784 上下文展开请求体**精确**只有 `sourceId`/`from`/`to`/`limit`/`direction`，`from`/`to` = 命中时刻 ∓5 分钟，展开区有「± 5 分钟的时间窗」说明。
+- 更新 M13 测试计划用例 773/774/776/777/783/784。
+
+#### 验证
+
+- 聚焦页面测试：**1 个文件 / 13 项通过**。
+- 变异验证（6 次，各自命中目标用例后恢复）：去掉源下拉的类型 → 773 红；`DEFAULT_PRESET` 改 `24h` → 774 红；label 写死「包含」→ 776 红；`formatLogTime` 去掉毫秒 → 777 红；`sourcesFailed` 恒 `false` → 783 红；检索按钮加 `|| sourcesFailed` → 783 红（证明「检索仍可用」被钉住）；±5 分钟改 ±10 分钟 → 784 红；`limit` 改 50 → 784 红；删掉时间窗说明小字 → 784 红。
+- 全量前端：**103 个文件 / 813 项通过**；`typecheck` 通过；`lint` 0 错误 + 3 条既有 Fast Refresh 警告；`format:check` 通过；`build` 通过（仅既有大 chunk 警告）。
+- 过程记录：`format:check` 报出的 5 个文件（`module-registry.ts`、`log-error-messages.ts`、`RulesPage.tsx`、`SourcesPage.tsx`、`ProbesPage.tsx`）是此前 `git checkout --` 在 `core.autocrlf=true` 下写回 CRLF 造成的 stat-dirty；用 prettier 归一化回 LF 后 `git diff --numstat` 为空，证明内容未变。
+- 未启动 Vite、浏览器/CDP、后端服务或容器。
+
+#### 未做
+
+- M13 剩余前端用例：785–787、789–791、793。
+
 ### 一百一十六、M13 加载更多与实时跟随回归（2026-10-30）
 
 #### 改动

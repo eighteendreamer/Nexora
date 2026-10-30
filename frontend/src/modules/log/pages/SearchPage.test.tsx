@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toLocalInputValue } from "@/components/time-range/time-range";
-import type { LogLine } from "../types";
+import type { LogLine, LogSource } from "../types";
 
 const mocks = vi.hoisted(() => ({
   useLogLimits: vi.fn(),
   useLogSearch: vi.fn(),
+  useQuery: vi.fn(),
   search: vi.fn(),
+  sources: vi.fn(),
 }));
 
 vi.mock("../hooks/use-log", () => ({
@@ -18,14 +20,14 @@ vi.mock("../hooks/use-log", () => ({
   useLogSearch: mocks.useLogSearch,
 }));
 
-/** 加载更多 / 跟随 / 上下文展开都直调 `logApi.search`。 */
+/** 加载更多 / 跟随 / 上下文展开都直调 `logApi.search`；下拉数据来自 `logApi.sources`。 */
 vi.mock("../api", () => ({
-  logApi: { search: mocks.search, sources: vi.fn() },
+  logApi: { search: mocks.search, sources: mocks.sources },
 }));
 
-/** 源下拉的数据源走 `useQuery` —— 这里只给它一个空清单（本组用例不关心筛选控件）。 */
+/** 源下拉的数据源走 `useQuery` —— 默认给空清单，需要筛选控件的用例自行注入。 */
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: () => ({ data: { records: [] }, isLoading: false, isError: false, error: null }),
+  useQuery: mocks.useQuery,
 }));
 
 vi.mock("@/components/ui/select", async () => {
@@ -79,6 +81,94 @@ describe("SearchPage", () => {
     vi.clearAllMocks();
     mocks.useLogLimits.mockReturnValue(limitsResult());
     mocks.useLogSearch.mockReturnValue(searchResult());
+    mocks.useQuery.mockReturnValue(sourcesResult());
+  });
+
+  it("筛选控件来自源列表：服务器去重取 serverName，源显示「名称（类型）」", async () => {
+    mocks.useQuery.mockReturnValue(
+      sourcesResult([
+        logSource({ id: 1, serverId: 10, serverName: "web-01", name: "syslog", kind: "SYSTEMD" }),
+        logSource({
+          id: 2,
+          serverId: 10,
+          serverName: "web-01",
+          name: "nginx",
+          kind: "FILE",
+          enabled: false,
+        }),
+        // ⚠️ 服务器名缺失时退回 `#id` —— 不能渲染成空白选项
+        logSource({ id: 3, serverId: 11, serverName: null, name: "docker", kind: "DOCKER" }),
+      ]),
+    );
+
+    render(<SearchPage />);
+
+    // ⚠️ 只列出「有日志源的服务器」（web-01 两条源只出现一次）
+    expect(optionTexts("服务器")).toEqual(["全部服务器", "web-01", "#11"]);
+    // ⚠️「名称（类型）」+ 已停用标记
+    expect(optionTexts("日志源")).toEqual([
+      "全部源",
+      "syslog（系统单元）",
+      "nginx（日志文件）（已停用）",
+      "docker（容器日志）",
+    ]);
+
+    // 数据确实来自 `GET /log/sources`（一次性取 100 条做本地分组）
+    const query = mocks.useQuery.mock.calls.at(-1)?.[0] as { queryFn: () => Promise<unknown> };
+    await query.queryFn();
+    expect(mocks.sources).toHaveBeenCalledWith(null, { page: 1, pageSize: 100 });
+  });
+
+  it("默认窗口 1 小时；切到 24 小时后检索带出对应的 from/to", () => {
+    render(<SearchPage />);
+    expect(screen.getByLabelText("时间范围")).toHaveValue("1h");
+
+    fireEvent.click(screen.getByRole("button", { name: "检索" }));
+    expect(spanHours(lastSearchParams())).toBeCloseTo(1, 1);
+
+    fireEvent.change(screen.getByLabelText("时间范围"), { target: { value: "24h" } });
+    fireEvent.click(screen.getByRole("button", { name: "检索" }));
+    expect(spanHours(lastSearchParams())).toBeCloseTo(24, 1);
+  });
+
+  it("「正则」开关改输入框文案与占位符，并把 regex 带进请求", () => {
+    render(<SearchPage />);
+
+    expect(screen.getByLabelText("关键字（包含）")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("关键字（包含）"), { target: { value: "timeout.*" } });
+
+    fireEvent.click(screen.getByLabelText("正则"));
+
+    // ⚠️ 同一个输入框的两种语义要看得见 —— 否则用户以为在查包含、实际在编译正则
+    expect(screen.getByLabelText("关键字（正则）")).toBeInTheDocument();
+    expect(screen.getByLabelText("关键字（正则）")).toHaveAttribute(
+      "placeholder",
+      "例如：timeout.*(500|502)",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "检索" }));
+    expect(lastSearchParams()).toEqual(
+      expect.objectContaining({ keyword: "timeout.*", regex: true }),
+    );
+  });
+
+  it("结果行显示毫秒时间、源 badge 与保留空白的原文", () => {
+    const raw = "  两格缩进\n第二行";
+    mocks.useLogSearch.mockReturnValue(
+      searchResult({ lines: [logLine("2026-10-30T10:00:00.123Z", raw)] }),
+    );
+
+    render(<SearchPage />);
+    fireEvent.click(screen.getByRole("button", { name: "检索" }));
+
+    // ⚠️ 到毫秒（日志的排序精度远高于秒）
+    expect(screen.getByText(/\.123$/)).toBeInTheDocument();
+    expect(screen.getByText("app.log")).toBeInTheDocument();
+
+    const cell = screen.getByText(/两格缩进/);
+    // 原文原样：前后空格与换行都没被吃掉，靠 CSS 保留（不是 HTML 结构）
+    expect(cell.textContent).toBe(raw);
+    expect(cell.className).toContain("whitespace-pre-wrap");
   });
 
   it("时间范围超上限时拦住不发请求，并给出跨度与上限文案", () => {
@@ -246,7 +336,78 @@ describe("SearchPage", () => {
       vi.useRealTimers();
     }
   });
+
+  it("源列表失败时两个下拉禁用并提示，检索仍然可用", () => {
+    mocks.useQuery.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error("sources down"),
+    });
+
+    render(<SearchPage />);
+
+    expect(screen.getByText(/源列表读取失败/)).toBeInTheDocument();
+    expect(screen.getByLabelText("服务器")).toBeDisabled();
+    expect(screen.getByLabelText("日志源")).toBeDisabled();
+
+    // ⚠️ 时间 + 关键字不依赖源列表 —— 不能因为「下拉没数据」把整页变成错误页
+    fireEvent.click(screen.getByRole("button", { name: "检索" }));
+    expect(lastSearchCall()[1]).toBe(true);
+    expect(lastSearchParams()).toEqual(
+      expect.objectContaining({ serverId: null, sourceId: null, direction: "BACKWARD" }),
+    );
+  });
+
+  it("上下文展开用同源 ±5 分钟、limit=100，并写明这是时间窗而非相邻行", async () => {
+    const hit = logLine("2026-10-30T10:00:00.000Z");
+    mocks.useLogSearch.mockReturnValue(searchResult({ lines: [hit] }));
+    mocks.search.mockResolvedValue({
+      data: {
+        lines: [logLine("2026-10-30T09:59:00.000Z", "before-hit")],
+        nextFrom: null,
+        hasMore: false,
+      },
+    });
+
+    render(<SearchPage />);
+    fireEvent.click(screen.getByRole("button", { name: "检索" }));
+    fireEvent.click(screen.getByRole("button", { name: /boom/ }));
+
+    await waitFor(() => expect(mocks.search).toHaveBeenCalled());
+    // 精确断言：只带同源 + 命中时刻 ±5 分钟 + limit=100（不带关键字等检索条件）
+    expect(mocks.search.mock.calls[0]?.[0]).toEqual({
+      sourceId: 7,
+      from: new Date(Date.parse(hit.timestamp) - 5 * 60_000).toISOString(),
+      to: new Date(Date.parse(hit.timestamp) + 5 * 60_000).toISOString(),
+      limit: 100,
+      direction: "BACKWARD",
+    });
+
+    await waitFor(() => expect(screen.getByText("before-hit")).toBeInTheDocument());
+    // ⚠️ 这句话必须写：否则「空了 3 行」会被当成日志系统丢数据
+    expect(screen.getByText(/± 5 分钟的时间窗/)).toBeInTheDocument();
+  });
 });
+
+/** 某个下拉的全部选项文本（顺序与数据源一致）。 */
+function optionTexts(label: string): string[] {
+  return within(screen.getByLabelText(label))
+    .getAllByRole("option")
+    .map((option) => option.textContent ?? "");
+}
+
+/** 最后一次查询的参数（`null` = 还没检索过）。 */
+function lastSearchParams(): Record<string, unknown> {
+  return lastSearchCall()[0] as Record<string, unknown>;
+}
+
+/** 窗口小时数。 */
+function spanHours(params: Record<string, unknown>): number {
+  const from = Date.parse(String(params.from));
+  const to = Date.parse(String(params.to));
+  return (to - from) / (60 * 60 * 1000);
+}
 
 /** 最后一次查询的 `[参数, enabled]` —— 参数为 `null` 即「没有发请求」。 */
 function lastSearchCall(): [unknown, boolean] {
@@ -259,6 +420,33 @@ function limitsResult() {
     isLoading: false,
     isError: false,
     error: null,
+  };
+}
+
+/** 源列表查询的返回值（默认空清单）。 */
+function sourcesResult(records: LogSource[] = []) {
+  return {
+    data: { records, page: 1, pageSize: 100, total: records.length },
+    isLoading: false,
+    isError: false,
+    error: null,
+  };
+}
+
+function logSource(overrides: Partial<LogSource> & { id: number }): LogSource {
+  return {
+    serverId: 10,
+    serverName: "web-01",
+    name: "syslog",
+    kind: "SYSTEMD",
+    unitName: null,
+    logPath: null,
+    containerName: null,
+    intervalSeconds: 60,
+    enabled: true,
+    version: 1,
+    cursor: null,
+    ...overrides,
   };
 }
 

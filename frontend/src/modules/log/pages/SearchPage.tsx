@@ -42,7 +42,7 @@ import { logApi } from "../api";
 import { LOG_PAGE_SIZE, useLogLimits, useLogSearch } from "../hooks/use-log";
 import { logKeys } from "../lib/log-keys";
 import { describeStorageDegradation } from "../lib/log-error-messages";
-import { formatLogTime } from "../lib/log-display";
+import { formatLogTime, formatSourceKind } from "../lib/log-display";
 import type { LogLine, SearchParams } from "../types";
 
 /** ⚠️ 跟随的轮询间隔（前端常量 —— 平台不引入 SSE，`04` §一）。 */
@@ -116,6 +116,13 @@ export function SearchPage() {
     queryFn: () => logApi.sources(null, { page: 1, pageSize: 100 }),
     staleTime: 60_000,
   });
+  /**
+   * ⚠️ 源列表拉不动时**只降级两个下拉**（`07` §3.8）。
+   *
+   * 时间范围与关键字**不依赖**源列表 —— 不能因为「下拉没数据」把整页变成错误页：
+   * 那会让用户以为检索也坏了（此时恰恰是他最需要查日志的时候）。
+   */
+  const sourcesFailed = sources.isError;
   const sourceRecords = useMemo(() => sources.data?.records ?? [], [sources.data]);
   const servers = useMemo(() => {
     const seen = new Map<number, string>();
@@ -300,6 +307,7 @@ export function SearchPage() {
           </Label>
           <Select
             value={serverFilter === null ? "ALL" : String(serverFilter)}
+            disabled={sourcesFailed}
             onValueChange={(value) => setServerFilter(value === "ALL" ? null : Number(value))}
           >
             <SelectTrigger id="log-server" className="w-full">
@@ -321,6 +329,7 @@ export function SearchPage() {
           </Label>
           <Select
             value={sourceFilter === null ? "ALL" : String(sourceFilter)}
+            disabled={sourcesFailed}
             onValueChange={(value) => setSourceFilter(value === "ALL" ? null : Number(value))}
           >
             <SelectTrigger id="log-source" className="w-full">
@@ -330,7 +339,8 @@ export function SearchPage() {
               <SelectItem value="ALL">全部源</SelectItem>
               {sourceRecords.map((source) => (
                 <SelectItem key={source.id} value={String(source.id)}>
-                  {source.name}
+                  {/* ⚠️「名称（类型）」—— 同名不同类型的源靠这一层区分（`07` §3.2） */}
+                  {source.name}（{formatSourceKind(source.kind)}）
                   {source.enabled ? "" : "（已停用）"}
                 </SelectItem>
               ))}
@@ -394,6 +404,13 @@ export function SearchPage() {
           </Button>
         </div>
       </div>
+
+      {/* ⚠️ 源列表拉不动：只降级两个下拉，检索照旧（`07` §3.8） */}
+      {sourcesFailed ? (
+        <p className="text-destructive text-xs">
+          源列表读取失败 —— 服务器与日志源下拉暂不可用，可直接用时间范围 + 关键字检索。
+        </p>
+      ) : null}
 
       {/* ⚠️ 降级提示条（两种空的第一种） */}
       {degraded ? (

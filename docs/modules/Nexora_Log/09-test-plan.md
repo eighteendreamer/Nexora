@@ -422,18 +422,18 @@ M12 的重心是「计数器差分 + 时间桶 + 出站探测 + 去抖」。本�
 
 | # | 用例 | 期望 |
 |---|---|---|
-| 773 | 检索页筛选控件渲染（服务器 / 源下拉来自 `GET /log/sources` + `serverName`） | |
-| 774 | 时间选择器：默认 1 小时；切预设 → 请求带正确 `from`/`to` | |
+| 773 | 检索页筛选控件渲染（服务器 / 源下拉来自 `GET /log/sources` + `serverName`） | `SearchPage.test.tsx` 注入三条源（同服务器两条 + 一条 `serverName=null`）：断言服务器下拉**去重**为 `全部服务器 / web-01 / #11`、源下拉为「名称（类型）」+（已停用），并直调 `useQuery` 的 `queryFn` 验证底层是 `logApi.sources(null, {page:1,pageSize:100})`。⚠️ 2026-10-30 前源下拉只显示名称（缺类型），已按 `07` §3.2 补 `formatSourceKind` |
+| 774 | 时间选择器：默认 1 小时；切预设 → 请求带正确 `from`/`to` | `SearchPage.test.tsx` 断言预设下拉初值 `1h`，检索后窗口跨度 ≈1 小时；切到 `24h` 再检索 → 跨度 ≈24 小时（用 `from`/`to` 差值算，不比对绝对时刻） |
 | 775 | ⚠️ 上限提示：超 `maxSpanHours` → **前端拦住不发请求** + 文案 | `SearchPage.test.tsx` 把起点拉到 10 天前（上限 7 天）：断言上限文案、检索按钮禁用、回车也不发请求（`useLogSearch` 仍收到 `null`）。⚠️ 2026-10-30 修复前只显示文案、仍会发请求 |
-| 776 | ⚠️ 「正则」开关 → 输入框文案随之变化（包含 / 正则——**两种语义要看得见**） | |
-| 777 | 结果渲染：时间（毫秒显示）/ 源 badge / 内容原样（`whitespace-pre-wrap`） | |
+| 776 | ⚠️ 「正则」开关 → 输入框文案随之变化（包含 / 正则——**两种语义要看得见**） | `SearchPage.test.tsx` 断言初始 label 为「关键字（包含）」、勾选后变「关键字（正则）」且 placeholder 换成正则示例，检索请求带 `regex: true` |
+| 777 | 结果渲染：时间（毫秒显示）/ 源 badge / 内容原样（`whitespace-pre-wrap`） | `SearchPage.test.tsx` 用带 `.123` 的时间戳与含前导空格/换行的原文：断言毫秒出现在时间列、源 badge 为 `app.log`、单元格 `textContent` 与原文**逐字相等**且类名含 `whitespace-pre-wrap`（保留空白靠 CSS，不改写文本） |
 | 778 | ⚠️⚠️ **「两种空」**：降级 →「未取得日志（见上方说明）」；无降级且空 →「这个范围内没有匹配的日志」 | **两句不同的话**（`07` §3.5）；`SearchPage.test.tsx` 分别断言两句文案互斥，降级时同时显示 `LOG_STORAGE_UNAVAILABLE` 的提示 |
 | 779 | ⚠️ 降级文案只认 `LOG_STORAGE_UNAVAILABLE`（别的 `impact` → 不提示） | `log-display.test.ts` 断言其它 `impact` 返回 `null`，命中时用后端 `hint`、`hint=null` 时给「空结果不代表没有日志」兜底 |
 | 780 | 加载更多：`hasMore=false` 不显示按钮；`nextFrom` 作 `to` 的请求参数正确 | `SearchPage.test.tsx` 断言末页不渲染按钮（只留「没有更多了」）、点加载更多时 `to` 原样等于 `nextFrom` 且 `direction=BACKWARD`。⚠️ 2026-10-30 前实现为「显示但禁用」，已按本条与 `07` §3.1 对齐 |
 | 781 | ⚠️ 跟随开关：`direction=FORWARD` + `from`=最后一行 ts + 轮询定时器；**卸载清理**定时器 | `SearchPage.test.tsx` 用假时钟断言首次轮询参数（`FORWARD` + 最后一行时间戳），并在卸载后推进 9 秒确认**不再发请求** |
 | 782 | ⚠️ 跟随与「加载更多」**互斥**（点更多 → 跟随自动关） | `SearchPage.test.tsx` 让跟随真的追加一行后断言「加载更多」不渲染，暂停跟随后按钮回来（UI 层由「跟随时隐藏底部条」实现；代码另有 `setFollowing(false)` 兜底） |
-| 783 | ⚠️ 源列表失败 → 下拉禁用 + 提示；**检索仍可用** | `07` §3.8 |
-| 784 | 上下文展开：`sourceId` + ±5min + `limit=100`；展开区含「时间窗语义」说明小字 | `07` §3.6 |
+| 783 | ⚠️ 源列表失败 → 下拉禁用 + 提示；**检索仍可用** | `07` §3.8；`SearchPage.test.tsx` 让 `useQuery` 返回 `isError: true`：断言两个下拉 `disabled`、出现「源列表读取失败…」提示，且点「检索」仍把 `enabled=true` 传给 `useLogSearch`（`serverId`/`sourceId` 为 `null`）。⚠️ 2026-10-30 前实现完全不看 `sources.isError`，已补降级 |
+| 784 | 上下文展开：`sourceId` + ±5min + `limit=100`；展开区含「时间窗语义」说明小字 | `07` §3.6；`SearchPage.test.tsx` **精确**断言请求体只有 `sourceId`/`from`/`to`/`limit`/`direction` 五个键（不带关键字等检索条件），`from`/`to` 等于命中时刻 ∓5 分钟，并断言「± 5 分钟的时间窗」说明小字在展开区内 |
 | 785 | ⚠️ 源页游标摘要**三联**（从未成功 / 连续失败 N 次 / 最近成功） | |
 | 786 | ⚠️ 「立即采集」信息条：成功 / 五种 `failureKind` 各一句「然后做什么」 | |
 | 787 | ⚠️ 采集后**刷新列表**（游标摘要更新——不刷新会让刚采成功的源仍显示失败） | |
