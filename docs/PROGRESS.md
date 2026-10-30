@@ -8071,6 +8071,54 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百三十三、M15 枚举守卫：终态集合与「一条规则五个子句」（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_Billing/src/test/.../domain/model/BillingEnumConsistencyTest.java`（**16 项**）。
+  `V2100` 有 40 条 `CHECK`，其中 7 个枚举、5 处正则、3 条业务规则在领域层各写了一遍。
+- `09-test-plan.md` 新增 §1.4（含变异表与观察登记）。
+- **未改任何生产代码** —— 本模块的规则都由构造路径维持，没有可达的 500 路径。
+
+#### 两条值得记的手法
+
+**① 终态要按「集合」比，而不是按单个值。**
+`ck_billing_subscription_terminal` 把状态分两组：`CANCELLED`/`EXPIRED` 各自必须有对应时间戳，
+其余三个两个时间戳都为空。用例同时断言三件事：库层终态组 == `isTerminal()` 的集合、
+`isTerminal()` == `allowedTargets().isEmpty()`（终态 = 没有出口）、库层非终态组 == 终态集合的补集。
+第三条最容易漏——漏一个状态就有一类行既不在终态组、也不受「时间戳为空」约束。
+`InvoiceStatus` **没有** `isTerminal()`，直接按「没有出口」推导，不给生产代码加方法。
+
+**② 「一条规则五个子句」要逐个机制对，不能只比一个数字。**
+`ck_billing_invoice_amounts` 要求三者非负 + `discount <= subtotal` + `total = subtotal - discount`。
+领域层是三段机制：`Money` 构造器拒绝负数（类型级）、`Money#minus` 减出负数即抛
+（顺带保证恒等式）、`MoneyMath#total` 是唯一算法。用例逐个对上，并显式断言
+「折扣 10001 > 小计 10000」被拒——否则「倒找钱」这条只是纸面约束。
+
+#### 如实登记、未改代码的观察
+
+`Invoice` / `Payment` / `Refund` / `Subscription` 的构造器**不校验**金额恒等式与时间戳双向条件，
+只有 `copy()` 系列方法维持。与 M02 `Employee` 的区别：这里**没有可达的 500 路径**
+（所有变更都经 `copy()`，`restore()` 只读库里已满足约束的行）。
+按「无回归覆盖先上提 + 冻结台账 + 守卫」的纪律，不加推测性不变式，只记录：
+**将来若出现批量导入或补录路径，须先补构造器校验。**
+
+#### 验证
+
+- 变异 10 次，**10 红**：`isTerminal()` 加 `PAST_DUE`、`PAID` 能到 `VOID`、
+  币种正则放宽、`HARD_MAX_TRIAL_DAYS` 90→91、`PercentBp.FULL` 10000→9999、
+  三个编码正则各收紧一位、`ck_billing_plan_currency` 改小写、`ck_billing_coupon_type` 加 `'BOGUS'`。
+- 其中 8 处是领域层、2 处是迁移文件（验证 SQL 方向也活着）。
+- 观察到**分工正确**：`订阅状态与库层一致` 在「`isTerminal()` 加 `PAST_DUE`」时保持绿——
+  它只比枚举取值集合，与终态判定无关。
+- `Nexora_Billing` **80 条** / 0 失败（64 + 新增 16）。
+- 全部变异已定向还原，`src/main/java` 与 `src/main/resources` 的 `git diff` 均为空（字节级）。
+- 未跑集成组（改动只有单元测试）。
+
+#### 未做
+
+- 剩余 15 个模块的枚举守卫仍未补（已做 M02/M03/M04/M15）。
+
 ### 一百三十二、M02 离职日期的双向条件：领域层漏了一半（2026-10-30）
 
 #### 改动
