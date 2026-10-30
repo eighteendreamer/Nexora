@@ -349,6 +349,44 @@ class MonitorDomainInvariantsTest {
         }
 
         @Test
+        @DisplayName("⚠️ 481 AlertState **恰好** 4 个（OK / PENDING / FIRING / RESOLVED）")
+        void alertStateClosedSet() {
+            // ⚠️ 「恰好」而不是「包含」：多一个状态会让前端 `describeAlert` 落进
+            //    默认分支（**静默显示错的话**），少一个会让某条迁移后的历史行读不出来。
+            //    ⚠️ 与 M13 的两态（FIRING/RESOLVED）**刻意不同** —— 本模块多 OK/PENDING。
+            assertThat(AlertState.values())
+                    .containsExactly(
+                            AlertState.OK, AlertState.PENDING, AlertState.FIRING, AlertState.RESOLVED);
+        }
+
+        @Test
+        @DisplayName("⚠️ 482 ProbeKind **恰好** 3 个（HTTP / TCP / PORT）")
+        void probeKindClosedSet() {
+            // ⚠️ 探测种类决定「平台出站请求什么」：加一个 = 扩大出站面，
+            //    前端与 `04` 的 probe-kinds 都要同步。
+            assertThat(ProbeKind.values())
+                    .containsExactly(ProbeKind.HTTP, ProbeKind.TCP, ProbeKind.PORT);
+        }
+
+        @Test
+        @DisplayName("⚠️ 483 Granularity **恰好** 3 个（M5 / H1 / D1，**不含 RAW**）")
+        void granularityClosedSet() {
+            // ⚠️ `RAW` **刻意不存在**：原始样本由 M10 的采集表承载，
+            //    本模块只做聚合档（`02` §3.4）—— 加一个 RAW 会让查询走「不聚合」路径，
+            //    在 7 天窗口上直接把百万行拉进内存。
+            assertThat(Granularity.values())
+                    .containsExactly(Granularity.M5, Granularity.H1, Granularity.D1);
+        }
+
+        @Test
+        @DisplayName("⚠️ 484 AlertSeverity **恰好** 2 个（WARNING / CRITICAL）")
+        void alertSeverityClosedSet() {
+            // ⚠️ 多一级会让「通知渠道怎么分级」失去唯一答案（`06` §3.2 只定义了两级的投递语义）。
+            assertThat(AlertSeverity.values())
+                    .containsExactly(AlertSeverity.WARNING, AlertSeverity.CRITICAL);
+        }
+
+        @Test
         @DisplayName("渠道被归一化成大写（去重的前提）")
         void channelsAreNormalized() {
             AlertRule rule =

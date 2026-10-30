@@ -40,16 +40,16 @@
 
 | # | 用例 | 断言 |
 |---|---|---|
-| 2316 | 登记缺 `confirmed` → 428 | |
-| 2317 | 登记 → 201，且 `enabled=false`、`validatedAt=null` | |
-| 2318 | ⚠️ `apiVersion="2"` → 400 `AI_API_VERSION_UNSUPPORTED`（本模块码 `PLUGIN_…`） | |
-| 2319 | ⚠️ 扩展点不存在 → 404 `PLUGIN_EXTENSION_POINT_NOT_FOUND` | |
-| 2320 | ⚠️ 实现类不存在 → validate 返回 **200 + passed=false**（校验是动作，不是错误） | |
-| 2321 | 校验通过 → 200 + passed=true，且库里 `validatedAt` 非空 | |
-| 2322 | ⚠️ 未校验就 enable → **428 `PLUGIN_NOT_VALIDATED`** | |
-| 2323 | 校验后 enable → 200，`enabled=true` | |
-| 2324 | ⚠️ 被**启用**的插件依赖 → disable/delete → 409 `PLUGIN_ILLEGAL_STATE`；被**停用**的依赖 → 允许（正反各一） | |
-| 2325 | ⚠️ `PATCH` 改实现类 → 200 且 `validatedAt=null`、`enabled=false` | |
+| 2316 | 登记缺 `confirmed` → 428 | `Nexora_App/src/test/java/com/nexora/plugin/PluginApiIntegrationTest.java` → `登记缺确认428()`（`AuthenticatedApiIntegrationTest` 基类，MockMvc） |
+| 2317 | 登记 → 201，且 `enabled=false`、`validatedAt=null` | 同上 → `登记成功但不可用()` |
+| 2318 | ⚠️ `apiVersion="2"` → 400 `AI_API_VERSION_UNSUPPORTED`（本模块码 `PLUGIN_…`） | 同上 → `不支持的契约版本()`；实际码 `PLUGIN_API_VERSION_UNSUPPORTED`（`PluginApiVersion:48`） |
+| 2319 | ⚠️ 扩展点不存在 → 404 `PLUGIN_EXTENSION_POINT_NOT_FOUND` | 同上 → `扩展点不存在404()` |
+| 2320 | ⚠️ 实现类不存在 → validate 返回 **200 + passed=false**（校验是动作，不是错误） | 同上 → `实现类不存在()` |
+| 2321 | 校验通过 → 200 + passed=true，且库里 `validatedAt` 非空 | 同上 → `校验通过()` |
+| 2322 | ⚠️ 未校验就 enable → **428 `PLUGIN_NOT_VALIDATED`** | 同上 → `未校验不能启用()` |
+| 2323 | 校验后 enable → 200，`enabled=true` | 同上 → `校验后可启用()` |
+| 2324 | ⚠️ 被**启用**的插件依赖 → disable/delete → 409 `PLUGIN_ILLEGAL_STATE`；被**停用**的依赖 → 允许（正反各一） | 同上 → `依赖检查正反两面()` |
+| 2325 | ⚠️ `PATCH` 改实现类 → 200 且 `validatedAt=null`、`enabled=false` | 同上 → `改登记会作废校验()` |
 
 ---
 

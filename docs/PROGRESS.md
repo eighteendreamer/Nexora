@@ -8009,6 +8009,34 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百二十一、M12 权限目录守卫与枚举闭集补齐（2026-10-30）
+
+#### 改动
+
+- **补真缺口（M12 的 472/475/476）**：`IamPermissionCatalogTest` 里有一段注释明确写着「monitor 当时**没有自己的守卫** —— 全部守卫全绿，抓到 `monitor:view` 被顶替的是集成测试」。本轮按该文件既有的「每模块一段」模式补三条：
+  - `监控权限点恰好四个`（`view` / `probe:manage` / `rule:manage` / `alert:handle`）；
+  - `监控高危点恰好两个`（`probe:manage` / `rule:manage`，并注明 `alert:handle` **刻意不是**高危）；
+  - `不存在四段的监控权限点`。
+- **补真缺口（M12 的 481–484）**：`MonitorDomainInvariantsTest` 只有 `Comparator` 的闭集断言，四个枚举都没有基数断言。补四条 `containsExactly`：`AlertState` 4 个（OK/PENDING/FIRING/RESOLVED）、`ProbeKind` 3 个、`Granularity` 3 个（不含 RAW）、`AlertSeverity` 2 个。
+- **文档落点**：M12 测试计划 471–476、480–485、491 逐条补落点；M23（Plugin）2316–2325 补落点（这些用例**早已**由 `PluginApiIntegrationTest` 覆盖，只是落点列空着 —— 逐条核对 `@DisplayName` 后回填）。
+
+#### 验证
+
+- `IamPermissionCatalogTest`（真库集成）：**32 项通过**（原 29 + 3）。
+- `MonitorDomainInvariantsTest`：**46 项通过**（原 42 + 4）。
+- 变异验证：
+  - 把 `monitor:alert:handle` 改名 → `监控权限点恰好四个` 红（连带 `平台管理员持有全部权限点`，因为库里有旧行）；
+  - 把 `monitor:view` 标成 highRisk → `监控高危点恰好两个` 红；
+  - 交换 `AlertState` 的 FIRING/RESOLVED 声明顺序 → `alertStateClosedSet` 红（报「same elements but not in the same order」）。
+- **472 无法做「加四段点」的红验证**：加一个 `monitor:probe:cursor:manage` 会让 `PermissionCode` 在构造期拒绝，Spring 上下文起不来（32 条全 ERROR）⇒ 该守卫是**双保险**，真正挡住四段点的是编码约束。已如实写进测试计划。
+- **测试库污染的处理**：改名变异在 `nexora_test` 的 `core.iam_permission` 留下 `monitor:alert:ack` 行（Flyway 不会自动清），导致恢复后仍红；用 psql 删掉该行及其 `core.iam_role_permission` 授予后转绿。⚠️ 教训：**改动权限点名的变异必须在测试库里清残留**，否则「恢复生产代码」不等于「恢复绿」。
+- 未启动 Vite、浏览器/CDP 或新容器（复用 `bigdata-major` 的 PG）。
+
+#### 未做
+
+- M12 的 478/479（错误码恰好 20 个 + HTTP 状态逐条）与 494 等其余守卫项仍空着，未在本轮核实。
+- M12 用例 514（轮询间隔可配）仍待产品口径。
+
 ### 一百二十、TD-14 守卫补「组件同源」（2026-10-30）
 
 #### 改动

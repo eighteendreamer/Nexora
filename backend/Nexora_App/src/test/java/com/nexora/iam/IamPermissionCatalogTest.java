@@ -375,6 +375,59 @@ class IamPermissionCatalogTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("⚠️ monitor:* 的权限点<u>恰好</u>是那 4 个（M12 的 475）")
+    void 监控权限点恰好四个() {
+        // ⚠️ 与 log 同款判据：「恰好」而不是「至少」—— 多一个是**死配置**（注册了却没人用），
+        //    少一个会让某类端点变成「谁都调不到」。两者都不会报错。
+        // ⚠️⚠️ M12 的 05-permission-matrix.md §四 早就要这条守卫（09 用例 475），
+        //    但它**从未落进代码** —— 当时抓到「`monitor:view` 被 `log:view` 顶替」的是
+        //    集成测试 `MonitorApiIntegrationTest.普通成员可读`（403），守卫全绿。
+        //    ⇒ 这条与下面的高危点断言就是把那个缺口补上。
+        Set<String> monitor =
+                registeredCodes().stream()
+                        .filter(code -> code.startsWith("monitor:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(monitor)
+                .containsExactlyInAnyOrder(
+                        "monitor:view",
+                        "monitor:probe:manage",
+                        "monitor:rule:manage",
+                        "monitor:alert:handle");
+    }
+
+    @Test
+    @DisplayName("⚠️ monitor 的高危点<u>恰好</u>是 probe:manage 与 rule:manage 两个（M12 的 476）")
+    void 监控高危点恰好两个() {
+        // ⚠️ 高危标记漏了 → **高危操作不弹二次确认**：
+        //    `monitor:probe:manage` 会让平台**出站请求用户给的地址**（内网扫描面），
+        //    `monitor:rule:manage` 会**静默改掉告警行为**；多标了 → 骚扰用户。
+        //    两者都不会报错。
+        // ⚠️ `monitor:alert:handle` **刻意不是**高危（确认/静默只影响这一条告警的展示，
+        //    不改变采集与规则）—— 标成高危会让「确认告警」这个高频动作每次都要二次确认。
+        Set<String> highRisk =
+                IamPermissionCatalog.PERMISSION_POINTS.stream()
+                        .filter(IamPermissionCatalog.PermissionPoint::highRisk)
+                        .map(IamPermissionCatalog.PermissionPoint::code)
+                        .filter(code -> code.startsWith("monitor:"))
+                        .collect(Collectors.toSet());
+
+        assertThat(highRisk)
+                .containsExactlyInAnyOrder("monitor:probe:manage", "monitor:rule:manage");
+    }
+
+    @Test
+    @DisplayName("⚠️ 不存在四段的 monitor:*（PermissionCode 最多三段 —— M12 的 472）")
+    void 不存在四段的监控权限点() {
+        // ⚠️ 与 log/notification/database 同款：`monitor:probe:cursor:manage` 之类的四段点
+        //    **注册不了**（`PermissionCode` 的正则最多三段），而报错位置离原因很远
+        //    （表现成「权限点没生效」）。
+        assertThat(registeredCodes())
+                .as("monitor 权限点最多 3 段")
+                .noneMatch(code -> code.startsWith("monitor:") && code.split(":").length > 3);
+    }
+
+    @Test
     @DisplayName("⚠️ 不存在四段的 database:*（PermissionCode 最多三段 —— M17 的 1023）")
     void 不存在四段的数据库权限点() {
         // ⚠️ 与 log/notification 同款：`database:connection:credential:manage` 之类的四段点

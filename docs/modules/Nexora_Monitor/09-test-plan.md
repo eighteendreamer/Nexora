@@ -399,27 +399,27 @@ $ command -v netstat → /usr/bin/netstat
 
 | # | 断言 | 落点 |
 |---|---|---|
-| 471 | `TENANT_MEMBER` 对 `monitor` **恰好**只有 `monitor:view` | 集合相等 |
-| 472 | 不存在**四段**的 `monitor:*` | |
-| 473 | ⚠️ `ORG_*` **一条** `monitor:*` 都没有（清单要加 `monitor:`） | `IamPermissionCatalogTest` |
+| 471 | `TENANT_MEMBER` 对 `monitor` **恰好**只有 `monitor:view` | 集合相等 —— 由 `IamPermissionCatalogTest.普通成员持有恰好那 16 个权限`（全集守卫，含 `monitor:view`）覆盖 |
+| 472 | 不存在**四段**的 `monitor:*` | `IamPermissionCatalogTest.不存在四段的监控权限点`（2026-10-30 补）。⚠️ 无法做「加一个四段点」的红验证 —— `PermissionCode` 在构造期就拒绝，整个 Spring 上下文起不来（32 条全 ERROR）；因此它是**双保险**，真正挡住四段点的是编码约束 |
+| 473 | ⚠️ `ORG_*` **一条** `monitor:*` 都没有（清单要加 `monitor:`） | `IamPermissionCatalogTest.企业级角色不持有任何系统管理权限` —— 排除清单已于 2026-10-12 补上 `monitor:`（该文件注释记着这是**第四次**踩「清单漏列」的坑） |
 | 474 | `PLATFORM_ADMIN` 持有全部已注册的 `monitor:*` | 已有通用守卫 |
-| 475 | ⚠️ `monitor:*` 的权限点**恰好是那 4 个** | 「恰好」 |
-| 476 | ⚠️ `high_risk` **恰好**是 `probe:manage` 与 `rule:manage` | |
+| 475 | ⚠️ `monitor:*` 的权限点**恰好是那 4 个** | `IamPermissionCatalogTest.监控权限点恰好四个`（2026-10-30 补；此前 M12 计划过但**从未落进代码**，抓到「`monitor:view` 被顶替」的是集成测试而非守卫） |
+| 476 | ⚠️ `high_risk` **恰好**是 `probe:manage` 与 `rule:manage` | `IamPermissionCatalogTest.监控高危点恰好两个`（2026-10-30 补）。⚠️ `monitor:alert:handle` **刻意不是**高危 |
 | 477 | 权限点描述不含 markdown 标记 | 已有通用守卫 |
 | 478 | ⚠️ **错误码恰好是那 20 个** | 「恰好」 |
 | 479 | ⚠️ **错误码的 HTTP 状态与 `04` §四 一致** | 逐条 |
-| 480 | ⚠️ **`MetricKind` 恰好 15 个**，且与 `04` 的 `metric-kinds` 响应一致 | |
-| 481 | ⚠️ **`AlertState` 恰好 4 个** | |
-| 482 | ⚠️ **`ProbeKind` 恰好 3 个** | |
-| 483 | ⚠️ **`Granularity` 恰好 3 个**（`M5`/`H1`/`D1`，**不含 RAW**） | |
-| 484 | ⚠️ **`AlertSeverity` 恰好 2 个** | |
-| 485 | ⚠️ **`Comparator` 恰好 2 个**（`GT`/`LT`） | |
+| 480 | ⚠️ **`MetricKind` 恰好 15 个**，且与 `04` 的 `metric-kinds` 响应一致 | `MonitorDomainInvariantsTest.345 exactlyFifteenKinds`（`containsExactly` 15 个）+ `MetricQueryServiceTest`（`metricKinds()` 条数 == `MetricKind.values().length`） |
+| 481 | ⚠️ **`AlertState` 恰好 4 个** | `MonitorDomainInvariantsTest.alertStateClosedSet`（2026-10-30 补，`containsExactly` OK/PENDING/FIRING/RESOLVED）。⚠️ 与 M13 的两态**刻意不同** |
+| 482 | ⚠️ **`ProbeKind` 恰好 3 个** | 同上 `probeKindClosedSet`（HTTP/TCP/PORT） |
+| 483 | ⚠️ **`Granularity` 恰好 3 个**（`M5`/`H1`/`D1`，**不含 RAW**） | 同上 `granularityClosedSet` |
+| 484 | ⚠️ **`AlertSeverity` 恰好 2 个** | 同上 `alertSeverityClosedSet`（WARNING/CRITICAL） |
+| 485 | ⚠️ **`Comparator` 恰好 2 个**（`GT`/`LT`） | 既有 `MonitorDomainInvariantsTest.343 comparatorClosedSet` |
 | 486 | ⚠️ **迁移目录里 `V1200` 是唯一的 `V12xx`** | 防「回填空号」（`ROADMAP` §5.2.1） |
 | 487 | ⚠️ **已应用的迁移未被改动** | 校验和守卫 |
 | 488 | ⚠️ **本模块没有 `events` 包**（0 事件） | 防「顺手加一个事件」 |
 | 489 | ⚠️ **`ROADMAP` §5.2 自检第 3 条**：本模块**没有零调用方的领域方法** | 逐条 |
 | 490 | ⚠️ **前端不硬编码后端错误消息**（O-33 守卫加 `MONITOR_` 前缀） | `error-message-parity.test.ts` |
-| 491 | ⚠️ **前端不硬编码 `MetricKind` 清单**（来自 `metric-kinds` 端点） | |
+| 491 | ⚠️ **前端不硬编码 `MetricKind` 清单**（来自 `metric-kinds` 端点） | 行为级由 507 覆盖：`ServerMetricsPage.test.tsx` 用**只存在于端点响应里**的 `GPU_UTIL` 证明图表选项来自端点 —— 页面若硬编码清单，`GPU_UTIL` 就不会出现。⚠️ **不另写源码扫描守卫**：`OverviewPage` 的 `OVERVIEW_METRICS`（4 个精选指标 + 中文标签）是**展示选集**不是「清单副本」，扫描会误报，而误报的守卫会被删掉 |
 | 492 | ⚠️ **前端把 `null` 渲染成断点**（不是 0） | 组件测试 |
 | 493 | ⚠️ **JSX 文本卫生** | 已有全仓守卫 |
 | 494 | ⚠️ **`04` §二 的端点清单与 `RouteRegistrationTest` 的断言一致** | 集合相等 |
