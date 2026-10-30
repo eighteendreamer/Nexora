@@ -8071,6 +8071,97 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百四十、M12 监控枚举守卫：计数断言抓不到「换了哪一列」（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_Monitor/src/test/java/com/nexora/monitor/domain/model/MonitorEnumConsistencyTest.java`（**21 项**）。
+- `docs/modules/Nexora_Monitor/09-test-plan.md` 新增 §6.1（21 项表 + 空桶单向复盘 + 四分支穷举 + 单侧登记 + 变异表 + 假绿复盘）。
+- 本模块 **34 条唯一命名 `CHECK`** 逐条被引用（`grep` 反向核过）。
+
+#### 最值钱：`ck_rollup_empty_bucket` 是**单向**的（设计稿原稿写反了）
+
+`03-database-design` 原稿写成**双向等值** `(sample_count = 0) = (三个值全 NULL)`，
+它会禁掉 **「采了 3 次但一次也没读到」** 这个**合法**状态 —— 而那正是
+**「采不到」与「心跳没跑」唯一的区别**（本模块最重要的一条：**未知 ≠ 否**）。
+迁移写成单向 `sample_count > 0 OR 三个值全 NULL`。
+
+用例 3 三条断言缺一不可：① 库层块**不含** `sample_count = 0`；② `MetricBucket(0,null,null,null,3)`
+**被接受**；③ `MetricBucket(0,1,null,null,0)` 被拒。只测第 ③ 条时，改回双向**照样全绿**（变异 1）。
+
+#### 第二：桶对齐必须用 `epoch` 取模
+
+`extract(minute/hour …)` 被 PG 标 `IMMUTABLE`（`CHECK` 不拒绝它），但结果**依赖会话时区** ⇒
+同一行「从一个连接插得进去、从另一个连接插不进去」，而两边都不报「约束有问题」。
+用例 1 断言块里只有 `extract(epoch …)`、三个档位的模数分别等于 `Granularity.seconds()`。
+
+#### 第三：四分支穷举 + 真实状态机
+
+`ck_alert_state_shape` 四分支 → `Clause(required, forbidden)` → 穷举 `2^3`，断言放行数
+**恰好 `2^可选列数`**（OK/PENDING/FIRING 各 1，**RESOLVED 2**：它刻意不约束 `first_breach_at`）
+→ 再走真实 `transitionTo` 把告警驱到四态，断言产出行落在放行集合里，最后断言回 OK 时三个时刻全清空。
+
+> ⚠️ 我在这里写错过一次：先断言「合法边 **7** 条」，实际 **8** 条
+> （2 条自反 + 6 条跨状态）。穷举断言同时验证了「代码」与「我记忆里的规则」。
+
+#### ★ 首轮 20/21：一条假绿，暴露「计数断言」的盲区
+
+变异 9 把 `ck_rule_source_fields` 的 METRIC 分支从 `probe_id IS NULL` 改成 `IS NOT NULL`
+（即「两种字段都填」被允许）—— **全绿**：
+
+- 放行组合数仍是 **1**（`2^0`），**计数断言看不出「必填列换了一个」**；
+- 领域层的字段集合是写死的常量断言，与解析出的子句**没有交叉**。
+
+修法：把领域层**真实产出**的字段集合与解析出的子句比对（`assertRuleAccepted`：
+`present ⊇ required` 且 `present ∩ forbidden = ∅`）。修好后变异 9 与**反向对照** 22
+（PROBE 分支不再要求 `probe_id`）各 1 红。
+
+> **判据：计数类断言只能发现「放行的数量变了」，发现不了「换了哪一列」。**
+> 形状约束的守卫必须**两侧对齐**：库层解析出的子句 ↔ 领域层真实产出的那一行。
+
+#### 四处「库层管不了」或**刻意单侧**（如实登记）
+
+| 事 | 为什么库层管不了 | 落点 |
+|---|---|---|
+| `channels` 元素**去重** | PG 不许在 `CHECK` 里写子查询 | `AlertRule.normalizeChannels`（用例 13 反向断言） |
+| `dimension` 与 `metric_kind` 的「该有就有」 | `''` 是合法值 | `MetricRollup#dimensionMatchesKind`（用例 6） |
+| `consecutive_breaches` 是**持久证据** | 不能由当前状态推出 | 领域层读写（用例 15/18） |
+| 沉默期上限 **10080** 分钟 | 库层只有 `>= 0` | `Alert.MAX_SILENCE_MINUTES`（用例 14 反向断言库层无上限） |
+
+#### 验证
+
+- `MonitorEnumConsistencyTest`：**21 条 / 0 失败**。
+- `Nexora_Monitor` 全量单测：**192 条 / 0 失败**；16 份 XML / **192 个 `testcase` 元素**（与 console 一致）。
+- 变异 **22 次，22 红**（首轮 20/21，变异 9 修断言后转红；另补反向对照 22）。
+- 22 次变异全部定向还原，`src/main` 与 `V1200` diff 为空。未跑集成组（改动只有单元测试）。
+- 解析陷阱：`ck_alert_state` / `ck_alert_state_shape`、`ck_rule_source` / `ck_rule_source_fields`
+  两组**前缀重叠**（`_` 是词字符 ⇒ `\b` 不误命中）；多分支按 `\s+OR\s+\(` 切（不能按 `\nOR `，
+  缩进不固定）；本模块有**两种拒绝异常**（聚合 `NexoraException` / record `IllegalArgumentException`），
+  `accepts()` 两者都算拒绝但**其他异常必须冒出来**，否则 NPE 被吞成「拒绝」= 假绿。
+
+#### 未做（剩余清单更新，**以本节为准**）
+
+本轮补完 **M12 Monitor**。已做 **14 个**模块的枚举守卫：
+`Server`(52)、`CICD`(47)、`Task`(45)、`TestCase`(44)、`Billing`(40)、`Requirement`(38)、
+`Notification`(34)、**`Monitor`(34)**、`Project`(31)、`Log`(28)、`Organization`(15)、`IAM`(15)、
+`Audit`(15)、`System`(13)。
+
+**未补 8 个（合计 126 条唯一命名 `CHECK`）**：
+
+| 模块 | 编号 | 命名 CHECK |
+|---|---|---|
+| `Nexora_Database` | M17 | 27 |
+| `Nexora_Deployment` | M15 | 22 |
+| `Nexora_AI` | M22 | 18 |
+| `Nexora_Resource` | M11 | 14 |
+| `Nexora_Storage` | M19 | 13 |
+| `Nexora_Report` | M18 | 12 |
+| `Nexora_Artifact` | M16 | 12 |
+| `Nexora_Tenant` | M01 | 8 |
+
+下一站建议 **M17 Database（27 条）** 或 **M15 Deployment（22 条）**；
+`Nexora_Tenant`(8) / `Nexora_Artifact`(12) / `Nexora_Report`(12) 风险最低，可放最后。
+
 ### 一百三十九、M20 通知枚举守卫：`V2000` 的「渠道非空」对空数组**完全不生效**（2026-10-30）
 
 #### 改动
@@ -8135,7 +8226,7 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `subprocess` 调 `bash` 直接失败。批量变异仍**后台跑**，结束必查 `git diff --stat -- src/main`。
 - 19 次变异全部定向还原，`src/main` 与三个迁移文件 diff 为空。未跑集成组（改动只有单元测试）。
 
-#### 未做（剩余清单更新）
+#### 未做（**⚠️ 本段清单已被第一百四十轮取代，见那一节的表**）
 
 本轮补完 **M20 Notification**。已做 **13 个**模块的枚举守卫：
 `Server`(52)、`CICD`(47)、`Task`(45)、`TestCase`(44)、`Billing`(40)、`Requirement`(38)、

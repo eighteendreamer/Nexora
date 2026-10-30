@@ -425,6 +425,153 @@ $ command -v netstat → /usr/bin/netstat
 | 494 | ⚠️ **`04` §二 的端点清单与 `RouteRegistrationTest` 的断言一致** | 集合相等 |
 | 495 | ⚠️ **`03` 的库层约束清单与迁移文件一致** | 扫迁移文件里的 `CONSTRAINT` 名 |
 
+### 6.1 ✅ 已落地：`MonitorEnumConsistencyTest`（21 项，2026-10-30）
+
+**测试类不抄库层字面量，而是从迁移文件里解析出来比对。** 抄一份副本只能证明「我抄得对」。
+本模块 **34 条唯一命名 `CHECK` 逐条被引用**（`grep` 反向核过，没有一条漏网）。
+
+> 与用例 495 的关系：495 只断言「约束名集合一致」（少一个会红），本节断言
+> 「**约束内容**与领域层同源」（改一处也会红）。两者是**两层**，缺一层有盲区。
+
+| # | 用例 | 守的约束 |
+|---|---|---|
+| 1 | **★ 聚合档位与库层一致** | `ck_rollup_granularity` + `ck_rollup_bucket_aligned` 的三个模数 == `seconds()` |
+| 2 | ★ 桶对齐与领域层一致 | 两侧边界 + `alignDown` 幂等 |
+| 3 | **★★ 空桶形状是单向的** | `ck_rollup_empty_bucket` + 「有样本但三值全 NULL」必须被接受 |
+| 4 | ★ 桶最小值不大于最大值 | `ck_rollup_min_le_max`（单边 NULL 时放行） |
+| 5 | ★ 样本数非负 | `ck_rollup_count_non_negative` |
+| 6 | ★ 维度形状与领域层一致 | 列宽 128、`null` → `''`、`needsDimension` **单侧** |
+| 7 | ★ 探测类型与库层一致 | `ck_probe_kind` + `requiresServer()` 恰是「非 HTTP」+ 两处 server 约束 |
+| 8 | **★★ 探测间隔与超时** | `ck_probe_interval` / `ck_probe_threshold` 的 `BETWEEN` 两侧边界 + `ck_probe_timeout_lt_interval` |
+| 9 | ★ 探测结果形状是双向的 | `ck_probe_result_shape` 穷举 2×2 |
+| 10 | ★ 探测耗时与失败原因长度 | `ck_probe_result_latency` + `varchar(64)` |
+| 11 | ★ 规则枚举与库层一致 | `ck_rule_source` / `ck_rule_severity` / `ck_rule_comparator`（可空）+ `Comparator` 方向 |
+| 12 | **★★ 规则条件字段与来源恰好匹配** | `ck_rule_source_fields` 穷举 2 来源 × 2 形态 + **领域层产出反查** |
+| 13 | ★ 规则渠道非空且不重复 | `ck_rule_channels_not_empty` 用 `cardinality`；去重是**单侧** |
+| 14 | ★ 连续触发次数与沉默期 | `ck_rule_breaches >= 1` / `ck_rule_silence >= 0`；上限只有领域层 |
+| 15 | ★ 告警状态与库层一致 | `ck_alert_state` + 状态机 16 组合穷举（合法边 **8** 条） |
+| 16 | **★★ 告警状态形状与库层一致** | `ck_alert_state_shape` 四分支穷举 2^3 + 真实 `transitionTo` |
+| 17 | ★ 告警恢复不早于触发 | `ck_alert_resolved_after_started`（跨列，ORM 表达不了） |
+| 18 | ★ 告警连续不满足次数非负 | `ck_alert_breaches` + `restore` 也校验形状 |
+| 19 | ★ 告警对象键形状 | `varchar(64)` + `server:` / `probe:` 两种前缀 |
+| 20 | ★ 租户与标识为正 | 五处 `tenant_id > 0` + 服务器 / 探测 / 规则标识 |
+| 21 | ★ 唯一索引的 NULL 语义 | `dimension NOT NULL DEFAULT ''`、`COALESCE(server_id, 0)` 表达式索引 |
+
+#### ★★ 用例 3：`ck_rollup_empty_bucket` 是**单向**的（设计稿原稿写反了）
+
+`03-database-design` 的原稿写成**双向等值**：
+
+```sql
+(sample_count = 0) = (value_avg IS NULL AND value_min IS NULL AND value_max IS NULL)
+```
+
+它会禁掉 **「采了 3 次，但一次也没读到」** 这个**合法**状态 —— 而那正是
+**「采不到」与「心跳没跑」唯一的区别**（本模块最重要的一条：**未知 ≠ 否**）。
+迁移因此写成**单向**：`sample_count > 0 OR 三个值全 NULL`。
+
+用例 3 做三件事，缺一条就会被改回去而没人发现：
+
+1. 断言库层块**不含** `sample_count = 0`（双向等值的特征写法）；
+2. 断言 `new MetricBucket(0, null, null, null, 3)` **被接受** ——「有样本没值」是合法的；
+3. 断言 `new MetricBucket(0, 1, null, null, 0)` 被拒 —— 没样本却带着值。
+
+> ⚠️ 只测第 3 条（「没样本却有值被拒」）的话，把约束改回双向**照样全绿** ——
+> 变异 1 就是这条，它只在有第 1、2 条时才红。
+
+#### ★ 用例 1：桶对齐必须用 **epoch 取模**
+
+`extract(minute/hour/day …)` 被 PG 标成 `IMMUTABLE`（`CHECK` **不会**拒绝它），
+但它的结果**依赖会话时区**（同一时刻 UTC→5 / Kolkata→35 / Kathmandu→50，而
+`epoch % 300` 恒为 0）⇒ 于是**同一行「从一个连接插得进去、从另一个连接插不进去」**，
+而两边都不报「约束有问题」。
+
+用例 1 因此断言：块里只有 `extract(epoch FROM bucket_start)`、**不含** `extract(minute/hour/day`，
+且三个档位的模数分别等于 `Granularity.seconds()`（300 / 3600 / 86400）。
+
+#### ★ 用例 16：四分支穷举 + 真实状态机
+
+四分支解析成 `Clause(required, forbidden)` → 穷举 `2^3 = 8` 种组合，断言每种状态放行的组合数
+**恰好 `2^可选列数`**（OK / PENDING / FIRING 各 **1**，RESOLVED **2** —— 它刻意不约束
+`first_breach_at`，因为恢复后「曾经第一次不满足」的时刻仍有意义）→ 再走**真实状态机**
+`OK → PENDING → FIRING → RESOLVED → OK`，断言每一步产出的非空列都落在放行集合里，
+最后断言回到 OK 时三个时刻**全部清空**。
+
+> ⚠️ 我在这里写错过一次：先断言「合法边 **7** 条」，实际是 **8** 条
+> （2 条自反：`PENDING→PENDING`、`FIRING→FIRING`；6 条跨状态）。
+> 穷举断言把这条事实错误抓了出来 —— 它同时验证了「代码」与「我记忆里的规则」。
+
+#### ⚠️ 用例 12 的教训：**计数断言抓不到「换了哪一列」**
+
+首轮变异 9 把 `ck_rule_source_fields` 的 METRIC 分支从
+`threshold IS NOT NULL AND probe_id IS NULL` 改成 `... AND probe_id IS NOT NULL`
+（即「两种字段都填」被允许）—— 结果**全绿**：
+
+- 放行组合数仍是 **1**（`2^0`），计数断言看不出「必填列换了一个」；
+- 领域层的 METRIC 规则字段集合是写死的常量断言，与解析出的子句**没有交叉**。
+
+修法：把领域层**真实产出**的字段集合拿去与解析出的子句比对（`assertRuleAccepted`：
+`present ⊇ required` 且 `present ∩ forbidden = ∅`）。修好后变异 9 与**反向对照** 22
+（PROBE 分支不再要求 `probe_id`）各 1 红。
+
+> **判据：计数类断言只能发现「放行的数量变了」，发现不了「换了哪一列」。**
+> 形状约束的守卫必须**两侧对齐**：库层解析出的子句 ↔ 领域层真实产出的那一行。
+
+#### ⚠️ 四处「库层管不了」或**刻意单侧** —— 如实登记，不编假守卫
+
+| 事 | 为什么库层管不了 | 落点 |
+|---|---|---|
+| `channels` 元素**去重** | PG 不许在 `CHECK` 里写子查询 | `AlertRule.normalizeChannels`（用例 13 反向断言「库层若开始去重就改双向」） |
+| `dimension` 与 `metric_kind` 的「该有就有」 | `''` 是合法值，库层拦不住 | `MetricRollup#dimensionMatchesKind`（用例 6） |
+| `consecutive_breaches` 是**持久证据** | 「曾经离开过某个状态」不能由当前状态推出 | 领域层读写（用例 15/18） |
+| 沉默期上限 **10080** 分钟 | 库层只有 `>= 0` | `Alert.MAX_SILENCE_MINUTES`（用例 14 反向断言库层无上限） |
+
+#### 变异验证：22 次，22 红
+
+| # | 变异 | 红 |
+|---|---|---|
+| 1 | `V1200` 空桶改回**双向等值** | 1 |
+| 2 | `V1200` M5 模数 300→600 | 1 |
+| 3 | `V1200` 改用 `extract(minute …)`（时区依赖） | 1 |
+| 4 | `V1200` 档位少 `D1` | 1 |
+| 5 | `V1200` 探测类型多一个 `UDP` | 1 |
+| 6 | `V1200` 探测间隔上界 3600→3601 | 1 |
+| 7 | `V1200` 超时「短于」改成「不超过」 | 1 |
+| 8 | `V1200` 探测结果形状去掉「失败必有原因」半边 | 1 |
+| 9 | `V1200` METRIC 分支也要求 `probe_id`（**首轮假绿**） | 1（**修断言前 0**） |
+| 10 | `V1200` 渠道非空改回 `array_length` | 1 |
+| 11 | `V1200` 告警状态少 `RESOLVED` | 1 |
+| 12 | `V1200` FIRING 分支不再要求 `started_at` | 1 |
+| 13 | `V1200` 恢复「不早于」改成「严格大于」 | 1 |
+| 14 | `Granularity.M5` 300→600 | 1 |
+| 15 | `ProbeKind.requiresServer` 恒 `false` | 1 |
+| 16 | `Probe` 允许「超时等于间隔」 | 1 |
+| 17 | `MetricBucket` 改成双向（有样本必须有一个值） | 1 |
+| 18 | `AlertState` 允许 `FIRING → PENDING` | 1 |
+| 19 | `Alert` 的 FIRING 不要求 `startedAt` | 1 |
+| 20 | `AlertRule` 渠道不去重 | 3 |
+| 21 | `Comparator.GT` 改成 `>=`（相等也算超限） | 1 |
+| 22 | `V1200` PROBE 分支不再要求 `probe_id`（**反向对照**） | 1 |
+
+> 迁移变异必须**字节级还原**（读原字节 → 改 → 跑 → 写回原字节 → 断言字节一致），
+> 否则 Flyway 报 `checksum mismatch`。每轮结束用 `git diff --stat -- src/main` 核验为空。
+
+#### 解析陷阱（与 M05 / M10 / M13 / M14 / M20 同一族）
+
+| 陷阱 | 本模块的落点 | 解法 |
+|---|---|---|
+| **约束名前缀重叠** | `ck_alert_state` / `ck_alert_state_shape`；`ck_rule_source` / `ck_rule_source_fields` | 词边界 `CONSTRAINT\s+<name>\b`（`_` 是词字符，边界不会误命中） |
+| 多分支约束的切分 | `ck_alert_state_shape`（四条）、`ck_rule_source_fields`（两条） | 按 `\s+OR\s+\(` 切，**不能**按 `\nOR `（缩进不固定） |
+| `BETWEEN` 解析 | `ck_probe_interval` / `ck_probe_threshold` | `BETWEEN\s+(\d+)\s+AND\s+(\d+)` |
+| **两种拒绝异常** | 聚合抛 `NexoraException`，record 值对象抛 `IllegalArgumentException` | `accepts()` 两者都算「拒绝」，**其他异常必须冒出来**（否则 NPE 会被吞成「拒绝」= 假绿） |
+| 块必须在语句边界截断 | 同 M20：只截到下一个 `CONSTRAINT` 会把 `COMMENT ON …` 吞进来 | `;` 与下一个 `CONSTRAINT` 取**近者** |
+
+#### 验证
+
+- `MonitorEnumConsistencyTest`：**21 条 / 0 失败**。
+- `Nexora_Monitor` 全量单测：**192 条 / 0 失败**；16 份 XML / **192 个 `testcase` 元素**（与 console 一致）。
+- 22 次变异全部定向还原，`git diff --stat -- src/main` 为空（含 `V1200` 的字节级还原）。
+- 未跑集成组（本轮改动只有单元测试）。
+
 ---
 
 ## 七、前端测试（用例 496–515）
