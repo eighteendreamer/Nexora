@@ -435,7 +435,7 @@ $ command -v netstat → /usr/bin/netstat
 | 497 | ⚠️⚠️ **曲线：`avg: null` 画断点** | `MetricSeriesChart.test.tsx` 断言平均序列原样含 `null` 且 `connectNulls = false` |
 | 498 | ⚠️ **反例：把 `null` 变成 0** | `MetricSeriesChart.test.tsx` 断言混合序列为 `[15, null, 0]`，区分缺失值与真实零值 |
 | 499 | `points: []` → 显示「该时间范围内没有数据」 | `MetricSeriesChart.test.tsx` 断言空态文案且不初始化 ECharts |
-| 500 | ⚠️ **时间范围选择器**：选 24h → 请求带正确的 `from`/`to`/`maxPoints` | |
+| 500 | ⚠️ **时间范围选择器**：选 24h → 请求带正确的 `from`/`to`/`maxPoints` | `ServerMetricsPage.test.tsx` 验证查询窗口跨度 24h 且 `maxPoints = 500` |
 | 501 | ⚠️ **Network / Traffic 是标签**（切换**不重新挂载页面**） | 断言路由**不变** |
 | 502 | ⚠️ **权限不足时「新建」按钮不渲染** | |
 | 503 | ⚠️ **权限不足时「确认 / 静默」渲染为禁用 + Tooltip** | （`07` §4.2；`AlertsPage.test.tsx`） |
