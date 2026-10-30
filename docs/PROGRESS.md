@@ -8009,6 +8009,27 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百零二、M12 指标曲线空值断点回归（2026-10-30）
+
+#### 改动
+
+- 新增 `frontend/src/modules/monitor/components/MetricSeriesChart.test.tsx`，在 `echarts.init().setOption()` 边界检查平均值序列；测试数据包含正数、`null` 与真实 `0`，断言结果为 `[15, null, 0]` 且 `connectNulls = false`。
+- 更新 M12 测试计划用例 497/498，分别关联 null 断点与不可补零判据。生产图表行为未修改。
+- 该组件测试只验证传给 ECharts 的 option，不验证 Canvas 像素或浏览器布局。
+
+#### 验证
+
+- `npm --prefix frontend run test -- --pool=vmThreads src/modules/monitor/components/MetricSeriesChart.test.tsx`：1 项通过。
+- `npm --prefix frontend run test -- --pool=vmThreads`：96 个文件、770 项测试通过；stderr 有两条 jsdom 导航未实现提示，进程退出码为 0。
+- `npm --prefix frontend run typecheck`：通过。
+- `npm --prefix frontend run format:check`：通过。
+- `npm --prefix frontend run lint`：0 错误、3 条既有 Fast Refresh 警告（`badge.tsx`、`button.tsx`、`tabs.tsx`）。
+- 未启动 Vite、浏览器/CDP 或后端服务。
+
+#### 未做
+
+- M12 其余未覆盖的页面与图表测试仍需逐项对照 09-test-plan；本轮只覆盖用例 497/498。
+
 ### 一百零一、M12 告警页 Vitest 回归（2026-10-30）
 
 #### 改动
