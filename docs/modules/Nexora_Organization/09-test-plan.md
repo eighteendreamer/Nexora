@@ -73,6 +73,68 @@
 | `DepartmentCyclePolicy_新父节点为后代应拒绝` | 成环检测 |
 | `EmployeeStatusGuard_离职员工不可变更归属` | 状态守卫 |
 
+### 2.6 枚举 / 值对象与库层约束的一致性（`OrganizationEnumConsistencyTest`，10 项）
+
+**为什么需要这一节**：6 个状态枚举与 2 条正则都在 `V200` 的 `CHECK` 里**又写了一遍**。
+两边漂移的后果是「领域层放行、库层拒绝」→ 用户看到 **500** 而不是 400。
+
+| # | 用例 | 比对的库层对象 |
+|---|---|---|
+| 1 | `企业状态与库层一致` | `ck_organization_status` |
+| 2 | `部门状态与库层一致` | `ck_department_status` |
+| 3 | `团队状态与库层一致` | `ck_team_status` |
+| 4 | `岗位状态与库层一致` | `ck_position_status` |
+| 5 | `员工状态与库层一致` | `ck_employee_status`（4 值） |
+| 6 | `邀请状态与库层一致` | `ck_invitation_status` |
+| 7 | **★ `离职日期双向条件与库层一致`** | `ck_employee_resigned_at` |
+| 8 | `企业编码正则与库层一致` | `ck_organization_code_format` |
+| 9 | **★ `部门路径与库层一致`** | `ck_department_path_format` + `varchar(512)` |
+| 10 | **★ `部门层级下界与库层一致`** | `ck_department_level` 的 `>= 1` |
+
+**第 7 条是本模块最重要的一条。** 库层的写法是
+```sql
+CHECK ((status = 'RESIGNED') = (resigned_at IS NOT NULL))
+```
+这是**双向等价**，不是「离职 ⇒ 有日期」的单向蕴含。反方向同样被强制：
+**非离职状态不得带离职日期**。只按前一个方向理解会漏掉一类脏数据——员工复职
+（状态改回 `ACTIVE`）时忘了清 `resigned_at`，报表里就出现「在职但有离职日期」的人，
+而这种行不会报错，只会让统计口径悄悄错掉。
+
+**这条用例首次运行是红的**，暴露出真缺口：`Employee` 的构造器只做 `Objects.requireNonNull`
+赋值，**不校验**这个双向关系。`resign()` 覆盖了正向，但反向（复职 / 反序列化 /
+将来可能的批量导入）都经过构造器却无人把关。已在构造器末尾补
+`assertResignedAtMatchesStatus()`，抛 `EMPLOYEE_RESIGN_DATE_INVALID`（**400**）。
+这与 M08 `estimated_hours` 的 `numeric(6,2)` 是同一族问题：**领域层允许、库层拒绝 = 500**。
+
+**第 9 条比的是跨模块的同一条规则**：路径形状（正则、尾斜杠、`/0/` 中间态）的「家」
+在 Core 的 `MaterializedPaths`（TD-1），本模块的 `DepartmentPath` 只保留领域名与错误码。
+所以这条守卫实际盯的是「Core 的形状规则 == M02 迁移里的正则」，外加
+`MaterializedPaths.MAX_LENGTH == department.path varchar(512)`。
+
+**第 10 条盯的是一个偏移量，不是两个相等的量**：
+```text
+MaterializedPaths.depth("/1/") = 0   （0 基，数的是边的条数）
+Department.level               = 1   （1 基，根部门是 1 级）
+```
+库层 `ck_department_level` 写 `level >= 1`，站的是 1 基那一侧。若有人把 `level`
+改成直接取 `depth()`，根部门会变成 0 级 → 库层拒绝 → 建根部门 500。
+用例断言的是 `depth("/1/") + 1 == 库层下界`，也就是**这个 1 的偏移必须存在**。
+（首次写这条时我误以为两者相等，跑出来 `expected: 1 but was: 0` —— 是测试错了，不是代码错了。）
+
+**变异验证（5 次，5 红）**：
+
+| 变异 | 红项 |
+|---|---|
+| `assertResignedAtMatchesStatus` 里 `resigned = status == RESIGNED` 改成 `resignedAt != null` | 第 7 条（恒等式永真，永不抛） |
+| `OrganizationCode` 正则 `{1,31}` → `{2,31}` | 第 8 条（探针 `ab`） |
+| `V200` 的 `ck_employee_status` 删 `'PENDING'` | 第 5 条 |
+| `V200` 的 `ck_department_level` `>= 1` → `>= 2` | 第 10 条 |
+| `V200` 的 `ck_department_path_format` `^/(\d+/)+$` → `^/(\d+)+$` | 第 9 条 |
+
+全部变异已定向还原，`git diff` 对 `src/main/resources` 为空（字节级）。
+`Nexora_Organization` 单元 **155 条**全绿；相关集成组 **63 条**全绿
+（`OrganizationApiIntegrationTest` 28 + 仓储 25 + 订阅 1 等）。
+
 ---
 
 ## 3. 集成测试

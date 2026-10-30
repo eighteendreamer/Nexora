@@ -84,6 +84,39 @@ public class Employee {
         this.createdBy = createdBy;
         this.updatedAt = updatedAt;
         this.updatedBy = updatedBy;
+        assertResignedAtMatchesStatus();
+    }
+
+    /**
+     * 离职日期与状态必须<strong>双向</strong>一致。
+     *
+     * <p>库层 {@code ck_employee_resigned_at} 写的是
+     * {@code (status = 'RESIGNED') = (resigned_at IS NOT NULL)}——是<strong>等价</strong>
+     * 而不是单向蕴含。两个方向都要拦：
+     * <ul>
+     *   <li>离职却无日期：报表里离职人数按日期分组会漏掉这些人；</li>
+     *   <li>非离职却带日期：员工复职时忘了清 {@code resigned_at}，
+     *       报表里出现「在职但有离职日期」的人，而这种行不会报错。</li>
+     * </ul>
+     *
+     * <p>构造器里校验而不只在 {@link #resign} 里校验，是因为
+     * {@code resign} 只覆盖正向；反向（复职 / 反序列化 / 将来可能的批量导入）
+     * 都经过构造器。放在这里才能「新建、更新、恢复」三个入口都拦住——
+     * 否则库层拒绝会表现为 <strong>500</strong> 而不是 400。
+     *
+     * @throws NexoraException 状态与离职日期不一致
+     */
+    private void assertResignedAtMatchesStatus() {
+        boolean resigned = status == EmployeeStatus.RESIGNED;
+        if (resigned == (resignedAt != null)) {
+            return;
+        }
+        throw new NexoraException(
+                OrganizationErrorCode.EMPLOYEE_RESIGN_DATE_INVALID,
+                resigned
+                        ? "员工 " + employeeNo.value() + " 已离职，必须提供离职日期"
+                        : "员工 " + employeeNo.value() + " 状态为 " + status
+                                + "，不得带离职日期：" + resignedAt);
     }
 
     /**
