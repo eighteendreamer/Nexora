@@ -8071,6 +8071,81 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百三十八、M14 CI/CD 枚举守卫：五态矩阵穷举 + 两处假绿暴露的探针缺口（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_CICD/src/test/.../domain/model/CiEnumConsistencyTest.java`（**21 项**）。
+- `docs/modules/Nexora_CICD/09-test-plan.md` 新增 §6.1（21 项对照表 + 五态矩阵 + 三处「库层管不了」+ 变异表 + 两处假绿复盘）。
+
+#### 为什么这组最值钱：`ck_ci_run_status_shape` 是本模块唯一的跨三列条件约束
+
+`started_at` / `finished_at` / `failed_step_name` 的「必有 / 必空」按 `status` 分成五条分支。
+漂移的后果**不是报错**——少一条 `IS NULL` 会让「成功的 run 带着失败步名」这种矛盾行能写进去，
+而界面照常渲染、告警照常发。
+
+用例 5 的做法：解析成 `Clause(required, forbidden)` → 穷举 `2^3 = 8` 种组合 →
+断言每种状态放行的组合数**恰好 `2^可选列数`**（PENDING/RUNNING/SUCCEEDED/FAILED 各 1、
+**CANCELLED 2**）→ 再走**真实状态机**（不是 `restore`，它不校验形状）把 run 驱到每个状态，
+断言产出的非空列落在放行集合里。
+
+> **我自己在这里写错过一次**：以为 `PENDING → CANCELLED` 是「两个时间都没有」，
+> 但 `markCancelled` 会置 `finishedAt`，库层也要求 `finished_at IS NOT NULL`。
+> **「可空」的是 `started_at`**（未启动前可取消）。穷举断言把它抓出来了。
+
+#### ★ 一条交叉断言：`isActive()` 必须与并发闸门同谓词
+
+`uk_ci_run_active` 是「同一 pipeline 至多一个活跃 run」的**库层**闸门，`isActive()` 是
+**应用层**的同一概念。两者分叉 = 闸门漏或误拒。用例 3 因此把索引的 `WHERE status IN (...)`
+解析出来与 `isActive()` 的集合**直接比较**——这条断言在本轮变异 17 里生效。
+
+#### ★ `CronExpression` 的 `@JsonValue` 是刻意的
+
+单值 record 默认序列化成 `{"value": ...}`，进 `triggers` jsonb 会变成
+`{"schedule":{"cron":{"value":"0 2 * * *"}}}`，而 `04` §3.1 的目标形状是裸字符串。
+去掉 `@JsonValue` **不会编译报错**，只会让前端与 `TriggerService` 读不到 cron。
+用例 15 同时断言序列化形状与**读回相等**（`@JsonCreator` 配对）。
+
+#### ⚠️ 首轮 16/18：两处假绿暴露了探针缺口（**本轮最有价值的自我修正**）
+
+| 变异 | 首轮 | 为什么没红 | 修法 |
+|---|---|---|---|
+| 8 checkout 键名允许小写开头 | **0 红** | 探针 `"git_token"` **整串**都含小写，把首字符规则从 `[A-Z]` 放宽到 `[A-Za-z]` 也过不了——测不出这条规则 | 补 `"aTOKEN"`（首字符小写、其余合法） |
+| 10 `CiPipeline` YAML 上限 65536→32768 | **0 红** | 只测了「超限被拒」；接受侧没测，而边界用例用的是 `PipelineRevision` 的**另一个** 65536 常量 | 补 `填充到(limit)` 必须被接受 |
+
+> **判据：探针必须打在「这条规则」上，而不是「这条规则的邻近现象」上。**
+> `"git_token"` 违反的是「只能含大写/数字/下划线」，不是「首字符必须大写」——
+> 用它测首字符规则，两条规则会互相掩护。
+> 这与 M10 变异 9（`HostAddress` 只测超限、没测恰好等于上限）是**同一族**：
+> **边界的接受侧不测，收窄永远全绿。**
+
+#### ⚠️ 一条运维教训：批量变异必须后台跑
+
+前台跑 18 次变异被 900s 超时杀掉，**留下两处未还原的变异文件**
+（`CiShapes` 的 4096→2048、`V1400` 的 `^v[0-9]+:`→`^v[0-9]*:`），
+导致下一批变异里「密文前缀」用例**每条都红**——看起来像测试坏了，实际是环境脏了。
+另：`re.subn` 替换**全部**匹配，`V1400` 注释里也写着 `'^v[0-9]+:'`，一并被改。
+**结论：批量变异一律后台跑，结束必查 `git diff --stat -- src/main`。**
+
+#### 验证
+
+- 变异 **18 次，18 红**（16 次首轮即红 + 2 次修探针后转红；4 次是迁移变异）。
+- `Nexora_CICD` **117 条** / 0 失败（96 + 新增 21）；9 份 XML / **117 个 `testcase` 元素**（与 console 一致）。
+- 全部变异已定向还原，`src/main` 的 `git diff --stat` 为空（含 `V1400` 的字节级还原）。
+- 未跑集成组（改动只有单元测试）。
+
+#### 如实登记（未改代码）
+
+- **单侧守卫**：`ci_run_log.step_name` 没有 CHECK ⇒「`RUN_META` 必空 / `STEP_*` 必填」只在
+  领域层（`RunLogKind#requiresStepName` + `RunLogSegment` 构造器，用例 18 穷举 4 kind × 3 形态）。
+- **库层表达不了**：「同键的 variable 与 secret 不能并存」（`CI_SECRET_KEY_CONFLICT`）跨两张表。
+- **五个聚合不校验 `tenantId`**：它来自租户上下文、请求体里没有它，因此 `0` 不可达；
+  库层 `tenant_id > 0` 是兜底。只有两个 append-only 记录（`PipelineRevision` / `RunLogSegment`）
+  在领域层校验（它们由服务直接构造）。用例 21 用 `doesNotThrowAnyException` 钉住现状。
+- **刻意不对称（方向安全）**：`btrim` 只去空格 ⇒ `"\t"` 库层放行、领域（`isBlank`）拒绝 = 400；
+  `Character.isWhitespace` 含 Unicode 空白而库层 `\s` 只含 ASCII；`char_length` 数字符而
+  Java `length()` 数 UTF-16 单元（含 emoji 时领域更严）。
+
 ### 一百三十七、M10 服务器枚举守卫：`V1003` 是一个「守卫本该拦住」的真实事故（2026-10-30）
 
 #### 改动
@@ -8168,18 +8243,44 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
 
 #### 未做（**本段是剩余清单的最新口径，以此为准**）
 
-本轮补完 **M10 Server**，连同此前已完成的 M02 / M03 / M04 / M05 / M06 / M13 / M15，
-共 **8 个模块**已有枚举守卫；另有 M07 Requirement、M09 TestCase 早已有守卫。
+本轮补完 **M10 Server**。**用「实际有没有守卫测试」重新核了一遍**（此前几轮的清单是按
+`CHECK` 数量排的，没核「这个模块是不是已经有守卫」）：
 
-按「库层 `CHECK` 数量」降序，仍有 **14 个模块**未补：
-`Nexora_CICD`(47)、`Nexora_Task`(45)、`Nexora_TestCase`(44，**已有守卫**)、
-`Nexora_Requirement`(39，**已有守卫**)、`Nexora_Notification`(37)、`Nexora_Monitor`(34)、
-`Nexora_Database`(27)、`Nexora_Deployment`(22)、`Nexora_AI`(18)、`Nexora_Storage`(14)、
-`Nexora_Resource`(14)、`Nexora_Report`(12)、`Nexora_Artifact`(12)、`Nexora_Tenant`(8)。
+```bash
+find backend -name "*EnumConsistencyTest.java"          # 已有 12 个
+grep -c "CONSTRAINT ck_\w* CHECK" 各模块迁移/*.sql       # 各模块的命名 CHECK 数
+```
 
-扣除两个「已有守卫」，**实际待补 12 个**。下一站 **M16 CICD（47 条）**——
-它与已完成的 M10 / M13 同属「命令构造 / 注入面」族，可套用本轮的
-`Clause(kinds, required, forbidden)` 形状解析器与词边界 `blocks()`。
+**已有守卫的 12 个模块**（按 `CHECK` 数降序）：
+`Server`(52)、`CICD`(47)、`Task`(45)、`TestCase`(44)、`Billing`(40)、`Requirement`(38)、
+`Project`(31)、`Log`(28)、`Organization`(15)、`IAM`(15)、`Audit`(15)、`System`(13)。
+
+**未补的 10 个模块（合计 195 条命名 `CHECK`）**：
+
+| 模块 | 编号 | 命名 CHECK |
+|---|---|---|
+| `Nexora_Notification` | M20 | 35 |
+| `Nexora_Monitor` | M12 | 34 |
+| `Nexora_Database` | M17 | 27 |
+| `Nexora_Deployment` | M15 | 22 |
+| `Nexora_AI` | M22 | 18 |
+| `Nexora_Resource` | M11 | 14 |
+| `Nexora_Storage` | M19 | 13 |
+| `Nexora_Report` | M18 | 12 |
+| `Nexora_Artifact` | M16 | 12 |
+| `Nexora_Tenant` | M01 | 8 |
+
+> ⚠️ **旧清单有一处事实错误**（已在第一百三十七轮改正）：此前把 `Nexora_Task`(45) 列为「未补」，
+> 但 `TaskEnumConsistencyTest` **早已存在**。判据错在「按 `CHECK` 数排优先级」时把
+> 「数量多」当成了「没做过」——`find` 一下就知道。这正是「关键词/统计未命中 ≠ 缺功能」。
+
+下一站建议 **M20 Notification（35 条）** 或 **M12 Monitor（34 条）**；
+`Nexora_Tenant`(8) / `Nexora_Artifact`(12) / `Nexora_Report`(12) 风险最低，可放最后。
+
+> ⚠️ **编号自查（2026-10-30，本轮发现并改正）**：此前若干轮把「CI/CD = M16」「Billing = M15」
+> 记错了。以实施文档 §9 的表为准：**M14 CI/CD、M15 Deployment、M16 Artifact、M17 Database、
+> M18 Report、M19 Storage、M20 Notification、M21 Billing、M22 AI、M23 Plugin**。
+> 各模块 `09-test-plan.md` 的首行标题与之一致（已逐个核对 23 份）。
 
 ### 一百三十六、M13 日志枚举守卫：三条「形状」约束的漂移不报错（2026-10-30）
 
@@ -8232,20 +8333,13 @@ G11 换了个口径：不比「原始入参」，而比**领域层决定写入�
   `LogFailureKind.name()`，加 `requireNonNull` 属推测性防御）；`LogPath` 用 `String.length()`
   （UTF-16 单元）而库层 `length()` 数**字符**，含 emoji 时领域层**更严**（400 而非 500），方向安全。
 
-#### 未做（**本段是剩余清单的最新口径，以此为准**）
+#### 未做（**⚠️ 本段清单已被第一百三十七轮取代，见那一节的表**）
 
 本轮（一百三十五 / 一百三十六）补完 **M06 Project** 与 **M13 Log**，
-连同此前已完成的 M02 / M03 / M04 / M05 / M15，共 **7 个模块**已有枚举守卫。
+连同此前已完成的 M02 / M03 / M04 / M05 / M21，共 **7 个模块**已有枚举守卫。
 
-按「库层 `CHECK` 数量」降序，仍有 **15 个模块**未补：
-`Nexora_Server`(57)、`Nexora_CICD`(47)、`Nexora_Task`(45)、`Nexora_TestCase`(44，**已有守卫**)、
-`Nexora_Requirement`(39，**已有守卫**)、`Nexora_Notification`(37)、`Nexora_Monitor`(34)、
-`Nexora_Database`(27)、`Nexora_Deployment`(22)、`Nexora_AI`(18)、`Nexora_Storage`(14)、
-`Nexora_Resource`(14)、`Nexora_Report`(12)、`Nexora_Artifact`(12)、`Nexora_Tenant`(8)。
-
-扣除两个「已有守卫」，**实际待补 13 个**。纯枚举列（`Nexora_Tenant` / `Nexora_Artifact` /
-`Nexora_Storage`）风险最低，可放最后；`Nexora_Server` / `Nexora_CICD` 的 `CHECK` 最多且
-大概率含「命令构造 / 注入面」类正则，价值最高。
+> ⚠️ 本段当时按「`CHECK` 数量」排的清单**有一处事实错误**：把 `Nexora_Task`(45)
+> 列为未补，而 `TaskEnumConsistencyTest` 早已存在。**准确清单见第一百三十七轮。**
 
 ### 一百三十五、M06 项目枚举守卫：`~` 是包含匹配，`matches()` 是整串匹配（2026-10-30）
 

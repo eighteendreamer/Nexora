@@ -230,6 +230,147 @@ SUCCEEDED/CANCELLED **不发**；M20 不可用（`ObjectProvider` 空）→ 跳�
 | 1325 | ⚠️ **TD-15 上提后**：`code-editor-single-home.test.ts`（`select-none`+`font-mono` 同行 / `spellCheck` 只允许共享层）+ **红验证** | `07` §12.4 |
 | 1326–1330 | （预留：实现期发现的清单类守卫） | — |
 
+### 6.1 ✅ 已落地：`CiEnumConsistencyTest`（21 项，2026-10-30）
+
+**测试类不抄库层字面量，而是从迁移文件里解析出来比对。** 抄一份副本只能证明「我抄得对」。
+
+> 与 §四 4.1 的关系：4.1 是「真插一条」的**集成**验证（证明库层真的这样判，需要数据库）；
+> 本节是**不依赖数据库的静态守卫**（证明领域层与库层同源，`mvn test` 就跑）。
+> 两者互补：4.1 抓「DDL 写错了」，本节抓「改了一边没改另一边」。
+
+| # | 用例 | 守的约束 |
+|---|---|---|
+| 1 | 仓库提供商与库层一致 | `ck_ci_repository_kind` + DTO 的未知值 → 400 |
+| 2 | 触发来源与库层一致 | `ck_ci_run_trigger`；**触发配置三态 == 四值 − RETRY** |
+| 3 | 运行状态与库层一致 | `ck_ci_run_status` + `isActive` 集合 **== `uk_ci_run_active` 的谓词** |
+| 4 | 日志种类与库层一致 | `ck_ci_run_log_kind` + `requiresStepName` == `STEP_` 族 |
+| 5 | **★★ 运行状态形状与库层一致** | `ck_ci_run_status_shape` 五态 × 8 组合穷举 |
+| 6 | **★ 密文前缀与密钥格式一致** | `ck_ci_secret_prefix`（V1003 教训的本地对照） |
+| 7 | 键形状与库层一致 | `ck_ci_variable_key_shape` == `ck_ci_secret_key_shape` + 错误码方向 |
+| 8 | 变量值与库层一致 | `ck_ci_variable_value_shape`（拒换行/NUL、≤4 KB 字节） |
+| 9 | 秘密值与变量值同源 | redact 是设计差异；形状判定逐探针一致 |
+| 10 | 仓库地址与库层一致 | `ck_ci_repository_url_shape`（https、无空白、≤512） |
+| 11 | 名称与分支与库层一致 | 三个 `*_not_blank` + `ck_ci_repository_name_length` |
+| 12 | checkout 密钥键名与库层一致 | `ck_ci_repository_secret_key_shape`（可空 + 空白归一） |
+| 13 | webhook 令牌与库层一致 | `ck_ci_repository_token_shape` + token **全局**唯一索引 |
+| 14 | yaml 大小与库层一致 | `ck_ci_pipeline_yaml_size` / 两个 `*_yaml_not_blank` |
+| 15 | 解析快照与触发配置是对象 | `ck_ci_pipeline_parsed_object` / `_triggers_object` + cron 裸字符串 |
+| 16 | 修订号与标识为正 | 两个 `revision_no >= 1` + repo / runner 正数 |
+| 17 | 运行快照与触发者长度 | 四个 `*_positive` + 三处列宽 64/128/128 |
+| 18 | 日志段与库层一致 | `seq >= 1` / `run_id > 0` / `payload` 非空 + step_name 双向形状 |
+| 19 | 版本号非负 | 五处 `>= 0`；rotation 只有轮换会 +1 |
+| 20 | 作用域与库层一致 | 两个 `*_scope_positive` + **`COALESCE(pipeline_id, 0)` 表达式索引** |
+| 21 | 租户正数与领域层一致 | 七处 `tenant_id > 0` |
+
+#### ★★ 用例 5 是这组里最值钱的一条
+
+`ck_ci_run_status_shape` 是本模块唯一一条**跨三列的条件约束**：`started_at` /
+`finished_at` / `failed_step_name` 的「必有 / 必空」按 `status` 分成五条分支。
+
+漂移的后果**不是报错**——少一条 `IS NULL` 会让「成功的 run 带着失败步名」这种矛盾行
+能写进去，而界面照常渲染、告警照常发。用例 5 的做法：
+
+1. 把五条分支解析成 `Clause(required, forbidden)`；
+2. 穷举 `2^3 = 8` 种组合，断言每种状态放行的组合数**恰好是 `2^可选列数`**
+   （PENDING/RUNNING/SUCCEEDED/FAILED 各 1 种，**CANCELLED 2 种**）；
+3. 走**真实状态机**（不是 `restore`——`restore` 不校验形状）把 run 驱到每个状态，
+   断言产出的非空列落在放行集合里；
+4. CANCELLED 的**两条路径**分别验证：`PENDING → CANCELLED`（只有 `finished_at`）与
+   `RUNNING → CANCELLED`（`started_at` + `finished_at`）——库层的 `started_at` 可空
+   正是为前者留的。
+
+> ⚠️ 写这条时踩到一个事实错误：我一开始以为 `PENDING → CANCELLED` 是「两个时间都没有」，
+> 但 `markCancelled` 会置 `finishedAt`，库层也要求 `finished_at IS NOT NULL`。
+> **「可空」的是 `started_at`，不是 `finished_at`** —— 这正是穷举断言能抓住的东西。
+
+#### ★ 用例 3 的交叉断言：`isActive()` 必须与并发闸门同谓词
+
+`uk_ci_run_active` 是「同一 pipeline 至多一个活跃 run」的**库层**闸门，
+而 `isActive()` 是**应用层**的同一概念。两者分叉 = 闸门漏或误拒。
+用例 3 因此把索引的 `WHERE status IN (...)` 解析出来，与 `isActive()` 的集合**直接比较**。
+
+#### ★ 用例 15：`CronExpression` 的 `@JsonValue` 是刻意的
+
+单值 record 默认序列化成 `{"value": ...}`，进 `triggers` jsonb 会变成
+`{"schedule":{"cron":{"value":"0 2 * * *"}}}`——而 `04` §3.1 的目标形状是裸字符串。
+去掉 `@JsonValue` **不会编译报错**，只会让前端与 `TriggerService` 读不到 cron。
+用例 15 因此同时断言序列化形状与**读回相等**（`@JsonCreator` 配对）。
+
+#### ⚠️ 三处「库层管不了」——如实登记，不编假守卫
+
+| 事 | 为什么库层管不了 | 落点 |
+|---|---|---|
+| `RUN_META` 必空步骤名 / `STEP_*` 必填 | `step_name` 只是可空 `varchar(128)`，**没有 CHECK** | `RunLogKind#requiresStepName` + `RunLogSegment` 构造器（**单侧守卫**，用例 18 穷举 4 kind × 3 形态） |
+| 同键的 variable 与 secret 不能并存 | 跨两张表 | 应用层 `CI_SECRET_KEY_CONFLICT`（§四 4.5） |
+| 五个聚合不校验 `tenantId` | 它来自租户上下文、请求体里没有它，因此 `0` 不可达 | 库层 `tenant_id > 0` 是兜底；只有两个 append-only 记录（`PipelineRevision` / `RunLogSegment`）在领域层校验（用例 21） |
+
+#### ⚠️ 刻意不对称：领域层更严（方向安全）
+
+- `ck_ci_variable_value_shape` 的 `btrim` **只去空格**，因此 `"\t"` 库层放行、
+  领域层（`isBlank`）拒绝 → **400 而非 500**。用例 8 用一条显式断言钉住这个方向，
+  并用「领域层接受 ⇒ 库层接受」的子集关系覆盖其余探针。
+- `RepoUrl` 用 `Character.isWhitespace`（含 Unicode 空白）而库层 `\s` 只含 ASCII——
+  同样是领域层更严。
+- `char_length` 数字符、Java `length()` 数 UTF-16 单元：含 emoji 时领域层更严。
+
+#### 变异验证：18 次，18 红
+
+| # | 变异 | 红 |
+|---|---|---|
+| 1 | `RunStatus.isActive` 去掉 `RUNNING` | 1 |
+| 2 | `RunStatus.isTerminal` 去掉 `CANCELLED` | 1 |
+| 3 | `RunLogKind.requiresStepName` 放过 `STEP_FINISHED` | 2 |
+| 4 | `CiShapes` 配置值上限 4096→2048 | 1 |
+| 5 | `CiShapes` 键正则 `{0,63}`→`{0,62}` | 1 |
+| 6 | `RepoUrl` 上限 512→500 | 1 |
+| 7 | `BranchName` 不再拒绝 `[` | 1 |
+| 8 | checkout 键名允许小写开头 | 1 |
+| 9 | webhook 哈希改大写十六进制 | 1 |
+| 10 | `CiPipeline` YAML 上限 65536→32768 | 1 |
+| 11 | `CronExpression` 去掉 `@JsonValue` | 1 |
+| 12 | `PipelineRun` 快照上限 64→32 | 1 |
+| 13 | `RunLogSegment` 放过 `RUN_META` 带步骤名 | 1 |
+| 14 | `CiVariable` 作用域放行 `0` | 1 |
+| 15 | 迁移：`PENDING` 分支 `started_at IS NULL`→`IS NOT NULL` | 1 |
+| 16 | 迁移：密文前缀 `[0-9]+`→`[0-9]*` | 1 |
+| 17 | 迁移：并发闸门谓词加上 `CANCELLED` | 1 |
+| 18 | 迁移：日志种类删掉 `STEP_FINISHED` | 1 |
+
+> 迁移变异必须**字节级还原**（`cp` 备份 → 跑 → `cp` 回），否则 Flyway 报
+> `checksum mismatch`。每轮结束用 `git diff --stat -- src/main` 核验为空。
+
+#### ⚠️ 首轮 16/18：两处假绿暴露了探针缺口（本节最该记住的部分）
+
+| 变异 | 首轮 | 为什么没红 | 修法 |
+|---|---|---|---|
+| 8 checkout 键名允许小写开头 | **0 红** | 探针 `"git_token"` **整串**都含小写，把首字符规则从 `[A-Z]` 放宽到 `[A-Za-z]` 也过不了——测不出这条规则 | 补 `"aTOKEN"`（首字符小写、其余合法） |
+| 10 `CiPipeline` YAML 上限 65536→32768 | **0 红** | 只测了「超限被拒」；恰好 65536 的接受侧没测，而边界用例用的是 `PipelineRevision`（**另一个** 65536 常量） | 补 `填充到(limit)` 必须被接受 |
+
+修好后两者各 1 红（`checkout密钥键名与库层一致` / `yaml大小与库层一致`）。
+
+> **判据：探针必须打在「这条规则」上，而不是「这条规则的邻近现象」上。**
+> `"git_token"` 违反的是「只能含大写/数字/下划线」，不是「首字符必须大写」——
+> 用它测首字符规则，两条规则会互相掩护。
+> 这与 M10 变异 9（`HostAddress` 只测超限、没测恰好等于上限）是**同一族**：
+> **边界的接受侧不测，收窄永远全绿。**
+
+> ⚠️ 另有一条运维教训：`re.subn` 会替换**全部**匹配（`V1400` 的注释里也写着
+> `'^v[0-9]+:'`，一并被改）；且**前台超时/被杀会留下未还原的变异文件**
+> （本轮就被 900s 超时杀了一次，`CiShapes` 与 `V1400` 各留一处变异）。
+> 批量变异一律**后台跑**，结束必查 `git diff --stat -- src/main`。
+
+#### 解析陷阱（与 M05 / M13 / M10 同一族）
+
+| 陷阱 | 本模块的落点 | 解法 |
+|---|---|---|
+| 同一约束定义多次 | 本模块**没有** | 仍统一走「取最后一次」 |
+| 约束名**前缀重叠** | `ck_ci_run_status` 是 `ck_ci_run_status_shape` 的前缀 | 词边界 `CONSTRAINT\s+<name>\b` |
+| `DROP` / `COMMENT ON` 干扰 | 本模块**没有** | 仍统一排除 |
+| 索引谓词与枚举分叉 | `uk_ci_run_active` | 解析 `WHERE ... IN (...)` 直接比集合 |
+
+> ⚠️ `ck_ci_run_status` / `ck_ci_run_status_shape` 这一对**必然踩前缀重叠**：
+> `_shape` 后缀族是这个陷阱的高发区。
+
 ---
 
 ## 七、前端测试（用例 1331–1345 + e2e）
