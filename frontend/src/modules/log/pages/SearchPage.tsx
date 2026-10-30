@@ -470,15 +470,19 @@ export function SearchPage() {
       {/* 底部：加载更多（浏览模式） */}
       {!following && applied !== null && baseLines.length > 0 ? (
         <div className="flex items-center gap-3">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!hasMore || loadingMore || nextFrom === null}
-            onClick={() => void loadMore()}
-          >
-            {loadingMore ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null}
-            加载更多
-          </Button>
+          {/* ⚠️ `hasMore = false` 时**不渲染**按钮（`07` §3.1 底部 / `09` 用例 780）——
+              留一个永远禁用的按钮只会让人反复去点它。 */}
+          {hasMore ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={loadingMore || nextFrom === null}
+              onClick={() => void loadMore()}
+            >
+              {loadingMore ? <Loader2 className="mr-1 size-3.5 animate-spin" /> : null}
+              加载更多
+            </Button>
+          ) : null}
           <span className="text-muted-foreground text-xs">
             已显示 {baseLines.length} 条{hasMore ? "" : "（没有更多了）"}
           </span>

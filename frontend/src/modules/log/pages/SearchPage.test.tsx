@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toLocalInputValue } from "@/components/time-range/time-range";
@@ -9,12 +9,18 @@ import type { LogLine } from "../types";
 const mocks = vi.hoisted(() => ({
   useLogLimits: vi.fn(),
   useLogSearch: vi.fn(),
+  search: vi.fn(),
 }));
 
 vi.mock("../hooks/use-log", () => ({
   LOG_PAGE_SIZE: 20,
   useLogLimits: mocks.useLogLimits,
   useLogSearch: mocks.useLogSearch,
+}));
+
+/** 加载更多 / 跟随 / 上下文展开都直调 `logApi.search`。 */
+vi.mock("../api", () => ({
+  logApi: { search: mocks.search, sources: vi.fn() },
 }));
 
 /** 源下拉的数据源走 `useQuery` —— 这里只给它一个空清单（本组用例不关心筛选控件）。 */
@@ -124,6 +130,122 @@ describe("SearchPage", () => {
     expect(screen.getByText("这个范围内没有匹配的日志")).toBeInTheDocument();
     expect(screen.queryByText("未取得日志（见上方说明）")).not.toBeInTheDocument();
   });
+
+  it("hasMore=false 时不渲染「加载更多」，只说明没有更多了", () => {
+    mocks.useLogSearch.mockReturnValue(
+      searchResult({ lines: [logLine("2026-10-30T10:00:00.000Z")] }),
+    );
+
+    render(<SearchPage />);
+    fireEvent.click(screen.getByRole("button", { name: "检索" }));
+
+    expect(screen.queryByRole("button", { name: "加载更多" })).not.toBeInTheDocument();
+    expect(screen.getByText(/没有更多了/)).toBeInTheDocument();
+  });
+
+  it("加载更多把 nextFrom 原样作为 to，翻到末页后按钮消失", async () => {
+    const cursor = "2026-10-30T09:00:00.000Z|k";
+    mocks.useLogSearch.mockReturnValue(
+      searchResult({
+        lines: [logLine("2026-10-30T10:00:00.000Z")],
+        nextFrom: cursor,
+        hasMore: true,
+      }),
+    );
+    mocks.search.mockResolvedValue({
+      data: {
+        lines: [logLine("2026-10-30T09:00:00.000Z", "older")],
+        nextFrom: null,
+        hasMore: false,
+      },
+    });
+
+    render(<SearchPage />);
+    fireEvent.click(screen.getByRole("button", { name: "检索" }));
+
+    const more = await screen.findByRole("button", { name: "加载更多" });
+    fireEvent.click(more);
+
+    await waitFor(() => expect(mocks.search).toHaveBeenCalled());
+    expect(mocks.search.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({ to: cursor, direction: "BACKWARD" }),
+    );
+
+    // 追加了一行，且末页 → 按钮不再渲染
+    await waitFor(() => expect(screen.getByText("older")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "加载更多" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("实时跟随用 FORWARD + 最后一行时间戳轮询，卸载时清理定时器", async () => {
+    vi.useFakeTimers();
+    try {
+      const latest = logLine("2026-10-30T10:00:00.000Z");
+      mocks.useLogSearch.mockReturnValue(searchResult({ lines: [latest] }));
+      mocks.search.mockResolvedValue({ data: { lines: [], nextFrom: null, hasMore: false } });
+
+      const view = render(<SearchPage />);
+      fireEvent.click(screen.getByRole("button", { name: "检索" }));
+      fireEvent.click(screen.getByRole("button", { name: "实时跟随" }));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+
+      expect(mocks.search).toHaveBeenCalled();
+      expect(mocks.search.mock.calls[0]?.[0]).toEqual(
+        expect.objectContaining({ direction: "FORWARD", from: latest.timestamp }),
+      );
+
+      // ⚠️ 卸载必须停掉定时器 —— 否则返回上一页还在后台打接口
+      const callsBeforeUnmount = mocks.search.mock.calls.length;
+      view.unmount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(9000);
+      });
+      expect(mocks.search.mock.calls.length).toBe(callsBeforeUnmount);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("跟随中即使已有新行也不渲染「加载更多」（两种 direction 不能同时用）", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.useLogSearch.mockReturnValue(
+        searchResult({
+          lines: [logLine("2026-10-30T10:00:00.000Z")],
+          nextFrom: "2026-10-30T09:00:00.000Z|k",
+          hasMore: true,
+        }),
+      );
+      mocks.search.mockResolvedValue({
+        data: {
+          lines: [logLine("2026-10-30T10:00:05.000Z", "fresh")],
+          nextFrom: null,
+          hasMore: false,
+        },
+      });
+
+      render(<SearchPage />);
+      fireEvent.click(screen.getByRole("button", { name: "检索" }));
+      fireEvent.click(screen.getByRole("button", { name: "实时跟随" }));
+
+      // 让跟随真的追加一行 —— 否则「底部条不渲染」只是因为列表为空，测不到门控
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(screen.getByText("fresh")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "加载更多" })).not.toBeInTheDocument();
+
+      // 暂停后回到浏览模式，底部条随之回来
+      fireEvent.click(screen.getByRole("button", { name: "暂停跟随" }));
+      expect(screen.getByRole("button", { name: "加载更多" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 /** 最后一次查询的 `[参数, enabled]` —— 参数为 `null` 即「没有发请求」。 */
@@ -142,14 +264,20 @@ function limitsResult() {
 
 function searchResult({
   lines = [] as LogLine[],
+  nextFrom = null as string | null,
+  hasMore = false,
   degradations = undefined as
     Array<{ dependency: string; impact: string; hint: string | null }> | undefined,
 } = {}) {
   return {
-    data: { data: { lines, nextFrom: null, hasMore: false }, degradations },
+    data: { data: { lines, nextFrom, hasMore }, degradations },
     isLoading: false,
     isError: false,
     error: null,
     refetch: vi.fn(),
   };
+}
+
+function logLine(timestamp: string, text = "boom"): LogLine {
+  return { timestamp, sourceId: 7, sourceName: "app.log", line: text };
 }
