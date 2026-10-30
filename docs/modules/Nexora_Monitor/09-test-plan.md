@@ -442,8 +442,8 @@ $ command -v netstat → /usr/bin/netstat
 | 504 | 高危操作弹**二次确认** | （`AlertsPage.test.tsx`） |
 | 505 | ⚠️ **确认与静默是两个动作**（不是「已处理」） | 断言两个按钮；独立 mutation（`AlertsPage.test.tsx`） |
 | 506 | 告警列表按 `state` / `severity` 过滤 | （`AlertsPage.test.tsx`；筛选变化回到第 1 页） |
-| 507 | ⚠️ **`metric-kinds` 端点驱动图表配置**（不硬编码） | |
-| 508 | ⚠️ **计数器指标的 y 轴单位是速率**（`B/s`） | |
+| 507 | ⚠️ **`metric-kinds` 端点驱动图表配置**（不硬编码） | `ServerMetricsPage.test.tsx` 用前端不认识的 `GPU_UTIL` 证明选项来自端点，选中后进入查询 |
+| 508 | ⚠️ **计数器指标的 y 轴单位是速率**（`B/s`） | `ServerMetricsPage.test.tsx` 让响应回显 `COUNTER` + `B/s`，断言 y 轴单位取 `B/s` 而非 `%` |
 | 509 | 探测「立即探测」的结果展示（**失败也是 200**） | |
 | 510 | ⚠️ **`describeMonitorError` 回落后端 message**（无映射时） | |
 | 511 | 空列表的渲染 | |

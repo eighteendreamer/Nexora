@@ -8009,6 +8009,24 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百零九、M12 指标清单与速率单位取自端点回归（2026-10-30）
+
+#### 改动
+
+- 在 `frontend/src/modules/monitor/pages/ServerMetricsPage.test.tsx` 增加 ECharts 边界捕获与两项页面回归：用前端不认识的指标 `GPU_UTIL` 证明下拉选项与查询 `kind` 均来自 `metric-kinds` 端点；用回显 `aggregation=COUNTER`、`unit=B/s` 的响应断言 y 轴单位是 `B/s`、平均序列按响应值绘制，并显示「计数器的值是速率」提示。
+- 更新 M12 测试计划用例 507/508；生产页面与图表组件未修改。
+- 变异验证：把指标清单改成前端硬编码白名单 → 用例 507 变红（选项缺失）；把图表单位写死为 `%` → 用例 508 变红（`expected '%' to be 'B/s'`）；恢复后两项转绿，生产文件无残留差异。
+
+#### 验证
+
+- 聚焦页面测试：**1 个文件 / 4 项通过**（含既有 500/501）。
+- `npm --prefix frontend run typecheck`：通过。
+- 未启动 Vite、浏览器/CDP、后端服务或容器。
+
+#### 未做
+
+- 用例 509/511/512 仍未覆盖；用例 514（轮询间隔可配）在 `07-ui-pages` 中未规定刷新范围与默认间隔，属未定产品规则，本轮不擅自实现。
+
 ### 一百零八、M12 探测项管理权限按钮显隐回归（2026-10-30）
 
 #### 改动
