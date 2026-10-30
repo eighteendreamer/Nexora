@@ -261,6 +261,61 @@ class TestCasePersistenceIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("⚠️ updatePathPrefix：整棵子树重写 path 与 depth，且**排除被移动节点自身**")
+    void 批量重写子树路径与深度() {
+        // 用例 48/49/50 的落点。这是「一次移动」里最危险的一条 SQL：
+        // 前缀替换若写成 like '%/12/%'、或漏了 excludeId，会把**兄弟节点**或
+        // **被移动节点自身**一起改掉 —— 而移动仍然「成功」，只是树结构被悄悄改坏。
+        // 更隐蔽的是「漏了 depthDelta」：path 对了、depth 没变，读回来时
+        // SuitePath.depth() 与列 depth 不一致，环检测与树深校验全部失效。
+        TestProject testProject = newTestProject("移动重写");
+        TestSuite r1 = 建套件(testProject, null, 0, "R1");
+        TestSuite a = 建套件(testProject, r1.id(), 1, "A");
+        TestSuite a1 = 建套件(testProject, a.id(), 2, "A1");
+        TestSuite r2 = 建套件(testProject, null, 0, "R2");
+        TestSuite b = 建套件(testProject, r2.id(), 1, "B");
+
+        assertThat(testSuiteRepository.subtreeHeight(TENANT, a.path()))
+                .as("A 有一层后代 → 高度 1（策略据此判断移动后是否超深）")
+                .isEqualTo(1);
+
+        // 把 A 移到 B 下：newDepth = B.depth + 1 = 2 → delta = +1
+        SuitePath newPath = SuitePath.childOf(b.path(), a.id());
+        int affected = testSuiteRepository.updatePathPrefix(
+                TENANT, a.path().descendantPrefix(), newPath.descendantPrefix(), 1, a.id());
+
+        assertThat(affected).as("affectedCount = 被一并移动的后代数，只有 A1").isEqualTo(1);
+
+        TestSuite a1After = testSuiteRepository.findById(TENANT, a1.id()).orElseThrow();
+        assertThat(a1After.path().value())
+                .as("后代 path 必须换成新前缀 + 自身 id")
+                .isEqualTo(newPath.value() + a1.id() + "/");
+        assertThat(a1After.depth()).as("depth 按 delta 重算（漏了它 path 对、depth 错）").isEqualTo(3);
+
+        // 被移动节点自身**不参与**批量更新 —— 它由 moveTo + updateWithVersion 单独更新
+        TestSuite aAfter = testSuiteRepository.findById(TENANT, a.id()).orElseThrow();
+        assertThat(aAfter.path().value())
+                .as("excludeId 生效：A 自己没被批量改写")
+                .isEqualTo("/" + r1.id() + "/" + a.id() + "/");
+        assertThat(aAfter.depth()).isEqualTo(1);
+
+        // 旧父、新父、兄弟都不该被波及
+        assertThat(testSuiteRepository.findById(TENANT, r1.id()).orElseThrow().path().value())
+                .as("旧父 R1 不受影响")
+                .isEqualTo("/" + r1.id() + "/");
+        assertThat(testSuiteRepository.findById(TENANT, b.id()).orElseThrow().path().value())
+                .as("新父 B 不受影响")
+                .isEqualTo("/" + r2.id() + "/" + b.id() + "/");
+    }
+
+    /** 建一个套件（两步插入由仓储完成）。 */
+    private TestSuite 建套件(TestProject testProject, Long parentId, int depth, String name) {
+        return testSuiteRepository.insert(TestSuite.create(
+                TENANT, PROJECT, testProject.id(), parentId, SuitePath.placeholder(), depth,
+                name, 10, "tester", Instant.now()));
+    }
+
     // ── 四、detachFromSuite（约束误拦的那一类）──────────────────────
 
     @Test

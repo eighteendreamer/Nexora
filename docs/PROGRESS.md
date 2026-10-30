@@ -8071,6 +8071,57 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M03 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百三十、M09 套件移动的子树重写（用例 48–50）（2026-10-30）
+
+#### 为什么补这条
+
+M09 的套件树**支持移动**（M07/M08 的树只增不迁），而「一次移动 = 整棵子树重写」是
+本模块最容易悄悄改坏数据的地方。核实发现：`TestCasePersistenceIntegrationTest`
+里**没有任何移动相关用例**（`grep -i move` 零命中），而实现早就有了
+（`TestSuiteCommandService#move` → `TestSuiteRepositoryImpl#updatePathPrefix`）。
+
+#### 改动
+
+新增 `TestCasePersistenceIntegrationTest#批量重写子树路径与深度`，**直击那段批量 SQL**
+（原生 `jdbcTemplate`，不是实体字段赋值）：
+
+| 用例 | 断言 |
+|---|---|
+| 48 | 后代 `path` = 新前缀 + 自身 id + `/` |
+| 49 | 后代 `depth` 按 `depthDelta` 重算 |
+| 50 | `affectedCount` = 1（只有 1 个后代） |
+| 48b | **被移动节点自身不被批量更新**（`excludeId` 生效） |
+| 48c | 旧父、新父、兄弟都不被波及 |
+
+树形：`R1 → A → A1`、`R2 → B`，把 `A` 移到 `B` 下（`newDepth = 2`，`delta = +1`）。
+另补 `subtreeHeight(A) == 1`（策略据此判断移动后是否超深）。
+
+#### 变异验证（两处，各 1 红，且都不影响编译）
+
+| 变异 | 打红 |
+|---|---|
+| `AND id <> ?` → `AND id <> ? - 1`（永不排除自身） | `affectedCount` 1 → **2** |
+| `depth = depth + ?` → `depth = depth + (? * 0)` | `depth` 3 → **2** |
+
+这正是这段 SQL 的危险之处：**移动照样「成功」**，只是树结构或深度被悄悄改坏，
+没有任何异常、没有日志、编译也通过。
+
+#### 踩到的坑（值得记住）
+
+第一次跑 `-pl modules/Nexora_TestCase,Nexora_App` 时 **17 条全部 ERROR**，
+报 `FlywayValidateException: Detected applied migration not resolved locally: 803`。
+
+根因不是代码：**`-pl` 没带 `Nexora_Task`**，App 用的是本地仓库里**没有 V803** 的旧 jar，
+而测试库已应用了 V803 → 校验失败。
+加上 `modules/Nexora_Task` 后一次通过。
+**判据：`-pl` 必须包含所有被改动过的上游模块，否则用的是旧 jar**（这条在记忆里已有，
+这次是它第二次咬人）。
+
+#### 验证
+
+- 聚焦：`TestCasePersistenceIntegrationTest` **17 项通过**（16 + 1）。
+- 生产代码 `git status -- src/main` 零差异。
+
 ### 一百二十九、M07 枚举守卫：四眼原则的跨文件一致性（2026-10-30）
 
 #### 动机：全仓扫描发现 20 个模块缺这道守卫

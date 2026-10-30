@@ -182,7 +182,7 @@
 | 41、42、44、46、47、51 | ✅ 已有：`TestSuiteHierarchyPolicyTest`（注意**类名与本节标题不同** —— 实现叫 `TestSuiteHierarchyPolicy`，不是 `SuiteTreePolicy`；本节标题是设计期命名） |
 | 43（移到当前父 → `TEST_SUITE_MOVE_NO_CHANGE`） | ❌ **未实现**：该错误码**只存在于本测试计划**，`TestCaseErrorCode` 与 `04-api-contract.md` 里都没有 |
 | 45（子树规模上限 → `TEST_SUITE_TOO_LARGE`） | ❌ **未实现**：同上 |
-| 48、49、50（子树 path/depth 重写、affectedCount） | 需集成测试（`SuitePathTest` 只覆盖纯函数路径推导） |
+| 48、49、50（子树 path/depth 重写、affectedCount） | ✅ 2026-10-30 补：`TestCasePersistenceIntegrationTest#批量重写子树路径与深度`（直击那段批量 SQL） |
 | 52（移动后撞名） | ✅ 已实现，但**错误码是 `TEST_SUITE_NAME_DUPLICATED`**（本行写的 `TEST_SUITE_NAME_CONFLICT` 不存在） |
 | 53、54（根套件 `parent_id` 为 null、根层重名） | ✅ 已实现：`checkRoot` + `uk_test_suite_root_name` |
 
@@ -190,6 +190,29 @@
 `04-api-contract.md` + 改命令服务行为（拒绝一次本该幂等的移动、加一次子树计数查询），
 属于**契约变更**，不是补测试。**本轮不动**，留待产品/契约决策；
 `09-test-plan.md` 与实现的分歧已在此如实登记，避免下次有人照着本表去写一个永远红的用例。
+
+#### 48/49/50 的落点（2026-10-30 补）
+
+`TestCasePersistenceIntegrationTest#批量重写子树路径与深度` —— **直击那段批量 SQL**
+（`TestSuiteRepositoryImpl#updatePathPrefix`，用原生 `jdbcTemplate` 而非实体赋值）。
+
+| 用例 | 断言 |
+|---|---|
+| 48 | 后代 `path` = 新前缀 + 自身 id + `/` |
+| 49 | 后代 `depth` 按 `depthDelta` 重算（漏了它 → path 对、depth 错，`SuitePath.depth()` 与列 `depth` 不一致，环检测与树深校验全部失效） |
+| 50 | `affectedCount` = 1（只有 1 个后代） |
+| 48b | **被移动节点自身不被批量更新**（`excludeId` 生效，它由 `moveTo` + `updateWithVersion` 单独更新） |
+| 48c | 旧父、新父、兄弟都不被波及 |
+
+**变异验证**：
+
+| 变异 | 打红 |
+|---|---|
+| `AND id <> ?` → `AND id <> ? - 1`（永不排除自身） | `affectedCount` 1 → 2 |
+| `depth = depth + ?` → `depth = depth + (? * 0)` | `depth` 3 → 2 |
+
+⚠️ 这两处变异都**只让测试红、不影响任何编译**，正是这段 SQL 的危险之处：
+移动照样「成功」，只是树结构或深度被悄悄改坏。
 
 ### 2.4 `TestCaseVersionPolicy`（用例 55–66，**M09 特有，本项目新增**）
 
