@@ -110,6 +110,96 @@
 | 71–74 | `OnlineStatus` / `ServerEnvironment` / `CredentialType` / `CredentialStatus` 的取值 ↔ 库层 CHECK **一一对应** |
 | 75–80 | 每个枚举的 `valueOf` 对非法值抛错 |
 
+#### 2.4.1 ✅ 已落地：`ServerEnumConsistencyTest`（18 项，2026-10-30）
+
+**测试类不抄库层字面量，而是从迁移文件里解析出来比对。** 抄一份副本只能证明「我抄得对」，
+证明不了「库层与领域层一致」——而后者才是要守的东西。
+
+| # | 用例 | 守的约束 |
+|---|---|---|
+| 1 | 凭据类型与库层一致 | `ck_server_credential_type` + `ck_server_credential_fingerprint_by_type` |
+| 2 | 凭据状态与库层一致 | `ck_server_credential_status`（两态，`RETIRED` 终态） |
+| 3 | 服务器环境与库层一致 | `ck_server_environment`（`PROD` 才算生产） |
+| 4 | 在线状态与库层一致 | `ck_server_online_status`（`UNKNOWN` ≠ `OFFLINE`） |
+| 5 | **★★ 密文前缀与密钥格式一致** | `ck_server_credential_secret_prefix` |
+| 6 | 指纹与凭据类型一致 | `ck_server_credential_fingerprint_by_type` 的双向 |
+| 7 | 端口范围与库层一致 | `ck_server_port_range`（**两张表各一次**） |
+| 8 | ssh 用户名与库层一致 | `ck_server_ssh_user_no_dash_prefix` / `ck_server_ssh_user_length` |
+| 9 | 名称长度与库层一致 | 四个 `*_name_length`（64/64/64/128） |
+| 10 | **请求体的长度约束与库层一致** | `ck_server_group_name_length` ↔ DTO `@Size` |
+| 11 | 主机地址长度与库层一致 | `ck_server_host_length` / `ck_server_host_not_blank` |
+| 12 | 标签颜色与库层一致 | `ck_server_tag_color_format` |
+| 13 | 主机密钥三元组与库层一致 | `ck_server_host_key_all_or_none` |
+| 14 | 命令哈希与库层一致 | `ck_command_log_sha256_format` |
+| 15 | 命令摘要与库层一致 | `ck_command_log_digest_not_blank` |
+| 16 | 指标数组形状与库层一致 | `ck_metric_{disk,io,net}_is_array` |
+| 17 | 指标数值范围与库层一致 | `ck_metric_cpu_range` + `ck_metric_proc_running_le_total` |
+| 18 | 租户正数与领域层一致 | 八处 `*_tenant_positive` |
+
+**★ 用例 5 是本模块最值钱的一条，因为 `V1003` 是一个「守卫本该拦住」的真实事故：**
+
+`V1000` 把密文前缀写成 `CHECK (encrypted_secret LIKE 'v%:')`。PostgreSQL 的 `LIKE`
+是**整串匹配**，因此它的语义是「以 `v` 开头**且以 `:` 结尾**」——而真实密文 `v1:<base64>`
+末尾是 base64 字符，**永远不满足**。后果是**任何凭据都插不进去**：创建、轮换、
+以及所有依赖凭据的功能全部在第一次写库时报约束违反。而它编译通过、迁移通过、
+读代码也像对的。
+
+用例 5 做三件事：① 断言取到的是 `V1003` 重建后的定义（不含 `LIKE`、含 `^v[0-9]+:`）；
+② 把 `SecretFormat.encode` 的**真实产物**拿去与库层正则比对；③ **额外证明旧写法会拒绝它**
+（`assertThat(ciphertext.endsWith(":")).isFalse()`）。第 ③ 条把 `V1003` 的成因钉死，
+防止有人日后把判定改回 `LIKE`。
+
+**⚠️ 三处解析陷阱（本模块踩到了全部三条）：**
+
+| 陷阱 | 现象 | 解法 |
+|---|---|---|
+| 同一约束定义多次 | `V1003` `DROP` 后重建 `ck_server_credential_secret_prefix` | 按版本顺序扫**全部**迁移，取**最后一次**定义 |
+| 前缀重叠 | `ck_server_port_range` 是 `ck_server_port_range_...` 的前缀 | 用**词边界** `CONSTRAINT\s+<name>\b` |
+| `DROP` / `COMMENT ON` 干扰 | `V1003` 两者都有，「最后一次出现」落到 `COMMENT ON` 上，块里没有 `CHECK` | 负向断言 `(?<!ON\s)(?<!DROP\s)` |
+
+**⚠️ 同名约束落在两张表**：`ck_server_port_range` 在 `infra.server` 与 `infra.server_port`
+各定义一次，取「最后一次」只能看到后者。用例 7 用 `blocks()` 取**全部**并逐块断言
+都含 `port BETWEEN 1 AND 65535`——**不能直接比原始块**，因为块会一直截到下一个
+`CONSTRAINT `，第二块会带上后面一大段注释，两段文本必然不等。
+
+**⚠️ 刻意不对称，方向必须写明**：
+
+- `ck_metric_proc_running_le_total` 是**库层独有**的跨列约束，领域层**故意不补**。
+  它的存在意义就是「解析器把两个字段取反时大声报错」；领域层补一条会把这种
+  解析器缺陷**静默吞掉**。用例 17 只断言库层有这条，并在注释里登记原因。
+- 分组名 64 **只有 DTO 拦**（聚合层用 `ServerName`，上限 128）。用例 10 因此把
+  **DTO 注解的 max 与库层 CHECK 的数字**对齐，并**反向断言**「聚合层构造 65 字符分组名
+  不抛」——若哪天有人给聚合层补了校验，这条会红，提示把断言改成「抛」。
+
+**⚠️ 边界必须两侧都测。** 用例 11 第一版只测了「超限被拒」，变异把
+`HostAddress.MAX_LENGTH` 从 253 收窄到 250 **仍然全绿**——而那是「合法输入被 400」
+的反向漂移。修正为两侧都测，并补了 `点分主机名(int length)` 辅助：
+不能用 `"a".repeat(253)`，那是单个 253 字符的标签，违反「标签 ≤ 63」，
+会因**另一个原因**被拒绝，把长度边界测成假绿。
+
+**变异验证：12 次，12 红**（含一处 `Nexora_Core` 侧变异，`-pl` 必须写成
+`Nexora_Core,modules/Nexora_Server`，否则用的是本地仓库里的旧 jar）：
+
+| # | 变异 | 红 |
+|---|---|---|
+| 1 | `CredentialType.requiresFingerprint` 指向 `PASSWORD` | 2 |
+| 2 | `CredentialStatus.isTerminal` 指向 `ACTIVE` | 1 |
+| 3 | `ServerEnvironment.isProduction` 取反 | 1 |
+| 4 | `OnlineStatus.isProbed` 指向 `UNKNOWN` | 1 |
+| 5 | `SecretFormat` 不再校验版本号是数字（**Core 侧**） | 1 |
+| 6 | `SshUser` 不再拒绝 `-` 前缀 | 1 |
+| 7 | `SshPort` 上界 65535→65534 | 1 |
+| 8 | `ServerTag` 颜色只收 `#RRGGBB` | 1 |
+| 9 | `HostAddress` 长度 253→250 | 1（修测试前是 **0**） |
+| 10 | `CommandText` 哈希少算一个字节（只算 31 字节） | 1 |
+| 11 | `V1003` 版本号允许零位数字（`+`→`*`） | 1 |
+| 12 | `V1004` 的 disk 数组形状改成 object | 1 |
+
+> 变异 10 的教训：第一版写成 `Character.toUpperCase(Character.forDigit(...))`，
+> **括号配对被破坏导致编译失败**——而「变异编译不过」不等于「测试报红」。
+> 改写为 `Arrays.copyOf(hash, 31)`（哈希只算 31 字节 → 62 位十六进制），
+> 才是「静默产出错误长度」的缺陷机制。
+
 ### 2.5 `ServerConnectionSpec`（用例 81–88）
 
 | 用例 | 覆盖 |

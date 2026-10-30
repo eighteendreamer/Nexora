@@ -8071,6 +8071,116 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百三十七、M10 服务器枚举守卫：`V1003` 是一个「守卫本该拦住」的真实事故（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_Server/src/test/.../domain/model/ServerEnumConsistencyTest.java`（**18 项**）。
+- `docs/modules/Nexora_Server/09-test-plan.md` 新增 §2.4.1（18 项对照表 + `V1003` 事故复盘 + 三处解析陷阱 + 变异表）。
+
+#### 为什么这组最值钱：`V1003` 修的是一个「凭据功能从交付起就是坏的」缺陷
+
+`V1000` 把密文前缀写成 `CHECK (encrypted_secret LIKE 'v%:')`。PostgreSQL 的 `LIKE`
+是**整串匹配**，因此它的语义是「以 `v` 开头**且以 `:` 结尾**」——而真实密文 `v1:<base64>`
+末尾是 base64 字符，**永远不满足**。后果是**任何凭据都插不进去**：创建、轮换、
+以及所有依赖凭据的功能全部在第一次写库时报约束违反。
+
+它编译通过、迁移通过、读代码也像对的。**当时没有任何一条测试会红。**
+`V1003` 把它改成 `~ '^v[0-9]+:'`（`~` 是包含匹配，但正则自带 `^` 锚点，等价于前缀匹配）。
+
+用例 5 `密文前缀与密钥格式一致` 做三件事：
+
+1. 断言取到的是 `V1003` **重建后**的定义（`doesNotContain("LIKE")`、`contains("^v[0-9]+:")`）；
+2. 把 `SecretFormat.encode` 的**真实产物**拿去与库层正则比对（`find()` 而非 `matches()`）；
+3. **额外证明旧写法会拒绝它**——`assertThat(ciphertext.endsWith(":")).isFalse()`。
+
+第 3 条把 `V1003` 的成因钉死：日后若有人把判定改回 `LIKE`，这条会明确指出「真实密文末尾不是冒号」。
+
+#### ★ 三处解析陷阱，本模块**全部踩到**
+
+| 陷阱 | 现象 | 解法 |
+|---|---|---|
+| 同一约束定义多次 | `V1003` `DROP` 后重建 `ck_server_credential_secret_prefix` | 按版本顺序扫**全部**迁移，取**最后一次**定义 |
+| 约束名**前缀重叠** | `ck_server_port_range` 是 `ck_server_port_range_...` 的前缀 | 词边界 `CONSTRAINT\s+<name>\b` |
+| `DROP` / `COMMENT ON` 干扰 | `V1003` 两者都有，「最后一次出现」落到 `COMMENT ON CONSTRAINT` 上，块里根本没有 `CHECK` | 负向断言 `(?<!ON\s)(?<!DROP\s)CONSTRAINT\s+<name>\b` |
+
+第三个是**本轮新发现的**：前两个解法叠加后仍会失败，因为 `COMMENT ON CONSTRAINT <name>`
+里同样有 `CONSTRAINT <name>`，且它出现在 `ADD CONSTRAINT` **之后**。
+
+#### ★ 同名约束落在两张表
+
+`ck_server_port_range` 在 `infra.server` 与 `infra.server_port` 各定义一次。取「最后一次」
+只能看到后者，于是「服务器端口」与「监听端口」可能用两套范围而**没有任何测试会红**。
+用例 7 用 `blocks()` 取**全部**并逐块断言都含 `port BETWEEN 1 AND 65535`。
+
+> ⚠️ **不能直接比两块原始文本**：块会一直截到下一个 `CONSTRAINT `，第二块会带上后面
+> 一大段注释，两段必然不等。比**判定本身**才对。
+
+#### ★ 边界必须两侧都测（本轮最有价值的自我修正）
+
+用例 11 第一版只测了「超限被拒」。变异把 `HostAddress.MAX_LENGTH` 从 253 **收窄**到 250，
+**仍然全绿**——而那是「合法输入被 400」的反向漂移，与放宽一样是缺陷。
+修正为两侧都测（`点分主机名(limit)` 必须被接受、`点分主机名(limit+1)` 必须被拒）。
+
+补的辅助方法本身也有坑：不能用 `"a".repeat(253)`，那是**单个 253 字符的标签**，
+违反「标签 ≤ 63」，会因**另一个原因**被拒绝，把长度边界测成假绿。
+`点分主机名()` 按 63 分段拼接，保证「唯一失败原因就是总长度」。
+
+#### 刻意不对称，方向写明
+
+- `ck_metric_proc_running_le_total` 是**库层独有**的跨列约束，领域层**故意不补**。
+  它的存在意义就是「解析器把两个字段取反时大声报错」；领域层补一条会把这种
+  解析器缺陷**静默吞掉**（恰好是本轮在 M06/M13 反复遇到的「假绿」形态）。
+- 分组名 64 **只有 DTO 拦**（聚合层用 `ServerName`，上限 128）。用例 10 把
+  **DTO 注解的 max 与库层 CHECK 的数字**对齐，并**反向断言**「聚合层构造 65 字符分组名
+  不抛」——若哪天有人给聚合层补了校验，这条会红，提示把断言改成「抛」。
+- 三个 jsonb 列必须是**数组**（`ck_metric_{disk,io,net}_is_array`）：它们是跨模块契约，
+  M12 要 `jsonb_array_elements` 展开。写成对象**不会报错**，只会让 M12 静默返回空数组。
+  用例 16 拿 `HostMetricsParser.parse` 的真实产物序列化后断言 `readTree(...).isArray()`。
+
+#### 验证
+
+- 变异 **12 次，12 红**（含一处 `Nexora_Core` 侧变异，`-pl` 必须写成
+  `Nexora_Core,modules/Nexora_Server`，否则用的是本地仓库里的旧 jar）：
+
+  | # | 变异 | 红 |
+  |---|---|---|
+  | 1 | `CredentialType.requiresFingerprint` 指向 `PASSWORD` | 2 |
+  | 2 | `CredentialStatus.isTerminal` 指向 `ACTIVE` | 1 |
+  | 3 | `ServerEnvironment.isProduction` 取反 | 1 |
+  | 4 | `OnlineStatus.isProbed` 指向 `UNKNOWN` | 1 |
+  | 5 | `SecretFormat` 不再校验版本号是数字（**Core 侧**） | 1 |
+  | 6 | `SshUser` 不再拒绝 `-` 前缀 | 1 |
+  | 7 | `SshPort` 上界 65535→65534 | 1 |
+  | 8 | `ServerTag` 颜色只收 `#RRGGBB` | 1 |
+  | 9 | `HostAddress` 长度 253→250 | 1（**修测试前是 0**） |
+  | 10 | `CommandText` 哈希只算 31 字节 | 1 |
+  | 11 | `V1003` 版本号 `+`→`*`（允许零位数字） | 1 |
+  | 12 | `V1004` 的 disk 数组形状改成 object | 1 |
+
+- 变异 10 的教训：第一版写成 `Character.toUpperCase(Character.forDigit(...))`，
+  **括号配对被破坏导致编译失败**——「变异编译不过」≠「测试报红」，会被误读成通过。
+  改写为 `Arrays.copyOf(hash, 31)`（哈希只算 31 字节 → 62 位十六进制），
+  才是「静默产出错误长度」的缺陷机制。
+- `Nexora_Server` **193 条** / 0 失败（175 + 新增 18）；16 份 XML / **193 个 `testcase` 元素**（与 console 一致）。
+- 全部变异已定向还原，`src/main` 的 `git diff --stat` 为空（含 `Nexora_Core` 与两个迁移文件的字节级还原）。
+- 未跑集成组（改动只有单元测试）。
+
+#### 未做（**本段是剩余清单的最新口径，以此为准**）
+
+本轮补完 **M10 Server**，连同此前已完成的 M02 / M03 / M04 / M05 / M06 / M13 / M15，
+共 **8 个模块**已有枚举守卫；另有 M07 Requirement、M09 TestCase 早已有守卫。
+
+按「库层 `CHECK` 数量」降序，仍有 **14 个模块**未补：
+`Nexora_CICD`(47)、`Nexora_Task`(45)、`Nexora_TestCase`(44，**已有守卫**)、
+`Nexora_Requirement`(39，**已有守卫**)、`Nexora_Notification`(37)、`Nexora_Monitor`(34)、
+`Nexora_Database`(27)、`Nexora_Deployment`(22)、`Nexora_AI`(18)、`Nexora_Storage`(14)、
+`Nexora_Resource`(14)、`Nexora_Report`(12)、`Nexora_Artifact`(12)、`Nexora_Tenant`(8)。
+
+扣除两个「已有守卫」，**实际待补 12 个**。下一站 **M16 CICD（47 条）**——
+它与已完成的 M10 / M13 同属「命令构造 / 注入面」族，可套用本轮的
+`Clause(kinds, required, forbidden)` 形状解析器与词边界 `blocks()`。
+
 ### 一百三十六、M13 日志枚举守卫：三条「形状」约束的漂移不报错（2026-10-30）
 
 #### 改动
