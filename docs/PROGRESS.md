@@ -8071,6 +8071,51 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M03 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百二十六、M03 枚举 ↔ 库层 CHECK 一致性守卫（2026-10-30）
+
+#### 改动
+
+- **新增 `TaskEnumConsistencyTest`（15 项）**，覆盖用例 71–78。
+  71–73 是 `TaskType.isIssue()` / `supportsVerification()` 的行为断言；
+  **74–78 是「枚举取值集合 == 库层 CHECK 的 `IN` 列表」的跨文件守卫**。
+- **74–78 读迁移文件解析，不抄副本**：`getResourceAsStream("/db/migration/task/V800…")`
+  读原文 → 按约束名截出 `IN (...)`（截到下一个 `CONSTRAINT` 为止，否则会吃进后面约束的 `IN`）
+  → 提取 `'XXX'` 与 `Enum#name()` 集合比对。
+  把 `('TASK','BUG',…)` 抄进测试只能测「枚举 == 我抄的那份副本」——**迁移改了、副本没改，照样全绿**。
+- **只比集合不比顺序**：`IN (...)` 是集合语义。
+- 另补 73b：`supportsVerification()` **恰好一个 true**。若哪天有人让 `INCIDENT` 也返回 true，
+  领域层会放行 `REOPENED`/`VERIFIED` 而库层 `ck_task_verified_only_for_bug` 拒绝 → 500。
+
+#### 这条守卫值钱在哪
+
+给枚举加一个值、忘了改 SQL：**编译通过、单测全绿**，直到第一次真实插入才被
+`ck_task_type` 拒绝 —— 而那是 500 不是 400。反方向（删 SQL 的值）同理。
+这是 `00-scope` §5 坑 #5「Java 类型 ↔ 列类型不匹配」在 M03 的落点
+（M03 无 jsonb 列，同族问题落在枚举列与数值列上）。
+
+#### 变异验证（三处同时打坏，各打各的）
+
+| 变异 | 打红 |
+|---|---|
+| `V800` 的 `ck_task_type` 去掉 `'INCIDENT'` | 74（集合不符） |
+| `TaskType.isIssue()` → `this != BUG` | 71（BUG 判成非 Issue）、72（TASK 判成 Issue） |
+| `TaskType.supportsVerification()` → `this == BUG \|\| this == INCIDENT` | 73（INCIDENT）、73b（恰好一个） |
+
+共 **5 红**。恢复后 `git status -- backend/modules/Nexora_Task/src/main/` **零差异** ——
+`V800` 必须**字节级**还原，否则 Flyway 下次启动报 `checksum mismatch`。
+
+#### 验证
+
+- 聚焦：`TaskEnumConsistencyTest` **15 项通过**。
+- 模块全量：`-pl modules/Nexora_Task test` **213 项 / 0 失败**（198 + 15）。
+
+#### 未做
+
+- 同批剩余：`TaskWorkLogPolicyTest`（93–95）、`SuiteTreePolicyTest`（TestCase 41–54）、
+  `TestCaseCodePolicyTest`（TestCase 67–72）。
+- **M09 可能有同型守卫缺口**：`TestCase` 的枚举若也对应 `ck_test_case_*` 的 `IN` 列表，
+  值得照此形态补一份（下一轮核实）。
+
 ### 一百二十五、M03 工时值对象用例 79–86（2026-10-30）
 
 #### 改动

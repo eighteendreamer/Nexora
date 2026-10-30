@@ -244,6 +244,29 @@
 > **用例 74–78 是「枚举 ↔ 库层 CHECK 一一对应」的断言**。
 > **这是 00-scope §5 坑 #5 在 M08 的落点之一**（见 §7 坑 #5 的完整说明）。
 
+**落点**：`TaskEnumConsistencyTest`（15 项），2026-10-30 补。
+
+**74–78 的实现方式**：**读迁移文件解析**，不是抄一份常量。
+用 `getResourceAsStream("/db/migration/task/V800…")` 读原文，按约束名截出
+`IN (...)`（截到下一个 `CONSTRAINT` 为止，避免吃进后面的约束），提取 `'XXX'`
+与 `Enum#name()` 集合比对。**抄副本只能测「枚举 == 我抄的那份」，迁移改了副本没改照样全绿。**
+
+**只比集合不比顺序**：`IN (...)` 是集合语义，`('BUG','TASK')` 与 `('TASK','BUG')` 等价。
+
+**为什么这条守卫值钱**：给枚举加值忘了改 SQL → 编译通过、单测全绿，
+直到**第一次真实插入**才被 `ck_task_type` 拒绝，而那是 500 不是 400。
+
+**变异验证**（三处同时打坏，各打各的）：
+
+| 变异 | 打红 |
+|---|---|
+| `V800` 的 `ck_task_type` 去掉 `'INCIDENT'` | 74（集合不符） |
+| `TaskType.isIssue()` 改成 `this != BUG` | 71（BUG 判成非 Issue）、72（TASK 判成 Issue） |
+| `TaskType.supportsVerification()` 改成 `this == BUG \|\| this == INCIDENT` | 73（INCIDENT）、73b（恰好一个） |
+
+共 **5 红**；恢复后 `git status` 对 `src/main` 零差异（V800 字节级还原，否则 Flyway 会报 checksum mismatch）。
+
+
 ### 2.6 `WorkHours` / `EstimatedHours`（用例 79–86）
 
 | # | 用例 | 输入 | 断言 |
@@ -703,7 +726,7 @@ M11 的 `cpu_usage_pct numeric(5,2)`（CHECK `BETWEEN 0 AND 100`，需 3 位，�
   TaskPathTest                         （用例 43–52）
   TaskHierarchyPolicyTest              （用例 53–66）
   TaskCodePolicyTest                   （用例 67–70）✅ 2026-10-30 已补（7 个方法）
-  TaskEnumConsistencyTest              （用例 71–78）
+  TaskEnumConsistencyTest              （用例 71–78）✅ 2026-10-30 已补（15 个方法，读迁移文件解析）
   TaskHoursTest                        （用例 79–86）
   TaskLinkPolicyTest                   （用例 87–92）
   TaskWorkLogPolicyTest                （用例 93–95）
