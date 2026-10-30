@@ -146,6 +146,45 @@ describe("RulesPage", () => {
     expect(screen.getByRole("button", { name: "新建规则" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "编辑" })).toBeInTheDocument();
   });
+
+  it("告警状态三联：从未触发 / 正在响 / 已恢复 是三句不同的话", () => {
+    mocks.useLogRules.mockReturnValue(
+      rulesResult([
+        rule({ id: 1, name: "never", alert: null }),
+        rule({
+          id: 2,
+          name: "firing",
+          alert: {
+            state: "FIRING",
+            firedAt: "2026-10-30T02:00:00.000Z",
+            resolvedAt: null,
+            hitCount: 5,
+            lastNotifiedAt: "2026-10-30T02:01:00.000Z",
+          },
+        }),
+        rule({
+          id: 3,
+          name: "resolved",
+          alert: {
+            state: "RESOLVED",
+            firedAt: "2026-10-30T01:00:00.000Z",
+            resolvedAt: "2026-10-30T01:30:00.000Z",
+            hitCount: 2,
+            lastNotifiedAt: "2026-10-30T01:01:00.000Z",
+          },
+        }),
+      ]),
+    );
+
+    renderPage([LOG_PERMISSIONS.VIEW]);
+
+    // ⚠️ 「配置了但没响过」与「响过了已恢复」必须分得开（`04` §3.6）
+    expect(screen.getByText("从未触发")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^正在响（命中 5 次 · 自 \d{4}-\d\d-\d\d \d\d:\d\d）$/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^已恢复（\d{4}-\d\d-\d\d \d\d:\d\d）$/)).toBeInTheDocument();
+  });
 });
 
 function renderPage(permissionList: string[]) {
@@ -164,7 +203,7 @@ function renderPage(permissionList: string[]) {
   );
 }
 
-function rule(): LogRule {
+function rule(overrides: Partial<LogRule> = {}): LogRule {
   return {
     id: 11,
     name: "OOM 告警",
@@ -180,11 +219,11 @@ function rule(): LogRule {
     enabled: true,
     version: 1,
     alert: null,
+    ...overrides,
   };
 }
 
-function rulesResult() {
-  const records = [rule()];
+function rulesResult(records: LogRule[] = [rule()]) {
   return {
     data: { records, page: 1, pageSize: 20, total: records.length },
     isLoading: false,

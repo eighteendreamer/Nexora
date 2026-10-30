@@ -442,7 +442,7 @@ M12 的重心是「计数器差分 + 时间桶 + 出站探测 + 去抖」。本�
 | 790 | ⚠️ 表单按 `kind`**恰好显示一个**配置字段（不显示另两个） | `SourcesPage.test.tsx` 依次切 `FILE`/`SYSTEMD`/`DOCKER`，每次都断言只出现当前类型那一个字段、另两个 `queryByLabelText` 为空 |
 | 791 | 新建 / 编辑源与规则：提交带 `confirmed: true`；428 时提示刷新 | `SourcesPage.test.tsx` 走完「新建 → 创建 → 确认创建」，断言 `mutateAsync` 收到**逐字**的请求体（含 `confirmed: true`、另两个配置字段为 `null`）；另断言后端 428（`CONFIRMATION_REQUIRED`）时确认框显示 `message（code）`。⚠️ 澄清：428 只会因**客户端漏传** `confirmed` 出现（页面恒传 `true`），故不做「请刷新」类改写，如实显示平台码 |
 | 792 | ⚠️ 无 `log:source:manage`：「新建 / 编辑 / 立即采集 / 停用」**不渲染** | `07` §4.4；`SourcesPage.test.tsx` 断言仅有 `log:view` 时新建/编辑/立即采集都不渲染，列表仍可查看 |
-| 793 | ⚠️ 规则页告警状态**三联**（null=从未触发 / FIRING / RESOLVED） | |
+| 793 | ⚠️ 规则页告警状态**三联**（null=从未触发 / FIRING / RESOLVED） | `RulesPage.test.tsx` 造三条规则（`alert=null` / `FIRING` 命中 5 次 / `RESOLVED` 有 `resolvedAt`），断言三句文案互不相同。⚠️ 变异：让 `RESOLVED` 落进「从未触发」分支 → 用例红 |
 | 794 | ⚠️ 规则表单：`VOLUME` **隐藏** `pattern`；`REGEX` 前端预编译提示 | `RulesPage.test.tsx` 断言三种条件类型下 pattern 输入的显隐与文案；`REGEX` 填 `(` 后点创建 → 显示编译提示且**不进二次确认、不发请求** |
 | 795 | ⚠️ 启用规则时 **M20 工作流提示**常驻（`06` §3.1 第 2 条） | `RulesPage.test.tsx` 断言表单内同时出现 `log.alert.fired` 与 `log.alert.resolved`，且「创建」仍可用（提示不阻断） |
 | 796 | ⚠️ 无 `log:rule:manage`：规则写按钮不渲染 | `RulesPage.test.tsx` 断言仅有 `log:view` 时新建/编辑都不渲染，列表仍可查看；有权限时两者都在 |
