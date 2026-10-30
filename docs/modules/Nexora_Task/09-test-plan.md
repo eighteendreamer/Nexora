@@ -354,6 +354,36 @@ M11 的 `cpu_usage_pct numeric(5,2)`（CHECK `BETWEEN 0 AND 100`，需 3 位，�
 | 94 | `workDate` 是**今天** | — | 允许（**边界含**） |
 | 95 | `employeeId` 不是本租户在职员工 | — | `TASK_ASSIGNEE_NOT_FOUND` |
 
+**落点**：`TaskWorkLogPolicyTest`（14 项），2026-10-30 补。此前该类只作为**协作者**
+出现在 `TaskWorkLogEmployeeLookupTest` 里（`new TaskWorkLogPolicy(new BigDecimal("24"))`），
+自身零直接测试。
+
+**为什么这三条只能在领域层测**：「日期不能晚于今天」**没有库层兜底** ——
+CHECK 里写 `CURRENT_DATE` 会变成非 IMMUTABLE 表达式，`pg_dump` 恢复时失败
+（`03-database-design.md` §5.3 Q10）。**本类就是唯一防线**，漏了就是脏数据进库且无人报错。
+`today` 由调用方传入（纯函数）正是为了让「明天/今天/昨天」可确定性断言、不跨零点偶发失败。
+
+除 93–95 外另补 5 组：
+
+| 补 | 用例 | 为什么值得测 |
+|---|---|---|
+| 93b | 后天、明年同样被拒 | 防止实现写成「只判 +1 天」 |
+| 94b | 昨天允许 | 补录是正常需求；写成「必须等于今天」会误伤 |
+| 95b | 在职允许 | 与 95 成对，否则取反也全绿 |
+| 96b | **配置上限真的生效**：策略 8 小时 → 工时 9 被拒、8 放行 | 若 `requireValid` 忘了读 `maxHoursPerEntry`（直接和常量 24 比），这条才会红 |
+| 96c | 构造期拒绝越界配置（`0`/负/`24.01`/`30`） | 配 0 等于「任何工时都不合法」；配 30 与库层 CHECK 脱钩，失败推迟到插入时变成 500 |
+
+**变异验证**（三处同时打坏，共 5 红）：
+
+| 变异 | 打红 |
+|---|---|
+| `workDate.isAfter(today)` → `!workDate.isBefore(today)` | `今天允许`、`上限闭边界`、`配置上限生效`（后两条用「今天」做日期，被日期错误抢先） |
+| `compareTo(maxHoursPerEntry)` → `compareTo(DEFAULT_MAX_HOURS_PER_ENTRY)`（忽略配置） | `配置上限生效` |
+| `if (!employeeActive)` → `if (employeeActive)` | `不在职被拒`、`在职允许` |
+
+⚠️ 第一条的**连带污染**值得记住：所有用 `TODAY` 的用例都会一起红，
+看起来像「配置上限没生效」，实际是日期判断错了 —— 读失败信息要读到错误码，不能只看用例名。
+
 ---
 
 ## 3. 集成测试（用例 96–205）
@@ -729,7 +759,7 @@ M11 的 `cpu_usage_pct numeric(5,2)`（CHECK `BETWEEN 0 AND 100`，需 3 位，�
   TaskEnumConsistencyTest              （用例 71–78）✅ 2026-10-30 已补（15 个方法，读迁移文件解析）
   TaskHoursTest                        （用例 79–86）
   TaskLinkPolicyTest                   （用例 87–92）
-  TaskWorkLogPolicyTest                （用例 93–95）
+  TaskWorkLogPolicyTest                （用例 93–95）✅ 2026-10-30 已补（14 个方法）
 
 集成：
   TaskPersistenceIntegrationTest       （用例 96–130、157–172）

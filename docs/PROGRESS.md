@@ -8071,6 +8071,51 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M03 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百二十七、M03 工时规则用例 93–95（2026-10-30）
+
+#### 改动
+
+- **新增 `TaskWorkLogPolicyTest`（14 项）**。此前该类只作为**协作者**出现在
+  `TaskWorkLogEmployeeLookupTest`（`new TaskWorkLogPolicy(new BigDecimal("24"))`），
+  **自身零直接测试**。
+- **这三条只能在领域层测**：「日期不能晚于今天」**没有库层兜底** ——
+  CHECK 里写 `CURRENT_DATE` 会变成非 IMMUTABLE 表达式，`pg_dump` 恢复时失败
+  （`03-database-design.md` §5.3 Q10）。**本类就是唯一防线**，漏了就是脏数据进库且无人报错。
+  `today` 由调用方传入（纯函数）正是为了让「明天/今天/昨天」可确定性断言、不跨零点偶发失败。
+- 除 93–95 外补 5 组：
+  - **93b** 后天/明年同样被拒（防「只判 +1 天」）；
+  - **94b** 昨天允许（补录是正常需求；写成「必须等于今天」会误伤）；
+  - **95b** 在职允许（与 95 成对，否则取反也全绿）；
+  - **配置上限真的生效**：策略 8 小时 → 工时 9 被拒、8 放行。
+    若 `requireValid` 忘了读 `maxHoursPerEntry`（直接和常量 24 比），只有这条会红；
+  - **构造期拒绝越界配置**（`0`/负/`24.01`/`30`）：配 0 等于「任何工时都不合法」，
+    配 30 与库层 CHECK 的 24 脱钩，失败会推迟到插入时变成 500。
+
+#### 变异验证（3 处同时打坏，共 5 红）
+
+| 变异 | 打红 |
+|---|---|
+| `isAfter(today)` → `!isBefore(today)` | `今天允许`、`上限闭边界`、`配置上限生效` |
+| `compareTo(maxHoursPerEntry)` → `compareTo(DEFAULT_MAX_HOURS_PER_ENTRY)` | `配置上限生效` |
+| `if (!employeeActive)` → `if (employeeActive)` | `不在职被拒`、`在职允许` |
+
+⚠️ **连带污染值得记住**：第一条把日期判断改错后，所有用 `TODAY` 的用例一起红，
+看起来像「配置上限没生效」，实际是日期错了 —— **读失败信息要读到错误码，不能只看用例名**。
+
+#### 验证
+
+- 聚焦：`TaskWorkLogPolicyTest` **14 项通过**。
+- 模块全量：`-pl modules/Nexora_Task test` **227 项 / 0 失败**（213 + 14）。
+- 生产代码 `git status -- src/main` 零差异。
+
+#### M03 单元测试现状
+
+用例 1–95 的**单元测试已全部有落点**：`TaskStatusPolicyTest`(12)、`TaskPathTest`(12)、
+`TaskHierarchyPolicyTest`(19)、`TaskAccessPolicyTest`(17)、`TaskCodePolicyTest`(7)、
+`TaskEnumConsistencyTest`(15)、`WorkHoursTest`(18)、`EstimatedHoursTest`(19)、
+`TaskLinkPolicyTest`(13)、`TaskWorkLogPolicyTest`(14)。
+下一轮转向 M09 的 `SuiteTreePolicyTest`（41–54）与 `TestCaseCodePolicyTest`（67–72）。
+
 ### 一百二十六、M03 枚举 ↔ 库层 CHECK 一致性守卫（2026-10-30）
 
 #### 改动
