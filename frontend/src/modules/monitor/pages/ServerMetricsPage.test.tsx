@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
+import { useEffect } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MetricSeriesQuery } from "../api";
@@ -11,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   useMetricKinds: vi.fn(),
   useMetricSeries: vi.fn(),
   useLatestSample: vi.fn(),
+  pageMount: vi.fn(),
+  pageUnmount: vi.fn(),
 }));
 
 vi.mock("../hooks/use-monitor", () => ({
@@ -82,11 +85,50 @@ describe("ServerMetricsPage", () => {
     fireEvent.change(rangeSelect, { target: { value: "24h" } });
     await waitFor(() => expectLastQueryRange(24 * 60 * 60 * 1000));
   });
+
+  it("切换网络和流量标签时保持页面挂载和服务器指标路由", () => {
+    renderPage();
+
+    expect(mocks.pageMount).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("current-path")).toHaveTextContent("/monitor/servers/42");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "网络" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+
+    expect(screen.getByRole("tab", { name: "网络" })).toHaveAttribute("data-state", "active");
+    expect(mocks.pageMount).toHaveBeenCalledTimes(1);
+    expect(mocks.pageUnmount).not.toHaveBeenCalled();
+    expect(screen.getByTestId("current-path")).toHaveTextContent("/monitor/servers/42");
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "流量 / 连接" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+
+    expect(screen.getByRole("tab", { name: "流量 / 连接" })).toHaveAttribute(
+      "data-state",
+      "active",
+    );
+    expect(mocks.pageMount).toHaveBeenCalledTimes(1);
+    expect(mocks.pageUnmount).not.toHaveBeenCalled();
+    expect(screen.getByTestId("current-path")).toHaveTextContent("/monitor/servers/42");
+  });
 });
+
+function LocationProbe() {
+  const location = useLocation();
+  useEffect(() => {
+    mocks.pageMount();
+    return () => mocks.pageUnmount();
+  }, []);
+  return <output data-testid="current-path">{location.pathname}</output>;
+}
 
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={["/monitor/servers/42"]}>
+      <LocationProbe />
       <Routes>
         <Route path="/monitor/servers/:id" element={<ServerMetricsPage />} />
       </Routes>
