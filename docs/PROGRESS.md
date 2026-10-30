@@ -8009,6 +8009,37 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百一十八、M13 源页游标三联、采集信息条与表单不变式（2026-10-30）
+
+#### 改动
+
+- 新增 `frontend/src/modules/log/pages/SourcesPage.test.tsx` 六项回归（该文件原有 2 项，累计 8 项）：
+  - 785 游标摘要**三联**：造三条源（`cursor=null` / `lastSuccessAt=null` + 4 次失败 / 有成功且 0 失败），断言页面上是三句**不同的话**（含失败分类中文）；
+  - 786 「立即采集」信息条：连点 8 次（成功 + 七种 `failureKind`），逐条断言含该类的「然后做什么」片段，并断言**不弹二次确认**（采集是动作、不是高危配置）；
+  - 789 编辑时「类型」下拉禁用 + 值为原类型 + 「类型不可修改，请新建一条并停用旧的。」；服务器下拉同样禁用并说明；
+  - 790 表单按 `kind` **恰好显示一个**配置字段（`FILE`/`SYSTEMD`/`DOCKER` 各切一次，另两个 `queryByLabelText` 为空）；
+  - 791 走完「新建 → 创建 → 确认创建」，断言 `mutateAsync` 收到**逐字**请求体（`confirmed: true`、另两个配置字段 `null`）；另断言 428（`CONFIRMATION_REQUIRED`）时确认框显示 `message（code）`。
+- 新增 `frontend/src/modules/log/hooks/use-log.test.ts`（3 项）：把 `useMutation`/`useQuery` 换成捕获配置的桩，直调 `onSuccess` 断言失效范围 —— 采集/源增改失效 `[...logKeys.all, "sources"]`、规则增改失效 `"rules"`、四次调用**没有一次**失效整个模块；并钉住「上限缓存 30 分钟」「检索结果不自动重取、参数为 `null` 时不发请求」。这是用例 787 的落点：页面级测试只能看到信息条，看不到失效链路。
+- 更新 M13 测试计划用例 785–787、789–791。
+
+#### 验证
+
+- 聚焦测试：`SourcesPage.test.tsx` **8 项**、`use-log.test.ts` **3 项**通过。
+- 变异验证（7 次，各自命中后恢复）：
+  - `describeCursor` 的失败分支短路 → 785 与 788 同时红（788 也依赖连续失败文案）；
+  - `describeFailureKind` 删掉 `TIMEOUT` 分支 → 786 红；
+  - 编辑态「类型」`disabled` 恒 `false` → 789 红；
+  - `FILE` 字段判据改成 `kind !== "DOCKER"` → 790 红；
+  - 创建时 `payloadOf(form, true)` 改 `false` → 791 红；
+  - `ConfirmDialog` 的 `error` 传 `undefined` → 791（428）红；
+  - 采集的失效 key 改成 `"rules"` → 787 红。
+- 全量前端：**104 个文件 / 822 项通过**；`typecheck`、`format:check`、`build` 通过；`lint` 0 错误 + 3 条既有 Fast Refresh 警告。
+- 未启动 Vite、浏览器/CDP、后端服务或容器。
+
+#### 未做
+
+- M13 剩余前端用例：793（规则页告警状态三联）。
+
 ### 一百一十七、M13 检索页筛选、上下文展开与源列表降级（2026-10-30）
 
 #### 改动
