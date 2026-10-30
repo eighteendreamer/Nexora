@@ -431,7 +431,7 @@ $ command -v netstat → /usr/bin/netstat
 
 | # | 用例 | 期望 |
 |---|---|---|
-| 496 | Overview：**没有数据时显示「—」而不是 0** | |
+| 496 | Overview：**没有数据时显示「—」而不是 0** | `OverviewPage.test.tsx` 覆盖 `metrics[KIND] = null` / 缺键、真实 `0`，并区分未采样时的「无数据」状态 |
 | 497 | ⚠️⚠️ **曲线：`avg: null` 画断点** | `MetricSeriesChart.test.tsx` 断言平均序列原样含 `null` 且 `connectNulls = false` |
 | 498 | ⚠️ **反例：把 `null` 变成 0** | `MetricSeriesChart.test.tsx` 断言混合序列为 `[15, null, 0]`，区分缺失值与真实零值 |
 | 499 | `points: []` → 显示「该时间范围内没有数据」 | |

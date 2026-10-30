@@ -8009,6 +8009,26 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百零三、M12 总览页空值呈现回归（2026-10-30）
+
+#### 改动
+
+- 新增 `frontend/src/modules/monitor/pages/OverviewPage.test.tsx`，mock 总览查询 hook、渲染真实页面；验证 `metrics[KIND] = null` 和缺失键显示「—」、真实 `0` 显示「0」，并验证 `sampledAt = null` 显示「无数据」。
+- 更新 M12 测试计划用例 496；生产页面行为未修改。
+
+#### 验证
+
+- `npm --prefix frontend run test -- --pool=vmThreads src/modules/monitor/pages/OverviewPage.test.tsx`：2 项通过。
+- `npm --prefix frontend run test -- --pool=vmThreads`：97 个文件、772 项测试通过；stderr 有两条 jsdom 导航未实现提示，进程退出码为 0。
+- `npm --prefix frontend run typecheck`：通过。
+- `npm --prefix frontend run format:check`：通过。
+- `npm --prefix frontend run lint`：0 错误、3 条既有 Fast Refresh 警告（`badge.tsx`、`button.tsx`、`tabs.tsx`）。
+- 未启动 Vite、浏览器/CDP 或后端服务。
+
+#### 未做
+
+- M12 其余未覆盖页面与 API / 探测结果展示测试仍需逐项对照 09-test-plan；本轮仅完成总览页空值呈现。
+
 ### 一百零二、M12 指标曲线空值断点回归（2026-10-30）
 
 #### 改动
