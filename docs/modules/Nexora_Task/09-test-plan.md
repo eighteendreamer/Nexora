@@ -257,6 +257,61 @@
 | 85 | `EstimatedHours(10000)` | — | 允许（**边界含**） |
 | 86 | `EstimatedHours(10000.01)` | — | 拒绝 |
 
+**落点**：`WorkHoursTest`（18 项）、`EstimatedHoursTest`（19 项），2026-10-30 补。
+此前两个值对象**零测试引用**（`grep -rl WorkHours\|EstimatedHours .../src/test` 无结果）。
+
+除 79–86 外，两个类各补 4 组本表未列但同源的风险点：
+
+| 补 | 用例 | 为什么值得测 |
+|---|---|---|
+| 79b | 归一在**校验之前**：`0.004` 归零后被拒、`24.004` 归一后等于上限被接受、`24.005` 归一后超限被拒 | 顺序反过来（先校验再归一）这三条结论全变；且「先校验原始值」会让 `0.004` 溜进库、被 `ck_task_work_log_hours` 拒绝 → 500 |
+| 79c | 精度按 `HALF_UP`：`1.005 → 1.01`、`1.009 → 1.01` | 写成 `RoundingMode.DOWN` 会与库层 `numeric(5,2)` 的舍入不一致，同一笔工时在领域层与库层读到两个值 |
+| 84b | `EstimatedHours` 的下限是**闭**区间（`0` 合法） | `0` = 「不需要工作量」，`null` = 「未填写」；把 `0` 也拒掉会让用户无法表达前者 |
+| 84c | `EstimatedHours(-0.004)` 归一成 `0.00` 后**被接受**（记录现状） | 归一在校验之前的副作用；落库是 `0.00` 不产生脏数据，故不改实现，只钉住行为防止「顺手调换顺序」被当成重构 |
+
+**变异验证**（生产代码无净改动，逐次定向回改）：
+
+| 变异 | 打红的用例 |
+|---|---|
+| `WorkHours`：`<= 0` → `< 0` 且 `> MAX` → `>= MAX`（开闭反转） | 4 红：`0` 被放行、`24` 被拒、`0.004` 放行、`24.004` 被拒 |
+| `WorkHours`：`HALF_UP` → `DOWN` | 3 红：`1.005`/`1.009` 少进位、`24.005` 因此绕过上限 |
+| `EstimatedHours`：`MIN < 0` → `<= 0` | 3 红：`0` 被误拒，连带「零是合法值」「极小负值归零」 |
+
+### 2.6.1 ⚠️ 用例 85 暴露的真缺陷：`10000` 存不进库（已修，V803）
+
+**85 通过只证明领域层放行，它不知道列宽。** 原 `V800` 把列写成 `numeric(6,2)`
+（整数部分 4 位，最大 9999.99），而 `ck_task_estimated_hours` 与 `EstimatedHours`
+都允许 **10000**：
+
+```text
+select 10000::numeric(6,2);
+ERROR:  numeric field overflow
+DETAIL:  A field with precision 6, scale 2 must round to an absolute value less than 10^4.
+```
+
+于是 `POST /api/v1/tasks` 带 `estimatedHours: 10000` 的表现是
+**领域层通过 → 插入时溢出 → 500**（不是 400，也不是「值不合法」）。
+
+**修复**：新增 `V803__task_estimated_hours_precision.sql` 加宽为 `numeric(7,2)`
+（容量 99999.99，业务边界仍由 CHECK 的 `<= 10000` 决定）。**不改 CHECK、不改领域层上限**——
+理由见 `03-database-design.md` §1.3。`V800` 保持原样（迁移不可改）。
+
+**回归守卫（两条，成对）**：
+
+| 用例 | 钉住什么 |
+|---|---|
+| `TaskPersistenceIntegrationTest#预估工时上限可落库` | 库层存得进、读回 `10000`、标度仍 2 位 |
+| `TaskApiIntegrationTest#预估工时上限可通过接口写入` | 用户看到的是 **201** 而不是 500 |
+
+**变异验证**：把 `nexora_test` 的列临时改回 `numeric(6,2)` → 两条同时红
+（API 那条报「创建任务失败：状态=500」），改回 `numeric(7,2)` 后转绿。
+
+**同类问题全仓扫描结论**：仓库里只有 4 处 `numeric` 列 ——
+M03 的 `estimated_hours`（已修）与 `hours numeric(5,2)`（CHECK `<= 24`，够用）、
+M11 的 `cpu_usage_pct numeric(5,2)`（CHECK `BETWEEN 0 AND 100`，需 3 位，够用）与
+`load1/5/15 numeric(8,2)`（无上界约束）、M12 的 `numeric(20,4)`（16 位整数）。
+**只有 M03 这一处是「约束允许的值超出列容量」**。
+
 ### 2.7 `TaskLinkPolicy`（用例 87–92）
 
 | # | 用例 | 前置 | 断言 |
@@ -451,7 +506,7 @@
 
 | # | 用例 | 列 | 步骤 | 断言 |
 |---|---|---|---|---|
-| 163 | `estimated_hours = 8.5` | `numeric(6,2)` | 创建 | 回读 **`8.5`**（`BigDecimal`，`compareTo == 0`） |
+| 163 | `estimated_hours = 8.5` | `numeric(7,2)` | 创建 | 回读 **`8.5`**（`BigDecimal`，`compareTo == 0`） |
 | 164 | `estimated_hours = 0.01`（最小正数） | 同上 | 创建 | 回读 `0.01`（**不丢精度**） |
 | 165 | `hours = 3.75` | `numeric(5,2)` | 登记工时 | 回读 `3.75` |
 | 166 | **`hours` 的求和精度** | 同上 | 登记 `0.1` + `0.2` | `totalHours` 的 `BigDecimal.compareTo(new BigDecimal("0.3")) == 0`（**不是 `double` 的 0.30000000000000004**） |

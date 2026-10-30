@@ -26,7 +26,7 @@ import java.time.LocalDate;
  * {@code priority} 是 M04 字典的 item code，合法性由应用层查字典判定。
  *
  * <p><strong>{@code estimatedHours} 用 {@code BigDecimal}</strong>：列类型是
- * {@code numeric(6,2)}，用 {@code double} 会引入二进制浮点的舍入误差
+ * {@code numeric(7,2)}，用 {@code double} 会引入二进制浮点的舍入误差
  * （{@code 02-domain-model.md} §2.2.5）。
  *
  * @param projectId          归属项目标识，必填

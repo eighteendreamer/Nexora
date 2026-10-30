@@ -15,7 +15,7 @@ import java.time.LocalDate;
  *
  * <p><strong>列类型到字段类型的对应</strong>：{@code bigserial} → {@code Long}、
  * {@code timestamptz} → {@code Instant}、{@code date} → {@code LocalDate}、
- * {@code smallint} → {@code Integer}、{@code numeric(6,2)} → {@code BigDecimal}。
+ * {@code smallint} → {@code Integer}、{@code numeric(7,2)} → {@code BigDecimal}。
  * 可空列一律用包装类型——用原始类型会让「没查到」与「值为 0」无法区分，
  * 而 {@code parent_id} / {@code assignee_employee_id} / {@code completed_at} 等确实可能为 {@code NULL}。
  *

@@ -46,13 +46,46 @@ V1 里 `project` 的注释本就写了「任务、缺陷」。
 | **M08** | **V800–V899** | **`db/migration/task/`** |
 | M09 | V900–V999 | `db/migration/testcase/` |
 
-### 1.2 三个脚本
+### 1.2 四个脚本
 
 | 脚本 | 内容 | 为什么在这个脚本里 |
 |---|---|---|
 | `V800__task_core_tables.sql` | `project.task` + `project.task_seq` | **两者在同一个事务里被写入**（创建任务要先生成编码）。分开会导致回滚后出现「序列表已建、主表未建」的中间态（M07 的原话） |
 | `V801__task_collaboration.sql` | `task_comment` + `task_attachment` + `task_change_log` | 三张「协作痕迹」表，都与 `task` 有模块内外键 |
 | `V802__task_link_and_worklog.sql` | `task_requirement_link` + `task_label` + `task_work_log` | 两组关联 + 工时明细（都是「按任务挂载」的从属数据） |
+| `V803__task_estimated_hours_precision.sql` | `ALTER TABLE task ALTER COLUMN estimated_hours TYPE numeric(7,2)` | **缺陷修复，不是结构演进**：V800 的 `numeric(6,2)` 最大只有 9999.99，而 `ck_task_estimated_hours` 允许 10000 → 写入即 `numeric field overflow`（领域层已放行 → 用户看到 500 而非 400）。见 §1.3 |
+
+### 1.3 V803：为什么加宽列而不是收紧上限
+
+`numeric(6,2)` 的整数部分只有 4 位，最大 9999.99。三份文档（`01` §4.6 / `02` §2.2.6 / 本文件
+`ck_task_estimated_hours`）一致把预估工时的上限写成 **10000（闭区间）**，没有任何一处写 9999.99。
+
+| 方案 | 结论 |
+|---|---|
+| **加宽列到 `numeric(7,2)`**（采用） | 容量 99999.99，业务边界仍由 CHECK 的 `<= 10000` 决定。加宽 numeric 安全、不丢数据、不改已有值 |
+| 把上限改成 9999.99 | 拒绝。9999.99 是 `numeric(6,2)` 的**溢出点**，不是业务规则；等于让存储精度定义产品语义 |
+| 领域层拒绝 10000 | 同上，且会让「预估 10000」这种合法输入变成 400 |
+
+**判据**：`约束` 表达业务规则，`列宽` 只表达容量。两者冲突时改容量。
+`ck_task_estimated_hours` 保持原样（它本来就是对的）；`task_work_log.hours` 的
+`numeric(5,2)` 也不动 —— 它的 CHECK 是 `<= 24`，3 位整数绰绰有余。
+
+**复现与验证**（2026-10-30，本地 `nexora_test`）：
+
+```text
+select 10000::numeric(6,2);
+ERROR:  numeric field overflow
+DETAIL:  A field with precision 6, scale 2 must round to an absolute value less than 10^4.
+```
+
+修复后 `information_schema` 报 `numeric(7,2)`，`pg_get_constraintdef` 仍是
+`CHECK (estimated_hours IS NULL OR (estimated_hours >= 0 AND estimated_hours <= 10000))`。
+
+**为什么必须写集成测试而不是单测**：`EstimatedHours` 的单元测试**只证明领域层放行**，
+它不知道列宽。缺陷在「领域层已通过、库层才炸」的缝里 —— 只有真正写一次库才看得见
+（`TaskPersistenceIntegrationTest#预估工时上限可落库`，修复前报 `numeric field overflow`）。
+
+### 1.4 为什么拆三个脚本
 
 **为什么拆三个而不是一个**：单个脚本会超过 400 行（M07 也是拆三个）。
 **为什么按这个维度拆**：按「谁和谁在同一个事务里被写」拆——
@@ -168,7 +201,7 @@ CREATE TABLE project.task (
     reporter_employee_id    bigint,
     cycle_id                bigint,
     due_date                date,
-    estimated_hours         numeric(6,2),
+    estimated_hours         numeric(7,2),   -- V800 原为 (6,2)，V803 加宽（见 §1.3）
     completed_at            timestamptz,
     cancelled_at            timestamptz,
     cancelled_reason        varchar(1000),

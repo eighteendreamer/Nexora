@@ -332,7 +332,7 @@ class TaskPersistenceIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("数值列往返：estimated_hours / hours 精度为 2 位")
     void 数值列往返() {
-        // estimated_hours numeric(6,2)：写入 3.5 应读回 3.50（不是 3.5 也不是 4）
+        // estimated_hours numeric(7,2)：写入 3.5 应读回 3.50（不是 3.5 也不是 4）
         Task task = Task.create(
                 TENANT, PROJECT, new TaskCode("TASK000040"), new TaskTitle("含预估"),
                 null, TaskType.TECHNICAL_DEBT, new TaskPriority("HIGH"), null, 0,
@@ -342,7 +342,7 @@ class TaskPersistenceIntegrationTest extends AbstractIntegrationTest {
         assertThat(row.taskType()).as("task_type 枚举往返").isEqualTo(TaskType.TECHNICAL_DEBT);
         assertThat(row.priority().code()).as("priority 是 M04 字典 code").isEqualTo("HIGH");
         assertThat(row.estimatedHours()).isEqualByComparingTo("3.50");
-        assertThat(row.estimatedHours().scale()).as("numeric(6,2) 的标度").isEqualTo(2);
+        assertThat(row.estimatedHours().scale()).as("numeric(7,2) 的标度").isEqualTo(2);
         assertThat(row.reporterEmployeeId()).isEqualTo(EMPLOYEE);
 
         // 工时 numeric(5,2) 与合计（派生值，不落列）
@@ -356,6 +356,29 @@ class TaskPersistenceIntegrationTest extends AbstractIntegrationTest {
                 .as("合计是派生值，永远与明细一致")
                 .isEqualByComparingTo("3.75");
         assertThat(workLogRepository.listByTask(TENANT, saved.id(), 1, 20).total()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("⚠️ 预估工时上限 10000 必须能落库（回归：V800 的 numeric(6,2) 只到 9999.99）")
+    void 预估工时上限可落库() {
+        // 领域层 EstimatedHours 与 ck_task_estimated_hours 都允许 10000（闭区间），
+        // 而 V800 的 numeric(6,2) 只有 4 位整数 → 10000 需要 5 位 → PostgreSQL 报
+        //   ERROR: numeric field overflow
+        //   DETAIL: A field with precision 6, scale 2 must round to an absolute value less than 10^4.
+        // 这条用例在 V803 之前是**红**的（500 而非 400：领域层已放行，库层才炸），
+        // 现在作为回归守卫 —— 谁把列改回 (6,2) 它会立刻报红。
+        Task task = Task.create(
+                TENANT, PROJECT, new TaskCode("TASK000041"), new TaskTitle("预估一万"),
+                null, TaskType.TASK, new TaskPriority("HIGH"), null, 0,
+                null, EMPLOYEE, null, null, new BigDecimal("10000"), "system", EMPLOYEE);
+
+        Task saved = taskRepository.insert(task);
+        Task row = taskRepository.findById(TENANT, saved.id()).orElseThrow();
+
+        assertThat(row.estimatedHours())
+                .as("上限是业务规则的一部分，必须真的存得进去")
+                .isEqualByComparingTo("10000");
+        assertThat(row.estimatedHours().scale()).as("标度仍是 2 位").isEqualTo(2);
     }
 
     @Test

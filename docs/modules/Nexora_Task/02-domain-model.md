@@ -67,7 +67,7 @@
 | `reporterEmployeeId` | `Long` | 是 | 否 | 报告人。创建时未指定则**默认 = 创建者**；创建后不可改（「谁报的」是历史事实） |
 | `cycleId` | `Long` | 是 | 是 | 所属迭代（M06）。**必须属于同一个项目** |
 | `dueDate` | `LocalDate` | 是 | 是 | 截止日期 |
-| `estimatedHours` | `BigDecimal` | 是 | 是 | 预估工时，`[0, 10000]`，精度 2 位（`numeric(6,2)`） |
+| `estimatedHours` | `BigDecimal` | 是 | 是 | 预估工时，`[0, 10000]`，精度 2 位（`numeric(7,2)`） |
 | `completedAt` | `Instant` | 是 | 是 | `status ∈ {DONE, VERIFIED}` 时非空；`reopen` 时**清空** |
 | `cancelledAt` | `Instant` | 是 | 否（一次） | `status = CANCELLED` 时非空 |
 | `cancelledReason` | `String` | 是 | 否 | `CANCELLED` 时必填，≤ 1000 |
@@ -189,7 +189,7 @@ public record WorkHours(BigDecimal value) {
 
 ```java
 public record EstimatedHours(BigDecimal value) {
-    // >= 0 且 <= 10000，精度 2 位（库层 numeric(6,2)）
+    // >= 0 且 <= 10000，精度 2 位（库层 numeric(7,2)）
 }
 ```
 

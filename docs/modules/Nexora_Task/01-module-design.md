@@ -451,7 +451,7 @@ A 方案并不包含预估。
 
 | 数据 | 形态 | 理由 |
 |---|---|---|
-| **预估工时** | `task.estimated_hours numeric(6,2)`（单列，可空） | 它是任务的一个属性：一人一次填写、随任务走、不需要按人/按天拆分 |
+| **预估工时** | `task.estimated_hours numeric(7,2)`（单列，可空） | 它是任务的一个属性：一人一次填写、随任务走、不需要按人/按天拆分。⚠️ V800 原写 `numeric(6,2)`（最大 9999.99），与 `ck_task_estimated_hours` 的 `<= 10000` 矛盾，已由 **V803** 加宽为 `numeric(7,2)` |
 | **实际工时** | `task_work_log` 明细表（一人一天一条） | 00-scope A 方案；M13 Report 要按人/按天/按项目汇总，明细是唯一能支撑任意维度的形态 |
 
 **连带**：
@@ -724,7 +724,7 @@ RETURNING next_seq;
 
 | 问题 | 回答 |
 |---|---|
-| 那 00-scope 坑 #5（「jsonb 列用 varchar 写 → PostgreSQL 静默拒绝」）在 M08 怎么测？ | **M08 没有 jsonb 列，所以该坑在本模块不适用**。但**同一族问题**（Java 类型 ↔ 列类型不匹配）在 M08 的落点是**枚举列**（`varchar` + `CHECK`）与**数值/日期列**：`numeric(6,2)` 的 `estimated_hours`、`numeric(5,2)` 的 `hours`、`date` 的 `due_date` / `work_date`、`timestamptz` 的四个时间戳。`09-test-plan.md` §3.5 会**专门**测这些列的写入（含**故意写错类型**的负例）。 |
+| 那 00-scope 坑 #5（「jsonb 列用 varchar 写 → PostgreSQL 静默拒绝」）在 M08 怎么测？ | **M08 没有 jsonb 列，所以该坑在本模块不适用**。但**同一族问题**（Java 类型 ↔ 列类型不匹配）在 M08 的落点是**枚举列**（`varchar` + `CHECK`）与**数值/日期列**：`numeric(7,2)` 的 `estimated_hours`、`numeric(5,2)` 的 `hours`、`date` 的 `due_date` / `work_date`、`timestamptz` 的四个时间戳。`09-test-plan.md` §3.5 会**专门**测这些列的写入（含**故意写错类型**的负例）。 |
 | 为什么不干脆加一个 jsonb 列？ | **不为测试而造列。** M08 没有任何「形状随数据变化」的字段：标签是引用（`label_id`）、关联需求是引用（`requirement_id`）、自定义字段由 M04 存（M08 只编排）、附件元数据是固定 5 个字段（照抄 M07）。**引入一个用不到的 jsonb 列，等于为了覆盖一个测试项而给生产表加一个永远为空的列。** |
 | 那 M08 会不会因此漏掉这个坑？ | 不会。**坑的本质是「类型不匹配的写入没有被发现」**，而 M08 有一个更贴近自身的实例：`task.status` 的 `CHECK` 列表与 `TaskStatus` 枚举必须一一对应。若有人给枚举加了值却没改 CHECK，**写入会被库层拒绝**（这正是 M07 用 `ck_requirement_status` 挡住的东西）。`09-test-plan.md` §3.5 会断言「枚举值与 CHECK 列表一一对应」。 |
 

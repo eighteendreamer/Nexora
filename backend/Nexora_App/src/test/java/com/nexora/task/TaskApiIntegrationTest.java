@@ -15,6 +15,7 @@ import com.nexora.project.domain.model.Project;
 import com.nexora.project.domain.model.ProjectCode;
 import com.nexora.project.domain.model.ProjectName;
 import com.nexora.project.domain.repository.ProjectRepository;
+import java.math.BigDecimal;
 import java.util.List;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
@@ -125,6 +126,39 @@ class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         MvcResult result = 创建任务(body);
         Number id = JsonPath.read(result.getResponse().getContentAsString(), "$.data.id");
         return id.longValue();
+    }
+
+    @Test
+    @DisplayName("⚠️ 预估工时上限 10000 走 API 必须 201（回归：曾因列宽 numeric(6,2) 报 500）")
+    void 预估工时上限可通过接口写入() throws Exception {
+        // 这条用例与 TaskPersistenceIntegrationTest#预估工时上限可落库 成对：
+        // 那边钉「库层存得进」，这边钉「用户看到的是 201 而不是 500」。
+        // 修复前：领域层放行 10000 → 插入时 numeric field overflow → 500。
+        建立已登录会话(TENANT_ID, "TENANT_OWNER");
+
+        String body =
+                """
+                {"projectId":%d,"title":"预估一万小时","taskType":"TASK",
+                 "dueDate":"2026-09-30","estimatedHours":10000}
+                """
+                        .formatted(projectId);
+
+        MvcResult created = 创建任务(body);
+        long taskId = ((Number) JsonPath.read(created.getResponse().getContentAsString(), "$.data.id"))
+                .longValue();
+
+        MvcResult detail = perform(get("/api/v1/tasks/" + taskId)
+                        .header("X-Tenant-Id", String.valueOf(TENANT_ID)))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        // 不直接断言 JSON 数字类型：Jayway 会把 10000.00 读成 Double，
+        // 用 BigDecimal 比较可以同时容纳 10000 与 10000.00。
+        Object estimatedHours =
+                JsonPath.read(detail.getResponse().getContentAsString(), "$.data.estimatedHours");
+        assertThat(new BigDecimal(String.valueOf(estimatedHours)))
+                .as("上限值必须原样读回")
+                .isEqualByComparingTo("10000");
     }
 
     @Test

@@ -9,7 +9,7 @@ import java.util.Objects;
 /**
  * 任务预估工时（{@code [0, 10000]}，精度 2 位）。
  *
- * <p>与库层 {@code task.estimated_hours numeric(6,2)} 及
+ * <p>与库层 {@code task.estimated_hours numeric(7,2)} 及
  * {@code ck_task_estimated_hours} 一致。
  *
  * <p><strong>为什么上限是 10000 而不是 24</strong>（与 {@link WorkHours} 的区别）：

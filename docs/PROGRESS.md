@@ -8009,6 +8009,102 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百二十四、M03 预估工时列宽缺陷：10000 存不进库（2026-10-30）
+
+#### 这是本轮最重要的发现
+
+补用例 79–86 时，85（`EstimatedHours(10000)` 允许）在单元测试里**通过**了。但它只证明
+**领域层放行**，不知道列宽。真实情况：
+
+```text
+select 10000::numeric(6,2);
+ERROR:  numeric field overflow
+DETAIL:  A field with precision 6, scale 2 must round to an absolute value less than 10^4.
+```
+
+`V800` 把 `project.task.estimated_hours` 写成 `numeric(6,2)`（最大 **9999.99**），
+而同一张表的 `ck_task_estimated_hours` 允许 `<= 10000`，`EstimatedHours` 的上限也是 10000。
+**约束允许的值，列容量装不下** → 用户 `POST /api/v1/tasks` 带 `estimatedHours: 10000`
+得到的是 **500**（领域层已放行，库层才炸），不是 400。
+
+#### 改动
+
+- 新增 `V803__task_estimated_hours_precision.sql`：`ALTER COLUMN estimated_hours TYPE numeric(7,2)`。
+  **不动 CHECK、不动领域层上限**——三份文档（`01` §4.6 / `02` §2.2.6 / `03` 的 CHECK）
+  一致写 10000，没有一处写 9999.99；9999.99 只是 `numeric(6,2)` 的**溢出点**，不是业务规则。
+  `V800` 保持原样（迁移不可改）。
+- 两条成对的回归守卫：
+  - `TaskPersistenceIntegrationTest#预估工时上限可落库` —— 库层存得进、读回 `10000`、标度 2 位；
+  - `TaskApiIntegrationTest#预估工时上限可通过接口写入` —— 用户看到 **201** 而不是 500。
+- 文档：`03-database-design.md` 新增 §1.3（三个方案的取舍 + 复现命令 + 「为什么必须集成测试」）、
+  §1.2 迁移清单补 V803（标题由「三个脚本」改为「四个」）；`01`/`02`/`09-test-plan` §2.6.1 同步；
+  代码注释里的 `numeric(6,2)` 全部改为 `numeric(7,2)`（`EstimatedHours`、`CreateTaskRequest`、`TaskEntity`）。
+
+#### 验证（真红 → 真绿，不是「绿在写时」）
+
+| 步骤 | 结果 |
+|---|---|
+| 加 V803 **之前**跑新用例 | **红**：`numeric field overflow` |
+| 加 V803 之后 | **绿**：18 项持久化用例全通过，Flyway 记录 `803 - task estimated hours precision` |
+| 把 `nexora_test` 的列临时改回 `numeric(6,2)` | **两条同时红**（API 那条报「创建任务失败：状态=500」） |
+| 改回 `numeric(7,2)` | 转绿（`information_schema` 确认 `7,2`） |
+
+#### 同类问题全仓扫描（判据：CHECK 允许值 > 列容量）
+
+| 模块 | 列 | 结论 |
+|---|---|---|
+| M03 | `estimated_hours` | **已修** |
+| M03 | `task_work_log.hours numeric(5,2)` | 够用（CHECK `<= 24`，需 2 位整数，有 3 位） |
+| M11 | `cpu_usage_pct numeric(5,2)` | 够用（CHECK `BETWEEN 0 AND 100`，需 3 位，正好 3 位） |
+| M11 | `load1/5/15 numeric(8,2)` | 无上界约束，容量 6 位整数足够 |
+| M12 | `numeric(20,4)` ×4 | 16 位整数，无风险 |
+
+**全仓只有 M03 这一处**。
+
+#### 集成组结果（904 项）
+
+- 首次跑：**904 项 / 1 失败 / 4 错误**，5 条全部是 `Loki 不可达`
+  （`LogApiIntegrationTest`、`LogIngestIntegrationTest`、`LogLokiIntegrationTest`）。
+- 根因是**环境**：`nexora-loki` 容器 3 小时前被 OOM 杀掉（`Exited (137)`），
+  `curl :3100/ready` 返回 502。**不是代码问题**。
+- 处理：`docker start nexora-loki`（重启**既有**容器，未拉镜像、未起新容器），
+  `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
+- 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M03 部分（API 12 + 持久化 18）单独验证通过。
+
+### 一百二十五、M03 工时值对象用例 79–86（2026-10-30）
+
+#### 改动
+
+- **新增 `WorkHoursTest`（18 项）与 `EstimatedHoursTest`（19 项）**。两者此前
+  **零测试引用**（`grep -rl` 在 `src/test` 下无命中），用例 79–86 一直是「文档写了、代码没测」。
+- 除 79–86 外各补 4 组同源风险点：
+  - **归一在校验之前**：`0.004` 归零后被拒、`24.004` 归一后等于上限被接受、`24.005` 归一后超限被拒。
+    顺序反过来这三条结论全变；「先校验原始值」会让 `0.004` 溜进库再被 CHECK 拒绝 → 500；
+  - **精度 `HALF_UP`**：`1.005 → 1.01`。写成 `DOWN` 会与库层 `numeric` 的舍入不一致；
+  - **`EstimatedHours` 下限是闭区间**：`0` = 「不需要工作量」，`null` = 「未填写」，不能混为一谈；
+  - **`EstimatedHours(-0.004)` 归零后被接受**（记录现状，不是背书）：落库是 `0.00`，不产生脏数据，
+    故不改实现，只钉住行为，防止将来「顺手调换顺序」被当成重构。
+
+#### 变异验证（3 次，生产代码无净改动）
+
+| 变异 | 打红 |
+|---|---|
+| `WorkHours`：`<= 0` → `< 0` 且 `> MAX` → `>= MAX` | 4 红（`0` 放行、`24` 被拒、`0.004`、`24.004`） |
+| `WorkHours`：`HALF_UP` → `DOWN` | 3 红（`1.005`/`1.009` 少进位、`24.005` 绕过上限） |
+| `EstimatedHours`：`MIN < 0` → `<= 0` | 3 红（`0` 被误拒，连带 2 条） |
+
+#### 验证
+
+- 聚焦：`WorkHoursTest` 18 + `EstimatedHoursTest` 19 = **37 项通过**。
+- 模块全量：`-pl modules/Nexora_Task test` **198 项 / 0 失败**（161 + 37）。
+
+#### 未做
+
+- 同批剩余候选：`TaskEnumConsistencyTest`（71–78）、`TaskWorkLogPolicyTest`（93–95）、
+  `SuiteTreePolicyTest`（TestCase 41–54）、`TestCaseCodePolicyTest`（67–72）。
+- 用例 74–78 要求「枚举 ↔ 库层 CHECK 逐字比对」（读迁移文件解析）。这是**跨文件一致性守卫**，
+  不是单测能覆盖的，需单独设计（解析 SQL 的 `IN` 列表），留待下轮。
+
 ### 一百二十三、M03 任务编码策略用例 67–70（2026-10-30）
 
 #### 改动
