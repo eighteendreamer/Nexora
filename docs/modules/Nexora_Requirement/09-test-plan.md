@@ -395,6 +395,48 @@ server现分支拒绝只作为现状断言，不声称M10未交付（该类注�
 > 这条测试的价值在于：它**不测业务逻辑**，只测**编排顺序**——
 > 而顺序错了以后，业务逻辑的测试**全都是绿的**。
 
+### 2.10 枚举 ↔ 库层 CHECK 一致性（2026-10-30 新增，落点 `RequirementEnumConsistencyTest`，9 项）
+
+> **为什么这一类要有独立守卫**：给枚举加一个值、忘了改 SQL —— **编译通过、单测全绿**，
+> 直到第一次真实写入才被库层拒绝，而那是 **500 不是 400**。
+> 这是 `00-scope` §5 坑 #5「Java 类型 ↔ 列类型不匹配」在 M07 的落点。
+
+| # | 用例 | 断言 |
+|---|---|---|
+| 137 | `RequirementType` == `ck_requirement_type` | 集合相等 |
+| 138 | `RequirementStatus` == `ck_requirement_status` | 集合相等（8 个值） |
+| 139 | `AttachmentStatus` == `ck_requirement_attachment_status` | 集合相等 |
+| 140 | `ChangeType` == `ck_requirement_change_log_type` | 集合相等 |
+| 141 | **模板表的 `default_type`** == `ck_requirement_template_type` | 同一个枚举的**第二处落列**，只测主表会漏 |
+| 142 | ★ **四眼原则**：`requiresApprovalStamp()` 的集合 == `ck_requirement_approved_required` 的 `NOT IN` 列表 | 且恰好 `{APPROVED, IN_PROGRESS, DONE}` |
+| 143 | 终态只有 `CANCELLED`（`DONE` **不是**终态，可 reopen） | `filter(isTerminal)` 恰好一个 |
+| 144 | 只读状态是 `DONE` 与 `CANCELLED` | 评论/附件仍可查看 |
+| 145 | `isPostDraft()` 对 `DRAFT` 为 false，其余 true | 「提交后必须有关联项目」的判据 |
+
+**142 是本组最有价值的一条**：库层的 `NOT IN (...)` 与领域层的
+`requiresApprovalStamp()` 表达同一条四眼规则，**两边一旦漂移，四眼原则静默失效**：
+
+| 漂移方向 | 后果 |
+|---|---|
+| 库层多一个状态、枚举没跟 | 那个状态可以经**未经批准**的路径进入，库层也不拦 |
+| 枚举多一个状态、库层没跟 | 领域层要求批准时间但库层不校验，某条写路径漏填就进库了 |
+
+两种漂移都**不会让任何编译或单测失败**。
+
+**实现方式**：`getResourceAsStream` 读 `V700`/`V701`/`V702`，按约束名截出
+`IN (...)`（`NOT IN` 同样被 `IN\s*\(` 匹配）到下一个 `CONSTRAINT`，提取 `'XXX'`
+与 `Enum#name()` 比对。**抄副本只能测「我抄得对」。**
+
+**变异验证**（两处同时打坏，共 2 红）：
+
+| 变异 | 打红 |
+|---|---|
+| `V700` 的 `ck_requirement_type` 去掉 `'SUBTASK'` | 137 |
+| `V700` 的 `ck_requirement_approved_required` 加上 `'REVIEWING'` | 142 |
+
+⚠️ 141（模板）**没有**跟着红 —— 它读的是 `V702`，这正好证明**每条守卫各读各的文件**，
+不会被同模块的另一个文件「顺带满足」。`V700` 必须**字节级还原**（Flyway checksum）。
+
 ---
 
 ## 3. 集成测试
