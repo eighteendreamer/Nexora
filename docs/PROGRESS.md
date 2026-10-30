@@ -8009,6 +8009,61 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百二十三、M03 任务编码策略用例 67–70（2026-10-30）
+
+#### 改动
+
+- **新增 `TaskCodePolicyTest`（7 项）**。动机不是「补覆盖率」，而是 `TaskCodePolicy` **零测试引用** ——
+  `grep -rln TaskCodePolicy backend/modules/Nexora_Task/src` 只命中 `main`，用例 67–70 一直是
+  「文档写了、代码没测」。
+- 覆盖 67（`1 → TASK000001`）、68（`123456` 不补不截）、69（`1000000 → TASK1000000`，7 位**不截断**）、
+  70（`1 / 999999 / 1000000 / 999999999999` 四个宽度都匹配 `^TASK[0-9]{6,12}$` 且 ≤ `TaskCode.MAX_LENGTH`）。
+- 另补 3 条测试计划未列但同源的风险点：
+  - **超 12 位被拒**：`1000000000000` 必须抛 `TASK_CODE_INVALID`（`NexoraException.getErrorCode()`），
+    不是静默截断 —— 截断会让两个不同序号生成同一编码，唯一约束到插入时才炸，报的还是指错方向的「编码冲突」；
+  - **租户标识原样透传**：端口收到 `tenantId == 42`。串号**不违反任何约束**（编码允许跨租户重复），
+    只表现为「A 租户的编号出现在 B 租户」，不测就永远发现不了；
+  - **端口为空**：构造即 `NullPointerException`，不留到运行期。
+- 测试计划 §2.4 补「落点 + 变异验证」两张表，§8 类清单标 ✅；生产代码 `TaskCodePolicy` **无净改动**。
+
+#### 变异验证（3 次，全部命中后定向回改，`git diff` 为空）
+
+| 变异 | 打红 |
+|---|---|
+| `SEQUENCE_WIDTH 6 → 5` + `nextTaskSeq(tenantId) → nextTaskSeq(tenantId + 1)` | 67、70c、70（3 红） |
+| 仅 `.substring(0, 6)`（宽度已回改 6） | 69、70b（2 红） |
+| 两者同时存在 | 5 红（67/70/70c 抛 `StringIndexOutOfBounds`，69/70b 断言失败） |
+
+⚠️ 第二个变异是本轮最有价值的一条：**截断顺手把「超 12 位拒绝」也静默吞掉了** ——
+13 位序号被截成 6 位后「格式合法」，`超十二位被拒` 随之变红。若只测 69 不测 70b，
+会误以为截断只影响「一个边界」。
+
+#### 验证
+
+- 聚焦：`TaskCodePolicyTest` **7 项通过**。
+- 模块全量：`-pl modules/Nexora_Task test` **161 项 / 0 失败 / 0 错误**。
+- 生产代码恢复后 `git diff --stat` 对 `TaskCodePolicy.java` 为空。
+
+#### 未做
+
+- 同批候选缺口（均已确认「有实现、缺测试」）：`TaskEnumConsistencyTest`（71–78）、
+  `TaskHoursTest`（79–86）、`TaskWorkLogPolicyTest`（93–95）。
+
+#### 顺带澄清一个读数陷阱
+
+模块全量输出里 `TaskAccessPolicyTest` 与 `TaskHierarchyPolicyTest` 都打印
+`Tests run: 0`，**看着像测试没执行**。核对 `target/surefire-reports` 后确认是虚警：
+
+| 类 | 控制台 | XML `tests=` |
+|---|---|---|
+| `TaskAccessPolicyTest` | `Tests run: 0` | **17** |
+| `TaskHierarchyPolicyTest` | `Tests run: 0` | **19** |
+
+原因：这两个类把用例放在 `@Nested` 内部类里（配 `@ParameterizedTest`），Surefire 把子类的用例
+**并进外层类那一个 XML**，而控制台那行只报外层类**自身**的方法数 —— 所以是 0。
+`grep -c "@Test"` 也只有 10 / 19，同样数不准（`@ParameterizedTest` 一条会展开成多例）。
+**判据只能是 XML 的 `tests=` 属性**，控制台行与源码注解计数都会低估。
+
 ### 一百二十二、M12 错误码契约守卫 + M17 权限守卫（2026-10-30）
 
 #### 改动

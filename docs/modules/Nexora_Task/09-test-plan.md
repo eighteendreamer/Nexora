@@ -210,6 +210,24 @@
 | 69 | 生成 1000000（超 6 位） | `nextSeq = 1000000` | `TASK1000000`（**7 位，不截断**，`03-database-design.md` 的 `ck_task_code_format` 允许 `{6,12}`） |
 | 70 | 生成的编码匹配 `ck_task_code_format` | — | 正则 `^TASK[0-9]{6,12}$` **通过** |
 
+**落点**：`TaskCodePolicyTest`（2026-10-30 补，7 个方法）。⚠️ 此前 `TaskCodePolicy`
+**零测试引用**（全仓 `grep -rln TaskCodePolicy backend/modules/Nexora_Task/src` 只命中 main），
+这 4 条一直是「文档写了、代码没测」。除 67–70 外另补 3 条本表未列但同源的风险点：
+
+| 补 | 用例 | 断言 | 为什么值得测 |
+|---|---|---|---|
+| 70b | 超过 12 位（`1000000000000`） | 抛 `NexoraException`，错误码 `TASK_CODE_INVALID` | 上限是**显式失败**而非静默截断；截断会让两个不同序号生成同一编码，唯一约束到插入时才炸 |
+| 70c | 租户标识原样透传给序号端口 | 端口收到的 `tenantId == 42` | 串号**不违反任何约束**（编码允许跨租户重复），只表现为「A 租户的编号出现在 B 租户」 |
+| 70d | 序号端口为空 | 构造即 `NullPointerException` | 不留到运行期 NPE |
+
+**变异验证**（生产代码 `TaskCodePolicy` 无净改动，逐次定向回改）：
+
+| 变异 | 打红的用例 |
+|---|---|
+| `SEQUENCE_WIDTH 6 → 5` + `nextTaskSeq(tenantId) → nextTaskSeq(tenantId + 1)` | 67、70c、70（3 红） |
+| 仅保留 `.substring(0, 6)`（宽度已回改 6） | 69、70b（2 红）—— 截断把 13 位序号也「合法化」，静默吞掉上限拒绝 |
+| 宽度 5 + `.substring(0, 6)` 同时存在 | 5 红（67/70/70c 抛 `StringIndexOutOfBounds`，69/70b 断言失败） |
+
 ### 2.5 `TaskType` / `TaskStatus` 枚举（用例 71–78）
 
 | # | 用例 | 断言 |
@@ -629,7 +647,7 @@
   TaskStatusPolicyTest                 （用例 1–42）
   TaskPathTest                         （用例 43–52）
   TaskHierarchyPolicyTest              （用例 53–66）
-  TaskCodePolicyTest                   （用例 67–70）
+  TaskCodePolicyTest                   （用例 67–70）✅ 2026-10-30 已补（7 个方法）
   TaskEnumConsistencyTest              （用例 71–78）
   TaskHoursTest                        （用例 79–86）
   TaskLinkPolicyTest                   （用例 87–92）
