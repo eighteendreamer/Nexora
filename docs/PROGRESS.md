@@ -8009,6 +8009,26 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百零八、M12 探测项管理权限按钮显隐回归（2026-10-30）
+
+#### 改动
+
+- 新增 `frontend/src/modules/monitor/pages/ProbesPage.test.tsx` 页面级回归，使用真实 `ProbesPage` 与权限上下文；验证有 `monitor:probe:manage` 时新建、编辑、立即探测按钮可见，仅有 `monitor:view` 时三者均不渲染，同时探测记录链接仍可见。
+- 对应 `07-ui-pages.md` §4.1 的明确契约，更新 M12 测试计划用例 502；生产页面与权限实现未修改。
+
+#### 验证
+
+- 聚焦页面测试：**1 个文件 / 2 项通过**。
+- 前端完整测试：**100 个文件 / 779 项通过**；stderr 有两条既有 jsdom navigation 未实现提示，退出码为 0。
+- `npm --prefix frontend run typecheck`、`format:check`：通过。
+- `npm --prefix frontend run lint`：0 错误，3 条既有 Fast Refresh 警告（`badge.tsx`、`button.tsx`、`tabs.tsx`）。
+- `git diff --check`：通过。
+- 未启动 Vite、浏览器/CDP、后端服务或容器。
+
+#### 未做
+
+- 本轮仅补 M12 用例 502；其他未覆盖页面与探测结果展示测试仍需逐项对照 09-test-plan。
+
 ### 一百零七、M12 服务器指标页内标签路由稳定回归（2026-10-30）
 
 #### 改动

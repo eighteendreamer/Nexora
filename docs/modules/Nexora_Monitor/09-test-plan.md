@@ -437,7 +437,7 @@ $ command -v netstat → /usr/bin/netstat
 | 499 | `points: []` → 显示「该时间范围内没有数据」 | `MetricSeriesChart.test.tsx` 断言空态文案且不初始化 ECharts |
 | 500 | ⚠️ **时间范围选择器**：选 24h → 请求带正确的 `from`/`to`/`maxPoints` | `ServerMetricsPage.test.tsx` 验证查询窗口跨度 24h 且 `maxPoints = 500` |
 | 501 | ⚠️ **Network / Traffic 是标签**（切换**不重新挂载页面**） | `ServerMetricsPage.test.tsx` 切换「网络」/「流量 / 连接」，断言 active tab 变化、pathname 不变且页面只挂载一次 |
-| 502 | ⚠️ **权限不足时「新建」按钮不渲染** | |
+| 502 | ⚠️ **权限不足时「新建」按钮不渲染** | `ProbesPage.test.tsx` 验证仅有 `monitor:view` 时新建、编辑和立即探测按钮均不渲染；有 `monitor:probe:manage` 时均显示 |
 | 503 | ⚠️ **权限不足时「确认 / 静默」渲染为禁用 + Tooltip** | （`07` §4.2；`AlertsPage.test.tsx`） |
 | 504 | 高危操作弹**二次确认** | （`AlertsPage.test.tsx`） |
 | 505 | ⚠️ **确认与静默是两个动作**（不是「已处理」） | 断言两个按钮；独立 mutation（`AlertsPage.test.tsx`） |
