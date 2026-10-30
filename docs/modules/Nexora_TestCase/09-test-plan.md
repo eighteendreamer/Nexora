@@ -175,6 +175,22 @@
 > **因此必须在应用层先查一次**（否则用户收到 500 或一个数据库约束错误，
 > 而不是「该层级下已有同名套件」）。
 
+**落点核实（2026-10-30）**：
+
+| 用例 | 状态 |
+|---|---|
+| 41、42、44、46、47、51 | ✅ 已有：`TestSuiteHierarchyPolicyTest`（注意**类名与本节标题不同** —— 实现叫 `TestSuiteHierarchyPolicy`，不是 `SuiteTreePolicy`；本节标题是设计期命名） |
+| 43（移到当前父 → `TEST_SUITE_MOVE_NO_CHANGE`） | ❌ **未实现**：该错误码**只存在于本测试计划**，`TestCaseErrorCode` 与 `04-api-contract.md` 里都没有 |
+| 45（子树规模上限 → `TEST_SUITE_TOO_LARGE`） | ❌ **未实现**：同上 |
+| 48、49、50（子树 path/depth 重写、affectedCount） | 需集成测试（`SuitePathTest` 只覆盖纯函数路径推导） |
+| 52（移动后撞名） | ✅ 已实现，但**错误码是 `TEST_SUITE_NAME_DUPLICATED`**（本行写的 `TEST_SUITE_NAME_CONFLICT` 不存在） |
+| 53、54（根套件 `parent_id` 为 null、根层重名） | ✅ 已实现：`checkRoot` + `uk_test_suite_root_name` |
+
+⚠️ **43/45 不是测试缺口，是「设计意向未落地」**。补它们要新增两个错误码 + 改
+`04-api-contract.md` + 改命令服务行为（拒绝一次本该幂等的移动、加一次子树计数查询），
+属于**契约变更**，不是补测试。**本轮不动**，留待产品/契约决策；
+`09-test-plan.md` 与实现的分歧已在此如实登记，避免下次有人照着本表去写一个永远红的用例。
+
 ### 2.4 `TestCaseVersionPolicy`（用例 55–66，**M09 特有，本项目新增**）
 
 **为什么需要它**：版本生成策略是**本模块独有的领域逻辑**
@@ -231,6 +247,37 @@
 > **断言方式**：`TestCaseCodePolicy` 的测试要断言「编码的生成**不依赖 `projectId`**」
 > （传入任意 `projectId` 都得到同一格式）。
 
+**落点**：`TestCaseCodePolicyTest`（18 项），2026-10-30 补。此前 `TestCaseCodePolicy`
+与 `TestCaseCode` **零测试引用**（`grep -rl` 在 `src/test` 下无命中）。
+
+**69 的实现方式**：**读迁移文件**取正则，不抄副本。从
+`V901__test_case_core.sql` 的 `CHECK (code ~ '^TC[0-9]{6,12}$')` 里提取，
+与 `TestCaseCode.pattern()` 比对。抄副本只能测「我抄得对」。
+
+**70 的断言方式**：结构上 `next(long tenantId)` **没有 `projectId` 参数**；
+行为上再钉一次 —— 同一序号、不同租户 → 完全相同的编码文本。
+
+除 67–70 外另补 6 组：
+
+| 补 | 用例 | 为什么值得测 |
+|---|---|---|
+| 68b | `null` / 空白 → `NexoraException`（不是 NPE） | 空白串会先过 `isBlank` 再被拒；若漏了会走到正则里抛 NPE |
+| 70b | `next(t) == TestCaseCode.of(seq)` 逐字相同 | 类注释的**硬约束 ②**：格式化只在一处。若策略里再写一份 `String.format`，两份会各自演化而**编译器不会发现** |
+| 70c | `of(1000000) == TC1000000` 且 `!= TC100000` | 截断会与 100000 撞码，唯一约束到插入时才炸 |
+| 70d | `of(1000000000000)`（13 位）→ 拒绝 | 上限是**显式失败**而非静默截断 |
+| 70e | `of(0)` / `of(-1)` → 拒绝 | **`0` 尤其危险**：`%06d` 会生成 `TC000000`，完全匹配格式，放行就产生一条「序号 0」的用例，而序列表里没有这个号 |
+| 70f | 端口为空 → 构造即 NPE | 不留到运行期 |
+
+**变异验证**（三处同时打坏，共 4 红）：
+
+| 变异 | 打红 |
+|---|---|
+| `TestCaseCode` 正则 `{6,12}` → `{6,}` | `超十二位被拒`、`非法编码被拒`（13 位那条）、`与库层正则逐字一致` |
+| `of(seq)` 的 `seq <= 0` → `seq < 0` | `非正序号被拒`（`0` 那条） |
+| `V901` 的库层正则 `{6,12}` → `{6,16}` | `与库层正则逐字一致` |
+
+⚠️ 第三个变异必须**字节级还原** `V901`，否则 Flyway 下次启动报 `checksum mismatch`。
+
 ### 2.6 枚举一致性（用例 73–78，**照抄 M08 的「枚举 ↔ CHECK 一一对应」**）
 
 | # | 用例 | 断言 |
@@ -245,6 +292,37 @@
 > **★ 用例 75 的「若存在」必须写清**：`04-api-contract.md` §9.4 记载了
 > **「变更记录不提供 `changeType` 筛选」**（**O-41 的教训** ——
 > 契约说「可选」而实现是「非空即 400」）。
+
+**落点**：`TestCaseEnumConsistencyTest`（9 项），2026-10-30 补。
+
+**「若存在」已核实（两处命名与本节不同）**：
+
+| 本节写法 | 实际 |
+|---|---|
+| `TestCaseChangeType`（若存在） | 类名是 **`ChangeType`**，库层 `ck_test_case_change_log_type` **确实存在**（7 个值，含 `VERSION`） |
+| `AttachmentKind`（若有） | 类名是 **`UploadStatus`**，库层 `ck_test_case_attachment_status` 存在（3 个值） |
+
+**73–76 的实现方式**：与 M03 同型 —— `getResourceAsStream` 读 `V900`/`V901`/`V903`，
+按约束名截出 `IN (...)`（截到下一个 `CONSTRAINT`），提取 `'XXX'` 与 `Enum#name()` 比对。
+**抄副本只能测「我抄得对」。** `ck_test_case_change_log_type` 的 `IN` 列表是**跨行**的，
+解析器用 `[^)]*` 跨行匹配。
+
+除 73–78 外另补 3 组：
+
+| 补 | 用例 | 为什么值得测 |
+|---|---|---|
+| 77b | 「终态」与「可编辑」是**两个独立判断**：`DEPRECATED` 不是终态但可编辑 | 合成一个判断会给 `DEPRECATED` 加「过时所以不能改」，于是「给过时用例补一句为什么过时」变成不可能 |
+| 77c | `isEffective()` 只有 `ACTIVE` | 覆盖率统计只引用生效用例；多一个会让统计虚高 |
+| 77d | `requiresStepsToActivate()` 只有 `ACTIVE` | 判据挂在状态上而不是边上，`DEPRECATED → ACTIVE` 同样要求「至少 1 步且每步有预期结果」 |
+
+**变异验证**（两处同时打坏，共 3 红）：
+
+| 变异 | 打红 |
+|---|---|
+| `V901` 的 `ck_test_case_status` 去掉 `'DEPRECATED'` | 73 |
+| `TERMINAL = Set.of(ARCHIVED)` → `Set.of(ARCHIVED, DEPRECATED)` | 77、77b |
+
+⚠️ `V901` 必须**字节级还原**，否则 Flyway 报 `checksum mismatch`。
 > **M09 的处置是「要么不做、要么做全」**（`00-scope.md` §5 坑 #11）：
 > **本稿选择「不做」** → 若库层有 `change_type` 列，它是**内部的分类字段**，
 > **不出现在任何 API 参数里**。
@@ -704,10 +782,10 @@
 单元：
   TestCaseStatusPolicyTest              （用例 1–26）
   SuitePathTest                         （用例 27–40）
-  SuiteTreePolicyTest                   （用例 41–54）
+  SuiteTreePolicyTest                   （用例 41–54）⚠️ 实际类名 `TestSuiteHierarchyPolicyTest`：41/42/44/46/47/51/52/53/54 已覆盖；43/45 未实现，见 §2.3
   TestCaseVersionPolicyTest             （用例 55–66）
-  TestCaseCodePolicyTest                （用例 67–72）
-  TestCaseEnumConsistencyTest           （用例 73–78）
+  TestCaseCodePolicyTest                （用例 67–72）✅ 2026-10-30 已补（18 个方法；67–70 已落地，71–72 是排序、属集成层）
+  TestCaseEnumConsistencyTest           （用例 73–78）✅ 2026-10-30 已补（9 个方法，读迁移文件解析）
 
 集成：
   TestCasePersistenceIntegrationTest    （用例 79–126，含 jsonb 往返）

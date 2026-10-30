@@ -8071,6 +8071,66 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M03 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百二十八、M09 用例编码与枚举一致性守卫（2026-10-30）
+
+#### 改动
+
+- **新增 `TestCaseCodePolicyTest`（18 项）**，覆盖用例 67–70。此前 `TestCaseCodePolicy`
+  与 `TestCaseCode` **零测试引用**。
+  - **69 读迁移文件**取 `V901` 的 `CHECK (code ~ '^TC[0-9]{6,12}$')`，与
+    `TestCaseCode.pattern()` 比对 —— 抄副本只能测「我抄得对」；
+  - **70 双重断言**：结构上 `next(long tenantId)` 没有 `projectId` 参数；
+    行为上同一序号 + 不同租户 → 完全相同的编码文本；
+  - 另补：`next(t) == TestCaseCode.of(seq)`（类注释的**硬约束 ②**：格式化只在一处，
+    策略里再写一份 `String.format` 编译器不会发现）、`of(1000000)` 不截断、
+    13 位拒绝、**`of(0)` 拒绝**（`%06d` 会生成 `TC000000`，格式完全合法，
+    放行就产生一条「序号 0」的用例而序列表里没有这个号）。
+- **新增 `TestCaseEnumConsistencyTest`（9 项）**，覆盖用例 73–78。与 M03 同型：
+  读 `V900`/`V901`/`V903` 解析 `IN (...)` 与 `Enum#name()` 比对。
+  - **「若存在」两处命名与计划不同**：计划的 `TestCaseChangeType` 实际是 `ChangeType`
+    （库层约束存在，7 值含 `VERSION`）；计划的 `AttachmentKind` 实际是 `UploadStatus`。
+  - 另补：`isTerminal()` 与 `isEditable()` 是**两个独立判断**（`DEPRECATED` 不是终态但可编辑）、
+    `isEffective()` 只有 `ACTIVE`、`requiresStepsToActivate()` 只有 `ACTIVE`。
+
+#### 重要发现：用例 43/45 是「设计意向未落地」，不是测试缺口
+
+测试计划的 §2.3 写着 43（移到当前父 → `TEST_SUITE_MOVE_NO_CHANGE`）与
+45（子树规模上限 → `TEST_SUITE_TOO_LARGE`），并注明「本稿判定：拒绝」。
+**核实结果：这两个错误码只存在于测试计划里** —— `TestCaseErrorCode` 没有，
+`04-api-contract.md` 也没有。**功能从未实现。**
+
+补它们需要：新增两个错误码 + 改 API 契约 + 改命令服务行为（拒绝一次本该幂等的移动、
+加一次子树计数查询）—— 属于**契约变更，不是补测试**。本轮**不动**，
+已在测试计划 §2.3 如实登记，避免下次有人照着表去写一个永远红的用例。
+
+另两处计划与实现的**命名分歧**（不是缺陷，但会误导）：
+- 计划的 `SuiteTreePolicy` 实际叫 **`TestSuiteHierarchyPolicy`**（已有
+  `TestSuiteHierarchyPolicyTest`，41/42/44/46/47/51/52/53/54 都已覆盖）；
+- 用例 52 写的错误码 `TEST_SUITE_NAME_CONFLICT` 实际是 **`TEST_SUITE_NAME_DUPLICATED`**。
+
+#### 变异验证
+
+| 变异 | 打红 |
+|---|---|
+| `TestCaseCode` 正则 `{6,12}` → `{6,}` | `超十二位被拒`、`非法编码被拒`(13 位)、`与库层正则逐字一致` |
+| `of(seq)` 的 `seq <= 0` → `seq < 0` | `非正序号被拒`(`0`) |
+| `V901` 库层正则 `{6,12}` → `{6,16}` | `与库层正则逐字一致` |
+| `V901` 的 `ck_test_case_status` 去掉 `'DEPRECATED'` | `用例状态与库层一致` |
+| `TERMINAL` 加上 `DEPRECATED` | `终态只有归档`、`终态与可编辑是两个判断` |
+
+两轮共 **7 红**；恢复后 `git status -- src/main` **零差异**（两处迁移都字节级还原）。
+
+#### 验证
+
+- 聚焦：`TestCaseCodePolicyTest` **18 项**、`TestCaseEnumConsistencyTest` **9 项**。
+- 模块全量：`-pl modules/Nexora_TestCase test` **183 项 / 0 失败**（156 + 18 + 9）。
+
+#### 未做
+
+- 用例 43/45（契约变更，待决策，见上）。
+- 用例 48/49/50（子树 path/depth 重写、`affectedCount`）需集成测试，`SuitePathTest`
+  只覆盖纯函数路径推导。
+
 ### 一百二十七、M03 工时规则用例 93–95（2026-10-30）
 
 #### 改动
