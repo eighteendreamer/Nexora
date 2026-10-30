@@ -444,9 +444,9 @@ $ command -v netstat → /usr/bin/netstat
 | 506 | 告警列表按 `state` / `severity` 过滤 | （`AlertsPage.test.tsx`；筛选变化回到第 1 页） |
 | 507 | ⚠️ **`metric-kinds` 端点驱动图表配置**（不硬编码） | `ServerMetricsPage.test.tsx` 用前端不认识的 `GPU_UTIL` 证明选项来自端点，选中后进入查询 |
 | 508 | ⚠️ **计数器指标的 y 轴单位是速率**（`B/s`） | `ServerMetricsPage.test.tsx` 让响应回显 `COUNTER` + `B/s`，断言 y 轴单位取 `B/s` 而非 `%` |
-| 509 | 探测「立即探测」的结果展示（**失败也是 200**） | |
-| 510 | ⚠️ **`describeMonitorError` 回落后端 message**（无映射时） | |
-| 511 | 空列表的渲染 | |
+| 509 | 探测「立即探测」的结果展示（**失败也是 200**） | `ProbesPage.test.tsx` 经 `onSuccess` 断言成功条含延迟与状态码；`success=false` 仍以「探测失败：原因」的结果条展示 |
+| 510 | ⚠️ **`describeMonitorError` 回落后端 message**（无映射时） | `monitor-display.test.ts` 用带 `code` 的真实 `Error` 断言回落后端 `message`（既有覆盖，本轮补登记） |
+| 511 | 空列表的渲染 | `ProbesPage.test.tsx` 空列表显示引导文案，且不渲染空表格 |
 | 512 | ⚠️ **菜单可见性**：无 `monitor:view` 时不显示「监控」菜单 | |
 | 513 | 探测详情页的可用率（`probe_result` 聚合） | `ProbeDetailPage.test.tsx` 用当前页 20 条/总量 40 条验证 7/20 = 35% 且显示「当前页」口径；空记录不显示 0% |
 | 514 | ⚠️ **轮询间隔可配**（`VITE_MONITOR_POLL_MS`，与 M20 同一手法） | |

@@ -1,10 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PermissionContext } from "@/app/permissions/permission-context";
 import { MONITOR_PERMISSIONS } from "../permissions";
-import type { Probe } from "../types";
+import type { Probe, ProbeRunResult } from "../types";
 
 const mocks = vi.hoisted(() => ({
   useProbes: vi.fn(),
@@ -46,6 +46,51 @@ describe("ProbesPage", () => {
     expect(screen.queryByRole("button", { name: "立即探测" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "记录" })).toBeInTheDocument();
   });
+
+  it("立即探测成功时用结果条展示延迟与状态码", () => {
+    mocks.useRunProbe.mockReturnValue({
+      isPending: false,
+      error: null,
+      mutate: runMutateReturning({
+        success: true,
+        latencyMs: 120,
+        statusCode: 200,
+        failureReason: null,
+      }),
+    });
+
+    renderPage([MONITOR_PERMISSIONS.VIEW, MONITOR_PERMISSIONS.PROBE_MANAGE]);
+    confirmRunProbe();
+
+    expect(screen.getByText("探测成功：120 ms · HTTP 200")).toBeInTheDocument();
+  });
+
+  it("立即探测失败（200 + success=false）是结果而不是错误", () => {
+    const mutate = runMutateReturning({
+      success: false,
+      latencyMs: null,
+      statusCode: null,
+      failureReason: "CONNECT_REFUSED",
+    });
+    mocks.useRunProbe.mockReturnValue({ isPending: false, error: null, mutate });
+
+    renderPage([MONITOR_PERMISSIONS.VIEW, MONITOR_PERMISSIONS.PROBE_MANAGE]);
+    confirmRunProbe();
+
+    expect(mutate).toHaveBeenCalledWith({ id: 42, confirmed: true }, expect.any(Object));
+    expect(screen.getByText("探测失败：CONNECT_REFUSED")).toBeInTheDocument();
+  });
+
+  it("没有探测项时显示引导文案，不渲染空表格", () => {
+    mocks.useProbes.mockReturnValue(probesResult([]));
+
+    renderPage([MONITOR_PERMISSIONS.VIEW, MONITOR_PERMISSIONS.PROBE_MANAGE]);
+
+    expect(
+      screen.getByText("还没有探测项 —— 用右上角「新建探测项」添加第一个。"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
 });
 
 function renderPage(permissionList: string[]) {
@@ -66,6 +111,23 @@ function renderPage(permissionList: string[]) {
   );
 }
 
+function confirmRunProbe() {
+  fireEvent.click(screen.getByRole("button", { name: "立即探测" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "发起探测" }));
+}
+
+/** 让 mutation 立即以给定结果回调 `onSuccess`（模拟后端 200 + success 字段）。 */
+function runMutateReturning(result: ProbeRunResult) {
+  return vi.fn(
+    (
+      _variables: { id: number; confirmed: boolean },
+      options?: { onSuccess?: (value: ProbeRunResult) => void },
+    ) => {
+      options?.onSuccess?.(result);
+    },
+  );
+}
+
 function probe(): Probe {
   return {
     id: 42,
@@ -80,9 +142,9 @@ function probe(): Probe {
   };
 }
 
-function probesResult() {
+function probesResult(records: Probe[] = [probe()]) {
   return {
-    data: { records: [probe()], page: 1, pageSize: 20, total: 1 },
+    data: { records, page: 1, pageSize: 20, total: records.length },
     isLoading: false,
     isError: false,
     error: null,

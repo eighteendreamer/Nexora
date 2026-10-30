@@ -8009,6 +8009,24 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百一十、M12 探测结果与空列表呈现回归（2026-10-30）
+
+#### 改动
+
+- 在 `frontend/src/modules/monitor/pages/ProbesPage.test.tsx` 增加三项回归：成功探测经结果条展示「探测成功：120 ms · HTTP 200」；后端 `200 + success=false` 仍按结果条展示「探测失败：CONNECT_REFUSED」而非错误；空列表显示引导文案且不渲染空表格。
+- 更新 M12 测试计划用例 509/511，并补登记用例 510（`monitor-display.test.ts` 既有覆盖，无映射码回落后端 `message`）；生产页面未修改。
+- 变异验证：把 `success=false` 改走错误状态 → 用例 509 变红；移除 `emptyText` → 用例 511 变红；恢复后两项转绿，生产文件无残留差异。
+
+#### 验证
+
+- 聚焦页面测试：**1 个文件 / 5 项通过**（含既有 502 权限项）。
+- `npm --prefix frontend run typecheck`、`format:check`：通过。
+- 未启动 Vite、浏览器/CDP、后端服务或容器。
+
+#### 未做
+
+- 用例 512 与 514 仍未覆盖；514 属未定产品规则（见一百零九）。
+
 ### 一百零九、M12 指标清单与速率单位取自端点回归（2026-10-30）
 
 #### 改动
