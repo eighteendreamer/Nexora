@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { REGISTERED_MODULES } from "@/app/module-registry";
+import {
+  filterNavItemsByPermission,
+  NAV_PERMISSIONS,
+  REGISTERED_MODULES,
+} from "@/app/module-registry";
 
 import { logModule } from "./module";
+import { LOG_PERMISSIONS } from "./permissions";
 
 /**
  * M13 模块描述符与「三处必须与后端一致」的守门（+ 侧栏入口）。
@@ -43,6 +48,22 @@ describe("logModule 描述符与后端一致", () => {
       "日志源",
       "日志规则",
     ]);
+  });
+
+  it("⚠️ 三个入口都要求 log:view：没有它时侧栏一个都不显示", () => {
+    // ⚠️ 猜错权限点会把本该显示的菜单藏起来（比「显示后 403」更糟）—— 逐项钉住映射。
+    expect(logModule.navItems.map((item) => NAV_PERMISSIONS[item.to])).toEqual(
+      logModule.navItems.map(() => LOG_PERMISSIONS.VIEW),
+    );
+
+    const withoutView = filterNavItemsByPermission(logModule.navItems, new Set(["task:view"]));
+    expect(withoutView).toEqual([]);
+
+    const withView = filterNavItemsByPermission(
+      logModule.navItems,
+      new Set([LOG_PERMISSIONS.VIEW]),
+    );
+    expect(withView.map((item) => item.to)).toEqual(logModule.navItems.map((item) => item.to));
   });
 
   it("已登记进 REGISTERED_MODULES", () => {

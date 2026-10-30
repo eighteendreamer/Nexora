@@ -8009,6 +8009,25 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百一十二、M13 日志降级/错误文案与菜单可见性回归（2026-10-30）
+
+#### 改动
+
+- `frontend/src/modules/log/lib/log-display.test.ts` 增加 5 项：`describeStorageDegradation` 只认 `LOG_STORAGE_UNAVAILABLE`（其它 `impact` 返回 `null`）、命中用后端 `hint`、`hint=null` 时给「空结果不代表没有日志」兜底；`describeLogError` 有映射时给可操作文案、无映射时回落后端 `message`、非 `Error` 时给通用兜底句。
+- `frontend/src/modules/log/module.test.ts` 增加用例 800：三个侧栏入口都映射 `log:view`，缺该权限时一项都不显示，有权限时全部保留。
+- 更新 M13 测试计划用例 779/797/800；生产代码未修改。
+- 变异验证：降级函数改成「取第一条」→ 779 变红；去掉错误回落后端 `message` → 797 变红；把 `/logs` 映射改成 `log:source:manage` → 800 变红；恢复后全部转绿。
+
+#### 验证
+
+- 聚焦测试：**2 个文件 / 21 项通过**。
+- `npm --prefix frontend run typecheck`、`format:check`：通过。
+- 未启动 Vite、浏览器/CDP、后端服务或容器。
+
+#### 未做
+
+- M13 前端用例 773–778、780–796 仍未覆盖；本轮只补 779/797/800。
+
 ### 一百一十一、M12 监控菜单权限可见性回归（2026-10-30）
 
 #### 改动

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import type { Degradation } from "@/lib/api-client";
+
 import {
   describeAlert,
   describeCollectResult,
@@ -8,6 +10,12 @@ import {
   formatFailureKind,
   formatLogTime,
 } from "./log-display";
+import {
+  describeLogError,
+  describeStorageDegradation,
+  LOG_SOURCE_KIND_IMMUTABLE,
+  LOG_STORAGE_UNAVAILABLE_IMPACT,
+} from "./log-error-messages";
 
 /**
  * M13 展示层纯函数单测（`09-test-plan.md` §七 的三联断言）。
@@ -138,5 +146,56 @@ describe("formatLogTime", () => {
   it("空值给「—」；非法值原样返回", () => {
     expect(formatLogTime(null)).toBe("—");
     expect(formatLogTime("不是时间")).toBe("不是时间");
+  });
+});
+
+describe("describeStorageDegradation：只认本页的 impact（不是「有降级就提示」）", () => {
+  const storageDown: Degradation = {
+    dependency: "loki",
+    impact: LOG_STORAGE_UNAVAILABLE_IMPACT,
+    hint: "Loki 不可达（CONNECT_REFUSED）—— 请确认日志存储已启动",
+  };
+
+  it("没有降级（undefined / 空数组）→ null", () => {
+    expect(describeStorageDegradation(undefined)).toBeNull();
+    expect(describeStorageDegradation([])).toBeNull();
+  });
+
+  it("命中 LOG_STORAGE_UNAVAILABLE → 用后端 hint", () => {
+    expect(describeStorageDegradation([storageDown])).toBe(storageDown.hint);
+  });
+
+  it("hint 为 null → 兜底句说明「空结果不代表没有日志」", () => {
+    const text = describeStorageDegradation([{ ...storageDown, hint: null }]);
+    expect(text).toContain("Loki");
+    expect(text).toContain("不代表没有日志");
+  });
+
+  it("⚠️ 别的 impact（别的页面的降级）→ 不提示", () => {
+    expect(
+      describeStorageDegradation([
+        { dependency: "organization", impact: "DEPENDENCY_UNAVAILABLE", hint: "企业模块不可用" },
+      ]),
+    ).toBeNull();
+  });
+});
+
+describe("describeLogError：有映射补「怎么办」，没有回落后端 message", () => {
+  it("有映射的码给出可操作文案（不是后端原句的副本）", () => {
+    const text = describeLogError({
+      code: LOG_SOURCE_KIND_IMMUTABLE,
+      message: "日志类型不可修改",
+    });
+    expect(text).toContain("新建");
+    expect(text).toContain("停用");
+  });
+
+  it("⚠️ 无映射的码回落后端 message（设计内行为）", () => {
+    const error = Object.assign(new Error("后端的新文案"), { code: "LOG_SOMETHING_NEW" });
+    expect(describeLogError(error)).toBe("后端的新文案");
+  });
+
+  it("既不是已知码也不是 Error → 给通用兜底句", () => {
+    expect(describeLogError("boom")).toBe("请求未能完成，请稍后重试。");
   });
 });
