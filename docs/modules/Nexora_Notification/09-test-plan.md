@@ -485,6 +485,185 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 > 而 `package-info.java` 的 javadoc 里**很容易提到** `@NamedInterface("api")`（本模块两份都提到了），
 > 于是「删掉真注解、注释还在」**照样绿**。本模块**先滤掉注释行**再断言（`MEMORY.md` 5.1）。
 
+### 6.1 ✅ 已落地：`NotificationEnumConsistencyTest`（18 项，2026-10-30）
+
+**测试类不抄库层字面量，而是从迁移文件里解析出来比对。** 抄一份副本只能证明「我抄得对」。
+本模块 34 条命名 `CHECK` **逐条被引用**（用 `grep` 反向核过：没有一条漏网）。
+
+> 与 §四 4.1 的关系：4.1 是「真插一条」的**集成**验证（证明库层真的这样判，需要数据库）；
+> 本节是**不依赖数据库的静态守卫**（证明领域层与库层同源，`mvn test` 就跑）。
+> 两者互补：4.1 抓「DDL 写错了」，本节抓「改了一边没改另一边」。
+
+| # | 用例 | 守的约束 |
+|---|---|---|
+| 1 | ★ 渠道清单在四处一致 | 三个 `*_channel` 的 `IN (...)` + `ck_notification_workflow_channels_valid` 的 `<@ ARRAY[...]` |
+| 2 | 通知状态与库层一致 | `ck_notification_status` + `isTerminal` 恰是后三个 + `delivered()` 只对 `DELIVERED` 为真 |
+| 3 | 投递状态与库层一致 | `ck_notification_delivery_status` + `isTerminal` 恰是后两个 |
+| 4 | **★★ 投递时刻与状态是双条件** | `*_delivered_shape` 与 `*_not_delivered_shape` 一对逆否，穷举 4 状态 × 2 时刻 |
+| 5 | 投递尝试次数形状与库层一致 | `ck_notification_delivery_attempts` 三条 + `SENDING` / `FAILED` 两条形状 |
+| 6 | **★★ 工作流渠道非空用 `cardinality`** | `ck_notification_workflow_channels_not_empty` 的**两次定义** |
+| 7 | 工作流渠道不得重复 | **单侧守卫**（库层无去重）+ 反向断言「库层若开始去重就改双向」 |
+| 8 | ★ 码形状与库层一致 | 三条格式正则**逐字等于** `CodePatterns`，15 个探针 |
+| 9 | ★ 配置不得含凭据键 | `ck_notification_provider_config_no_secret` ↔ `ProviderConfig.FORBIDDEN_KEYS` |
+| 10 | 配置类没有凭据字段 | 反射守 record 分量（恰好 2 个）与字段名 |
+| 11 | 凭据引用形状与库层一致 | `ck_notification_provider_credential_ref_shape` + `varchar(256)` |
+| 12 | Provider 渠道比库层更严 | 库层允许 `IN_APP`、领域层拒绝（**刻意不对称**）+ `WEBHOOK` 必须 https |
+| 13 | 正文不得残留占位符 | `ck_notification_body_rendered` + **三个迁移文件里不得出现「美元符紧跟左花括号」** |
+| 14 | 标题与正文长度与库层一致 | 四个 `*_not_blank` + 8000 / 4000 + 列宽 256，**两侧边界** |
+| 15 | 配置必须是 JSON 对象 | `ck_notification_provider_config_object` + 序列化形状 |
+| 16 | 租户与用户标识为正 | 六处 `tenant_id > 0` + `recipient_user_id > 0` + `user_id > 0` |
+| 17 | 被拦渠道数非负 | `ck_notification_suppressed_non_negative` ↔ `requireSuppressedCount` |
+| 18 | 收件人非空只在领域层 | `V2002` 的**单侧守卫登记** + 去重 + 非正数 |
+
+#### ★★ 用例 6：`V2000` 那条「渠道非空」对空数组**完全不生效**
+
+```sql
+-- V2000（原写法）
+CHECK (array_length(channels, 1) >= 1)
+```
+
+PostgreSQL 的 `array_length` 对**空数组**返回的是 **`NULL`**（不是 `0`），而
+**`CHECK` 只在表达式为 `FALSE` 时才判违反** —— `NULL` 是「未知」，**视为通过**。
+于是空渠道数组插得进去：「启用了但一个渠道都没有」的工作流能建出来，
+通知**静默地发不出去**（没有任何一条投递行，也没有任何报错）。
+
+`V2001` 换成 `cardinality(channels) >= 1`（对空数组返回 `0`）。用例 6 因此：
+
+1. 断言该约束名在全部迁移里**有两次**带 `CHECK` 的定义；
+2. 断言**第一次**（`V2000`）用的是 `array_length`；
+3. 断言**最后一次**（`V2001`）用 `cardinality(channels) >= 1` 且**不含** `array_length`；
+4. 走领域层：空渠道列表被拒、单渠道被接受。
+
+> ⚠️ 另一条 `channels <@ ARRAY['EMAIL',...]` **也拦不住空数组** ——
+> **空集是任何集合的子集**，它对 `ARRAY[]` 恒为 `TRUE`。用例 6 把这句话写成了断言。
+>
+> ⚠️ 同类陷阱：**任何用聚合函数结果做 `CHECK` 的写法都要先问「它对空输入返回什么」**——
+> 聚合函数对空输入返回 `NULL` 是常态，而 `CHECK` 把 `NULL` 当通过。
+
+#### ★ 用例 4：两条「单维度」约束合起来是**双条件**
+
+```sql
+CHECK (status <> 'DELIVERED' OR delivered_at IS NOT NULL)   -- 已送达 ⟹ 有时刻
+CHECK (status =  'DELIVERED' OR delivered_at IS NULL)       -- 非送达 ⟹ 无时刻
+```
+
+两者互为逆否，合起来等价于「`delivered_at` 有值 **当且仅当** `status = 'DELIVERED'`」。
+**少任何一条**都会让「已送达却没时刻」（界面上显示送达、审计里查不到时间）或
+「待投递却有时刻」（定时任务会把它当成已发）写进去。
+
+用例 4 的做法：解析成 `ShapeRule(negated, status, condition)` → 断言 `delivered_at`
+恰好有两条、且方向相反（`<>` 与 `=` 各一）→ 穷举 `4 状态 × 2 时刻`，断言
+`库层放行 == (hasDeliveredAt == (status == DELIVERED))` → 再走**真实状态机**
+（`claim` / `succeed` / `fail`）把投递驱到四个状态，断言产出的行落在放行集合里。
+
+> ⚠️ 这是**「单维度约束」拼出来的跨维度不变式**：每条约束单独看都只谈一个状态，
+> 没有任何一条能单独保证双条件。**只测其中一条 = 测不出另一半。**
+
+#### ★ 用例 8：三条正则必须与 `CodePatterns` **逐字相同**
+
+`CodePatterns` 的 javadoc 声称「库层的两条 `CHECK` 用的是**逐字相同**的正则」。
+只有 `isEqualTo("^" + CodePatterns.DOTTED + "$")` 能证明这句话：
+
+```java
+assertThat(regexLiteral("ck_notification_template_code_format"))
+        .isEqualTo("^" + CodePatterns.DOTTED + "$");
+assertThat(regexLiteral("ck_notification_preference_category_format"))
+        .isEqualTo("^" + CodePatterns.SEGMENT + "$");
+```
+
+`contains(SEGMENT)` **证明不了**：把点分正则的 `(\.段)+$` 改成 `(\.段)*$`（允许单段），
+`contains` 仍然绿，而那正好是「模板码 `task` 能建、事件码 `task` 建不了」的漂移。
+15 个探针（`task.assigned` / `task` / `Task.assigned` / `task..assigned` / `1task.assigned` / 空串 …）
+逐条断言「领域层接受 == 库层正则接受」。
+
+#### ★ 用例 9：库层 `?|` 大小写敏感、领域层归一 —— **刻意不对称**
+
+库层清单写的是驼峰 `'apiKey'`，领域层 `FORBIDDEN_KEYS` 是小写集合。用例 9 因此分两段：
+
+- **归一后相等**：`libraryKeys.toLowerCase() == FORBIDDEN_KEYS`；
+- **原始清单断言**：含 `apiKey`、**不含** `apikey` —— 说明库层那条 `?|`（大小写敏感）
+  只拦驼峰那一种写法，`{"APIKEY": ...}` 库层放行、**领域层拒绝** ⇒ **400 而不是 500**，方向安全。
+
+> 只写第一段会漏掉「库层到底能拦哪些写法」；只写第二段会漏掉「两边清单是否同源」。
+
+#### ★ 用例 13：Flyway 占位符是**只在真跑 Flyway 时**才炸的硬约束
+
+`V2000` 的正文约束写成 `CHECK (body !~ '\$\{')` 而不是字面量 `'\${'` ——
+后者会被 **Flyway 当成自己的占位符**，解析阶段直接失败
+（`No value provided for placeholder`），**应用起不来**；而 `psql` 手工执行 DDL
+永远发现不了这个错误。用例 13 因此对**三个迁移文件**逐个断言不含「美元符紧跟左花括号」。
+
+#### ⚠️ 四处「库层管不了」或**刻意单侧** —— 如实登记，不编假守卫
+
+| 事 | 为什么库层管不了 | 落点 |
+|---|---|---|
+| 渠道数组**元素去重** | PG 不许在 `CHECK` 里写子查询 | 领域层 `NotificationWorkflow`（用例 7 是**单侧**，并反向断言「库层若开始去重就改双向」） |
+| 工作流**收件人非空** | 加 `CHECK` 会让**既有部署**的迁移失败，或静默停用已交付的能力 | `V2002` **只在注释里登记**「为什么不能加」（用例 18 断言约束名不存在 + 迁移里有登记） |
+| Provider 不得配 `IN_APP`、`WEBHOOK` 必须 https | 库层 `channel` 是**四渠道通用枚举**（同一个枚举服务三张表） | 领域层更严 = **400**（用例 12 显式断言这个方向） |
+| jsonb 的「存在键」运算**大小写敏感** | 库层没法表达「归一后比较」 | 领域层归一 = 更严（用例 9 第二段） |
+
+#### 变异验证：19 次，19 红
+
+| # | 变异 | 红 |
+|---|---|---|
+| 1 | `V2001` 的 `cardinality` 改回 `array_length` | 1 |
+| 2 | `V2000` 非终态改成**允许**投递时刻（双条件断一条） | 1 |
+| 3 | `V2000` 投递渠道清单少 `WEBHOOK` | 1 |
+| 4 | `V2000` 工作流渠道数组少 `SMS` | 1 |
+| 5 | `V2000` 模板码正则 `+$` → `*$`（允许单段） | 1 |
+| 6 | `V2000` 分类正则去掉 `$` 锚点 | 1 |
+| 7 | `V2000` 凭据禁词清单少 `token` | 1 |
+| 8 | `V2000` `credential_ref` 列宽 256→128 | 1 |
+| 9 | `V2000` `jsonb_typeof(config)` `'object'`→`'array'` | 1 |
+| 10 | `V2000` 正文占位符 `!~` → `~`（**语义反转**） | 1 |
+| 11 | `V2000` 通知正文上限 4000→2000 | 1 |
+| 12 | `V2000` `FAILED` 只要求试过 1 次 | 1 |
+| 13 | `V2002` 补上「收件人非空」（把单侧守卫改成双侧） | 1 |
+| 14 | `ProviderConfig.FORBIDDEN_KEYS` 少 `token` | 1 |
+| 15 | `CREDENTIAL_REF_MAX_LENGTH` 256→128 | 1 |
+| 16 | `NotificationChannel.requiresProvider` 取反（`IN_APP` 也要 Provider） | 2 |
+| 17 | `NotificationDelivery.claim` 不递增 `attemptCount` | 2 |
+| 18 | `Notification.requireSuppressedCount` 放过负数 | 1 |
+| 19 | `NotificationDelivery.succeed` 不写 `deliveredAt` | 1 |
+
+> 迁移变异必须**字节级还原**（读原字节 → 改 → 跑 → 写回原字节 → 断言字节一致），
+> 否则 Flyway 报 `checksum mismatch`。每轮结束用 `git diff --stat -- src/main` 核验为空。
+
+#### ⚠️ 首轮 17/19：两条「未生效」是**脚本**问题，不是测试问题
+
+变异 3 与 5 用 `\n` 拼多行源码，而迁移文件是 **CRLF** ⇒ `replace` **命中 0 次**，
+脚本按「变异未生效」退出，而不是当成绿。补成 `\r\n` 后各 1 红。
+
+> **判据：变异脚本必须把「未生效」与「全绿」分开报。** 否则一次拼错的行尾会让整轮结论
+> 看起来是「这两条规则测不到」，从而去改本来没问题的测试。
+>
+> ⚠️ 顺带纠正一个常见误读：`git` 说「`LF` will be replaced by `CRLF` the next time Git
+> touches it」**不代表工作区现在是 `LF`** —— 它说的是「下次 Git 碰它时会换」。
+> 判据用 `b'\r\n' in bytes` 实测，别拿 warning 当事实。
+
+#### 解析陷阱（与 M05 / M10 / M13 / M14 同一族）
+
+| 陷阱 | 本模块的落点 | 解法 |
+|---|---|---|
+| **同一约束定义多次** | `ck_notification_workflow_channels_not_empty`（`V2000` 建、`V2001` `DROP` 后重建） | 按版本顺序扫全部迁移，取**最后一次** |
+| **块必须在语句边界截断** | 只截到下一个 `CONSTRAINT` 会把 `COMMENT ON TABLE … '通知工作流：事件 → 模板 → 渠道列表…'` 与后续建表的 `DEFAULT '{}'` 吞进来 | `;` 与下一个 `CONSTRAINT` **取近者** |
+| `DROP` / `COMMENT ON` 干扰 | `DROP CONSTRAINT`、`COMMENT ON CONSTRAINT` | 两个 lookbehind：`(?<!ON\s)` / `(?<!DROP\s)` |
+| 正则无 `$` 时用 `matches()` | `SHAPE_RULE` 是**包含匹配** | 用 `find()`（PG `~` 也是包含匹配，两边一致） |
+| 形状正则**不能**带 `$` 锚点 | 同一块里两条 `status <> … OR …` 规则时，`$` 只匹配到**后一条** | `status\s*(<>\|=)\s*'([A-Z]+)'\s+OR\s+([^)]+)`，不加尾部锚点 |
+| 迁移文件是 **CRLF** | 变异脚本拼多行源码命中 0 次 | 用 `\r\n`；判据 `b'\r\n' in bytes` |
+
+> ⚠️ 第一条陷阱**第一次跑就踩到了**：断言「渠道清单与枚举一致」时报了 **6 个值**
+> （四个渠道 + 一段中文注释 + `{}`），而那不是「库层清单写错了」，是**解析器切错了块**。
+> **解析器出错时，症状长得像被测对象出错** —— 先确认解析出来的东西对不对，再判断断言。
+
+#### 验证
+
+- `NotificationEnumConsistencyTest`：**18 条 / 0 失败**。
+- `Nexora_Notification` 全量单测：**319 条 / 0 失败**；23 份 XML / **319 个 `testcase` 元素**
+  （与 console 的 `Tests run` 一致）。
+- 19 次变异全部定向还原，`git diff --stat -- src/main` 为空（含三个迁移文件的字节级还原）。
+- 未跑集成组（本轮改动只有单元测试）。
+
 ---
 
 ## 七、前端测试（用例 181–205）

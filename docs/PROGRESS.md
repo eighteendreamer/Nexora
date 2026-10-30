@@ -8071,6 +8071,97 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百三十九、M20 通知枚举守卫：`V2000` 的「渠道非空」对空数组**完全不生效**（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_Notification/src/test/java/com/nexora/notification/domain/model/NotificationEnumConsistencyTest.java`（**18 项**）。
+- `docs/modules/Nexora_Notification/09-test-plan.md` 新增 §6.1（18 项对照表 + `V2001` 复盘 + 双条件穷举 + 四处单侧登记 + 变异表 + 解析陷阱）。
+- 本模块 **34 条唯一命名 `CHECK`** 逐条被引用（`grep` 反向核过，没有漏网）。
+
+#### 最值钱：`array_length` 对空数组返回 `NULL`，而 `CHECK` 把 `NULL` 当通过
+
+`V2000` 写的是 `CHECK (array_length(channels, 1) >= 1)`。PostgreSQL 的 `array_length`
+对**空数组**返回 **`NULL`**（不是 `0`），而 **`CHECK` 只在表达式为 `FALSE` 时才判违反** ——
+`NULL` 是「未知」，**视为通过**。于是「启用了但一个渠道都没有」的工作流能建出来，
+通知**静默地发不出去**：没有投递行、没有报错、也没有任何告警。
+
+`V2001` 换成 `cardinality(channels) >= 1`（对空数组返回 `0`）。用例 6 因此断言
+该约束名在迁移里**有两次定义**、**第一次**用 `array_length`、**最后一次**用 `cardinality`
+且**不含** `array_length` —— 只取一次定义会拿到没修好的那一版。
+
+> ⚠️ 另一条 `channels <@ ARRAY['EMAIL',...]` **也拦不住空数组**：空集是任何集合的子集。
+> 判据：**任何用聚合函数结果做 `CHECK` 的写法，都要先问「它对空输入返回什么」**。
+
+#### 第二值钱：双条件由两条**逆否**约束拼出来
+
+`status <> 'DELIVERED' OR delivered_at IS NOT NULL` 与 `status = 'DELIVERED' OR delivered_at IS NULL`
+合起来才是「有值 ⟺ 已送达」。少任何一条都能写进「已送达却没时刻」或「待投递却有时刻」。
+用例 4 穷举 `4 状态 × 2 时刻`，断言 `库层放行 == (hasDeliveredAt == (status == DELIVERED))`，
+再走**真实状态机**（`claim`/`succeed`/`fail`）验证产出行落在放行集合里。
+**每条约束单独看只谈一个状态，没有一条能单独保证双条件** —— 只测其中一条等于没测。
+
+#### 第三：三条正则必须与 `CodePatterns` **逐字相同**（`contains` 证明不了）
+
+`CodePatterns` 的 javadoc 声称库层用的是「逐字相同」的正则，因此断言写成
+`isEqualTo("^" + CodePatterns.DOTTED + "$")`。用 `contains(SEGMENT)` 的话，把点分正则的
+`(\.段)+$` 改成 `(\.段)*$`（允许单段）**仍然绿** —— 而那正是「模板码 `task` 能建、
+事件码 `task` 建不了」的漂移。15 个探针逐条断言「领域层接受 == 库层正则接受」。
+
+#### 四处「库层管不了」或**刻意单侧**（如实登记）
+
+| 事 | 为什么库层管不了 | 落点 |
+|---|---|---|
+| 渠道数组**元素去重** | PG 不许在 `CHECK` 里写子查询 | 领域层去重；用例 7 是**单侧**，并反向断言「库层若开始去重就改双向」 |
+| 工作流**收件人非空** | 加 `CHECK` 会让**既有部署**迁移失败，或静默停用已交付能力 | `V2002` **只在注释里登记**；用例 18 断言约束名不存在 + 迁移里有登记 |
+| Provider 不得配 `IN_APP`、`WEBHOOK` 必须 https | 库层 `channel` 是**四渠道通用枚举**（同一枚举服务三张表） | 领域层更严 = **400**（用例 12 显式钉住方向） |
+| jsonb「存在键」运算**大小写敏感** | 库层没法表达「归一后比较」 | 领域层归一 = 更严（用例 9 第二段） |
+
+#### 验证
+
+- `NotificationEnumConsistencyTest`：**18 条 / 0 失败**。
+- `Nexora_Notification` 全量单测：**319 条 / 0 失败**；23 份 XML / **319 个 `testcase` 元素**（与 console 一致）。
+- 变异 **19 次，19 红**（`V2001` 改回 `array_length`、双条件断一条、渠道/禁词清单各少一个、
+  三条正则各改坏一处、`jsonb` 形状改 `array`、`!~` 改 `~`、4000→2000、`FAILED` 只要求试过 1 次、
+  `V2002` 补上非空、`FORBIDDEN_KEYS` 少 `token`、长度 256→128、`requiresProvider` 取反、
+  `claim` 不递增、`requireSuppressedCount` 放过负数、`succeed` 不写时刻）。
+- 首轮 **17/19**：变异 3 与 5 用 `\n` 拼多行源码，而迁移文件是 **CRLF** ⇒ 命中 0 次，
+  脚本按「**变异未生效**」退出。补成 `\r\n` 后各 1 红。
+  **判据：变异脚本必须把「未生效」与「全绿」分开报** —— 否则一次拼错的行尾会让整轮结论
+  看起来是「这两条规则测不到」，从而去改本来没问题的测试。
+  顺带纠正：`git` 的「`LF` will be replaced by `CRLF`」warning **不代表工作区现在是 `LF`**，
+  判据用 `b'\r\n' in bytes` 实测。
+- 变异脚本改为 **python + `cmd /c mvnw.cmd`**：本机 `bash` 指向 WSL，被安全策略拦（`wsl.exe` 在黑名单里），
+  `subprocess` 调 `bash` 直接失败。批量变异仍**后台跑**，结束必查 `git diff --stat -- src/main`。
+- 19 次变异全部定向还原，`src/main` 与三个迁移文件 diff 为空。未跑集成组（改动只有单元测试）。
+
+#### 未做（剩余清单更新）
+
+本轮补完 **M20 Notification**。已做 **13 个**模块的枚举守卫：
+`Server`(52)、`CICD`(47)、`Task`(45)、`TestCase`(44)、`Billing`(40)、`Requirement`(38)、
+**`Notification`(34)**、`Project`(31)、`Log`(28)、`Organization`(15)、`IAM`(15)、`Audit`(15)、`System`(13)。
+
+> ⚠️ **口径更正**：此前把 Notification 记成 35 条，实际是 **34 条唯一命名 `CHECK`** ——
+> 旧数把 `ck_notification_workflow_channels_not_empty`（被 `V2001` `DROP` 后重建）算了两次。
+> 数 `CHECK` 时要去重，否则「多一条」会让人以为有守卫没写。
+
+**未补 9 个（合计 160 条命名 `CHECK`）**：
+
+| 模块 | 编号 | 命名 CHECK |
+|---|---|---|
+| `Nexora_Monitor` | M12 | 34 |
+| `Nexora_Database` | M17 | 27 |
+| `Nexora_Deployment` | M15 | 22 |
+| `Nexora_AI` | M22 | 18 |
+| `Nexora_Resource` | M11 | 14 |
+| `Nexora_Storage` | M19 | 13 |
+| `Nexora_Report` | M18 | 12 |
+| `Nexora_Artifact` | M16 | 12 |
+| `Nexora_Tenant` | M01 | 8 |
+
+下一站建议 **M12 Monitor（34 条）** 或 **M17 Database（27 条）**；
+`Nexora_Tenant`(8) / `Nexora_Artifact`(12) / `Nexora_Report`(12) 风险最低，可放最后。
+
 ### 一百三十八、M14 CI/CD 枚举守卫：五态矩阵穷举 + 两处假绿暴露的探针缺口（2026-10-30）
 
 #### 改动
@@ -8241,7 +8332,7 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
 - 全部变异已定向还原，`src/main` 的 `git diff --stat` 为空（含 `Nexora_Core` 与两个迁移文件的字节级还原）。
 - 未跑集成组（改动只有单元测试）。
 
-#### 未做（**本段是剩余清单的最新口径，以此为准**）
+#### 未做（**⚠️ 本段清单已被第一百三十九轮取代，见那一节的表**）
 
 本轮补完 **M10 Server**。**用「实际有没有守卫测试」重新核了一遍**（此前几轮的清单是按
 `CHECK` 数量排的，没核「这个模块是不是已经有守卫」）：
