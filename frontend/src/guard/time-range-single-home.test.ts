@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -92,6 +92,59 @@ describe("TD-14：时间范围选择器只有一个家", () => {
     expect(
       offenders,
       `这五个函数的家是 @/components/time-range/time-range.ts —— 不要在模块里再定义一份（TD-14）`,
+    ).toEqual([]);
+  });
+
+  /**
+   * ⚠️ **组件本身也要同源**（用例 799）。
+   *
+   * 上面三条只钉住「五个纯函数」—— 一个**复制粘贴的 `TimeRangePicker` 组件**
+   * （同样的 JSX、自己再实现一遍校验）能全部通过：它不定义那五个函数，
+   * 只是从共享层 import 几个工具函数。
+   * ⇒ 这里补两条：两侧都从共享层 import 组件 + 全仓只有共享层定义它。
+   */
+  it("⚠️ audit 与 log 两侧都从共享层 import TimeRangePicker（不是各写一份）", () => {
+    const SRC_DIR = join(process.cwd(), "src");
+    const consumers = [
+      join("modules", "audit", "components", "AuditFilterBar.tsx"),
+      join("modules", "log", "pages", "SearchPage.tsx"),
+    ];
+
+    for (const relative of consumers) {
+      const file = join(SRC_DIR, relative);
+      // ⚠️ 非空守卫：路径写错会让下面的断言**恒为真**
+      expect(existsSync(file), `${relative} 应存在（路径写错会假绿）`).toBe(true);
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `${relative} 应从 @/components/time-range/time-range-picker 引入 TimeRangePicker`,
+      ).toMatch(
+        /import\s*\{[^}]*\bTimeRangePicker\b[^}]*\}\s*from\s*"@\/components\/time-range\/time-range-picker"/,
+      );
+    }
+  });
+
+  it("⚠️ 除共享层外，没有第二处定义 TimeRangePicker 组件", () => {
+    const SRC_DIR = join(process.cwd(), "src");
+    const files = sourceFiles(SRC_DIR);
+    expect(files.length, "扫描范围不应为空（路径写错会假绿）").toBeGreaterThan(100);
+
+    const offenders: string[] = [];
+    for (const file of files) {
+      const relative = file.slice(SRC_DIR.length + 1).replaceAll("\\", "/");
+      if (relative.startsWith(`${SHARED_DIR.replaceAll("\\", "/")}/`)) {
+        continue; // 共享层 = 家
+      }
+      const content = readFileSync(file, "utf8");
+      // 定义形态：`function TimeRangePicker`（含 `export` / `async`）
+      if (/(?:^|\n)\s*(?:export\s+)?(?:async\s+)?function\s+TimeRangePicker\b/.test(content)) {
+        offenders.push(relative);
+      }
+    }
+
+    expect(
+      offenders,
+      "TimeRangePicker 的家是 @/components/time-range/time-range-picker.tsx —— 不要在模块里复制一份（TD-14 / 用例 799）",
     ).toEqual([]);
   });
 });

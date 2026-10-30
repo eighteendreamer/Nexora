@@ -447,8 +447,8 @@ M12 的重心是「计数器差分 + 时间桶 + 出站探测 + 去抖」。本�
 | 795 | ⚠️ 启用规则时 **M20 工作流提示**常驻（`06` §3.1 第 2 条） | `RulesPage.test.tsx` 断言表单内同时出现 `log.alert.fired` 与 `log.alert.resolved`，且「创建」仍可用（提示不阻断） |
 | 796 | ⚠️ 无 `log:rule:manage`：规则写按钮不渲染 | `RulesPage.test.tsx` 断言仅有 `log:view` 时新建/编辑都不渲染，列表仍可查看；有权限时两者都在 |
 | 797 | ⚠️ `describeLogError`：无映射时**回落后端 message**（设计内行为） | `log-display.test.ts` 用带 `code` 的真实 `Error` 断言回落后端 `message`；有映射时给可操作文案 |
-| 798 | ⚠️ `module.test.ts`：3 项 `navItems`、label **不与其它模块重名**、`order: 140` | |
-| 799 | ⚠️ **TD-14**：共享时间范围选择器在 audit 与 log 两侧都用**同一个组件**（import 断言） | |
+| 798 | ⚠️ `module.test.ts`：3 项 `navItems`、label **不与其它模块重名**、`order: 140` | `log/module.test.ts` 断言 `name/artifact/displayName/order` 与 `application.yml` 逐字一致、`navItems` 恰好 3 项（`/logs`、`/logs/sources`、`/logs/rules`）、label 与其它模块不重名、已登记进 `REGISTERED_MODULES` |
+| 799 | ⚠️ **TD-14**：共享时间范围选择器在 audit 与 log 两侧都用**同一个组件**（import 断言） | `src/guard/time-range-single-home.test.ts`：五个纯函数用 `toBe` 断言 audit 转发的是共享层**同一对象** + 全仓不得再定义；本轮补两条 —— audit/log 两个消费方都从 `@/components/time-range/time-range-picker` import，且**除共享层外没有第二处定义 `TimeRangePicker`**（只钉函数挡不住「复制粘贴整个组件」）。⚠️ 变异：在 log 里复制一份 picker 并改 import → 两条同时红 |
 | 800 | ⚠️ 菜单可见性：无 `log:view` 时不显示「日志」菜单 | `module.test.ts` 钉住三个入口都映射 `log:view`，缺该权限时侧栏一项都不显示 |
 
 ### 7.1 ⚠️ 页面用例必须**从侧栏进入**（e2e 纪律）

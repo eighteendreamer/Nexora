@@ -8009,6 +8009,26 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百二十、TD-14 守卫补「组件同源」（2026-10-30）
+
+#### 改动
+
+- `src/guard/time-range-single-home.test.ts` 原有三条只钉住**五个纯函数**（audit 转发同一对象 + 全仓不得再定义）—— 一个**复制粘贴的 `TimeRangePicker` 组件**能全部通过：它不定义那五个函数，只是 import 几个工具函数。补两条：
+  - audit（`AuditFilterBar.tsx`）与 log（`SearchPage.tsx`）两个消费方都从 `@/components/time-range/time-range-picker` import（带 `existsSync` 非空守卫，防路径写错恒真）；
+  - 除共享层外，全仓不得出现 `function TimeRangePicker` 定义。
+- 更新 M13 测试计划用例 798/799（798 的实现早已存在，只是落点列空着）。
+
+#### 验证
+
+- 聚焦守卫：**5 项通过**。
+- 变异验证：在 `modules/log/components/` 复制一份 picker 并把 `SearchPage` 的 import 改过去 → 新增两条**同时红**；恢复（还原 import + 删除临时文件/目录）后 `git diff` 只剩守卫文件本身。
+- 全量前端：**104 个文件 / 825 项通过**；`typecheck`、`format:check` 通过；`lint` 0 错误 + 3 条既有 Fast Refresh 警告。
+- 未启动 Vite、浏览器/CDP、后端服务或容器。
+
+#### 未做
+
+- M13 前端用例已全部有落点；`514` 属 M12 且待产品口径（轮询间隔），仍未实现。
+
 ### 一百一十九、M13 规则页告警状态三联（2026-10-30）
 
 #### 改动
