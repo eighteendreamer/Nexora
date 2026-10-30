@@ -448,7 +448,7 @@ $ command -v netstat → /usr/bin/netstat
 | 510 | ⚠️ **`describeMonitorError` 回落后端 message**（无映射时） | |
 | 511 | 空列表的渲染 | |
 | 512 | ⚠️ **菜单可见性**：无 `monitor:view` 时不显示「监控」菜单 | |
-| 513 | 探测详情页的可用率（`probe_result` 聚合） | |
+| 513 | 探测详情页的可用率（`probe_result` 聚合） | `ProbeDetailPage.test.tsx` 用当前页 20 条/总量 40 条验证 7/20 = 35% 且显示「当前页」口径；空记录不显示 0% |
 | 514 | ⚠️ **轮询间隔可配**（`VITE_MONITOR_POLL_MS`，与 M20 同一手法） | |
 | 515 | ⚠️ **`Container` 页已注册且<u>有侧栏入口</u>**（2026-10-12 改写：原措辞是 D5 未定时「不出现在路由里」——D5 已落地，本条的意图转为「**页面怎么被进入**」） | `module.test.ts` 用「恰好 5 项」钉住 |
 

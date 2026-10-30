@@ -8009,6 +8009,27 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百零五、M12 探测详情可用率页面回归（2026-10-30）
+
+#### 改动
+
+- 新增 `frontend/src/modules/monitor/pages/ProbeDetailPage.test.tsx`，覆盖用当前页 20 条记录中的 7 条成功计算为 35%，同时验证页面明确标注「当前页」口径；接口总量设为 40，防止误把当前页比例描述为全量比例。
+- 覆盖无记录时显示空态且不显示 `0%`；更新 M12 测试计划用例 513。生产页面行为未修改。
+
+#### 验证
+
+- 聚焦页面测试：**1 个文件 / 2 项通过**。
+- 前端完整测试：**98 个文件 / 775 项通过**；进程有两条 jsdom navigation 提示，退出码为 0。
+- `npm --prefix frontend run typecheck`、`format:check`：通过。
+- `npm --prefix frontend run lint`：0 错误，3 条既有 Fast Refresh 警告（`badge.tsx`、`button.tsx`、`tabs.tsx`）。
+- `npm --prefix frontend run build`：TypeScript 与 Vite 生产构建通过；既有主 chunk 大于 500 kB 的警告未处理。
+- `git diff --check`：通过。
+- 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
+
+#### 未做
+
+- M12 其余未覆盖页面与探测结果展示测试仍需逐项对照 09-test-plan；本轮只完成探测详情可用率。
+
 ### 一百零四、M12 指标曲线空数据空态回归（2026-10-30）
 
 #### 改动
