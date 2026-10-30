@@ -1,15 +1,16 @@
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MetricPoint } from "../types";
 
 const mocks = vi.hoisted(() => ({
+  init: vi.fn(),
   setOption: vi.fn(),
   dispose: vi.fn(),
 }));
 
 vi.mock("echarts/core", () => ({
-  init: vi.fn(() => ({ setOption: mocks.setOption, dispose: mocks.dispose })),
+  init: mocks.init,
   use: vi.fn(),
 }));
 vi.mock("echarts/charts", () => ({ LineChart: {} }));
@@ -34,8 +35,20 @@ import { MetricSeriesChart } from "./MetricSeriesChart";
 
 describe("MetricSeriesChart", () => {
   beforeEach(() => {
+    mocks.init.mockClear();
+    mocks.init.mockImplementation(() => ({ setOption: mocks.setOption, dispose: mocks.dispose }));
     mocks.setOption.mockClear();
     mocks.dispose.mockClear();
+  });
+
+  it("points 为空时显示空态且不初始化 ECharts", () => {
+    render(<MetricSeriesChart points={[]} unit="%" />);
+
+    expect(
+      screen.getByText("该时间范围内没有数据 —— 心跳可能还没跑，或服务器不可达"),
+    ).toBeInTheDocument();
+    expect(mocks.init).not.toHaveBeenCalled();
+    expect(mocks.setOption).not.toHaveBeenCalled();
   });
 
   it("将 avg 的 null 原样交给 ECharts 作为断点，不补 0 或跨点连线", () => {

@@ -8009,6 +8009,27 @@ ProjectBrief target = candidates.stream()
 - `git diff --check`：通过。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 
+### 一百零四、M12 指标曲线空数据空态回归（2026-10-30）
+
+#### 改动
+
+- 在现有 `frontend/src/modules/monitor/components/MetricSeriesChart.test.tsx` 新增空序列回归：`points = []` 时显示完整空态文案，且不初始化 ECharts、不调用 `setOption`。
+- 更新 M12 测试计划用例 499；生产组件行为未修改。
+
+#### 验证
+
+- 聚焦组件测试：**1 个文件 / 2 项通过**。
+- 前端完整测试：**97 个文件 / 773 项通过**；进程有两条 jsdom navigation 提示，退出码为 0。
+- `npm --prefix frontend run typecheck`、`format:check`：通过。
+- `npm --prefix frontend run lint`：0 错误，3 条既有 Fast Refresh 警告（`badge.tsx`、`button.tsx`、`tabs.tsx`）。
+- `npm --prefix frontend run build`：TypeScript 与 Vite 生产构建通过；既有主 chunk 大于 500 kB 的警告未处理。
+- `git diff --check`：通过。
+- 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
+
+#### 未做
+
+- M12 其余未覆盖页面与探测结果展示测试仍需逐项对照 09-test-plan；本轮只完成曲线空列表空态。
+
 ### 一百零三、M12 总览页空值呈现回归（2026-10-30）
 
 #### 改动
