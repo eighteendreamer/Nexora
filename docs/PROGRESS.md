@@ -8071,6 +8071,120 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百三十六、M13 日志枚举守卫：三条「形状」约束的漂移不报错（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_Log/src/test/.../domain/model/LogEnumConsistencyTest.java`（**15 项**，编号 G1–G15）。
+- `docs/modules/Nexora_Log/09-test-plan.md` 新增 §6.1（G1–G15 + 变异表 + 前缀重叠坑 + 两处「不编假守卫」+ 三处观察）。
+
+#### 为什么这组值得写
+
+V1300 有**三条「形状」约束**，漂移的后果**不是报错**：
+`ck_log_source_shape` 漂了表现为「采回来的东西不对」，`ck_log_rule_shape` 漂了表现为
+「规则永远不响」或「每轮都命中」。没有异常、没有日志、没有状态码。
+
+最值钱的一条（G5）：把 `ck_log_source_shape` 解析成「每个 kind 恰好一个非空列」，
+再穷举 `3 kind × 8 个子集 = 24 组合`，与 `LogSource.requireShape` 逐一比对。
+「两个都填」与「都不填」是最危险的两类，且它们**都不报错**。
+
+G11 换了个口径：不比「原始入参」，而比**领域层决定写入的值**——
+因为 `requirePatternShape` 会把空白 pattern 归一成 `null`，拿原始入参比会得到假红。
+
+#### ★ 本轮新踩到的解析坑：约束名**前缀重叠**
+
+`ck_log_alert_state` 是 `ck_log_alert_state_shape` 的**前缀**。原先的
+`sql.lastIndexOf("CONSTRAINT " + name)` 会取到**后者**，于是守卫对着「形状约束」去找
+`IN (...)`，报出「解析器需要更新」——一个**指向错误方向**的失败（看起来像解析器坏了，
+实际是取错了约束）。修法：约束名按**词边界**匹配（`CONSTRAINT\s+<name>\b`）再取最后一次。
+
+> 这与 M05 的「同名约束定义两次」是**两个不同的坑**：那个靠「取最后一次」解决，
+> 这个靠「词边界」解决。凡是 `_shape` / `_format` / `_length` 后缀族都要防后者。
+
+#### 验证
+
+- 变异 14 次，**14 红**：`requireShape` 的 DOCKER 分支放宽、单元名/容器名长度收窄、
+  日志路径不再扫控制字符、采集间隔下限 30→15、`markSuccess` 不清 `lastFailureKind`、
+  `VOLUME` 允许带 pattern、阈值上限减半、渠道不再拒绝重复、`resolve` 不记 `resolvedAt`、
+  `enterFiring` 不清 `resolvedAt`、`ConditionKind` 多加 `INFO`、
+  **迁移** `V1300` 删 `'CRITICAL'`、**迁移** `V1300` 间隔下限改 60。
+- 两条变异各红 2 条（`resolve` → G14+G15；`ConditionKind` → G2+G11），其余 13 条保持绿。
+- `Nexora_Log` **73 条** / 0 失败（58 + 新增 15）。
+- 全部变异已定向还原，`src/main` 的 `git diff --stat` 为空（含两个迁移文件的字节级还原）。
+- 未跑集成组（改动只有单元测试）。
+
+#### 如实登记（未改代码）
+
+- **不编假守卫**：`channels` 元素不重复（库层管不了，领域构造器是唯一防线，G13 已覆盖）；
+  `last_failure_kind` 取值集合（库层只有 `varchar(32)`，**没有可比对象**，不写「自己跟自己比」的空转用例）。
+- **三处观察**：`SourceCursor` 构造器不校验双向失败形状（调用方要么走 `markSuccess`/`markFailure`，
+  要么走 `restore` 只读已满足约束的行）；`markFailure(null, …)` 会写出矛盾组合（5 个调用点全传
+  `LogFailureKind.name()`，加 `requireNonNull` 属推测性防御）；`LogPath` 用 `String.length()`
+  （UTF-16 单元）而库层 `length()` 数**字符**，含 emoji 时领域层**更严**（400 而非 500），方向安全。
+
+#### 未做（**本段是剩余清单的最新口径，以此为准**）
+
+本轮（一百三十五 / 一百三十六）补完 **M06 Project** 与 **M13 Log**，
+连同此前已完成的 M02 / M03 / M04 / M05 / M15，共 **7 个模块**已有枚举守卫。
+
+按「库层 `CHECK` 数量」降序，仍有 **15 个模块**未补：
+`Nexora_Server`(57)、`Nexora_CICD`(47)、`Nexora_Task`(45)、`Nexora_TestCase`(44，**已有守卫**)、
+`Nexora_Requirement`(39，**已有守卫**)、`Nexora_Notification`(37)、`Nexora_Monitor`(34)、
+`Nexora_Database`(27)、`Nexora_Deployment`(22)、`Nexora_AI`(18)、`Nexora_Storage`(14)、
+`Nexora_Resource`(14)、`Nexora_Report`(12)、`Nexora_Artifact`(12)、`Nexora_Tenant`(8)。
+
+扣除两个「已有守卫」，**实际待补 13 个**。纯枚举列（`Nexora_Tenant` / `Nexora_Artifact` /
+`Nexora_Storage`）风险最低，可放最后；`Nexora_Server` / `Nexora_CICD` 的 `CHECK` 最多且
+大概率含「命令构造 / 注入面」类正则，价值最高。
+
+### 一百三十五、M06 项目枚举守卫：`~` 是包含匹配，`matches()` 是整串匹配（2026-10-30）
+
+#### 改动
+
+- 新增 `Nexora_Project/src/test/.../domain/model/ProjectEnumConsistencyTest.java`（**16 项**）。
+- `docs/modules/Nexora_Project/09-test-plan.md` 新增 §2.7（用例 82–97 + 变异表 + 两个判据坑）。
+
+#### 覆盖的六条「同一规则两处表达」
+
+项目编码 / 标签编码（与项目编码**大小写相反**）/ 标签颜色 / 文档链接协议白名单 /
+三条「状态 ⇔ 时间戳」双向条件（归档、迭代关闭、里程碑完成、成员离开）/
+成员离开原因的**豁免式**约束（`ACTIVE` 时豁免 `left_reason`）。
+
+两条额外的结构性断言：
+- `ProjectRole` 的**等级两两不同**——新增一个与既有角色同级的角色，
+  「至少负责人」会把它一起放行（越权）且不报错；
+- `CycleStatus` 的**终态集合**必须等于 `ck_project_cycle_closed_consistency` 放行的状态，
+  否则「关闭」与「终态」是两件事。
+
+#### ★ 本轮新踩到的判据坑
+
+`ck_project_doc_link_url_scheme` 写的是 `~* '^https?://'`，**没有结尾 `$`**。
+PostgreSQL 的 `~` 是**包含匹配**（search），对应 Java 的 `find()`；用 `matches()`
+会把 `http://example.com/a` 判成「库层拒绝」，**结论正好相反**。
+其余约束的正则都自带 `^...$`，两种调用等价——所以这个坑只在「前缀白名单」这类正则上暴露。
+
+第二个坑：**探针等价必须先扣掉归一**。`ProjectCode` / `LabelColor` 构造时归一
+（去空白 + 转大写），库层看到的是归一后的值。把 `"nex"` 放进探针列表会得到假红。
+归一本身用另一条断言单独钉住。
+
+#### 验证
+
+- 变异 16 次，**16 红**（14 处领域层 + 2 处迁移）：
+  四条正则/白名单各一处、`readOnly()` 与 `terminal()` 指错状态、两处双向条件取反、
+  `ProjectRole` 等级撞车、里程碑 `reopen` 改成拒绝、`ViewLayout` 多加 `GANTT`、
+  离开原因校验反向、`DepartmentRef` 不再拒绝空白路径、排序校验方向取反、
+  **迁移** `V602` 删 `'TABLE'`、**迁移** `V600` 删 `'DISABLED'`。
+- 三处变异各红 2 条（`readOnly` / `terminal` / 离开原因），其余 14 条保持绿。
+- `Nexora_Project` **173 条** / 0 失败（157 + 新增 16）。
+- 全部变异已定向还原，`src/main` 的 `git diff --stat` 为空（含两个迁移文件的字节级还原）。
+- 未跑集成组（改动只有单元测试）。
+
+#### 如实登记（未改代码）
+
+标签表的 `sort_order >= 0` **只有领域层校验**（库层无对应 `CONSTRAINT`），
+方向安全（400 而不是 500）；用例显式断言「迁移里确实没有这条约束」，
+以免将来有人误以为它是双向的。
+
 ### 一百三十四、M05 枚举守卫：脱敏掩码在 Java 与 SQL 里各写一遍（2026-10-30）
 
 #### 改动

@@ -225,6 +225,72 @@
 | 80 | 文档链接 URL 的 scheme 校验 | 只允许 `http` / `https`（`javascript:` / `file:` / `data:` 拒绝） |
 | 81 | `ProjectStatus` 与 `archived` 布尔的一致性 | 两者必须同步（`03-database-design.md` 的 `ck_project_archived_consistency`） |
 
+### 2.7 枚举与库层 `CHECK` 的一致性守卫（用例 82–97，**已实现**）
+
+> **为什么单列一节**：M06 有**六条「同一条业务规则在库层与领域层各写一遍」**——
+> 项目编码 / 标签编码 / 标签颜色 / 文档链接协议 / 三条「状态 ⇔ 时间戳」双向条件 /
+> 成员离开原因的豁免式约束。任一处漂移只有两个方向：
+> **领域层松、库层严 ⇒ 用户拿到 500**；领域层严、库层松 ⇒ 合法输入被 400。
+> 前者是本组要挡的主要风险，而它**只有真实数据库能发现**，单测看不出来。
+
+落点：`src/test/java/com/nexora/project/domain/model/ProjectEnumConsistencyTest.java`（16 项）。
+做法：`getResourceAsStream` 读三个迁移 → 按 `CONSTRAINT <名>` 截块 → 用正则取
+`IN (...)` / `= 'X'` / `~ '正则'` / `BETWEEN` / `LIKE '前缀%'` → 与枚举或值对象比对。
+
+| # | 断言（= 一个测试方法） | 手法 |
+|---|---|---|
+| 82 | `ProjectCode.FORMAT` ≡ `ck_project_code_format` | 探针等价（13 串）+ 归一单独钉住 |
+| 83 | `LabelCode.FORMAT` ≡ `ck_project_label_code_format`，且与项目编码**大小写相反** | 探针等价（15 串）+ 两条正则不相等 |
+| 84 | `LabelColor.FORMAT` ≡ `ck_project_label_color_format` | 探针等价（11 串）+ 归一为大写后仍被库层接受 |
+| 85 | `DocLinkUrl.ALLOWED_SCHEMES` ≡ `ck_project_doc_link_url_scheme`；库层放行 `http://` 而值对象拒绝（**刻意不对称**） | 白名单 4 串 + 黑名单 6 串 + 方向断言 |
+| 86 | `ProjectStatus` ≡ `ck_project_status`（两态）+ `readOnly()` 只对 `ARCHIVED` 为真 | 集合相等 |
+| 87 | `ck_project_archived_consistency` 放行的状态 == `readOnly()` 为真的状态；`archive()` 正向 + 两个反向 | 取 `= 'ARCHIVED'` 反查枚举 + 三条构造 |
+| 88 | `ProjectRole` ≡ `ck_project_member_role`，且**等级两两不同**（全序） | 集合相等 + `atLeast` 双向互推 |
+| 89 | `MemberStatus` ≡ `ck_project_member_status` | 集合相等 |
+| 90 | `CycleStatus` ≡ `ck_project_cycle_status`，且**终态集合 == 关闭一致性放行的状态** | `terminal()` 推导后与 `= 'COMPLETED'` 比对 |
+| 91 | 迭代关闭双向条件 + `COMPLETED` 不可回退 | 三条构造 + `reopen()` 必抛 |
+| 92 | 里程碑 `COMPLETED` **可回退**（与迭代刻意相反），双向条件与 `ck_project_milestone_completed_consistency` 一致 | 同一字面量、相反语义 |
+| 93 | `ViewLayout` ≡ `ck_project_view_layout`（五种） | 集合相等 |
+| 94 | 成员离开双向条件（`INACTIVE` ⇔ `leftAt` 有值）+ `rejoin()` 一起清空 | 正向 + 两个反向 |
+| 95 | 离开原因的**豁免状态** == `ck_project_member_left_reason` 里放行的那个；原因集合 ≡ `MemberLeftReason` | 取 `= 'ACTIVE'` 反查枚举 + 两侧同向验证 |
+| 96 | 部门快照「要么都有、要么都没有」+ 路径必须首尾带斜杠（`/1/5` 会命中 `/1/50/`） | `DepartmentRef.of` 四种组合 + `contains()` |
+| 97 | 排序序号 `>= 0` 与两条 `ck_project_*_sort_order` 同向；标签表的同类校验**只在领域层** | 解析下界 + 三个聚合各一条 |
+
+#### ⚠️ 两个必须记住的判据坑
+
+1. **`~` 是包含匹配，`matches()` 是整串匹配**。其余约束的正则自带 `^...$`，两种调用等价；
+   而 `ck_project_doc_link_url_scheme` 写的是 `~* '^https?://'`（**没有结尾锚点**）——
+   用 `matches()` 会把 `http://example.com/a` 判成「库层拒绝」，得出与事实相反的结论。
+   本测试对该约束改用 `find()`，并在 `assertProbesAgree` 的注释里写明「它只适用于自带锚点的正则」。
+2. **探针等价必须先扣掉「归一」**。`ProjectCode` 与 `LabelColor` 在构造时归一
+   （去空白 + 转大写），库层看到的是归一后的值。把 `"nex"` 放进探针列表会得到**假红**
+   （领域放行、库层拒绝）——那不是漂移，是归一在生效。归一本身用**另一条断言**单独钉住。
+
+#### 变异验证（16 次，全部报红；每次定向还原并核对 `git diff --stat -- src/main` 为空）
+
+| 变异 | 报红的断言 |
+|---|---|
+| `ProjectCode` 长度下界 1→2 | 82 |
+| `LabelCode` 长度上界 63→62 | 83 |
+| `LabelColor` 位数 6→5 | 84 |
+| `DocLinkUrl` 白名单加 `ftp` | 85 |
+| `ProjectStatus.readOnly()` 指向 `ACTIVE` | 86 + 87 |
+| `Project` 归档双向条件取反（`!=` → `==`） | 87 |
+| `ProjectRole.MEMBER(2)` → `MEMBER(3)`（撞 OWNER 等级） | 88 |
+| `CycleStatus.terminal()` 指向 `ACTIVE` | 90 + 92 |
+| `ProjectCycle` 关闭双向条件取反 | 91 |
+| 里程碑 `reopen` 改成拒绝已完成 | 92 |
+| `ViewLayout` 多加 `GANTT` | 93 |
+| 成员离开原因校验改为反向（`== null` → `!= null`） | 94 + 95 |
+| `DepartmentRef.of` 不再拒绝空白路径 | 96 |
+| `ProjectLabel` 排序校验方向取反（`< 0` → `> 0`） | 97 |
+| **迁移** `V602` 移除 `ck_project_view_layout` 的 `'TABLE'` | 93 |
+| **迁移** `V600` 移除 `ck_project_member_left_reason` 的 `'DISABLED'` | 95 |
+
+> **变异独立性证据**：`readOnly()` / `terminal()` / 离开原因三处变异各红 **2 条**
+> （各自的集合用例 + 各自的双向条件或豁免用例），**其余 14 条保持绿**——
+> 说明每条断言盯着自己的那一条规则，没有靠「整体一起红」蒙对。
+
 ---
 
 ## 3. 集成测试

@@ -416,6 +416,79 @@ M12 的重心是「计数器差分 + 时间桶 + 出站探测 + 去抖」。本�
 | 771 | ⚠️ **时间范围选择器只有一个家**（同 746 —— 见 `guard/time-range-single-home.test.ts`） | TD-14 |
 | 772 | ⚠️ **`log.alert.fired` / `log.alert.resolved` 两个事件码**与 `06` §3.2 逐字一致（有订阅方的前提是运维按它配工作流） | |
 
+### 6.1 ⚠️ 枚举与库层 `CHECK` 的一致性守卫（**已实现，G1–G15**）
+
+> **编号说明**：本节用例用 `G` 前缀，避免与 §七 已占用的 773–800 冲突。
+> 落点：`src/test/java/com/nexora/log/domain/model/LogEnumConsistencyTest.java`（15 项）。
+
+**为什么这组值得写**：V1300 有**三条「形状」约束**，漂移的后果**不是报错**——
+`ck_log_source_shape` 漂了表现为「采回来的东西不对」，`ck_log_rule_shape` 漂了表现为
+「规则永远不响」或「每轮都命中」。这类故障没有异常、没有日志、没有状态码，
+只有把库层约束与领域判定逐串比出来才能提前发现。
+
+| # | 断言 | 手法 |
+|---|---|---|
+| G1 | `SourceKind` ≡ `ck_log_source_kind` **且** ≡ `ck_log_cursor_kind` | 两条约束集合相等（游标表冗余存了一份 kind） |
+| G2 | `ConditionKind` ≡ `ck_log_rule_condition_kind` | 集合相等 |
+| G3 | `AlertSeverity` ≡ `ck_log_rule_severity` | 集合相等 |
+| G4 | `LogRuleState` ≡ `ck_log_alert_state`（两态） | 集合相等 |
+| G5 | ⚠️⚠️ `ck_log_source_shape` 与 `LogSource.requireShape` 在 **3×8 组合**上一致 | 解析子句得到「每个 kind 恰好一个非空列」，再穷举 8 个子集 |
+| G6 | `UnitName.PATTERN` ≡ `ck_log_source_unit_charset` | 探针等价（12 串，含 `:` / 空格 / 引号 / 分号 / 换行 / `$(id)`） |
+| G7 | `ContainerName.PATTERN` ≡ `ck_log_source_container_charset` | 探针等价（12 串，含首字符 `-` / `_` / `.`） |
+| G8 | `LogPath` ≡ `ck_log_source_path_shape`（绝对路径 / 无控制字符 / ≤512） | 前缀与上限**从 SQL 解析**；`[[:cntrl:]]` 按标准翻译为 `[\u0000-\u001F\u007F]`；13 串探针 |
+| G9 | `LogSource.MIN/MAX_INTERVAL_SECONDS` ≡ `ck_log_source_interval` 的 `BETWEEN 30 AND 3600` | 解析 `BETWEEN` + 四个边界构造 |
+| G10 | ⚠️ `ck_log_cursor_failure_shape` 双向：`markSuccess` 清空两者 / `markFailure` 同时置位 | 解析两个子句 + 逐阶段断言「产出的组合满足库层」 |
+| G11 | ⚠️⚠️ `ck_log_rule_shape`：**领域层决定写入的值**必须满足库层形状 | 两个子句覆盖 `ConditionKind` 全集；对 `null` / `""` / `"   "` / 正常值逐一比对归一后的值 |
+| G12 | `MIN/MAX_WINDOW_SECONDS`、`MAX_THRESHOLD`、`MAX_SILENCE_MINUTES` ≡ 三条 `BETWEEN` 的上下界 | 解析 + 六次越界构造 |
+| G13 | `ck_log_rule_channels_not_empty` 的 `cardinality` + 领域层拒绝空与**重复** | 重复**没有库层对照**（PG 不允许 CHECK 里写子查询）——本模块唯一「单侧」守卫 |
+| G14 | `ck_log_alert_state_shape` 的子句 ≡ `LogRuleState`，且 `FIRING`/`RESOLVED`/重新触发三种状态产出的组合都满足它 | 解析子句 + 三次状态推进 |
+| G15 | `resolve()` 之后 `resolved_at >= fired_at`（≡ `ck_log_alert_time_order`） | 两次「触发 → 恢复」 |
+
+#### ⚠️ 本轮新踩到的解析坑：约束名**前缀重叠**
+
+`ck_log_alert_state` 是 `ck_log_alert_state_shape` 的**前缀**。原先的
+`sql.lastIndexOf("CONSTRAINT " + name)` 会取到**后者**，于是守卫对着
+「形状约束」去找 `IN (...)`，得到「解析器需要更新」——一个**指向错误方向**的失败。
+修法：约束名按**词边界**匹配（`CONSTRAINT\s+<name>\b`），再取最后一次。
+`\b` 在 `state` 与 `_shape` 之间不成立（`_` 是单词字符），因此能正确区分。
+
+> **可复用判据**：凡是「同一前缀 + `_shape` / `_format` / `_length` 后缀」的命名族，
+> 都必须用词边界匹配。M05 的 `ck_audit_log_detail_no_secret` 当时靠「取最后一次定义」
+> 解决的是**同名重复**问题，与这里的**前缀重叠**是两个不同的坑。
+
+#### 变异验证（14 次，全部报红；每次定向还原并核对 `git diff --stat -- src/main` 为空）
+
+| 变异 | 报红的断言 |
+|---|---|
+| `requireShape` 的 `DOCKER` 不再要求其余两列为空 | G5 |
+| 单元名白名单长度 128→64 | G6 |
+| 容器名白名单长度 128→64 | G7 |
+| 日志路径不再扫控制字符（循环上界改 0） | G8 |
+| `MIN_INTERVAL_SECONDS` 30→15 | G9 |
+| `markSuccess` 不再清空 `lastFailureKind` | G10 |
+| `VOLUME` 允许带 pattern | G11 |
+| `MAX_THRESHOLD` 100000→50000 | G12 |
+| 渠道不再拒绝重复 | G13 |
+| `resolve()` 不再记 `resolvedAt` | G14 + G15 |
+| `enterFiring()` 不再清 `resolvedAt` | G14 |
+| `ConditionKind` 多加 `INFO` | G2 + G11 |
+| **迁移** `V1300` 严重级别删 `'CRITICAL'` | G3 |
+| **迁移** `V1300` 采集间隔下限 30→60 | G9 |
+
+#### 如实登记：两处**没有**库层对照，因此**不编假守卫**
+
+1. `channels` 的**元素不重复**——PG 不允许 CHECK 里写子查询，领域构造器是唯一防线（G13 已覆盖）；
+2. `last_failure_kind` 的**取值集合**——库层只有 `varchar(32)`，没有枚举 CHECK。
+   `LogFailureKind` 与库层**没有可比对象**，因此不为它写一条「自己跟自己比」的空转用例。
+
+#### 如实登记：三处**观察**（未改动，无可达 500 路径）
+
+| 观察 | 为什么不改 |
+|---|---|
+| `SourceCursor` 构造器不校验 `consecutiveFailures` 与 `lastFailureKind` 的双向关系 | 所有调用方要么走 `markSuccess` / `markFailure`（必满足），要么走 `restore`（只读已满足约束的行） |
+| `markFailure(null, now)` 会写出「有失败次数但没有原因」 | 全部 5 个调用点传的都是 `LogFailureKind.name()`；加 `requireNonNull` 属推测性防御 |
+| `LogPath` 用 `String.length()`（UTF-16 单元），库层 `length()` 数**字符** | 含 emoji 等增补平面字符时领域层会**更严**（400 而不是 500），方向安全 |
+
 ---
 
 ## 七、前端测试（用例 773–800）
