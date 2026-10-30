@@ -72,6 +72,61 @@
 | `Locale_BCP47子集` | `zh-CN` 合法，`zh_CN` 拒绝 |
 | `ThemeVariables_白名单外键应拒绝` | 防注入 |
 
+### 2.6 枚举 / 值对象与库层约束的一致性（`SystemEnumConsistencyTest`，11 项）
+
+**为什么需要这一节**：`MenuType` / `ConfigValueType` / `FieldType` 与六个值对象正则，
+都在 `V400`–`V404` 的 `CHECK` 里**又写了一遍**。漂移的后果是「领域层放行、库层拒绝」→
+用户看到 **500**；或反过来「库层放行、领域层拒绝」→ 合法输入被 400。
+
+| # | 用例 | 比对的库层对象 |
+|---|---|---|
+| 1 | `菜单类型与库层一致` | `ck_sys_menu_type` |
+| 2 | **★ `菜单必须绑权限点与库层一致`** | `ck_sys_menu_permission_required`（豁免 `DIRECTORY`） |
+| 3 | `配置值类型与库层一致` | `ck_sys_config_value_type` |
+| 4 | **★ `自定义字段类型与库层一致`** | `ck_sys_custom_field_type`（经 `externalName()` 大小写桥接） |
+| 5 | **★ `敏感配置前缀与库层一致`** | `ck_sys_config_sensitive_not_plaintext` 的 `LIKE 'vault://%'` |
+| 6 | **⚠️ `配置键正则取最后一次定义`** | `ck_sys_config_key_format`（必须取 `V404`，不是 `V401`） |
+| 7 | `配置键正则与库层一致` | `ck_sys_config_key_format`（探针等价） |
+| 8 | `开关编码正则与库层一致` | `ck_sys_feature_flag_code_format` |
+| 9 | `字典编码正则与库层一致` | `ck_sys_dictionary_code_format` |
+| 10 | `自定义字段编码正则与库层一致` | `ck_sys_custom_field_code_format` |
+| 11 | `菜单编码正则与库层一致` | `ck_sys_menu_code_format` |
+
+**⚠️ 本模块最大的陷阱：同一个约束被定义过两次。**
+`ck_sys_config_key_format` 在 `V401` 里是 `^[a-z][a-z0-9.]{2,127}$`（不含连字符），
+`V404` 又 `DROP` 后重建为 `^[a-z][a-z0-9.-]{2,127}$`（允许连字符），
+值对象 `ConfigKey` 也同步放宽了。**按文件名取约束会拿到 `V401` 的旧版**：
+要么冤枉生产代码，要么在真漂移时仍然全绿。
+因此测试按版本顺序扫全部迁移、**取最后一次定义**（`latestBlock`），并留第 6 条把这件事钉住。
+
+**第 2 条为什么写「补集」**：库层的写法是豁免式
+`CHECK (type = 'DIRECTORY' OR permission_code IS NOT NULL)`。
+断言写成「`requiresPermission()` 的集合 == 库里所有类型减去 `DIRECTORY`」，
+再把库里豁免的那一类钉成恰好 `{DIRECTORY}`。
+若哪天豁免改成 `DIRECTORY, BUTTON`（按钮不绑权限点），这条会红——
+而「能看见按钮但点不动」正是这种漂移的用户可见后果。
+
+**第 4 条为什么要单独提**：`FieldType` 的常量是**大写**（`MULTI_SELECT`），
+库里存的是**小写**（`multi_select`），靠 `name().toLowerCase(Locale.ROOT)` 桥接。
+**改枚举常量名会同时改库值**——若 CHECK 没跟，写自定义字段就 500。
+用例先比 `externalName()` 的集合，再断言桥接本身（全部小写、且含 `multi_select`），
+这样失败时能区分「枚举加了值」和「桥接规则变了」。
+
+**变异验证（7 次，6 次报红 + 1 次反向对照）**：
+
+| 变异 | 结果 |
+|---|---|
+| `FieldType.externalName()` 改成 `return name()` | 第 4 条红 |
+| `MenuType.requiresPermission()` 改成 `== BUTTON` | 第 2 条红 |
+| `ConfigKey` 正则 `{2,127}` → `{3,127}` | 第 7 条红（探针 `abc`） |
+| `SystemConfig.VAULT_PREFIX` → `"vault:/"` | 第 5 条红 |
+| `V403` 删 `'multi_select'` | 第 4 条红 |
+| `V404` 正则去掉 `-` | 第 6、7 条红 |
+| **只改 `V401` 的旧正则（反向对照）** | **0 红** —— 证明守卫读的不是旧定义 |
+
+反向对照那行是本节的**关键证据**：它排除了「测试恰好因为别的原因红/绿」的可能。
+只改旧定义而测试不动，才说明 `latestBlock` 真的取到了 `V404`。
+
 ---
 
 ## 3. 集成测试
