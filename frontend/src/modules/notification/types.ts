@@ -10,11 +10,14 @@
  *
  * ## ⚠️⚠️ `NotificationProviderView` 里<u>没有</u>凭据
  *
- * 后端只回显 `hasCredentialRef`（**它是否存在**），不回显 `credentialRef` 的值
- * （`04` §3.3：虽然它只是个键名，但泄露它等于告诉攻击者「去哪里取」）。
- * 因此本文件里**不存在** `credentialRef` 字段 ——
+ * 后端只回显 `hasSecret`（**它是否存在**），不回显凭据本身、也不回显掩码
+ * （`04` §3.3）。因此本文件里**不存在** `secret` 字段 ——
  * 一旦有人加上它，就是「前端开始期望一个后端不会给的字段」，
  * 而症状是**表单永远显示为空**（不报错）。
+ *
+ * <p>⚠️ 2026-10-31（O-49）：凭据从「密钥管理里的键名」改成了
+ * **加密存库的口令**（`encrypted_secret`）。`hasCredentialRef` 是旧字段，
+ * 仅为兼容保留，界面**不再读它**。
  */
 
 /** 通知渠道（与后端枚举逐字一致）。 */
@@ -87,7 +90,9 @@ export interface NotificationProviderView {
   code: string;
   /** 非敏感配置（EMAIL 是 `host`/`port`/`from`；WEBHOOK 是 `url`）。 */
   config: Record<string, string>;
-  /** ⚠️ **只回显「有没有」**，不回显它的值。 */
+  /** ⚠️ **只回显「有没有」**，不回显它的值（连掩码都不给）。 */
+  hasSecret: boolean;
+  /** ⚠️ 已废弃（O-49）：旧的「密钥引用键名」标志位，界面不再读它。 */
   hasCredentialRef: boolean;
   enabled: boolean;
   version: number;
@@ -151,12 +156,18 @@ export interface SaveProviderBody {
   code?: string;
   config?: Record<string, string>;
   /**
-   * ⚠️ 凭据的**键名**；**省略 = 不改**（不是「清空」）。
+   * 凭据口令（**明文只在这一次请求里出现**，后端加密后存库）。
    *
-   * ⚠️⚠️ 响应里**不回显它**（只回显 `hasCredentialRef`），因此前端**拿不到它的值** ——
-   * 若「省略 = 清空」，那么「改一次配置」就会**静默清掉凭据引用**，
-   * 该 Provider 立刻不再「可用」，投递开始失败，而**没有人动过凭据**。
+   * ⚠️ 三种语义，界面上必须分开表达：
+   * - **省略** = 不改（编辑时最常见 —— 响应不回显，前端拿不到原值）；
+   * - **空串** = 清空凭据（`hasSecret` 变 false，该 Provider 立刻不再「可用」）；
+   * - **非空** = 覆盖为新口令。
+   *
+   * ⚠️⚠️ 若「省略 = 清空」，那么「改一次端口」就会**静默清掉凭据**，
+   * 投递开始失败，而**没有人动过凭据**。
    */
+  secret?: string;
+  /** ⚠️ 已废弃（O-49）：旧字段，后端仍接受但只写库留痕，前端不再发送。 */
   credentialRef?: string | null;
   /** ⚠️ 是否启用；**省略 = 不改**（新建时忽略）。 */
   enabled?: boolean;

@@ -56,6 +56,9 @@ public class NotificationCommandService {
     private final NotificationAccessGuard guard;
     private final NotificationWriteSupport writeSupport;
 
+    /** 凭据加解密（O-49；主密钥缺失时 fail-closed）。 */
+    private final ProviderSecretCodec secretCodec;
+
     /**
      * 构造。
      *
@@ -74,7 +77,8 @@ public class NotificationCommandService {
             NotificationProviderRepository providerRepository,
             NotificationPreferenceRepository preferenceRepository,
             NotificationAccessGuard guard,
-            NotificationWriteSupport writeSupport) {
+            NotificationWriteSupport writeSupport,
+            ProviderSecretCodec secretCodec) {
         this.notificationRepository = notificationRepository;
         this.templateRepository = templateRepository;
         this.workflowRepository = workflowRepository;
@@ -82,6 +86,7 @@ public class NotificationCommandService {
         this.preferenceRepository = preferenceRepository;
         this.guard = guard;
         this.writeSupport = writeSupport;
+        this.secretCodec = secretCodec;
     }
 
     // ── 收件箱（**自己的**，无权限点）──────────────────────────────
@@ -284,6 +289,7 @@ public class NotificationCommandService {
                                 NotificationCommandMapping.toConfig(command),
                                 guard.operator(),
                                 Instant.now()));
+        applySecret(tenantId, provider, command.secret());
         writeSupport.audit(
                 provider.id(),
                 NotificationWriteSupport.ACTION_PROVIDER_CHANGE,
@@ -323,12 +329,37 @@ public class NotificationCommandService {
         provider.update(NotificationCommandMapping.toConfigKeepingCredential(command, provider), guard.operator(), Instant.now());
         NotificationCommandMapping.applyEnabled(command.enabled(), provider, guard.operator());
         NotificationProvider saved = update(provider);
+        // ⚠️ 凭据单独写：不推进配置的乐观锁版本（换口令与改配置是两件事），
+        //    也避免「配置没变、口令变了」被版本冲突挡掉
+        applySecret(tenantId, saved, command.secret());
         writeSupport.audit(
                 saved.id(),
                 NotificationWriteSupport.ACTION_PROVIDER_CHANGE,
                 true,
                 "update channel=" + saved.channel() + "; code=" + saved.code());
         return saved;
+    }
+
+    /**
+     * 写入 / 清空凭据（{@code null} = 不改，空串 = 清空）。
+     *
+     * <p>⚠️⚠️ 明文<strong>只在这一次调用里存在</strong>：加密后立即丢弃，
+     * 不进日志、不进审计（审计只记「换过凭据」，不记内容）。
+     *
+     * @param tenantId 租户
+     * @param provider Provider（其 {@code hasSecret} 会被就地更新）
+     * @param secret   明文口令；{@code null} = 不改
+     */
+    private void applySecret(long tenantId, NotificationProvider provider, String secret) {
+        if (secret == null) {
+            // ⚠️ 「没带」= 不改（不是清空）。理由与 credentialRef 完全相同：
+            //    响应不回显凭据 ⇒ 调用方构造不出「把它带上」的 PATCH ⇒
+            //    若把缺失当清空，「改个端口」就会静默清掉口令，投递开始失败。
+            return;
+        }
+        String ciphertext = secret.isBlank() ? null : secretCodec.encrypt(secret);
+        providerRepository.updateSecret(tenantId, provider.id(), ciphertext);
+        provider.markSecret(ciphertext != null);
     }
 
     // ── 偏好（**自己的**）────────────────────────────────────────

@@ -14,6 +14,7 @@ import com.nexora.notification.adapter.output.persistence.mapper.NotificationPro
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.NotificationProvider;
 import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
 import com.nexora.notification.domain.repository.NotificationProviderRepository;
 import java.util.List;
 import java.util.Map;
@@ -85,8 +86,12 @@ public class NotificationProviderRepositoryImpl implements NotificationProviderR
                                 .where(NOTIFICATION_PROVIDER_ENTITY.TENANT_ID.eq(tenantId))
                                 .and(NOTIFICATION_PROVIDER_ENTITY.CHANNEL.eq(channel.name()))
                                 .and(NOTIFICATION_PROVIDER_ENTITY.ENABLED.eq(true))
-                                // ⚠️ 没有凭据引用 = 配了也发不出去 → 不算「可用」
-                                .and(NOTIFICATION_PROVIDER_ENTITY.CREDENTIAL_REF.isNotNull())
+                                // ⚠️ 没有凭据 = 配了也发不出去 → 不算「可用」。
+                                //    ⚠️ 2026-10-31（O-49）由 `credential_ref IS NOT NULL`
+                                //    改为 `encrypted_secret IS NOT NULL`：前者指向一个
+                                //    **不存在的密钥管理**，于是「可用」的 Provider 永远是 0 条
+                                //    → 真实渠道从交付起就发不出（而界面上一切正常）。
+                                .and(NOTIFICATION_PROVIDER_ENTITY.ENCRYPTED_SECRET.isNotNull())
                                 // ⚠️ 稳定顺序：没有它时「多条可用」返回哪条是不确定的
                                 .orderBy(NOTIFICATION_PROVIDER_ENTITY.ID.asc()));
         return Optional.ofNullable(entity).map(NotificationProviderRepositoryImpl::toDomain);
@@ -139,6 +144,13 @@ public class NotificationProviderRepositoryImpl implements NotificationProviderR
         long expectedVersion = provider.version();
         NotificationProviderEntity entity = toEntity(provider);
         entity.setVersion(expectedVersion + 1);
+        // ⚠️⚠️ 必须显式搬回库里的密文。聚合**不持有**凭据（{@code ProviderConfig} 只有
+        //    两个分量），所以 {@code toEntity} 给的是 null；而下面
+        //    {@code updateByQuery(entity, false, …)} 的 {@code false} 表示
+        //    **不忽略 null**（`MEMORY.md`：置空要用 false）。
+        //    ⇒ 不补这一行，「改一次 SMTP 端口」就会**静默清空凭据**，
+        //    该 Provider 立刻变成「不可用」，投递开始失败，而没有人改过凭据。
+        entity.setEncryptedSecret(existingSecret(provider.tenantId(), provider.id()));
 
         QueryWrapper wrapper =
                 QueryWrapper.create()
@@ -147,6 +159,49 @@ public class NotificationProviderRepositoryImpl implements NotificationProviderR
                         .and(NOTIFICATION_PROVIDER_ENTITY.VERSION.eq(expectedVersion));
         int rows = notificationProviderMapper.updateByQuery(entity, false, wrapper);
         return rows == 0 ? Optional.empty() : Optional.of(toDomain(entity));
+    }
+
+    @Override
+    public ProviderSecret findSecret(long tenantId, long providerId) {
+        return ProviderSecret.ofNullable(existingSecret(tenantId, providerId));
+    }
+
+    @Override
+    public int updateSecret(long tenantId, long providerId, String ciphertext) {
+        // ⚠️ 必须**先整行读出来再改一列**，不能用一个只装了密文的空实体去 update：
+        //    `updateByQuery(patch, false, …)` 的 false 是「不忽略 null」⇒ 会把
+        //    channel / code / config 一起写成 null（NOT NULL 违约）。
+        //    而 `updateByQuery(patch, true, …)` 又写不了 NULL ⇒ 清空凭据做不到。
+        //    「读整行 → 改一列 → 整行写回」是这里唯一同时满足两者的写法。
+        NotificationProviderEntity existing =
+                notificationProviderMapper.selectOneByQuery(
+                        QueryWrapper.create()
+                                .where(NOTIFICATION_PROVIDER_ENTITY.ID.eq(providerId))
+                                .and(NOTIFICATION_PROVIDER_ENTITY.TENANT_ID.eq(tenantId)));
+        if (existing == null) {
+            return 0;
+        }
+        existing.setEncryptedSecret(ciphertext);
+        existing.setUpdatedAt(java.time.Instant.now());
+        // ⚠️ `false`（不忽略 null）是**刻意的**：传 null 时要真的清空这一列
+        return notificationProviderMapper.update(existing, false);
+    }
+
+    /**
+     * 读库里现存的密文（<strong>只为「更新配置时别把它冲掉」</strong>）。
+     *
+     * @param tenantId 租户
+     * @param providerId Provider 标识
+     * @return 密文；不存在或未配置时为 {@code null}
+     */
+    private String existingSecret(long tenantId, long providerId) {
+        NotificationProviderEntity row =
+                notificationProviderMapper.selectOneByQuery(
+                        QueryWrapper.create()
+                                .select(NOTIFICATION_PROVIDER_ENTITY.ENCRYPTED_SECRET)
+                                .where(NOTIFICATION_PROVIDER_ENTITY.ID.eq(providerId))
+                                .and(NOTIFICATION_PROVIDER_ENTITY.TENANT_ID.eq(tenantId)));
+        return row == null ? null : row.getEncryptedSecret();
     }
 
     /**
@@ -185,7 +240,9 @@ public class NotificationProviderRepositoryImpl implements NotificationProviderR
                 entity.getCreatedAt(),
                 entity.getUpdatedBy(),
                 entity.getUpdatedAt(),
-                entity.getVersion() == null ? 0L : entity.getVersion());
+                entity.getVersion() == null ? 0L : entity.getVersion(),
+                // ⚠️ 只把「有没有」带进聚合，密文本身留在实体里（聚合不持有凭据）
+                entity.getEncryptedSecret() != null);
     }
 
     /**

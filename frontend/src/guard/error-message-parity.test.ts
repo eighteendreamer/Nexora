@@ -472,8 +472,8 @@ const KNOWN_DIFFERENCES: Record<string, readonly [frontend: string, backend: str
     "Webhook 地址非法（必须为 https 且不含凭据）",
   ],
   NOTIFICATION_PROVIDER_CREDENTIAL_REJECTED: [
-    "本接口只接受「凭据引用」（键名），不接受密码 / 密钥本身 —— 请把凭据存进密钥管理，这里只填它的名字。",
-    "本接口不接受凭据字段，请使用 credentialRef",
+    "凭据要填在「口令」输入框里，不能写进配置项 —— 配置项会被原样回显给所有能看配置的人。",
+    "凭据请放在 secret 字段，config 里不能出现凭据",
   ],
   NOTIFICATION_CATEGORY_INVALID: [
     "分类格式非法 —— 它必须是模板码的第一段（小写字母开头，只含小写字母、数字与连字符）。",

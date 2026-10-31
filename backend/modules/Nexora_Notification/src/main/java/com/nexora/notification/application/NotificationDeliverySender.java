@@ -9,7 +9,7 @@ import com.nexora.notification.domain.model.Notification;
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.NotificationDelivery;
 import com.nexora.notification.domain.model.NotificationProvider;
-import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
 import com.nexora.notification.domain.port.DeliveryResult;
 import com.nexora.notification.domain.port.NotificationSender;
 import com.nexora.notification.domain.port.RenderedMessage;
@@ -103,14 +103,17 @@ public class NotificationDeliverySender {
         try {
             String recipient =
                     recipientOf(delivery.channel(), tenantId, notification.recipientUserId());
-            ProviderConfig config = resolveConfig(tenantId, delivery);
+            NotificationProvider provider = resolveProvider(tenantId, delivery);
+            // ⚠️ 凭据单独取（聚合不持有它 —— `ProviderConfig` 的分量被守卫钉死为两个）：
+            //    按 id 取而不是按编码，见仓储接口上的说明。
+            ProviderSecret secret = providerRepository.findSecret(tenantId, provider.id());
             RenderedMessage message =
                     new RenderedMessage(
                             delivery.channel(),
                             recipient,
                             notification.title(),
                             notification.body());
-            return sender.send(message, config);
+            return sender.send(message, provider.config(), secret);
         } catch (NexoraException ex) {
             // ⚠️ 解析类失败**不是**「供应商失败」—— 它是「这条投递注定发不出去」。
             //    但仍然走 failed（会按次数重试）：IAM 的短暂故障也会走到这里。
@@ -189,7 +192,7 @@ public class NotificationDeliverySender {
      * @return 配置
      * @throws NexoraException 配置取不回来
      */
-    private ProviderConfig resolveConfig(long tenantId, NotificationDelivery delivery) {
+    private NotificationProvider resolveProvider(long tenantId, NotificationDelivery delivery) {
         String code = delivery.providerCode();
         if (code == null || code.isBlank()) {
             throw new NexoraException(
@@ -204,6 +207,6 @@ public class NotificationDeliverySender {
                                         new NexoraException(
                                                 ErrorCode.NOT_FOUND,
                                                 "Provider 不存在：" + code + "（渠道 " + delivery.channel() + "）"));
-        return provider.config();
+        return provider;
     }
 }

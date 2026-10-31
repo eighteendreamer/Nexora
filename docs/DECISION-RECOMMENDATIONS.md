@@ -44,7 +44,7 @@
 | 编号 | 状态 | 提交 / 证据 |
 |---|---|---|
 | **O-58** | ✅ **已交付** | 见下「O-58 落地记录」 |
-| **O-49** | ⏳ 待做 | — |
+| **O-49** | ✅ **已交付** | 见下「O-49 落地记录」 |
 | **O-47** | ⏳ 待做 | — |
 | O-60 / O-66 / O-62 / O-61 / O-5 / O-7 | ⏳ 待做（纯文档） | — |
 | O-59 / O-50 / O-67 / e2e | ⏳ 待做 | — |
@@ -81,6 +81,27 @@
 - `IamPermissionCatalogTest` 34/34；`AiArchitectureTest` 9/9；`Nexora_IAM` 全模块 83 项。
 - 前端：`AiOverviewPage.test.tsx` 3 项（管理员见按钮 / 租户见「由平台管理员维护，此处只读」/ 租户仍看得到列表）；
   `permission-code-parity` 与 `ai` 模块 33 项；`tsc` 与 `eslint` 干净。
+
+### O-49 落地记录（三处**原建议没写**的必要细节）
+
+按推荐①（复用 M10 约定：`encrypted_secret` + `SecretCipher`）执行，落地时多出三件事：
+
+1. **形状约束不能写 `LIKE 'v%:'`**：PG 的 `LIKE` 是**整串匹配**（「以 v 开头**且以冒号结尾**」），
+   真实密文 `v1:<base64>` **永不满足** —— 这正是 M10 V1003 的真实事故。改用 `~ '^v[0-9]+:'`。
+2. **`update(entity, false)` 的 `false` = 不忽略 null**：聚合不持有凭据 ⇒ 映射出来是 null ⇒
+   若不显式把库中现值搬回 `encrypted_secret`，**「改个端口」就会静默清空凭据**。
+   变异验证：删掉那行 `setEncryptedSecret(...)` → `编辑provider不清掉凭据` 立刻红。
+3. **凭据必须走独立通道，不能塞进 `ProviderConfig`**：那个 record 的分量被反射守卫钉死为 2 个
+   （`settings` + `credentialRef`）。新增 `ProviderSecret`（`toString()` 只输出「已配置/无」）
+   + 端口三参重载，聚合只带 `hasSecret` 布尔。
+
+**验证**：`Nexora_Notification` 全模块 **323 项**；
+`NotificationApiIntegrationTest` **31 项** / `NotificationDeliveryIntegrationTest` **11 项** /
+`NotificationPersistenceIntegrationTest` **46 项**（含新增 ⑰-b「明文形态被拒」）；
+前端 `src/modules/notification` **45 项**（新增 `ProviderTab.test.tsx` 3 项）；`tsc` / `eslint` / `prettier` 干净。
+**变异成对**：①去掉 `encrypted_secret IS NOT NULL` → 「不可用的两条分支」红；
+②不搬回现值 → 「编辑provider不清掉凭据」红；③留空也发 `secret: ""` → 前端用例红；
+④口令框改 `type="text"` → 前端用例红。
 
 ---
 

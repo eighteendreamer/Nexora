@@ -104,15 +104,25 @@ class NotificationPortTypesTest {
     }
 
     @Test
-    @DisplayName("⚠️ 端口**恰好一个方法** —— 三个渠道共用一个（01 D101）")
+    @DisplayName("⚠️ 端口**只有一个语义** —— 三个渠道共用一个（01 D101）")
     void 端口只有一个方法() {
-        List<String> methods =
-                java.util.Arrays.stream(NotificationSender.class.getDeclaredMethods())
-                        .map(java.lang.reflect.Method::getName)
-                        .toList();
+        java.lang.reflect.Method[] declared = NotificationSender.class.getDeclaredMethods();
 
-        assertThat(methods)
+        // ⚠️ 2026-10-31（O-49）起有两个**重载**：三参（带凭据密文，生产路径）与
+        //    两参（默认方法，转发成 `secret = none()`）。
+        //    这条守卫的本意是「**不要拆成三个端口**」（拆了编排要复制三遍），
+        //    而不是「方法数必须等于 1」—— 所以判据改成「名字只有一个」+「只有一个抽象方法」。
+        assertThat(java.util.Arrays.stream(declared).map(java.lang.reflect.Method::getName).distinct())
                 .as("拆成三个端口会让重试/记账编排复制三遍")
                 .containsExactly("send");
+
+        assertThat(java.util.Arrays.stream(declared).filter(java.lang.reflect.Method::isDefault).count())
+                .as("恰好一个默认方法（两参重载）—— 它存在的唯一理由是兼容"
+                        + "「不需要凭据的调用点」，生产路径必须走三参")
+                .isEqualTo(1);
+
+        assertThat(java.util.Arrays.stream(declared).filter(m -> !m.isDefault()).count())
+                .as("恰好一个抽象方法 —— 实现方只需要实现这一个，语义没被拆开")
+                .isEqualTo(1);
     }
 }

@@ -18,6 +18,7 @@ import com.nexora.notification.domain.model.NotificationDelivery;
 import com.nexora.notification.domain.model.NotificationProvider;
 import com.nexora.notification.domain.model.NotificationStatus;
 import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
 import com.nexora.notification.domain.model.TemplateCode;
 import com.nexora.notification.domain.port.DeliveryResult;
 import com.nexora.notification.domain.port.NotificationSender;
@@ -52,6 +53,10 @@ class NotificationDeliverySenderTest {
     private static final long NOTIFICATION_ID = 5_101L;
     private static final long DELIVERY_ID = 6_101L;
     private static final long RECIPIENT = 7_700_101L;
+    /** Provider 的库内标识（⚠️ 桩必须带 id，否则「按 id 取凭据」会 NPE）。 */
+    private static final long PROVIDER_ID = 8_101L;
+    /** 凭据密文（桩里的形态：`v1:` + base64）。 */
+    private static final String CIPHERTEXT = "v1:YWJj";
     private static final Instant AT = Instant.parse("2026-10-10T04:00:00Z");
     private static final TemplateCode CODE = new TemplateCode("task.assigned");
 
@@ -91,7 +96,7 @@ class NotificationDeliverySenderTest {
         DeliveryResult result = deliverySender.send(delivery(NotificationChannel.IN_APP, null));
 
         assertThat(result.success()).isTrue();
-        verify(sender, never()).send(any(), any());
+        verify(sender, never()).send(any(), any(), any());
         // ⚠️ 也不该去查 IAM —— In-App 的收件人就是账号本身
         verify(iamQueryFacadeProvider, never()).getIfAvailable();
     }
@@ -112,7 +117,7 @@ class NotificationDeliverySenderTest {
             when(iamQueryFacadeProvider.getIfAvailable()).thenReturn(iamQueryFacade);
             when(iamQueryFacade.findUser(TENANT, RECIPIENT))
                     .thenReturn(Optional.of(user("zhangsan@example.com", "13800000000")));
-            when(sender.send(any(), any())).thenReturn(DeliveryResult.ok(DeliveryOutcome.none()));
+            when(sender.send(any(), any(), any())).thenReturn(DeliveryResult.ok(DeliveryOutcome.none()));
 
             deliverySender.send(delivery(NotificationChannel.EMAIL, "smtp-1"));
 
@@ -128,7 +133,7 @@ class NotificationDeliverySenderTest {
             when(iamQueryFacadeProvider.getIfAvailable()).thenReturn(iamQueryFacade);
             when(iamQueryFacade.findUser(TENANT, RECIPIENT))
                     .thenReturn(Optional.of(user("zhangsan@example.com", "13800000000")));
-            when(sender.send(any(), any())).thenReturn(DeliveryResult.ok(DeliveryOutcome.none()));
+            when(sender.send(any(), any(), any())).thenReturn(DeliveryResult.ok(DeliveryOutcome.none()));
 
             deliverySender.send(delivery(NotificationChannel.SMS, "sms-1"));
 
@@ -140,7 +145,7 @@ class NotificationDeliverySenderTest {
         void webhook收件人为空() {
             stubNotification();
             stubProvider(NotificationChannel.WEBHOOK, "hook-1");
-            when(sender.send(any(), any())).thenReturn(DeliveryResult.ok(DeliveryOutcome.none()));
+            when(sender.send(any(), any(), any())).thenReturn(DeliveryResult.ok(DeliveryOutcome.none()));
 
             deliverySender.send(delivery(NotificationChannel.WEBHOOK, "hook-1"));
 
@@ -161,7 +166,7 @@ class NotificationDeliverySenderTest {
             assertThat(result.success()).isFalse();
             assertThat(result.outcome().code())
                     .isEqualTo(NotificationDeliverySender.CODE_RECIPIENT_UNRESOLVED);
-            verify(sender, never()).send(any(), any());
+            verify(sender, never()).send(any(), any(), any());
         }
 
         @Test
@@ -174,7 +179,7 @@ class NotificationDeliverySenderTest {
             DeliveryResult result = deliverySender.send(delivery(NotificationChannel.EMAIL, "smtp-1"));
 
             assertThat(result.success()).isFalse();
-            verify(sender, never()).send(any(), any());
+            verify(sender, never()).send(any(), any(), any());
         }
 
         @Test
@@ -187,7 +192,7 @@ class NotificationDeliverySenderTest {
 
             assertThat(deliverySender.send(delivery(NotificationChannel.EMAIL, "smtp-1")).success())
                     .isFalse();
-            verify(sender, never()).send(any(), any());
+            verify(sender, never()).send(any(), any(), any());
         }
     }
 
@@ -207,7 +212,7 @@ class NotificationDeliverySenderTest {
             when(iamQueryFacadeProvider.getIfAvailable()).thenReturn(iamQueryFacade);
             when(iamQueryFacade.findUser(TENANT, RECIPIENT))
                     .thenReturn(Optional.of(user("a@b.com", "13800000000")));
-            when(sender.send(any(), any())).thenReturn(DeliveryResult.ok(DeliveryOutcome.none()));
+            when(sender.send(any(), any(), any())).thenReturn(DeliveryResult.ok(DeliveryOutcome.none()));
 
             deliverySender.send(delivery(NotificationChannel.EMAIL, "smtp-old"));
 
@@ -216,6 +221,28 @@ class NotificationDeliverySenderTest {
             //    历史待重试的投递会发到**新的目标**上（不报错）
             verify(providerRepository).findByCode(TENANT, NotificationChannel.EMAIL, "smtp-old");
             verify(providerRepository, never()).findUsableByChannel(anyLong(), any());
+        }
+
+        @Test
+        @DisplayName("⚠️ O-49：凭据<u>密文</u>随配置送到端口（聚合只带 hasSecret，不带材料）")
+        void 凭据送到端口() {
+            stubNotification();
+            stubProvider(NotificationChannel.EMAIL, "smtp-1");
+            when(iamQueryFacadeProvider.getIfAvailable()).thenReturn(iamQueryFacade);
+            when(iamQueryFacade.findUser(TENANT, RECIPIENT))
+                    .thenReturn(Optional.of(user("a@b.com", "13800000000")));
+            when(sender.send(any(), any(), any()))
+                    .thenReturn(DeliveryResult.ok(DeliveryOutcome.none()));
+
+            deliverySender.send(delivery(NotificationChannel.EMAIL, "smtp-1"));
+
+            ArgumentCaptor<ProviderSecret> captor = ArgumentCaptor.forClass(ProviderSecret.class);
+            verify(sender).send(any(), any(), captor.capture());
+            // ⚠️ 送到端口的是**密文**（带版本前缀），不是明文
+            assertThat(captor.getValue().configured()).isTrue();
+            assertThat(captor.getValue().ciphertext()).isEqualTo(CIPHERTEXT).startsWith("v1:");
+            // ⚠️ 有人打了条日志 / 断言失败打印了对象，都不能带出密文
+            assertThat(captor.getValue().toString()).doesNotContain(CIPHERTEXT);
         }
 
         @Test
@@ -232,7 +259,7 @@ class NotificationDeliverySenderTest {
             DeliveryResult result = deliverySender.send(delivery(NotificationChannel.EMAIL, "gone"));
 
             assertThat(result.success()).isFalse();
-            verify(sender, never()).send(any(), any());
+            verify(sender, never()).send(any(), any(), any());
         }
     }
 
@@ -279,14 +306,20 @@ class NotificationDeliverySenderTest {
         when(providerRepository.findByCode(TENANT, channel, code))
                 .thenReturn(
                         Optional.of(
-                                new NotificationProvider(
-                                        TENANT, channel, code,
-                                        new ProviderConfig(settings, "ref"), "it", AT)));
+                                NotificationProvider.restore(
+                                        PROVIDER_ID, TENANT, channel, code,
+                                        new ProviderConfig(settings, "ref"), true,
+                                        "it", AT, "it", AT, 0L, true)));
+        // ⚠️ 凭据**单独**取（聚合只带 `hasSecret` 标志位）。
+        //    这里与 findByCode 一起桩：凡走到 Provider 的用例都必然取凭据，
+        //    而「解析收件人时就失败」的用例根本不调 stubProvider（见方法注释）。
+        when(providerRepository.findSecret(TENANT, PROVIDER_ID))
+                .thenReturn(ProviderSecret.ofNullable(CIPHERTEXT));
     }
 
     private RenderedMessage capturedMessage() {
         ArgumentCaptor<RenderedMessage> captor = ArgumentCaptor.forClass(RenderedMessage.class);
-        verify(sender).send(captor.capture(), any());
+        verify(sender).send(captor.capture(), any(), any());
         return captor.getValue();
     }
 

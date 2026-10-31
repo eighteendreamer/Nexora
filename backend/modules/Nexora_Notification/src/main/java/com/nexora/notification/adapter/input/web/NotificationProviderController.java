@@ -104,7 +104,8 @@ public class NotificationProviderController {
                                         request.credentialRef(),
                                         request.enabled(),
                                         request.confirmed(),
-                                        request.version()))));
+                                        request.version(),
+                                        request.secret()))));
     }
 
     /**
@@ -133,6 +134,7 @@ public class NotificationProviderController {
                                         request.credentialRef(),
                                         request.enabled(),
                                         request.confirmed(),
-                                        request.version()))));
+                                        request.version(),
+                                        request.secret()))));
     }
 }

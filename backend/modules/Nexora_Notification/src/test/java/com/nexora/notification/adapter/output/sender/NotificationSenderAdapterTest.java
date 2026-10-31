@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.nexora.notification.domain.model.DeliveryOutcome;
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
+import com.nexora.notification.support.TestSecretCiphers;
 import com.nexora.notification.domain.port.DeliveryResult;
 import com.nexora.notification.domain.port.NotificationSender;
 import com.nexora.notification.domain.port.RenderedMessage;
@@ -92,7 +94,7 @@ class NotificationSenderAdapterTest {
             // ⚠️ IN_APP 不经过端口（它读写本模块自己的库）——
             //    给它写一个实现意味着「站内信要经过外部服务」，那是错的
             assertThat(List.of(
-                            new SmtpChannelTransport(),
+                            new SmtpChannelTransport(TestSecretCiphers.provider(TestSecretCiphers.REVERSIBLE)),
                             new SmsChannelTransport(),
                             new WebhookChannelTransport(host -> List.of(), new WebhookHttpClient())))
                     .extracting(ChannelTransport::channel)
@@ -127,35 +129,40 @@ class NotificationSenderAdapterTest {
     }
 
     @Nested
-    @DisplayName("SMTP 的 fail-closed（平台尚无密钥库）")
-    class 邮件failClosed {
+    @DisplayName("SMTP：credentialRef 不再是 fail-closed 的开关（O-49）")
+    class 邮件凭据语义 {
 
         @Test
-        @DisplayName("⚠️⚠️ 配了 credentialRef 就拒绝裸连（不是静默忽略它）")
-        void 有凭据引用时拒绝() {
+        @DisplayName("⚠️⚠️ 只有 credentialRef（旧字段）→ <b>照常去连</b>，不再拒绝投递")
+        void 只有旧键名时照常发送() {
+            // ⚠️ 2026-10-31 之前这里断言的是「配了 credentialRef 就 unavailable」，
+            //    因为平台没有密钥库、只能 fail-closed。而那条 fail-closed 让
+            //    **真实渠道从交付起就发不出去**（而界面上一切正常）。
+            //    现在凭据走 encrypted_secret，credentialRef 只留痕 —— 它**不该**再挡住投递。
             ProviderConfig withCredential =
-                    new ProviderConfig(Map.of("host", "smtp.example.com", "from", "noreply@x.com"),
+                    new ProviderConfig(
+                            Map.of("host", "127.0.0.1", "port", "1", "from", "noreply@x.com"),
                             "notification/smtp/main");
 
             DeliveryResult result =
-                    new SmtpChannelTransport()
+                    new SmtpChannelTransport(TestSecretCiphers.provider(TestSecretCiphers.REVERSIBLE))
                             .send(
                                     new RenderedMessage(
                                             NotificationChannel.EMAIL, "a@b.com", "标题", "正文"),
                                     withCredential);
 
-            // ⚠️ 是 unavailable（「环境未就绪」）而**不是** failed（「发送失败」）——
-            //    密钥库接入后这条就会自己消失，中间的重试是有意义的
             assertThat(result.success()).isFalse();
-            assertThat(result.outcome().code()).isEqualTo(DeliveryResult.UNAVAILABLE_CODE);
-            assertThat(result.outcome().message()).contains("密钥库");
+            assertThat(result.outcome().code())
+                    .as("必须是 failed（真的去连了但连不上），而不是 unavailable（被凭据挡住）——"
+                            + "后者就是 O-49 那个「渠道空壳」")
+                    .isEqualTo(SmtpChannelTransport.CODE_SEND_FAILED);
         }
 
         @Test
         @DisplayName("缺 host / from → 明确报「未配置」，不去连一个瞎猜的地址")
         void 缺配置时明确报错() {
             DeliveryResult result =
-                    new SmtpChannelTransport()
+                    new SmtpChannelTransport(TestSecretCiphers.provider(TestSecretCiphers.REVERSIBLE))
                             .send(
                                     new RenderedMessage(
                                             NotificationChannel.EMAIL, "a@b.com", "标题", "正文"),
@@ -183,7 +190,8 @@ class NotificationSenderAdapterTest {
         }
 
         @Override
-        public DeliveryResult send(RenderedMessage message, ProviderConfig config) {
+        public DeliveryResult send(
+                RenderedMessage message, ProviderConfig config, ProviderSecret secret) {
             calls++;
             return DeliveryResult.ok(DeliveryOutcome.none());
         }

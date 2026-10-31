@@ -2,6 +2,7 @@ package com.nexora.notification.adapter.output.sender;
 
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
 import com.nexora.notification.domain.port.DeliveryResult;
 import com.nexora.notification.domain.port.NotificationSender;
 import com.nexora.notification.domain.port.RenderedMessage;
@@ -53,7 +54,8 @@ class NotificationSenderAdapter implements NotificationSender {
     }
 
     @Override
-    public DeliveryResult send(RenderedMessage message, ProviderConfig config) {
+    public DeliveryResult send(
+            RenderedMessage message, ProviderConfig config, ProviderSecret secret) {
         ChannelTransport transport = transports.get(message.channel());
         if (transport == null) {
             // ⚠️ IN_APP 走不到这里（RenderedMessage 的构造器直接拒它）——
@@ -62,6 +64,6 @@ class NotificationSenderAdapter implements NotificationSender {
             return DeliveryResult.unavailable(
                     "渠道 " + message.channel() + " 没有可用的发送实现");
         }
-        return transport.send(message, config);
+        return transport.send(message, config, secret);
     }
 }

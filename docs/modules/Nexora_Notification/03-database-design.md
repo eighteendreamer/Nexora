@@ -39,6 +39,31 @@
 这正是「**还没应用**与**已应用**要分清」那条纪律的正面用法（`MEMORY.md` 3.1）。
 ⚠️ 改完**重跑了那组「真插一条」用例**（见 §四）。
 
+### 2.2 ⚠️⚠️ 2026-10-31 补一列：`notification_provider.encrypted_secret`（O-49）
+
+**问题**：`credential_ref` 被定义成「**密钥管理里的键名**」，而**平台没有那个存储**
+（`Nexora_Core` 只有 `SecretCipher` 一个加解密器）⇒
+`SmtpChannelTransport` 见到它就 fail-closed，而 `findUsableByChannel` 又要求它非空
+⇒ **真实渠道从交付起就发不出**（功能空壳，界面上一切正常）。
+
+**处置**：新增迁移 `V2003__notification_provider_encrypted_secret.sql`：
+
+```sql
+ALTER TABLE platform.notification_provider ADD COLUMN encrypted_secret text;
+ALTER TABLE platform.notification_provider
+    ADD CONSTRAINT ck_notification_provider_secret_shape
+        CHECK (encrypted_secret IS NULL OR encrypted_secret ~ '^v[0-9]+:');
+```
+
+| 判据 | 说明 |
+|---|---|
+| **`~ '^v[0-9]+:'` 而不是 `LIKE 'v%:'`** | PG 的 `LIKE` 是**整串匹配**：「以 v 开头**且以冒号结尾**」，真实密文 `v1:<base64>` **永不满足**（M10 V1003 的真实事故） |
+| **`text` 而不是 `varchar(n)`** | 密文长度随明文线性增长（base64 + nonce + tag），钉一个宽度会在「口令长一点」时**写库失败** |
+| **`credential_ref` 保留但废弃** | 只写库留痕，**不再参与任何判定**（迁移只能新增，删列会让旧数据无法回读） |
+
+⚠️ **`update(entity, false)` 不忽略 null** ⇒ 映射时若不把库中现值搬回 `encrypted_secret`，
+「改个端口」会**静默清空凭据**。守卫：`NotificationApiIntegrationTest.编辑provider不清掉凭据`。
+
 ---
 
 ## 三、⚠️⚠️ 一处必须写清的分工：**库层只管「形状」，转换靠领域层**

@@ -906,30 +906,30 @@ class NotificationPersistenceIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        @DisplayName("⑯ 带 credential_ref 的 Provider → 成功")
-        void 带凭据引用成功() {
+        @DisplayName("⑯ 带 encrypted_secret 的 Provider → 成功（O-49）")
+        void 带凭据密文成功() {
             // ⚠️ 必须给 created_by：本列在库层**可空**，而聚合的构造器要求它非空 ——
             //    这是「**库层比领域层松**」的方向（安全方向，MEMORY.md 3.6）：
             //    领域层更严只会让「绕过领域层的写」读不回来，**不会**让合法写入失败。
             //    ⚠️ 而反向（库层更严）才危险：那会让「领域层通过、写库失败」。
             jdbcTemplate.update(
                     "INSERT INTO platform.notification_provider "
-                            + "(tenant_id, channel, code, credential_ref, config, created_by,"
+                            + "(tenant_id, channel, code, encrypted_secret, config, created_by,"
                             + " created_at, updated_at, version)"
-                            + " VALUES (?, 'EMAIL', 'smtp-1', 'notification/smtp/main',"
+                            + " VALUES (?, 'EMAIL', 'smtp-1', 'v1:abc',"
                             + " '{\"host\":\"h\"}'::jsonb, 'it', ?, ?, 0)",
                     TENANT, ts(AT), ts(AT));
 
             assertThat(
                             providerRepository.findUsableByChannel(TENANT, NotificationChannel.EMAIL))
-                    .as("⚠️ 这同时验证了 findUsableByChannel 的「有凭据引用才算可用」")
+                    .as("⚠️ 这同时验证了 findUsableByChannel 的「有凭据密文才算可用」")
                     .isPresent();
         }
 
         @Test
-        @DisplayName("⚠️⚠️ 「可用」的两条<u>反例</u>：停用 / 没有凭据引用 → 都<u>不</u>可用")
+        @DisplayName("⚠️⚠️ 「可用」的两条<u>反例</u>：停用 / 没有凭据 → 都<u>不</u>可用")
         void 不可用的两条分支() {
-            // ⚠️⚠️ 这条规则（`enabled = true` **且** `credential_ref IS NOT NULL`）
+            // ⚠️⚠️ 这条规则（`enabled = true` **且** `encrypted_secret IS NOT NULL`）
             //    在**生产里只有一份实现** —— `findUsableByChannel` 的 SQL 条件。
             //    因此它的**两条反例**必须在这里覆盖：
             //    否则「有人把 SQL 里的 `enabled = eq(true)` 删掉」**不会有任何测试变红**。
@@ -939,14 +939,14 @@ class NotificationPersistenceIntegrationTest extends AbstractIntegrationTest {
             //    「两条路径产生同一可观察结果时，绿测试无法证明是哪条在生效」）。
             jdbcTemplate.update(
                     "INSERT INTO platform.notification_provider "
-                            + "(tenant_id, channel, code, credential_ref, config, enabled, created_by,"
+                            + "(tenant_id, channel, code, encrypted_secret, config, enabled, created_by,"
                             + " created_at, updated_at, version)"
-                            + " VALUES (?, 'EMAIL', 'smtp-disabled', 'notification/smtp/main',"
+                            + " VALUES (?, 'EMAIL', 'smtp-disabled', 'v1:abc',"
                             + " '{\"host\":\"h\"}'::jsonb, false, 'it', ?, ?, 0)",
                     TENANT, ts(AT), ts(AT));
             jdbcTemplate.update(
                     "INSERT INTO platform.notification_provider "
-                            + "(tenant_id, channel, code, credential_ref, config, created_by,"
+                            + "(tenant_id, channel, code, encrypted_secret, config, created_by,"
                             + " created_at, updated_at, version)"
                             + " VALUES (?, 'EMAIL', 'smtp-no-cred', NULL,"
                             + " '{\"host\":\"h\"}'::jsonb, 'it', ?, ?, 0)",
@@ -954,24 +954,44 @@ class NotificationPersistenceIntegrationTest extends AbstractIntegrationTest {
 
             assertThat(
                             providerRepository.findUsableByChannel(TENANT, NotificationChannel.EMAIL))
-                    .as("⚠️ 停用的（enabled = false）与没有凭据引用的都不算「可用」")
+                    .as("⚠️ 停用的（enabled = false）与没有凭据密文的都不算「可用」")
                     .isEmpty();
         }
 
         @Test
-        @DisplayName("⑰ 空白 credential_ref → 被 ck_..._credential_ref_shape 拒")
-        void 空白凭据引用被拒() {
+        @DisplayName("⑰ 空白 encrypted_secret → 被 ck_..._secret_shape 拒（O-49）")
+        void 空白凭据被拒() {
             assertThatThrownBy(
                             () ->
                                     jdbcTemplate.update(
                                             "INSERT INTO platform.notification_provider "
-                                                    + "(tenant_id, channel, code, credential_ref, config,"
+                                                    + "(tenant_id, channel, code, encrypted_secret, config,"
                                                     + " created_at, updated_at, version)"
                                                     + " VALUES (?, 'EMAIL', 'smtp-1', '   ',"
                                                     + " '{}'::jsonb, ?, ?, 0)",
                                             TENANT, ts(AT), ts(AT)))
                     .isInstanceOf(DataIntegrityViolationException.class)
-                    .hasMessageContaining("ck_notification_provider_credential_ref_shape");
+                    .hasMessageContaining("ck_notification_provider_secret_shape");
+        }
+
+        @Test
+        @DisplayName("⑰-b 明文形态的 encrypted_secret → 被 ck_..._secret_shape 拒（O-49）")
+        void 明文凭据被拒() {
+            // ⚠️ 这条防的是「有人为了省事，直接把口令写进密文列」——
+            //    形状约束用 `~ '^v[0-9]+:'` 而不是 `LIKE 'v%:'`：
+            //    PG 的 LIKE 是**整串匹配**，「以 v 开头且以冒号结尾」，
+            //    真实密文 `v1:<base64>` 永不满足（M10 V1003 的真实事故）
+            assertThatThrownBy(
+                            () ->
+                                    jdbcTemplate.update(
+                                            "INSERT INTO platform.notification_provider "
+                                                    + "(tenant_id, channel, code, encrypted_secret, config,"
+                                                    + " created_at, updated_at, version)"
+                                                    + " VALUES (?, 'EMAIL', 'smtp-1', 'hunter2',"
+                                                    + " '{}'::jsonb, ?, ?, 0)",
+                                            TENANT, ts(AT), ts(AT)))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_notification_provider_secret_shape");
         }
 
         @Test

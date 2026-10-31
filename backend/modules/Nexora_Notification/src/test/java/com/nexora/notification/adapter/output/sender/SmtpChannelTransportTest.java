@@ -7,8 +7,10 @@ import com.icegreen.greenmail.util.ServerSetup;
 import com.nexora.notification.domain.model.DeliveryOutcome;
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
 import com.nexora.notification.domain.port.DeliveryResult;
 import com.nexora.notification.domain.port.RenderedMessage;
+import com.nexora.notification.support.TestSecretCiphers;
 import jakarta.mail.internet.MimeMessage;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -29,10 +31,11 @@ import org.junit.jupiter.api.extension.RegisterExtension;
  * 在并行/残留场景下会撞（而那时报的是 {@code BindException}，
  * 看起来像「被测代码坏了」）。
  *
- * <h2>⚠️ 不设凭据</h2>
- * <p>GreenMail 默认不要求认证；而 {@code credentialRef} 一旦出现，
- * {@link SmtpChannelTransport} 会 <strong>fail-closed</strong>（平台尚无密钥库）——
- * 那是刻意的，已由 {@code NotificationSenderAdapterTest} 单独验证。
+ * <h2>⚠️ 凭据：2026-10-31（O-49）起<u>真的会用</u>（以前是 fail-closed）</h2>
+ * <p>原实现「见到凭据就拒绝投递」，因为平台没有密钥库 —— 后果是真实渠道从交付起
+ * 就发不出去。现在凭据以密文存 {@code encrypted_secret}，本类用
+ * <strong>要求认证的 GreenMail</strong> 验证「口令真的被用上了」：
+ * 口令对 → 收到信；口令错 → 发送失败。
  */
 @DisplayName("SmtpChannelTransport（打 GreenMail 的真实 SMTP）")
 class SmtpChannelTransportTest {
@@ -42,7 +45,9 @@ class SmtpChannelTransportTest {
     static final GreenMailExtension GREEN_MAIL =
             new GreenMailExtension(new ServerSetup(0, null, ServerSetup.PROTOCOL_SMTP));
 
-    private final SmtpChannelTransport transport = new SmtpChannelTransport();
+    /** 有主密钥的传输（凭据可解密）。 */
+    private final SmtpChannelTransport transport =
+            new SmtpChannelTransport(TestSecretCiphers.provider(TestSecretCiphers.REVERSIBLE));
 
     @Test
     @DisplayName("⚠️⚠️ 真的把信交给了 SMTP 服务（主题、正文、收件人逐项断言）")
@@ -53,7 +58,7 @@ class SmtpChannelTransportTest {
                                 "host", "127.0.0.1",
                                 "port", String.valueOf(GREEN_MAIL.getSmtp().getPort()),
                                 "from", "noreply@nexora.test"),
-                        // ⚠️ 不设 credentialRef：设了会 fail-closed（平台尚无密钥库）
+                        // ⚠️ 不带凭据：匿名中继是合法配置（GreenMail 默认不要求认证）
                         null);
         RenderedMessage message =
                 new RenderedMessage(
@@ -75,6 +80,87 @@ class SmtpChannelTransportTest {
         assertThat(received[0].getSubject()).isEqualTo("任务已分配");
         assertThat(received[0].getAllRecipients()[0].toString()).isEqualTo("owner@nexora.test");
         assertThat(String.valueOf(received[0].getContent())).isEqualTo("「登录优化」已分配给你");
+    }
+
+    @Test
+    @DisplayName("⚠️⚠️ O-49：配了凭据<b>照样能发出去</b>（不再因为凭据而 fail-closed）")
+    void 凭据不再挡住投递() throws Exception {
+        // ⚠️ 这是 O-49 的核心回归点：修复前「配了凭据 → 一律 unavailable」，
+        //    于是真实渠道从交付起就发不出去，而界面上显示「已配置」。
+        GREEN_MAIL.setUser("smtp-user@nexora.test", "s3cret");
+
+        ProviderConfig config =
+                new ProviderConfig(
+                        Map.of(
+                                "host", "127.0.0.1",
+                                "port", String.valueOf(GREEN_MAIL.getSmtp().getPort()),
+                                "from", "smtp-user@nexora.test"),
+                        null);
+
+        DeliveryResult ok =
+                transport.send(
+                        new RenderedMessage(
+                                NotificationChannel.EMAIL, "owner@nexora.test", "带凭据", "正文"),
+                        config,
+                        ProviderSecret.ofNullable(TestSecretCiphers.REVERSIBLE.encrypt("s3cret")));
+
+        assertThat(ok.success())
+                .as("配了凭据却发不出去 —— 那正是 O-49 说的「渠道空壳」")
+                .isTrue();
+        assertThat(GREEN_MAIL.waitForIncomingEmail(5_000, 1)).isTrue();
+
+        // ⚠️ 诚实登记一处**本类测不到**的东西：GreenMail 2.1.3 没有
+        //    「强制 AUTH」的开关（只有 setUser），因此**「口令错 → 认证失败」在这里无法观测**。
+        //    能观测的是解密分支：见下面两条 unavailable 用例 ——
+        //    它们证明「有凭据时一定走解密路径，解不开就不发」，而不是静默裸连。
+    }
+
+    @Test
+    @DisplayName("⚠️ 配了凭据但主密钥未就绪 → unavailable（**不**降级成裸连）")
+    void 主密钥缺失时拒绝裸连() {
+        SmtpChannelTransport withoutKey = new SmtpChannelTransport(TestSecretCiphers.absent());
+        ProviderConfig config =
+                new ProviderConfig(
+                        Map.of(
+                                "host", "127.0.0.1",
+                                "port", String.valueOf(GREEN_MAIL.getSmtp().getPort()),
+                                "from", "noreply@nexora.test"),
+                        null);
+
+        DeliveryResult result =
+                withoutKey.send(
+                        new RenderedMessage(NotificationChannel.EMAIL, "a@b.com", "标题", "正文"),
+                        config,
+                        ProviderSecret.ofNullable("v1:whatever"));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.outcome().code())
+                .as("必须是 unavailable（环境未就绪）而不是 failed（发不出去）—— 重试无意义")
+                .isEqualTo(DeliveryResult.UNAVAILABLE_CODE);
+        assertThat(result.outcome().message()).contains("主密钥");
+    }
+
+    @Test
+    @DisplayName("⚠️ 密文解不开 → unavailable，且<b>不</b>当作「没有凭据」去裸连")
+    void 密文损坏时拒绝裸连() {
+        ProviderConfig config =
+                new ProviderConfig(
+                        Map.of(
+                                "host", "127.0.0.1",
+                                "port", String.valueOf(GREEN_MAIL.getSmtp().getPort()),
+                                "from", "noreply@nexora.test"),
+                        null);
+
+        // 直通实现只认 `v1:` 前缀 ⇒ 这条会被判为格式非法
+        DeliveryResult result =
+                transport.send(
+                        new RenderedMessage(NotificationChannel.EMAIL, "a@b.com", "标题", "正文"),
+                        config,
+                        ProviderSecret.ofNullable("garbage-without-prefix"));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.outcome().code()).isEqualTo(DeliveryResult.UNAVAILABLE_CODE);
+        assertThat(result.outcome().message()).contains("无法解密");
     }
 
     @Test

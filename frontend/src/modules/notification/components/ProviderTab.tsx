@@ -1,25 +1,21 @@
 /**
  * Provider Tab（`07-ui-pages` §二）。
  *
- * ## ⚠️⚠️ 表单里<u>没有</u>「密码 / 密钥」输入框（用例 195②）
+ * ## ⚠️⚠️ 凭据：**写后不回显**，只显示「已配置 / 未配置」
  *
- * 接口**不接受** `password` / `secret` / `apiKey` / `token` —— 传了会 400
- * （`02` §四 第 4 条）。凭据只以 `credentialRef`（**密钥管理里的键名**）的形式出现。
+ * 2026-10-31（O-49）起，凭据是<strong>加密存库的口令</strong>
+ * （`notification_provider.encrypted_secret`，由 `SecretCipher` 加密）。
  *
- * ⚠️ 因此界面上**只**有一个 `credentialRef` 文本框，并明确写出「这里是**键名**，不是凭据」。
- * 加一个 `type="password"` 的输入框会让用户**以为**平台在收凭据 ——
- * 而他填进去的东西会被后端**拒绝**（或者更糟：他填在 `config` 里，触发 400 而不知道为什么）。
+ * - 表单里是**一个** `type="password"` 输入框，**留空 = 不修改**；
+ * - 编辑时**绝不回填**（后端只回 `hasSecret`，连掩码都不给 ——
+ *   回显掩码会诱导「把掩码当值提交」从而覆盖真口令）；
+ * - 列表里只显示 `hasSecret` 的徽标。
  *
  * ## ⚠️⚠️ 两个写操作都是<u>高危</u>，必须二次确认
  *
  * 改 Provider 等于**改投递目标**：把 SMTP 指向攻击者的服务器，
  * 就能收到本平台发出的**所有邮件**。因此走 `ConfirmDialog`，
  * 并在请求里带 `confirmed: true`。
- *
- * ## ⚠️ 响应里**不回显凭据**
- *
- * 后端只回显 `hasCredentialRef`（**有没有**）。界面据此显示「已配置 / 未配置」，
- * 而**不显示它的值**（`04` §3.3）。
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus } from "lucide-react";
@@ -128,9 +124,9 @@ export function ProviderTab() {
                 <TableCell>{channelLabel(provider.channel)}</TableCell>
                 <TableCell className="font-mono text-xs">{provider.code}</TableCell>
                 <TableCell>
-                  {/* ⚠️ 只显示「有没有」，不显示它的值 */}
-                  <Badge variant={provider.hasCredentialRef ? "default" : "secondary"}>
-                    {provider.hasCredentialRef ? "已配置" : "未配置"}
+                  {/* ⚠️ 只显示「有没有」，不显示它的值（连掩码都不给） */}
+                  <Badge variant={provider.hasSecret ? "default" : "secondary"}>
+                    {provider.hasSecret ? "已配置" : "未配置"}
                   </Badge>
                 </TableCell>
                 <TableCell>
@@ -252,7 +248,7 @@ function ProviderFormDialog({
   const [port, setPort] = useState("");
   const [from, setFrom] = useState("");
   const [url, setUrl] = useState("");
-  const [credentialRef, setCredentialRef] = useState("");
+  const [secret, setSecret] = useState("");
 
   const [lastKey, setLastKey] = useState<string | null>(null);
   const currentKey = `${open}|${provider?.id ?? "new"}|${provider?.version ?? 0}`;
@@ -264,8 +260,9 @@ function ProviderFormDialog({
     setPort(provider?.config?.port ?? "");
     setFrom(provider?.config?.from ?? "");
     setUrl(provider?.config?.url ?? "");
-    // ⚠️ 不回填 credentialRef 的值 —— 后端不返回它（只返回 hasCredentialRef）
-    setCredentialRef("");
+    // ⚠️ 不回填口令 —— 后端不返回它（只返回 hasSecret），
+    //    回填一个空串会让「留空 = 不改」这条语义变得无法表达
+    setSecret("");
   }
 
   const buildBody = (): SaveProviderBody => {
@@ -285,8 +282,10 @@ function ProviderFormDialog({
       channel,
       ...(isEdit ? {} : { code }),
       config,
-      // ⚠️ 留空 = 不改凭据引用（编辑时后端不回显它）
-      ...(credentialRef ? { credentialRef } : {}),
+      // ⚠️ 留空 = **不改**凭据（编辑时后端不回显它）。
+      //    要「清空」是另一种动作（提交空串），界面上有独立入口 ——
+      //    让「留空」同时表示两件事，运维会以为清了其实没清
+      ...(secret ? { secret } : {}),
       confirmed: false,
       ...(isEdit ? { version: provider.version } : {}),
     };
@@ -373,26 +372,33 @@ function ProviderFormDialog({
             </>
           )}
 
-          {/* ⚠️⚠️ 这里是**键名**，不是凭据 —— 界面上绝不出现 type="password" 的输入框 */}
+          {/* ⚠️⚠️ 写后不回显：留空 = 不修改，绝不回填掩码（掩码会被当值提交，覆盖真口令） */}
           <div className="space-y-1">
-            <Label htmlFor="provider-credential">凭据引用（键名）</Label>
+            <Label htmlFor="provider-secret">
+              {channel === "EMAIL" ? "SMTP 口令" : "凭据口令"}
+            </Label>
             <Input
-              id="provider-credential"
-              value={credentialRef}
-              onChange={(event) => setCredentialRef(event.target.value)}
-              placeholder="notification/smtp/main"
+              id="provider-secret"
+              type="password"
+              autoComplete="new-password"
+              value={secret}
+              onChange={(event) => setSecret(event.target.value)}
+              placeholder={isEdit ? "留空 = 不修改" : "可留空"}
+              data-testid="provider-secret"
             />
             <p className="text-xs text-muted-foreground">
-              填<strong>密钥管理里的键名</strong>，不是凭据本身 —— 平台不接受密码 / 密钥字段。
+              口令<strong>加密后存库</strong>，保存后不再显示。
+              {isEdit ? "留空表示保持原口令不变。" : ""}
             </p>
           </div>
 
-          <Alert>
-            <AlertDescription>
-              平台目前<strong>还没有接入密钥库</strong> —— 配了凭据引用的 Provider
-              在投递时会返回「环境未就绪」。
-            </AlertDescription>
-          </Alert>
+          {isEdit && provider.hasSecret ? (
+            <Alert>
+              <AlertDescription>
+                当前<strong>已配置</strong>口令。填新口令会覆盖它；留空则保持不变。
+              </AlertDescription>
+            </Alert>
+          ) : null}
         </div>
 
         <DialogFooter className="gap-2">

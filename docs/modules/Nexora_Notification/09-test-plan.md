@@ -274,7 +274,7 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 91 | 列表只返回本租户 | 租户 B 的模板不出现在 A 的列表里 |
 | 92 | ⚠️ **工作流的唯一约束含 `tenant_id`** | 不同租户可以用同一个 `event_code` |
 | 93 | ⚠️ **模板码在租户内唯一** | 同租户重复 → `NOTIFICATION_TEMPLATE_CODE_DUPLICATE`（409） |
-| 94 | ⚠️ **Provider 列表不含凭据** | 断言响应 JSON **不含** `credentialRef` 的值（只含它的**键名**） |
+| 94 | ⚠️ **Provider 列表不含凭据** | 断言响应 JSON **不含** `secret` / `encrypted_secret`，也不含明文；只有 `hasSecret`（布尔）。⚠️ 连掩码都不给 —— 掩码泄露长度与前缀，且诱导「把掩码当值提交」 |
 | 95 | ⚠️⚠️ **跨<u>用户</u>越权：列表** | 用户 B 用自己的 token 拉列表 → **看不到**用户 A 的通知（`04` §1.1 明确要求这一条） |
 | 96 | ⚠️⚠️ **跨用户越权：详情** | 用户 B 用 A 的 `notificationId` → **404**（`NOTIFICATION_NOT_FOUND` **刻意不区分**） |
 | 97 | ⚠️⚠️ **跨用户越权：标记已读** | 用户 B 标记 A 的通知 → **404**，且**A 的通知仍是未读**（断言副作用没发生） |
@@ -322,15 +322,14 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 > | 117（清理） | `清理超期日志`（40 天前的删、保留期内的不动） |
 > | 118（一个任务） | 已在 `NotificationDispatchJobTest.恰好一个调度方法` |
 >
-> ⚠️⚠️ **本组用<u>桩发送器</u>，不是真实 SMTP —— 原因是一处平台缺口，如实登记**：
-> `notification_provider.credential_ref` 被设计成「**密钥管理里的键名**」，
-> 而**平台没有这个存储**（`Nexora_Core` 只有 `SecretCipher` —— 一个加解密器；
-> 而 M10 的既有约定是「**加密后存在实体自己的列里**」，`ServerCredential.encryptedSecret`）。
-> 于是：`SmtpChannelTransport` 见到 `credentialRef` 就 **fail-closed**，
-> 而 `findUsableByChannel` 又要求它非空 → **EMAIL / WEBHOOK 的真实投递<u>永远发不出去</u>**。
+> ⚠️⚠️ **本组用<u>桩发送器</u>，不是真实 SMTP**：真实 SMTP 往返由
+> `SmtpChannelTransportTest`（打 **GreenMail**）单独验证，这里要验的是**编排与持久化**。
 >
-> ⚠️ **这是一个设计决定**（`02` §四 第 4 条），改它等于**推翻写明的决定** →
-> **已登记为待拍板项，不在测试里偷偷绕过**（`MEMORY.md` 1.13）。
+> ⚠️ **历史背景（已解除）**：`notification_provider.credential_ref` 曾指向一个不存在的
+> 「密钥管理」—— `SmtpChannelTransport` 见到它就 fail-closed，而 `findUsableByChannel`
+> 又要求它非空 ⇒ 真实投递**永远发不出去**。
+> **O-49（2026-10-31）已解除**：凭据改为 `encrypted_secret` 密文列
+> （`SecretCipher` 加密、投递时解密），`credential_ref` 只留痕、不再参与判定。
 >
 > ⚠️ 「**信真的发出去了吗**」由 `SmtpChannelTransportTest`（打 **GreenMail**，
 > 模块内，3 条）单独验证 —— 它覆盖了桩发送器够不到的**协议层**。
@@ -506,7 +505,7 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 8 | ★ 码形状与库层一致 | 三条格式正则**逐字等于** `CodePatterns`，15 个探针 |
 | 9 | ★ 配置不得含凭据键 | `ck_notification_provider_config_no_secret` ↔ `ProviderConfig.FORBIDDEN_KEYS` |
 | 10 | 配置类没有凭据字段 | 反射守 record 分量（恰好 2 个）与字段名 |
-| 11 | 凭据引用形状与库层一致 | `ck_notification_provider_credential_ref_shape` + `varchar(256)` |
+| 11 | ★ 凭据密文形状与库层一致（**O-49 新增**） | `ck_notification_provider_secret_shape`：`encrypted_secret IS NULL OR ~ '^v[0-9]+:'`。⚠️ **不能写 `LIKE 'v%:'`** —— PG 的 LIKE 是整串匹配，「以 v 开头且以冒号结尾」，真实密文 `v1:<base64>` 永不满足（M10 V1003 的真实事故） |
 | 12 | Provider 渠道比库层更严 | 库层允许 `IN_APP`、领域层拒绝（**刻意不对称**）+ `WEBHOOK` 必须 https |
 | 13 | 正文不得残留占位符 | `ck_notification_body_rendered` + **三个迁移文件里不得出现「美元符紧跟左花括号」** |
 | 14 | 标题与正文长度与库层一致 | 四个 `*_not_blank` + 8000 / 4000 + 列宽 256，**两侧边界** |
@@ -672,7 +671,7 @@ assertThat(regexLiteral("ck_notification_preference_category_format"))
 |---|---|---|
 | 181–186 | 收件箱铃铛 | ① 未读数为 0 时**不显示**红点；② > 99 显示 `99+`；③ 下拉打开时拉列表；④ 点「全部已读」后红点消失；⑤ ⚠️ **未读数只查自己的**（接口不带 `userId` 参数）；⑥ 轮询间隔可配置 |
 | 187–192 | 标记已读 | ① 点单条 → 调 `POST /notifications/{id}/read`；② 幂等（重复点不报错）；③ ⚠️ **未读数本地 -1 但不超过 0**；④ 失败时**回滚**本地计数；⑤ `read-all` 后列表全部变已读；⑥ ⚠️ **不轮询整页**（只轮询未读数） |
-| 193–198 | 模板 / 工作流 / Provider 三个 Tab | ① 只读用户看不到「新建」按钮（`Can`）；② ⚠️ **Provider 表单里没有「密码」输入框**（凭据走 `credentialRef`）；③ 高危操作走二次确认；④ 模板正文用 `textarea` 而**不是** Monaco；⑤ ⚠️ **变量提示来自模板本身**，不是硬编码清单 |
+| 193–198 | 模板 / 工作流 / Provider 三个 Tab | ① 只读用户看不到「新建」按钮（`Can`）；② ⚠️ **Provider 表单的口令框<u>写后不回显</u>**（`type="password"`，编辑时**留空 = 不改**，绝不回填掩码；O-49）；③ 高危操作走二次确认；④ 模板正文用 `textarea` 而**不是** Monaco；⑤ ⚠️ **变量提示来自模板本身**，不是硬编码清单 |
 | 199–203 | 偏好对话框 | ① 打开时拉自己的偏好；② 保存是**整体替换**（断言请求体是完整清单）；③ ⚠️ **取消勾选会显式发出 `enabled: false`**（不是「不传」）；④ 保存后关闭对话框；⑤ 无 `notification:preference` 时按钮隐藏 |
 | 204 | ⚠️ **`api.ts` 的路径** | **所有路径都不以 `/api/v1` 开头**（`MEMORY.md` 5.3） |
 | 205 | ⚠️ **JSX 文本卫生** | 已有**全仓**守卫（`jsx-text-hygiene.test.ts`） |
@@ -693,7 +692,7 @@ assertThat(regexLiteral("ck_notification_preference_category_format"))
 > | 187⑤（read-all 后列表变已读） | `InboxBell.test.tsx`（`onSettled` 失效重取） |
 > | 187⑥（不轮询整页） | `InboxBell.test.tsx`（列表查询 `enabled: open`） |
 > | 193–198（三个 Tab） | `components/TemplateTab.tsx` / `WorkflowTab.tsx` / `ProviderTab.tsx` |
-> | 195②（**表单里没有密码框**） | `ProviderTab.tsx`（只有 `credentialRef`，并写明「是**键名**不是凭据」） |
+> | 195②（**口令写后不回显**） | `ProviderTab.tsx`（`type="password"` + 「留空 = 不修改」；列表只显示 `hasSecret` 徽标） |
 > | 195④（正文用 textarea 不是 Monaco） | `components/NotificationTextarea.tsx` |
 > | 199①–199④（偏好对话框） | `components/PreferencesDialog.test.tsx` |
 > | 199⑤（无权限时按钮隐藏） | `InboxBell.test.tsx`（`Can` 判定） |
@@ -724,9 +723,9 @@ assertThat(regexLiteral("ck_notification_preference_category_format"))
 | 7 | ⚠️ **WebSocket / SSE 实时推送** | 本模块用**轮询**（`07` §二） | 不适用 |
 | 8 | **邮件在各客户端的实际渲染** | 需要真实邮箱 | 只断言 SMTP 收到的 `MIME` 内容 |
 | 9 | ⚠️ **保留期到期后的真实清理** | 需要时间推进 | 用「造一条旧行」代替（用例 117） |
-| 10 | ⚠️⚠️ **凭据的解析**（`credentialRef` → 真实密钥） | ⚠️ **平台<u>没有</u>「按名字取密钥」的存储** —— `Nexora_Core` 只有 `SecretCipher`（一个加解密器，不是密钥库） | ⚠️ **SMTP 配了 `credentialRef` 就 fail-closed**（返回 `unavailable`），**不是**静默裸连。⚠️ 这条要等平台的密钥库落地后才能解除 |
+| 10 | ~~⚠️⚠️ **凭据的解析**（`credentialRef` → 真实密钥）~~ | ✅ **已解除（O-49，2026-10-31）**：凭据改为 `encrypted_secret` 密文列，由 `SecretCipher` 解密。⚠️ **解密失败仍然 fail-closed**（`unavailable`，不是静默裸连）—— 主密钥轮换/密文损坏时降级成匿名裸连，投递还会「成功」 | 已覆盖：`SmtpChannelTransportTest`「主密钥缺失 → unavailable」「密文损坏 → unavailable」；`NotificationApiIntegrationTest.凭据落库是密文`（库里无明文 + 能解回原文） |
 | 11 | ⚠️ **「绑定到已校验 IP 再连」**（用例 54 的强保证） | 需要自定义 `SocketFactory`/`ProxySelector` 并处理 TLS 的 SNI 与证书校验 | 本实现是「校验一次 + 立即请求」，**rebinding 窗口被压到最小但未消除** |
-| 12 | ⚠️⚠️ **真实渠道的端到端投递**（EMAIL / WEBHOOK） | ⚠️ **平台没有「按名字取密钥」的存储** —— 而 `credential_ref` 正是这么设计的（`02` §四 第 4 条） | ⚠️ **两个条件互相锁死**：`SmtpChannelTransport` 见到 `credentialRef` 就 fail-closed，而 `findUsableByChannel` 又要求它非空 → **真实投递永远发不出去**。⚠️ **待拍板**：是补一个密钥库，还是改用 M10 的「加密后存在实体自己的列里」 |
+| 12 | ⚠️⚠️ **真实渠道的端到端投递**（EMAIL / WEBHOOK） | ✅ **阻塞已解除（O-49）**：`SmtpChannelTransport` 不再因「没有密钥库」fail-closed | ⚠️ 仍**未**对真实第三方服务验证（第 2 条不变）—— GreenMail 只证明**协议层**。⚠️ 真实 SMTP 服务的认证/限流/退信策略仍属未验证 |
 
 > ⚠️ **第 1、2 条是本模块最大的未验证项** —— 「**通知真的能送到用户手上吗**」
 > 在真实渠道上**从未被证明**。⚠️ **不要因为 GreenMail 全绿就当成已覆盖**：

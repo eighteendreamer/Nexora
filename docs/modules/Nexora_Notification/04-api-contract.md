@@ -165,18 +165,36 @@ POST /api/v1/notifications/send
 PATCH /api/v1/notification-providers/7
 {
   "config": { "host": "smtp.example.com", "port": 587 },
-  "credentialRef": "notification/smtp/main",
+  "secret": "smtp-password",
   "enabled": true,
   "confirmed": true,
   "version": 3
 }
 ```
 
-⚠️⚠️ **`credentialRef` 是「密钥管理里的键名」，不是凭据本身**（`02` §四 第 4 条）。
-接口**不接受** `password` / `secret` / `apiKey` 字段 —— 传了会 **400**。
+⚠️⚠️ **`secret` 是凭据口令本身**（2026-10-31 **O-49** 拍板后改的）。
 
-⚠️ **响应里也不回显凭据**（连 `credentialRef` 都只回显**是否存在**，
-不回显它的值 —— 虽然它只是个键名，但泄露它等于告诉攻击者「去哪里取」）。
+**旧设计（已废弃）**：`credentialRef` 被定义成「密钥管理里的键名」，而平台**没有**那个存储
+⇒ `SmtpChannelTransport` 见到它就 fail-closed、`findUsableByChannel` 又要求它非空
+⇒ **真实投递永远发不出去**（功能空壳）。现改为复用 M10 的既有约定：
+`SecretCipher` 加密后存 `notification_provider.encrypted_secret`（密文形态 `^v[0-9]+:`）。
+
+`secret` 的**三种语义**（必须分开，混起来会让运维以为清了其实没清）：
+
+| 取值 | 含义 |
+|---|---|
+| **省略** | 不改（编辑时最常见 —— 响应不回显，前端拿不到原值） |
+| **空串** | **清空**凭据（`hasSecret` 变 false，该 Provider 立刻不再「可用」） |
+| **非空** | 覆盖为新口令 |
+
+⚠️ 接口**仍然不接受**把 `password` / `apiKey` 混进 `config` —— 传了会 **400**
+`NOTIFICATION_PROVIDER_CREDENTIAL_REJECTED`（`config` 会**原样回显**给读接口，
+放进去等于把口令发给所有能看配置的人）。
+
+⚠️ **响应里不回显凭据**：只有 `hasSecret`（有没有），**连掩码都不给** ——
+掩码泄露长度与前缀，且会诱导「把掩码当值提交」从而覆盖真口令。
+
+⚠️ `credentialRef`（旧字段）仍被接受，只为兼容旧客户端，只写库留痕、**不再参与任何判定**。
 
 ### 3.3.1 ⚠️⚠️ `config` 的键名清单（**2026-10-10 实现适配器时定**）
 

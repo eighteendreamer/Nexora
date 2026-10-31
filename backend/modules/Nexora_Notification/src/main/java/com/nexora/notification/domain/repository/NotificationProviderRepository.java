@@ -3,6 +3,7 @@ package com.nexora.notification.domain.repository;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.NotificationProvider;
+import com.nexora.notification.domain.model.ProviderSecret;
 import java.util.Optional;
 
 /**
@@ -85,8 +86,39 @@ public interface NotificationProviderRepository {
     /**
      * 乐观锁更新。
      *
+     * <p>⚠️⚠️ <strong>本方法不得改动凭据列</strong>：凭据不在聚合里，若映射时把它写成
+     * {@code null}，则「改个端口」就会<b>静默清空凭据</b>（{@code updateByQuery(..., false, …)}
+     * 的 {@code false} 表示<strong>不忽略 null</b>）。实现里显式保留库中现值。
+     *
      * @param provider 带当前 {@code version} 的 Provider
      * @return 更新后的 Provider；版本不匹配时为空
      */
     Optional<NotificationProvider> updateWithVersion(NotificationProvider provider);
+
+    /**
+     * 读取 Provider 的凭据密文（投递路径用）。
+     *
+     * <p>⚠️ 按 {@code (tenantId, id)} 取而不是按编码：投递行里记的是
+     * <strong>当时选中的那条</strong>，编码在租户内虽然唯一，但换过 Provider 之后
+     * 同名编码可能指向另一行（{@code 02} §2.2 的快照语义）。
+     *
+     * @param tenantId 租户
+     * @param providerId Provider 标识
+     * @return 凭据（未配置时为空 {@code ProviderSecret}，不是 {@code Optional.empty()}）
+     */
+    ProviderSecret findSecret(long tenantId, long providerId);
+
+    /**
+     * 写入 / 清空凭据密文。
+     *
+     * <p>⚠️ 单独一个方法，<strong>不</strong>走 {@link #updateWithVersion}：
+     * 换凭据不该推进配置的乐观锁版本（那会让「两个人同时改配置」变成互相 409），
+     * 也不该因为「凭据没变」而让一次配置更新失败。
+     *
+     * @param tenantId 租户
+     * @param providerId Provider 标识
+     * @param ciphertext 密文；{@code null} 表示清空
+     * @return 写入的行数（0 = Provider 不存在）
+     */
+    int updateSecret(long tenantId, long providerId, String ciphertext);
 }

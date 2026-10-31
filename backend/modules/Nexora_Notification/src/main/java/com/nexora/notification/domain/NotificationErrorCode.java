@@ -102,13 +102,14 @@ public enum NotificationErrorCode implements NexoraError {
     /**
      * 请求体里出现了凭据字段。
      *
-     * <p>⚠️ 本模块<strong>不接受</strong> {@code password} / {@code secret} / {@code apiKey} ——
-     * 凭据只以「密钥管理里的键名」（{@code credentialRef}）形式出现
-     * （{@code 02} §四 第 4 条）。
+     * <p>⚠️ 凭据<strong>只能</strong>放在请求体的 {@code secret} 字段
+     * （2026-10-31 O-49：加密存 {@code encrypted_secret}），
+     * <strong>不能</strong>混进 {@code config} —— {@code config} 会原样回显给读接口，
+     * 放进去等于把口令发给所有能看配置的人。
      */
     NOTIFICATION_PROVIDER_CREDENTIAL_REJECTED(
             "NOTIFICATION_PROVIDER_CREDENTIAL_REJECTED",
-            "本接口不接受凭据字段，请使用 credentialRef",
+            "凭据请放在 secret 字段，config 里不能出现凭据",
             HttpStatus.BAD_REQUEST),
 
     // ── Webhook（**本模块最重的安全面**）──────────────────────

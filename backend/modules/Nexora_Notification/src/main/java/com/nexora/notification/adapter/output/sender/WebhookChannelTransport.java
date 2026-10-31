@@ -7,6 +7,7 @@ import com.nexora.notification.domain.model.DeliveryOutcome;
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.NotificationProvider;
 import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
 import com.nexora.notification.domain.model.WebhookUrl;
 import com.nexora.notification.domain.port.DeliveryResult;
 import com.nexora.notification.domain.port.RenderedMessage;
@@ -88,7 +89,11 @@ class WebhookChannelTransport implements ChannelTransport {
     }
 
     @Override
-    public DeliveryResult send(RenderedMessage message, ProviderConfig config) {
+    public DeliveryResult send(
+            RenderedMessage message, ProviderConfig config, ProviderSecret secret) {
+        // ⚠️ Webhook 的凭据目前**不使用**：`04` §2.5 的 Webhook 只有目标 URL，
+        //    没有「签名密钥」这个配置项。留着参数是为了让端口只有一个形状 ——
+        //    将来加签名（HMAC）时改这一处，而不是改所有调用点。
         // ── 第 1 道闸：形状（复用领域层的值对象 —— 规则的唯一实现）──────────
         String raw = config.settings().get(URL_KEY);
         WebhookUrl target;

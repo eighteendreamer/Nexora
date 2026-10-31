@@ -453,12 +453,33 @@ class NotificationEnumConsistencyTest {
                 .containsExactlyInAnyOrder("settings", "credentialRef");
 
         for (Class<?> type : List.of(ProviderConfig.class, NotificationProvider.class)) {
+            List<String> exempted = new java.util.ArrayList<>();
             for (Field field : type.getDeclaredFields()) {
-                assertThat(CREDENTIAL_FIELD.matcher(field.getName().toLowerCase(Locale.ROOT)).find())
+                String name = field.getName().toLowerCase(Locale.ROOT);
+                boolean looksLikeCredential = CREDENTIAL_FIELD.matcher(name).find();
+                // ⚠️ 2026-10-31（O-49）：`boolean hasSecret` 是**标志位**，不是凭据材料 ——
+                //    「知道有没有配」与「拿着它」是两件事，界面与可用性判定只需要前者。
+                //    豁免条件必须是「**boolean** 且以 has 开头」：`String secret` 仍然红。
+                boolean flagOnly = field.getType() == boolean.class && name.startsWith("has");
+                if (flagOnly && looksLikeCredential) {
+                    exempted.add(field.getName());
+                }
+                assertThat(looksLikeCredential && !flagOnly)
                         .as(
-                                "%s.%s 看起来是凭据字段 —— 本模块只存凭据的引用（02 §四 第 4 条）",
+                                "%s.%s 看起来是凭据字段 —— 本模块只存凭据的密文/引用（02 §四 第 4 条）",
                                 type.getSimpleName(), field.getName())
                         .isFalse();
+            }
+            // ⚠️ 豁免名单要**钉死**：否则下次有人加 `String hasSecret` 之外的擦边字段时，
+            //    豁免会静默扩大，而这条守卫看起来还绿着。
+            if (type == NotificationProvider.class) {
+                assertThat(exempted)
+                        .as("豁免的「标志位」必须恰好是 hasSecret —— 多一个都要有理由")
+                        .containsExactly("hasSecret");
+            } else {
+                assertThat(exempted)
+                        .as("ProviderConfig 一个都不该豁免 —— 它连标志位都不该有")
+                        .isEmpty();
             }
         }
     }

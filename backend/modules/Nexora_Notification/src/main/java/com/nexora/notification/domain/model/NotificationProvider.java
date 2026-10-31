@@ -69,6 +69,15 @@ public class NotificationProvider {
     private long version;
 
     /**
+     * 是否已配置凭据（<strong>只有这个布尔，没有凭据本身</strong>）。
+     *
+     * <p>⚠️ 密文存在 {@code notification_provider.encrypted_secret}，<strong>不进聚合</strong>
+     * （{@code ProviderConfig} 的分量被守卫钉死为两个）。聚合只知道「有没有」——
+     * 界面与「可用」判定只需要这个，而「知道有没有」不等于「拿着它」。
+     */
+    private boolean hasSecret;
+
+    /**
      * 新建一个 Provider（默认启用）。
      *
      * @param tenantId 租户标识（&gt; 0）
@@ -116,6 +125,7 @@ public class NotificationProvider {
      * @param updatedBy 更新人
      * @param updatedAt 更新时刻
      * @param version   乐观锁版本
+     * @param hasSecret 是否已配置凭据（密文不进来，只进来「有没有」）
      * @return 聚合
      */
     public static NotificationProvider restore(
@@ -129,7 +139,8 @@ public class NotificationProvider {
             Instant createdAt,
             String updatedBy,
             Instant updatedAt,
-            long version) {
+            long version,
+            boolean hasSecret) {
         requireTenant(tenantId);
         NotificationProvider provider =
                 new NotificationProvider(tenantId, channel, code, config, createdBy, createdAt);
@@ -138,7 +149,29 @@ public class NotificationProvider {
         provider.updatedBy = updatedBy;
         provider.updatedAt = Objects.requireNonNull(updatedAt, "更新时刻不可为空");
         provider.version = version;
+        provider.hasSecret = hasSecret;
         return provider;
+    }
+
+    /**
+     * 是否已配置凭据。
+     *
+     * @return 已配置时返回 {@code true}
+     */
+    public boolean hasSecret() {
+        return hasSecret;
+    }
+
+    /**
+     * 标记凭据状态（<strong>只改这个布尔</strong>，不携带任何凭据材料）。
+     *
+     * <p>⚠️ 写路径用它把「刚写进去的密文」反映到返回的聚合上，
+     * 免得调用方为了回显一个 {@code hasSecret} 再查一次库。
+     *
+     * @param configured 是否已配置
+     */
+    public void markSecret(boolean configured) {
+        this.hasSecret = configured;
     }
 
     // ── 领域方法 ─────────────────────────────────────────────────

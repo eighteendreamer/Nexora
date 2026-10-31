@@ -2,6 +2,7 @@ package com.nexora.notification.adapter.output.sender;
 
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
 import com.nexora.notification.domain.port.DeliveryResult;
 import com.nexora.notification.domain.port.RenderedMessage;
 
@@ -38,7 +39,19 @@ interface ChannelTransport {
      *
      * @param message 已渲染的消息
      * @param config  该渠道 Provider 的配置（凭据只在实现内部解析）
+     * @param secret  凭据<strong>密文</strong>（未配置时为 {@link ProviderSecret#none()}）
      * @return 投递结果（<strong>不抛异常</strong>）
      */
-    DeliveryResult send(RenderedMessage message, ProviderConfig config);
+    DeliveryResult send(RenderedMessage message, ProviderConfig config, ProviderSecret secret);
+
+    /**
+     * 不带凭据的发送（{@code secret = none()}）。
+     *
+     * @param message 已渲染的消息
+     * @param config  配置
+     * @return 投递结果
+     */
+    default DeliveryResult send(RenderedMessage message, ProviderConfig config) {
+        return send(message, config, ProviderSecret.none());
+    }
 }

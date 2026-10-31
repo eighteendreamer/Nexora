@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.nexora.AuthenticatedApiIntegrationTest;
+import com.nexora.core.security.secret.SecretCipher;
 import com.nexora.core.tenant.TenantContext;
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.NotificationPreference;
@@ -92,6 +93,10 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
 
     @Autowired
     private NotificationPreferenceRepository preferenceRepository;
+
+    /** ⚠️ 断言「库里存的是密文」要用它解密回来（只断言「不像明文」挡不住哈希/随机串）。 */
+    @Autowired
+    private SecretCipher secretCipher;
 
     @BeforeEach
     void 设置租户上下文() {
@@ -551,8 +556,8 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         void 凭据字段被拒() throws Exception {
             建立已登录会话(TENANT, "TENANT_OWNER");
 
-            // ⚠️ 本模块**不接受** password / secret / apiKey / token ——
-            //    凭据只能以「密钥管理里的键名」（credentialRef）形式出现
+            // ⚠️ 凭据**只能**放在请求体的 `secret` 字段（O-49 起加密存库），
+            //    不能混进 `config` —— config 会原样回显给读接口
             perform(post("/api/v1/notification-providers")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -599,12 +604,12 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         }
 
         @Test
-        @DisplayName("⚠️⚠️ PATCH 不带 `credentialRef` → **保留原引用**（不是清空）")
-        void 编辑provider不清掉凭据引用() throws Exception {
+        @DisplayName("⚠️⚠️ PATCH 不带 `secret` → **保留原凭据**（不是清空）")
+        void 编辑provider不清掉凭据() throws Exception {
             建立已登录会话(TENANT, "TENANT_OWNER");
             long id = 建Provider(NotificationChannel.EMAIL, "smtp-1");
 
-            // 只改配置、**不带 credentialRef**（响应里不回显它，因此前端拿不到它的值）
+            // 只改配置、**不带 secret**（响应里不回显它，因此前端拿不到它的值）
             perform(patch("/api/v1/notification-providers/" + id)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -612,14 +617,83 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                                      "version":0}
                                     """))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.hasCredentialRef").value(true));
+                    .andExpect(jsonPath("$.data.hasSecret").value(true));
 
-            // ⚠️⚠️ 这条断言防的是「编辑一次 Provider 就静默清掉凭据引用」——
-            //    清了之后它不再「可用」（`findUsableByChannel` 要求 credential_ref 非空）
+            // ⚠️⚠️ 这条断言防的是「编辑一次 Provider 就静默清掉凭据」——
+            //    清了之后它不再「可用」（`findUsableByChannel` 要求 encrypted_secret 非空）
             //    → 投递开始失败，而**没有人动过凭据**。
-            assertThat(providerRepository.findUsableByChannel(TENANT, NotificationChannel.EMAIL))
-                    .as("编辑配置不该让 Provider 变得不可用")
-                    .isPresent();
+            //    ⚠️ 断言按**编码**取这一条：查「整个渠道有没有可用的」会被
+            //    同租户其他用例留下的 Provider 满足（假绿）
+            assertThat(
+                            providerRepository
+                                    .findByCode(TENANT, NotificationChannel.EMAIL, "smtp-1")
+                                    .orElseThrow()
+                                    .hasSecret())
+                    .as("编辑配置不该让 Provider 的凭据消失")
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("⚠️⚠️ O-49：写进去的凭据是<u>密文</u> —— 库里没有明文，响应里没有密文")
+        void 凭据落库是密文() throws Exception {
+            建立已登录会话(TENANT, "TENANT_OWNER");
+            String plaintext = "hunter2-SMTP-password";
+
+            perform(post("/api/v1/notification-providers")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"channel":"EMAIL","code":"smtp-secret","config":{"host":"h"},
+                                     "secret":"%s","confirmed":true}
+                                    """.formatted(plaintext)))
+                    .andExpect(status().isOk())
+                    // ⚠️ 响应只回「有没有」，不回密文、更不回明文
+                    .andExpect(jsonPath("$.data.hasSecret").value(true))
+                    .andExpect(jsonPath("$.data.secret").doesNotExist())
+                    .andExpect(jsonPath("$.data.credentialRef").doesNotExist());
+
+            // ⚠️ 用仓储读**密文列**（`findSecret` 的 SQL 就是 `SELECT encrypted_secret`）——
+            //    它和「投递时真正拿到的那个值」是同一个来源，不是另写一条 SQL 自证
+            NotificationProvider created =
+                    providerRepository
+                            .findByCode(TENANT, NotificationChannel.EMAIL, "smtp-secret")
+                            .orElseThrow();
+            String stored = providerRepository.findSecret(TENANT, created.id()).ciphertext();
+
+            // ⚠️ 判据一：明文一个字都不能出现在库里（这是「加密了」最直接的证据）
+            assertThat(stored).as("密文列里不能有明文").doesNotContain(plaintext);
+            // ⚠️ 判据二：形态带版本前缀，将来轮换主密钥时才知道用哪把解
+            assertThat(stored).matches("^v[0-9]+:.+");
+            // ⚠️ 判据三：真的能解回原文 —— 只断言「不像明文」会被
+            //    「存了个哈希 / 存了个随机串」蒙过去，那会让投递永远认证失败
+            assertThat(secretCipher.decrypt(stored)).isEqualTo(plaintext);
+        }
+
+        @Test
+        @DisplayName("⚠️ 空串 `secret` = 清空凭据（不是「不改」）")
+        void 空串清空凭据() throws Exception {
+            建立已登录会话(TENANT, "TENANT_OWNER");
+            long id = 建Provider(NotificationChannel.EMAIL, "smtp-1");
+
+            perform(patch("/api/v1/notification-providers/" + id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"channel":"EMAIL","config":{"host":"h"},"secret":"",
+                                     "confirmed":true,"version":0}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.hasSecret").value(false));
+
+            // ⚠️ 与「不带 secret」（保留）是**两种**语义，界面上分别是
+            //    「留空不改」与「清除凭据」，混起来会让运维以为清了其实没清。
+            //    ⚠️ 断言按**编码**取这一条，而不是「整个渠道没有可用的」——
+            //    后者会把同租户其他用例留下的 Provider 算进来（假红）
+            assertThat(
+                            providerRepository
+                                    .findByCode(TENANT, NotificationChannel.EMAIL, "smtp-1")
+                                    .orElseThrow()
+                                    .hasSecret())
+                    .as("空串 secret 必须真的清掉凭据")
+                    .isFalse();
         }
 
         @Test
@@ -881,17 +955,23 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
     }
 
     /**
-     * 建一个启用的 Provider。
+     * 建一个启用的 Provider（<strong>带凭据密文</strong>）。
+     *
+     * <p>⚠️ O-49 起「可用」的判据是 {@code encrypted_secret} 非空（不再是
+     * {@code credential_ref} 那个键名）。密文形态必须满足库层
+     * {@code ck_notification_provider_secret_shape}（{@code ^v[0-9]+:}）。
      *
      * @param channel 渠道
      * @param code    编码
      * @return Provider 标识
      */
     private long 建Provider(NotificationChannel channel, String code) {
-        return providerRepository
-                .insert(
+        NotificationProvider provider =
+                providerRepository.insert(
                         new NotificationProvider(
-                                TENANT, channel, code, new ProviderConfig(Map.of("host", "h"), "ref"), "it", AT))
-                .id();
+                                TENANT, channel, code, new ProviderConfig(Map.of("host", "h"), null),
+                                "it", AT));
+        providerRepository.updateSecret(TENANT, provider.id(), "v1:integration-test");
+        return provider.id();
     }
 }

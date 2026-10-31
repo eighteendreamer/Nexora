@@ -2,6 +2,7 @@ package com.nexora.notification.adapter.output.sender;
 
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
 import com.nexora.notification.domain.port.DeliveryResult;
 import com.nexora.notification.domain.port.RenderedMessage;
 import org.springframework.stereotype.Component;
@@ -34,7 +35,8 @@ class SmsChannelTransport implements ChannelTransport {
     }
 
     @Override
-    public DeliveryResult send(RenderedMessage message, ProviderConfig config) {
+    public DeliveryResult send(
+            RenderedMessage message, ProviderConfig config, ProviderSecret secret) {
         return DeliveryResult.unavailable(
                 "短信供应商尚未接入（00-scope D2：第一阶段只留端口，无真实凭据）");
     }

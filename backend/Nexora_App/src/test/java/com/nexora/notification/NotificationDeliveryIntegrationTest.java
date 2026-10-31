@@ -21,6 +21,7 @@ import com.nexora.notification.domain.model.NotificationProvider;
 import com.nexora.notification.domain.model.NotificationStatus;
 import com.nexora.notification.domain.model.NotificationTemplate;
 import com.nexora.notification.domain.model.ProviderConfig;
+import com.nexora.notification.domain.model.ProviderSecret;
 import com.nexora.notification.domain.model.TemplateCode;
 import com.nexora.notification.domain.port.DeliveryResult;
 import com.nexora.notification.domain.port.NotificationSender;
@@ -62,19 +63,14 @@ import org.springframework.test.context.event.RecordApplicationEvents;
  * <p>代价是要自己清理数据（{@code @AfterEach}，顺序「先子后父」）。
  *
  * <h2>⚠️⚠️ 为什么用<u>桩发送器</u>而不是真实的 SMTP</h2>
- * <p>因为真实渠道目前被一处<strong>平台缺口</strong>挡住：
- * {@code notification_provider.credential_ref} 被设计成「<strong>密钥管理里的键名</strong>」，
- * 而<strong>平台没有这个存储</strong>（{@code Nexora_Core} 只有 {@code SecretCipher} ——
- * 一个加解密器，而 M10 的约定是「加密后存在实体自己的列里」）。
- * 于是 {@code SmtpChannelTransport} 见到 {@code credentialRef} 就 <strong>fail-closed</strong>，
- * 而 {@code findUsableByChannel} 又要求它非空 —— <strong>EMAIL 永远发不出去</strong>。
+ * <p>真实的 SMTP 往返由 {@code SmtpChannelTransportTest}（GreenMail）单独验证 ——
+ * 这里要验的是<strong>编排与持久化</strong>（认领 → 调用 → 记账 → 重算 → 事件 → 清理），
+ * 换成真 SMTP 只会让用例依赖外部端口与网络时序。
  *
- * <p>⚠️ 那是一个<strong>设计决定</strong>（{@code 02} §四 第 4 条），改它等于推翻写明的决定 ——
- * <strong>已登记为待拍板项</strong>，不在本测试里偷偷绕过。
- *
- * <p>因此本类验证的是<strong>编排与持久化</strong>（认领 → 调用 → 记账 → 重算 → 事件 → 清理），
- * 而那正是 §4.3 的主体；⚠️「<strong>信真的发出去了吗</strong>」由
- * {@code SmtpChannelTransportTest}（打 GreenMail）单独验证。
+ * <p>⚠️ 历史上这里还挡着一条<strong>平台缺口</strong>：{@code notification_provider.credential_ref}
+ * 只是「密钥管理里的键名」，而平台没有那个存储 ⇒ EMAIL 永远发不出去。
+ * <strong>O-49（2026-10-31）已解除</strong>：凭据改成 {@code encrypted_secret} 密文列，
+ * 由 {@code SecretCipher} 加密、投递时解密。本类的桩发送器只做记账，不碰凭据。
  */
 @DisplayName("M20 投递链路端到端（09-test-plan §4.3 用例 106–118）")
 @RecordApplicationEvents
@@ -465,23 +461,26 @@ class NotificationDeliveryIntegrationTest extends AbstractIntegrationTest {
     }
 
     /**
-     * 建一个 EMAIL Provider。
+     * 建一个 EMAIL Provider（<strong>带凭据密文</strong>）。
      *
-     * <p>⚠️ <strong>必须带 {@code credentialRef}</strong> ——
-     * {@code findUsableByChannel} 把它当作「可用」的必要条件
-     * （「没有凭据 = 配了也发不出去」）。而真实投递时本类用的是桩发送器，
-     * 因此不会撞上 {@code SmtpChannelTransport} 的 fail-closed。
+     * <p>⚠️ {@code findUsableByChannel} 把「有凭据密文」当作「可用」的必要条件
+     * （「没有凭据 = 配了也发不出去」）。O-49 起凭据是 {@code encrypted_secret} 列，
+     * 由 {@code updateSecret} 单独写入（聚合不持有它）。
      */
     private void 建Provider() {
-        providerRepository.insert(
-                new NotificationProvider(
-                        TENANT,
-                        NotificationChannel.EMAIL,
-                        "smtp-1",
-                        new ProviderConfig(Map.of("host", "127.0.0.1", "from", "noreply@nexora.test"),
-                                "notification/smtp/main"),
-                        "it",
-                        AT));
+        NotificationProvider provider =
+                providerRepository.insert(
+                        new NotificationProvider(
+                                TENANT,
+                                NotificationChannel.EMAIL,
+                                "smtp-1",
+                                new ProviderConfig(
+                                        Map.of("host", "127.0.0.1", "from", "noreply@nexora.test"),
+                                        null),
+                                "it",
+                                AT));
+        // ⚠️ 密文形态必须满足库层 `ck_notification_provider_secret_shape`（`^v[0-9]+:`）
+        providerRepository.updateSecret(TENANT, provider.id(), "v1:integration-test");
     }
 
     /**
@@ -499,7 +498,8 @@ class NotificationDeliveryIntegrationTest extends AbstractIntegrationTest {
         private volatile boolean alwaysFail;
 
         @Override
-        public DeliveryResult send(RenderedMessage message, ProviderConfig config) {
+        public DeliveryResult send(
+                RenderedMessage message, ProviderConfig config, ProviderSecret secret) {
             calls.incrementAndGet();
             synchronized (messages) {
                 messages.add(message);
