@@ -279,6 +279,88 @@ Caused by: Failed to introspect Class [com.adobe.testing.s3mock.S3MockConfigurat
 | 134 | ⚠️ **`V1__init_schemas.sql` 未被改动** | 读文件断言含 `platform` 那行原文 | `MEMORY.md` 3.1 第 ④ 条 |
 | 135–150 | 16 条与既有模块同形的守卫 | — | — |
 
+### 6.1 已落地：枚举 / 值对象与库层 `CHECK` 的一致性守卫（15 项）
+
+> `StorageEnumConsistencyTest`（`domain/model` 包内）。本模块 **12 条唯一命名 `CHECK`**
+> 逐条被引用（`grep` 反向核过）。首跑即绿 —— 守卫类测试的红只能由**变异**证明（见下表 28 条）。
+
+| # | 用例 | 覆盖的库层约束 / 交叉断言 |
+|---|---|---|
+| 1 | 对象状态四态：**枚举名就是库层字面量** | `ck_storage_object_status` + `isTerminal()`（只有 `DELETED`） |
+| 2 | 租户必须为正 | `ck_storage_object_tenant_positive` + `ObjectKeyPolicy.issue(0/-1)` |
+| 3 | 键形状：正则逐字一致 + 14 个样本探针等价 | `ck_storage_object_key_shape` + ULID 字符集**不含 I/L/O/U** |
+| 4 | 键的租户前缀 | `ck_storage_object_key_tenant`（`split_part`）+ `requireMatches` |
+| 5 | 键里不许 `..`（第二道） | `ck_storage_object_key_no_dotdot` |
+| 6 | **`READY` 形状取 V1901 的三分支** | `ck_storage_object_ready_shape` 的**最后一次定义** |
+| 7 | **`READY → DELETED` 的行：新约束接受、旧约束拒绝** | 同一条不变式的两个版本对同一行的判定**相反** |
+| 8 | 三分支真值表 + 正交分支 | `READY`/`PENDING`/`FAILED`/`DELETED`/`UNKNOWN` 逐格 |
+| 9 | ⚠️ `restore` 不做业务校验 | 探针必须走领域方法（M22 的教训） |
+| 10 | `DELETED` 形状双向等值 | `ck_storage_object_deleted_shape` + `markDeleted` 幂等 |
+| 11 | 分片形状是**单向**的 | `ck_storage_object_multipart_shape` + `8388608 == ObjectSize.MULTIPART_THRESHOLD` |
+| 12 | 大小范围 5 GiB | `ck_storage_object_size_range` + `..._declared_range` + `ObjectSize.MAX_BYTES` |
+| 13 | ETag 只做「字符集 + 长度」宽校验 | `ck_storage_object_etag_shape` + `ObjectSize`/`ObjectSize.MAX_LENGTH` 同源 |
+| 14 | 到期时刻**严格**晚于创建 | `ck_storage_object_expires_after_created`（`>` 不是 `>=`） |
+| 15 | 结构：租户内键唯一、复合外键目标预留、三条部分索引、`DROP→ADD` 修正 | `uk_storage_object_key` / `uk_storage_object_tenant_id` / 三个 `WHERE` |
+
+#### ⚠️ 三条「必须按这个姿势测」的判据
+
+1. **`ck_storage_object_ready_shape` 必须取 V1901 的<u>最后一次</u>定义。**
+   V1900 写的是**双向等值** `(status = 'READY') = (三证据齐备)`。一个已核实的对象被标记
+   `DELETED` 后：左边变 `false`，右边三证据**仍为真** ⇒ `false = true` ⇒ 违反约束
+   ⇒ **任何已核实的对象都删不掉**（`DELETE` 与 `markDeleted` 都被库层拒绝）。
+   用例 7 把同一行同时喂给两个版本的镜像：新约束 `true`、旧约束 `false` ——
+   **一行数据证明这条迁移是必需的**。若取块函数按文件名顺序取第一个，结论会完全反过来。
+   用例还断言「旧写法仍留在 V1900 里」——那是**历史事实**，迁移只能新增。
+2. **正交分支 ⓪（`status NOT IN (...)`）不能省 —— 一条约束只管一个维度。**
+   没有它，`status = 'UNKNOWN'` 会让 `ready_shape` 与 `status` **同时命中**，
+   而 PostgreSQL 报告哪一条**不确定**：报出 `ready_shape` 会让人去查「形状」，
+   真正的问题却是「状态取值」。用例 8 在 `UNKNOWN` 上断言 `ready_shape` **放行**。
+3. **`ck_storage_object_key_tenant` 是租户隔离的<u>库层</u>保证。**
+   `split_part(object_key, '/', 1) = 't' || tenant_id`。没有它，「往别人的前缀里登记附件」
+   是一件**不报错**的事。领域层那一条在 `ObjectKeyPolicy.requireMatches`，
+   **两层都要有且不是重复**：库层挡「绕过领域层直接写库」，领域层给可读的 400 而不是看不懂的 500。
+
+#### ⚠️ 两处「无可比对象 / 单侧」，如实登记（不编假守卫）
+
+| 位置 | 现状 | 方向 |
+|---|---|---|
+| `ContentType` | 库层只有 `content_type varchar(255)`，**没有** `CHECK` | 领域层单侧：只校验长度、**不做白名单**（白名单会误拒合法类型，且「防执行」靠 `Content-Disposition` 隔离，不靠拒绝） |
+| `markAbsent` 不记失败时刻 | 库里**没有**这一列 | 无可比对象；事件的 `failedAt` 由发布时刻承担 |
+
+#### 变异表（**28 次 28 红**；首轮 **27 红 + 1 假绿**，补断言后全红）
+
+| # | 变异 | 结果 |
+|---|---|---|
+| 1 | 状态少 `DELETED` | 1 红 |
+| 2–5 | 键形状：ULID 变长 / 允许小写 / 允许 `t0` / 年份两位 | 各 1 红 |
+| 6–7 | 键租户校验恒真 / 第二道 `..` 失效 | 各 1 红 |
+| 8 | 删除形状改单向（`OR`） | 1 红 |
+| 9–10 | 分片阈值 `8388608→8388609` / 方向改 `AND` | 各 1 红 |
+| 11–14 | 大小上限 +1 / ETag 长度 64→65 / 到期 `>`→`>=` / 租户 `>0`→`>=0` | 各 1 红 |
+| 15–17 | 租户内键唯一退化成全局唯一 / 复合外键目标退化 / 孤儿索引不再部分索引 | 各 1 红 |
+| 18–20 | V1901：丢掉 `DELETED` 分支（复现「已核实对象删不掉」）/ 丢掉正交分支 / 未核实分支放宽 | 各 1 红 |
+| 21–24 | 领域层：`ObjectKey` 允许小写 / 不校验租户前缀 / 分片形状不拦小文件 / 到期允许相等 | 各 1 红 |
+| 25–28 | `ObjectSize` 上限 6 GiB / `ObjectEtag` 长度 65 / `isTerminal` 取反 / `markDeleted` 不写删除时刻 | 各 1 红 |
+
+#### 五个坑
+
+1. **取块必须取最后一次定义**：本模块是全仓唯一「同一条 `CHECK` 被两个迁移各定义一次」的地方，
+   而两个版本的语义**相反**。这是「三铁律」第一条的**升级版**：不只是 `lastIndexOf`，
+   还要能证明「旧定义为什么错」。
+2. **必须剥 `--` 注释**：V1901 的文件头注释里**完整抄了一遍 V1900 的旧写法**。
+   不剥注释的话，`doesNotContain("= (size IS NOT NULL")` 在整文件级别会**假红**，
+   而「断言旧写法还在」会**假绿**（被注释满足）。
+3. **`restore(...)` 不校验业务形状**：它能造出库层会拒的行（`PENDING` + `size`/`etag`）。
+   这是**设计**（库里的行是「已经发生过的事实」），但意味着**探针必须走领域方法**；
+   用例 9 显式把这个行为钉住，否则将来有人给 `restore` 加校验，其余用例会静默失效。
+4. **与 M11 相反：本模块用 `name()` 是对的**。`StorageStatus` 库层存 `'READY'`（大写），
+   与枚举名同字面量；M11 的 `ContainerState` 存 `'running'`（小写），必须用 `code()`。
+   **同一个写法在不同模块结论相反**，判据只能是「迁移文件里写的到底是什么」。
+5. ⚠️ **`contains(片段)` 挡不住「追加谓词」。** 变异 17 把部分索引谓词改成
+   `WHERE status = 'PENDING' OR TRUE`（等于退化成全量索引），测试**全绿** ——
+   追加内容不改变子串是否存在。断言要截到**句法边界**（本例是行尾分号）。
+   **判据：`contains(片段)` 只证明「片段在」，不证明「片段是完整的」。**
+
 ---
 
 ## 七、前端测试（用例 151–180）
