@@ -8128,6 +8128,9 @@ M06–M09 上一轮刚修过文案映射，M12 只有一条且已接完 —— �
 - `Nexora_Task`：**21 个 XML / 231 项全绿**；`Nexora_TestCase`：**19 个 XML / 187 项全绿**；
   `Nexora_Requirement`：**191 项全绿**（187 + 4 新增）
   （数字用 `xml.etree` 数 `testcase` 元素，不用 `tests=` 属性）。
+- **全仓后端 `clean install`：26 个项目 SUCCESS（10m12s），305 份 XML / 3280 项 /
+  0 失败 / 0 错误 / 5 跳过**（跳过为既有「S3 未配置」）。数字用 `xml.etree` 数
+  `testcase` 元素，不用 `tests=` 属性。
 - 前端全量：**115 个文件 / 918 项全绿**（新增守卫 6 + 池页 1 + 文案 2）。
 - **变异 3 次 3 红**：① 去掉 M09 的 `DegradationCollector.record(...)` → 新增用例
   **恰好 1 项红**（另 3 项本来就断言「不出现」）；② 前端删掉常量 → 守卫精确报缺（这次是
