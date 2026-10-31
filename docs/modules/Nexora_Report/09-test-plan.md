@@ -81,6 +81,72 @@
 | 1855 | 缺必填参数 | 400 `REPORT_PARAMETER_MISSING` |
 | 1856 | ⚠️ `${x}` 表达式 | 400（**不支持表达式**） |
 
+### 1.6 已落地：枚举 / 值对象与库层 `CHECK` 的一致性守卫（10 项）
+
+> `ReportEnumConsistencyTest`（`domain/model` 包内）。本模块 **12 条唯一命名 `CHECK`**
+> 逐条被引用（`grep` 反向核过）。首跑即绿 —— 守卫类测试的红只能由**变异**证明（见下表 27 条）。
+
+| # | 用例 | 覆盖的库层约束 / 交叉断言 |
+|---|---|---|
+| 1 | **名字形状在三张表上逐字相同** | `ck_report_dataset_name_shape` / `..._chart_...` / `..._dashboard_...` + `ReportName` 的 trim 归一与控制字符 |
+| 2 | SQL 形状：非空 + ≤20000；NUL **只有领域层管** | `ck_report_dataset_sql_shape` + `SqlText.MAX_LENGTH`（单侧登记） |
+| 3 | 参数：null 或数组且 ≤20 | `ck_report_dataset_parameters` + `DatasetParameter.MAX_PARAMETERS` + **重名是集合级** |
+| 4 | 列快照：null 或**非空**数组 | `ck_report_dataset_columns` + `applyValidation(空)` 必须抛 |
+| 5 | **校验时刻 ⟺ 列快照（双向）**，改 SQL / 换连接必须同时清空 | `ck_report_dataset_validated_shape` + `changeSql` / `changeConnection` |
+| 6 | 图表类型 8 种 == `ChartType`，且 8 种**全部出现在搭配矩阵里** | `ck_report_chart_type` + `ck_report_chart_type_payload` 的类型覆盖 |
+| 7 | **★ 类型 × 载荷矩阵：280 组穷举** | `ck_report_chart_type_payload` 解析出的 4 个分支 vs `ChartType#requirePayload` |
+| 8 | 维度 ≤3 / 度量 ≤5 | `ck_report_chart_group_by` + `ck_report_chart_metrics` + `Chart.MAX_*` |
+| 9 | 看板布局：数组且 ≤24 | `ck_report_dashboard_items` + 图表不重复 / `x + w ≤ 12`（单侧） |
+| 10 | 结构：三条唯一索引都是部分索引、同模块 FK 建了、跨模块不建 | `uk_report_*_name` 的 `WHERE deleted_at IS NULL`、`dataset_id` FK、`connection_id` 无 FK |
+
+#### ⚠️ 本模块最重要的一条：矩阵的镜像**必须从 SQL 解析**，不能手抄
+
+`ck_report_chart_type_payload` 是 4 个 `OR` 分支覆盖 8 种类型 × 维度数 × 度量数的搭配表。
+两个方向的错**都静默**：漏一种类型 ⇒ 那种类型**永远插不进去**；放宽一格 ⇒
+用户配出「饼图 + 两个度量」，前端只能画一个，另一个**静默丢掉**。
+
+用例 7 把 SQL 块解析成 `Branch(类型集合, 维度区间, 度量区间)`，再与 `requirePayload`
+在 **8 × 5 × 7 = 280 格**上逐格比对（取值域**越过**领域层上界各一格）。**镜像一旦手抄，就与库层各改各的** ——
+变异打在库层上时镜像不会跟着变，测出来是全绿（这是本测试第一版差点犯的错）。
+
+#### 两处如实登记（不编假守卫）
+
+| 位置 | 现状 | 方向 |
+|---|---|---|
+| `metrics` 里的 `aggregate` | JSONB 内部字段，库层只能数个数 | 应用层单侧（`AggregateType` 五个取值只有领域层管） |
+| 看板 `items` 的 `x + w ≤ 12`、`chartId` 不重复 | 逐元素判断，`CHECK` 表达不了 | 应用层单侧；库层只管「是数组且 ≤24」 |
+| `SqlText` 的 NUL | PG 的 `text` 存不进 `chr(0)` | 领域层单侧（库层这条**无从表达**） |
+
+#### 变异表（**27 次 27 红**；首轮 **15 红 + 1 假绿 + 1 次构建失败**，补齐后全红）
+
+| # | 变异 | 结果 |
+|---|---|---|
+| 1–2 | 数据集名字去掉 `btrim(name) = name` / 图表名字的控制字符类被改（三处不再相同） | 各 1 红 |
+| 3–5 | SQL 上限 20000→20001 / 参数上限 20→21 / 参数改用 `array_length` | 各 1 红 |
+| 6–7 | 列快照允许 0 列 / 校验时刻形状改单向 | 各 1 红 |
+| 8–9 | 图表类型少 `RANKING` / 多 `SCATTER` | 各 1 红 |
+| 10–13 | 矩阵：`TABLE` 放宽度量 / `PIE` 放宽维度 / `LINE` 度量上界 5→6 / **删掉 `KPI` 分支** | 各 1 红 |
+| 14–16 | 维度上限 3→4 / 度量上限 5→6 / 看板上限 24→25 | 各 1 红 |
+| 17–20 | 领域层：`ReportName` 不 trim / 上限 65 / `SqlText` 上限 / 参数上限 | 各 1 红 |
+| 21–24 | `PIE` 放宽维度 / `MAX_DIMENSIONS` 4 / 看板上限 25 / 不再校验 `x + w` | 各 1 红 |
+| 25–27 | `applyValidation` 允许空快照 / `changeSql` 不清快照 / `changeConnection` 不清快照 | 各 1 红 |
+
+#### 五个坑
+
+1. **矩阵的镜像不能手抄**（见上）—— 这是本轮唯一「写之前就想清楚」的一条。
+2. ⚠️ **取值域必须越过边界各一格。** 第一版矩阵只枚举 `dims 0–3 / metrics 0–5`，
+   于是「库层把 `LINE` 的度量上界从 5 放宽到 6」**观察不到** —— 6 根本不在枚举范围内，
+   变异穿过去是**全绿**。改成 `0–4 / 0–6`（领域层上界 +1）后才抓住。
+   **判据：穷举的取值域要覆盖「被测规则可能被放宽到的边界」，不是「合法范围」。**
+3. **`statementEnd` 要取「`;` 与下一个 `CONSTRAINT` 的近者」**：`CREATE TABLE` 里最后一条
+   `CHECK` 的 `;` 是整条建表语句的结尾，直接截到 `;` 会把 `)` 也吞进来；而
+   `checkExpression` 用**括号配对**截断，两种情况都对。
+4. **三处逐字相同要用「括号配对后的表达式」比，不能比整块**：整块里包含各自的约束名与
+   行尾逗号，永远不相等。
+5. ⚠️ **变异把一行代码删空时，会先撞上 checkstyle 的「行尾空白」** ——
+   构建在 checkstyle 阶段就失败、没有 `Tests run` 行，脚本会报「未解析到结果」而不是「红」。
+   修法：用 `value = value;` 这类**保留语句**的写法做变异。
+
 ---
 
 ## 二、持久化集成（真库，`Nexora_App` 内）
