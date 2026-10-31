@@ -8071,6 +8071,99 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百五十六、104 个前端错误码常量从没被任何守卫看过：`error-message-parity` 只比映射表（2026-10-31）
+
+#### 起因
+
+上一轮修 impact 守卫时注意到一件事：`error-message-parity.test.ts` 号称「守住了前后端错误码」，
+但它导入的是 14 份 `XXX_ERROR_MESSAGES` **映射表**，逐条比对文案。于是问了一个问题：
+**前端有没有不走映射表的错误码用法？**
+
+有，而且不少。前端把需要「按码分支」的码写成**单码常量**：
+
+```ts
+export const TEST_CASE_VERSION_CONFLICT = "TEST_CASE_VERSION_CONFLICT";
+export const SERVER_UNREACHABLE = "SERVER_UNREACHABLE";
+```
+
+它们不是映射表的键，所以那份守卫**一条都没看过**。而这些常量的用途恰恰是分支判断
+（版本冲突要弹「已被他人修改」、`SERVER_UNREACHABLE` 要提示查网络与密钥）。后端一改名，
+这些分支**静默失效**：不报错、不告警，只是那句话不再出现，用户看到兜底文案。
+
+#### 判据
+
+**「前端认得」与「后端发得出」必须机械比对**，注释里的「与后端 `XxxErrorCode` 逐字一致」只是承诺
+（本仓已被这类注释骗过三次）。
+
+- **前端侧**：只认 `export const NAME = "NAME"`（**名与值相同**）的形态 —— 这正是码常量的写法。
+  `REQUIREMENT_PRIORITY_DICTIONARY = "PRIORITY"` 这类「名值不同」的自动排除（它是字典键，不是码）。
+  **不需要白名单**，形态本身就是判据。
+- **后端侧**：扫 `backend` 下**全部**以 `ErrorCode` 命名的 `.java`（排除 `src/test` 与 `target`），
+  取枚举常量构造首参。
+- **`*_IMPACT` 排除**：那是降级标识，归 `degradation-impact-parity.test.ts` 管。
+
+#### 一个必须踩过的坑：不能沿用那 14 个文件
+
+`error-message-parity` 用的 14 个文件是「**有前端映射表**的模块」，M09/M10/M11 与 Core 的枚举
+**不在里面**，而它们的单码常量照样存在。实测：
+
+| 口径 | 解析出的后端码 |
+|---|---|
+| 那 14 个文件 | **326** |
+| 全量 `*ErrorCode*.java` | **588** |
+
+若按 14 个文件比对，104 条前端常量里有 **22 条**会被判成「后端不存在」
+（resource 10 / server 8 / testcase 3 / notification 1，最后那条是 Core 的平台码
+`CONFIRMATION_REQUIRED`）—— 全是假红，但**假红的另一面就是真漏**：
+M10 Server / M11 Resource **完全没有映射表**，它们全部的错误码识别都只存在于单码常量里，
+按旧口径守，这两个模块等于没守。
+
+#### 改动
+
+- 新增 `frontend/src/guard/error-code-constant-parity.test.ts`，4 项：
+  1. **扫描范围非空**（`> 500`）—— 正则写错 = 空匹配 = 全绿但没查；
+  2. **`*_IMPACT` 过滤精确**（恰好 **5** 条：M12 1 + M13 1 + M14 2 + M15 1）——
+     过滤条件写成恒真会把条数静默砍成 0；
+  3. **每模块条数快照**：cicd 17 / database 16 / deployment 19 / log 11 / monitor 9 /
+     notification 11 / resource 10 / server 8 / testcase 3 = **104**；
+  4. **每个前端码常量都能在后端找到**（失败信息直接给出模块 + 常量名）。
+- 顺带修正 `frontend/src/modules/testcase/lib/testcase-format.ts` 的**过期注释**：
+  原写 `TEST_CASE_NOT_WRITABLE` 表示「容器已归档 / 角色不足」，后端实际是
+  **三条归档原因共用一个码**（用例已归档 / 所属 M06 项目已归档 / 所属 M09 测试项目已归档），
+  而「角色不足」走的是另一条 `PERMISSION_DENIED`。同时标注该常量**当前零调用方**。
+
+#### 变异对照（3 次）
+
+| # | 变异 | 期望 | 结果 |
+|---|---|---|---|
+| ① | 后端 `SERVER_UNREACHABLE` 改名 | 红 | **红**（第 4 项，点名 server 模块） |
+| ② | 前端常量值写错（名≠值） | 红 | **红**（第 3 项条数快照 —— 它离开了扫描范围，说明「名=值」判据真在起作用） |
+| ③ | 后端扫描路径写错 | 红 | **红 2 项**（范围非空 + 比对） |
+
+变异 ② 值得记一笔：它**不是**被第 4 项抓住的，而是被条数快照抓住的。
+这说明「名=值」这条形态判据**是可观测的**，不是一句注释里的承诺。
+
+#### 验证
+
+- `npm run test -- --pool=vmThreads src/guard/error-code-constant-parity.test.ts src/modules/testcase`：**65 passed**。
+- 全量 `npm run test -- --pool=vmThreads`：**118 文件 / 941 项**通过。
+- `npm run typecheck`：通过。
+- `npm run lint`：**0 错误**、3 条既有 Fast Refresh 警告。
+- `npm run format:check`：通过。
+- 未启动 Vite、浏览器/CDP 或后端服务。
+
+#### 收尾时自己踩的一脚
+
+守卫文件的注释里写路径 `backend/**/*ErrorCode*.java`，其中的 `*/` 会**提前闭合块注释**，
+我当时插了一个零宽空格绕开 —— 结果 ESLint 的 `no-irregular-whitespace` 报错。
+正确写法是别在注释里写那个序列。记下来是因为：**为了让注释「看起来对」而插入不可见字符，
+是把一个显示问题换成了一个更难查的问题**。
+
+#### 未做
+
+- **后端有、前端没有**：设计内行为（前端只对需要特殊处理的码建常量），不该因此失败。
+- **常量是否真被用到**：「零调用方」是另一个问题，见第一百五十三轮；本守卫只保证**码本身对得上**。
+
 ### 一百五十五、后端降级端点从 36 变 40：枚举判据漏了「控制器内联构造」这一形态（2026-10-31）
 
 #### 起因

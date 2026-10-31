@@ -28,13 +28,30 @@ import { ApiError } from "@/lib/api-client";
 
 import { DEGRADATION_IMPACTS, type Degradation } from "../types";
 
-/** 用例的版本冲突错误码（与后端 `TestCaseErrorCode` 逐字一致）。 */
+/**
+ * 用例的版本冲突错误码（与后端 `TestCaseErrorCode` 逐字一致）。
+ *
+ * ⚠️ 三个常量的**标识**由 `guard/error-code-constant-parity.test.ts` 守着
+ * （后端改名会红）。此前只有注释里的「逐字一致」这句承诺，没人核对。
+ */
 export const TEST_CASE_VERSION_CONFLICT = "TEST_CASE_VERSION_CONFLICT";
 
-/** 用例不可写（容器已归档 / 角色不足，后端**共用同一个码**但文案区分）。 */
+/**
+ * 用例不可写。后端**三条原因共用一个码**（`TestCaseErrorCode` 的类注释：
+ * ① 用例已归档；② 所属 M06 项目已归档；③ 所属 M09 测试项目已归档），
+ * 具体是哪条由后端 `message` 说明。
+ *
+ * ⚠️ 2026-10-31 更正：这里原写「容器已归档 / 角色不足」—— **两条都不对**：
+ * 「角色不足」不在后端的三种原因里（那是 403 的另一条路径 `PERMISSION_DENIED`）。
+ * 过期注释比没有注释更坏：它会让下一个人按「角色不足」去写文案。
+ *
+ * ⚠️ 本常量目前**零调用方**（与 `TEST_CASE_STEPS_REQUIRED` 同）：用户看到的是后端
+ * `message`，本来就已经是可读中文。保留常量是为了「按码做分支」时有稳定的家，
+ * 但**别以为它已经在用**。
+ */
 export const TEST_CASE_NOT_WRITABLE = "TEST_CASE_NOT_WRITABLE";
 
-/** 提交生效时缺少步骤（0 步的草稿）。 */
+/** 提交生效时缺少步骤（0 步的草稿）。同上，当前零调用方。 */
 export const TEST_CASE_STEPS_REQUIRED = "TEST_CASE_STEPS_REQUIRED";
 
 /** 版本冲突时服务端带回的现状快照。 */
