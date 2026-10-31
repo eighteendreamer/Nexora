@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/table";
 
 import { TestCaseFormDialog } from "../components/TestCaseFormDialog";
+import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNotice";
 import { TestCaseStatusBadge } from "../components/TestCaseStatusBadge";
 import { useProjectTestCases } from "../hooks/use-test-cases";
 import { useTestProjects } from "../hooks/use-test-projects";
@@ -53,9 +54,19 @@ export function ProjectTestCaseListPage() {
     [pageNumber, status, keyword],
   );
 
-  const { data, isPending, isError } = useProjectTestCases(projectId, query);
+  // ⚠️ 两个读请求都返回**完整信封**（第 99 轮起后端在这两个端点上带 degradations）
+  const casesQuery = useProjectTestCases(projectId, query);
+  const { isPending, isError } = casesQuery;
+  const data = casesQuery.data?.data;
   const { can } = usePermission();
   const testProjects = useTestProjects(projectId, { pageNumber: 1, pageSize: 50 });
+  const testProjectPage = testProjects.data?.data;
+
+  // 两个请求的降级合并成一条提示：同一个依赖挂了不该弹两次
+  const degradations = [
+    ...(casesQuery.data?.degradations ?? []),
+    ...(testProjects.data?.degradations ?? []),
+  ];
   const [creatingUnder, setCreatingUnder] = useState<number | null>(null);
 
   if (isError) {
@@ -76,8 +87,8 @@ export function ProjectTestCaseListPage() {
         {/* 新建时必须先选一个测试项目——用例必然属于一个测试项目。
             这里让用户在已有测试项目里选一个，而不是替他猜。 */}
         {can(TESTCASE_PERMISSIONS.CREATE) &&
-          testProjects.data &&
-          testProjects.data.records.length > 0 && (
+          testProjectPage &&
+          testProjectPage.records.length > 0 && (
             <div className="flex items-end gap-2">
               <label className="grid gap-1 text-xs" htmlFor="create-test-project">
                 新建到
@@ -90,7 +101,7 @@ export function ProjectTestCaseListPage() {
                   }
                 >
                   <option value="">选择测试项目…</option>
-                  {testProjects.data.records.map((testProject) => (
+                  {testProjectPage.records.map((testProject) => (
                     <option key={testProject.id} value={testProject.id}>
                       {testProject.name}
                     </option>
@@ -100,6 +111,9 @@ export function ProjectTestCaseListPage() {
             </div>
           )}
       </header>
+
+      {/* 降级条放在列表之前、与空态并列：降级时列表可能整批缺失（§6.3） */}
+      <TestCaseDegradationNotice degradations={degradations} />
 
       {creatingUnder !== null && (
         <TestCaseFormDialog
@@ -111,11 +125,11 @@ export function ProjectTestCaseListPage() {
 
       {/* 测试项目入口：套件树与「按测试项目浏览」都在那一页上。
           没有它，`/test-projects/:id` 是一条**无法到达**的路由。 */}
-      {testProjects.data && testProjects.data.records.length > 0 && (
+      {testProjectPage && testProjectPage.records.length > 0 && (
         <div className="flex flex-col gap-1">
           <h2 className="text-sm font-semibold">按测试项目浏览</h2>
           <div className="flex flex-wrap gap-2">
-            {testProjects.data.records.map((testProject) => (
+            {testProjectPage.records.map((testProject) => (
               <Link
                 key={testProject.id}
                 to={TESTCASE_PATHS.testProjectDetail(testProject.id)}

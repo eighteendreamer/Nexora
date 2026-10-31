@@ -30,6 +30,7 @@ import {
 import { usePermission } from "@/app/permissions/permission-context";
 
 import { TestCaseStatusBadge } from "../components/TestCaseStatusBadge";
+import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNotice";
 import { usePoolTestCases } from "../hooks/use-test-cases";
 import { formatDateTime } from "../lib/testcase-format";
 import { TESTCASE_PATHS } from "../lib/testcase-paths";
@@ -64,7 +65,12 @@ export function TestCasePoolPage() {
     [pageNumber, status, keyword],
   );
 
-  const { data, isPending, isError, error } = usePoolTestCases(query);
+  // ⚠️ hook 返回的是**完整信封**（`data` + `degradations`）：第 99 轮起后端在
+  //    9 个读端点上都会带降级记录，用 `api.get` 会在客户端这一层把它丢掉。
+  const poolQuery = usePoolTestCases(query);
+  const { isPending, isError, error } = poolQuery;
+  const data = poolQuery.data?.data;
+  const degradations = poolQuery.data?.degradations;
 
   return (
     <div className="flex flex-col gap-4 p-6">
@@ -107,6 +113,10 @@ export function TestCasePoolPage() {
           加载失败：{error instanceof Error ? error.message : "未知错误"}
         </p>
       )}
+
+      {/* 降级条必须与空态**并列**渲染：M06 不可用时列表是「空 + degradations」，
+          只渲染空态会让用户以为用例丢了（§6.3） */}
+      <TestCaseDegradationNotice degradations={degradations} />
 
       {data && data.records.length === 0 && (
         <p className="text-sm text-muted-foreground">

@@ -35,6 +35,7 @@ import {
 
 import { TestCaseFormDialog } from "../components/TestCaseFormDialog";
 import { TestCaseStatusBadge } from "../components/TestCaseStatusBadge";
+import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNotice";
 import { TestSuiteTree, type SuiteSelection } from "../components/TestSuiteTree";
 import { useTestProjectTestCases } from "../hooks/use-test-cases";
 import { useTestProject } from "../hooks/use-test-projects";
@@ -76,6 +77,14 @@ export function TestProjectDetailPage() {
 
   const cases = useTestProjectTestCases(testProjectId, listQuery);
 
+  // ⚠️ 两个读请求都返回**完整信封**（第 99 轮起后端在这两个端点上带 degradations）
+  const testProjectDetail = testProject.data?.data;
+  const casePage = cases.data?.data;
+  const degradations = [
+    ...(testProject.data?.degradations ?? []),
+    ...(cases.data?.degradations ?? []),
+  ];
+
   if (testProject.isError) {
     return (
       <p className="p-6 text-sm text-destructive" role="alert">
@@ -88,18 +97,18 @@ export function TestProjectDetailPage() {
     <div className="flex flex-col gap-4 p-6">
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <h1 className="text-xl font-semibold">{testProject.data?.name ?? "加载中…"}</h1>
-          {testProject.data && (
+          <h1 className="text-xl font-semibold">{testProjectDetail?.name ?? "加载中…"}</h1>
+          {testProjectDetail && (
             <span className="text-xs text-muted-foreground">
-              {testProject.data.status === "ARCHIVED" ? "已归档" : "进行中"} ·{" "}
-              {testProject.data.caseCount} 条用例 · {testProject.data.suiteCount} 个套件
+              {testProjectDetail.status === "ARCHIVED" ? "已归档" : "进行中"} ·{" "}
+              {testProjectDetail.caseCount} 条用例 · {testProjectDetail.suiteCount} 个套件
             </span>
           )}
         </div>
-        {testProject.data?.description && (
-          <p className="text-sm text-muted-foreground">{testProject.data.description}</p>
+        {testProjectDetail?.description && (
+          <p className="text-sm text-muted-foreground">{testProjectDetail.description}</p>
         )}
-        {testProject.data?.status === "ARCHIVED" && (
+        {testProjectDetail?.status === "ARCHIVED" && (
           <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
             该测试项目已归档，其下的用例<strong>只能查看不能修改</strong>。
           </p>
@@ -148,11 +157,14 @@ export function TestProjectDetailPage() {
               用例列表加载失败。
             </p>
           )}
-          {cases.data && cases.data.records.length === 0 && (
+          {/* 降级条与空态并列：降级时列表可能整批缺失（§6.3） */}
+          <TestCaseDegradationNotice degradations={degradations} />
+
+          {casePage && casePage.records.length === 0 && (
             <p className="text-sm text-muted-foreground">这个范围内还没有用例。</p>
           )}
 
-          {cases.data && cases.data.records.length > 0 && (
+          {casePage && casePage.records.length > 0 && (
             <>
               <Table>
                 <TableHeader>
@@ -165,7 +177,7 @@ export function TestProjectDetailPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {cases.data.records.map((testCase) => (
+                  {casePage.records.map((testCase) => (
                     <TableRow key={testCase.id}>
                       <TableCell className="font-mono text-xs">{testCase.code}</TableCell>
                       <TableCell>
@@ -190,7 +202,7 @@ export function TestProjectDetailPage() {
 
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">
-                  共 {cases.data.total} 条，第 {cases.data.page} 页
+                  共 {casePage.total} 条，第 {casePage.page} 页
                 </span>
                 <div className="flex gap-2">
                   <button
@@ -204,7 +216,7 @@ export function TestProjectDetailPage() {
                   <button
                     type="button"
                     className="rounded border px-3 py-1 disabled:opacity-50"
-                    disabled={pageNumber * cases.data.pageSize >= cases.data.total}
+                    disabled={pageNumber * casePage.pageSize >= casePage.total}
                     onClick={() => setPageNumber((page) => page + 1)}
                   >
                     下一页

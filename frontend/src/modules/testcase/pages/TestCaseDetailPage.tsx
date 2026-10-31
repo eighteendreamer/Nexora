@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 
 import { TestCaseActionButtons } from "../components/TestCaseActionButtons";
+import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNotice";
 import { TestCaseAttachmentList } from "../components/TestCaseAttachmentList";
 import { TestCaseFormDialog } from "../components/TestCaseFormDialog";
 import { TestCaseLinkEditor } from "../components/TestCaseLinkEditor";
@@ -41,7 +42,12 @@ import { isActionAllowed } from "../lib/testcase-status-flow";
 export function TestCaseDetailPage() {
   const params = useParams<{ testCaseId: string }>();
   const testCaseId = Number(params.testCaseId);
-  const { data, isPending, isError, error } = useTestCaseDetail(testCaseId);
+  // ⚠️ 详情 hook 返回**完整信封**：后端在 `GET /test-cases/{id}` 上带 degradations
+  //    （M02 姓名 / M07 需求标题 / M08 任务标题），用 api.get 会在客户端丢掉。
+  const detailQuery = useTestCaseDetail(testCaseId);
+  const { isPending, isError, error } = detailQuery;
+  const data = detailQuery.data?.data;
+  const degradations = detailQuery.data?.degradations;
 
   const [showHistory, setShowHistory] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -110,6 +116,9 @@ export function TestCaseDetailPage() {
         testProjectId={data.testProjectId}
         existing={data}
       />
+
+      {/* 降级条：姓名 / 需求标题 / 任务标题退回标识时，用户要能知道「为什么这列是数字」 */}
+      <TestCaseDegradationNotice degradations={degradations} />
 
       <Separator />
 
@@ -205,14 +214,14 @@ export function TestCaseDetailPage() {
             <div>
               <h3 className="mb-2 text-sm font-semibold">版本历史</h3>
               {versions.isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
-              {versions.data?.records.length === 0 && (
+              {versions.data?.data.records.length === 0 && (
                 <p className="text-sm text-muted-foreground">
                   还没有版本快照——只有在<strong>关键变更</strong>
                   （步骤 / 前置条件 / 预期结果）时才生成版本。
                 </p>
               )}
               <ul className="flex flex-col gap-1 text-sm">
-                {versions.data?.records.map((version) => (
+                {versions.data?.data.records.map((version) => (
                   <li key={version.versionNo} className="flex flex-col">
                     <span>
                       v{version.versionNo} · {version.changeSummary ?? "（无摘要）"}
@@ -230,7 +239,7 @@ export function TestCaseDetailPage() {
               <h3 className="mb-2 text-sm font-semibold">变更记录</h3>
               {changeLogs.isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
               <ul className="flex flex-col gap-1 text-sm">
-                {changeLogs.data?.records.map((log, index) => (
+                {changeLogs.data?.data.records.map((log, index) => (
                   <li key={`${log.createdAt}-${index}`} className="flex flex-col">
                     <span>
                       {describeChange(log.changeType, log.fieldName, log.oldValue, log.newValue)}

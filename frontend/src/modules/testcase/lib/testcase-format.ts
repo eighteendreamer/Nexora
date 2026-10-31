@@ -26,6 +26,8 @@
 
 import { ApiError } from "@/lib/api-client";
 
+import { DEGRADATION_IMPACTS, type Degradation } from "../types";
+
 /** 用例的版本冲突错误码（与后端 `TestCaseErrorCode` 逐字一致）。 */
 export const TEST_CASE_VERSION_CONFLICT = "TEST_CASE_VERSION_CONFLICT";
 
@@ -184,3 +186,86 @@ const FIELD_LABELS: Record<string, string> = {
   linkIds: "外部链接",
   versionNo: "版本号",
 };
+
+/**
+ * 把降级记录翻译成**给用户看的一句话**（`04-api-contract.md` §1.7）。
+ *
+ * ## 为什么不直接显示后端的 `hint`
+ *
+ * 后端的 `hint` 是写给**调用方开发者**的（「项目模块当前不可用，标签名称暂时无法显示」），
+ * 里面全是「模块」「标签名称」这类内部词汇。用户真正需要知道的是
+ * **「哪一列现在是原始值、为什么」** —— 例如「优先级显示成 `P1` 不是你的配置错了」。
+ * 因此这里按 `impact` 给专属文案，`hint` 只在**认不出的影响**上兜底
+ * （认得出时不拼接：拼了会把「任务」这类词说两遍，读起来像两件事）。
+ *
+ * ## 去重
+ *
+ * 同一次请求里，同一个依赖可能被解析多次（列表每一行都去查一次名字），
+ * 适配器会记下**多条相同**的 `dependency|impact`。提示条只该说一次。
+ *
+ * @param degradations 响应信封里的降级记录（可能为 `undefined`）
+ * @returns 一句话；无降级时返回 `null`（调用方据此不渲染提示条）
+ */
+export function describeDegradations(
+  degradations: readonly Degradation[] | undefined,
+): string | null {
+  if (degradations === undefined || degradations.length === 0) {
+    return null;
+  }
+
+  const seen = new Set<string>();
+  const sentences: string[] = [];
+
+  for (const item of degradations) {
+    const key = `${item.dependency}|${item.impact}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+
+    const text = sentenceOf(item);
+    if (text !== null) {
+      sentences.push(text);
+    }
+  }
+
+  return sentences.length === 0 ? null : sentences.join(" ");
+}
+
+/**
+ * 单条降级的文案。
+ *
+ * ⚠️ 文案里的关键词是**被测试钉住**的（`testcase-format.test.ts` 断言
+ * 「每一类影响的文案互不相同，且各自含 姓名/标签/需求/任务/优先级/可见」）：
+ * 若有人把两条合成一句通用文案，用户又会回到「不知道哪一列坏了」。
+ */
+function sentenceOf(item: Degradation): string | null {
+  switch (item.impact) {
+    case DEGRADATION_IMPACTS.EMPLOYEE_READ_FAILED:
+      return "人员姓名暂时无法显示，当前显示的是用户标识。";
+    case DEGRADATION_IMPACTS.LINK_METADATA_UNRESOLVED:
+      return "标签名称暂时无法显示，当前显示的是标签标识。";
+    case DEGRADATION_IMPACTS.PROJECT_READ_FAILED:
+      return "项目名称暂时无法显示，当前显示的是项目标识。";
+    case DEGRADATION_IMPACTS.PROJECT_ROLE_READ_FAILED:
+      // `07-ui-pages.md` §6.3 第 2 条：**这一条刻意不提示**。
+      // 角色只影响「能不能写」，而 `allowedActions` 已由后端按状态机 + 角色算出，
+      // 前端再提示一遍「角色读取失败」只会让用户去查一个他无法处理的内部问题。
+      // 真要写而被拒，后端会给 403，那时才有可操作的信息。
+      return null;
+    case DEGRADATION_IMPACTS.VISIBLE_SCOPE_UNAVAILABLE:
+      return "可见项目范围暂时不可用，当前列表可能不完整。";
+    case DEGRADATION_IMPACTS.REQUIREMENT_READ_FAILED:
+      return "关联需求标题暂时无法显示，当前显示的是需求标识。";
+    case DEGRADATION_IMPACTS.TASK_READ_FAILED:
+      // ⚠️ 「任务」在本句里只能出现一次：去重用例断言两条相同降级合并后
+      //    「任务」恰好出现 1 次。写成「关联任务标题…任务标识」会让它变成 2 次，
+      //    看起来像两条不同的提示。
+      return "关联任务的标题暂时无法显示，当前显示的是原始标识。";
+    case DEGRADATION_IMPACTS.PRIORITY_LABEL_READ_FAILED:
+      return "优先级名称暂时无法显示，当前显示的是原始编码。";
+    default:
+      // 认不出的影响：宁可显示后端 hint，也不要静默（静默降级是本模块反复踩过的坑）
+      return item.hint === null || item.hint === "" ? "部分关联信息暂时无法显示。" : item.hint;
+  }
+}

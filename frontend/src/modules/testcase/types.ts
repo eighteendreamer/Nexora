@@ -264,3 +264,60 @@ export interface UpdateTestCasePayload {
   clearTestSuite?: boolean;
   version: number;
 }
+
+// ------------------------------------------------------------ 降级
+
+/**
+ * 降级记录（`04-api-contract.md` §1.7）。
+ *
+ * 类型定义在 `@/lib/api-client` —— 它是**响应信封**的一部分，
+ * 各模块只转发、不各写一份（同一规则只能有一个可信实现）。
+ */
+export type { Degradation } from "@/lib/api-client";
+
+/**
+ * 降级来源模块标识。
+ *
+ * ⚠️ 与后端 `*FacadeAdapter` 里 `Degradation.of(dependency, ...)` 的**第一个参数**逐字一致。
+ */
+export const DEGRADATION_DEPENDENCIES = {
+  ORGANIZATION: "organization",
+  PROJECT: "project",
+  REQUIREMENT: "requirement",
+  TASK: "task",
+  SYSTEM: "system",
+} as const;
+
+/**
+ * 降级影响标识 —— **以后端适配器的实际常量为准**。
+ *
+ * ## ⚠️ 不要照 `04-api-contract.md` §1.7 开头那张表写
+ *
+ * 那张表（2026-09 版）写的是 `EMPLOYEE_NAME_UNAVAILABLE` / `LABEL_NAME_UNAVAILABLE` /
+ * `REQUIREMENT_TITLE_UNAVAILABLE` / `TASK_TITLE_UNAVAILABLE` —— **一个都不会出现**。
+ * 第 95–98 轮补齐适配器时按「用户可见影响」重新命名并落在 §1.7.2 / §1.7.3 的表里，
+ * 实际下发的是下面这些 `*_READ_FAILED` / `*_UNRESOLVED` 常量。
+ *
+ * 判据：**前端只认后端源码里真实存在的字符串**，不认文档里更自然的命名。
+ * 按旧名字写 `switch` 会让提示条永远走兜底分支（而且不会报错）。
+ */
+export const DEGRADATION_IMPACTS = {
+  /** M02 读员工失败：创建人 / 负责人姓名退回原始标识。 */
+  EMPLOYEE_READ_FAILED: "EMPLOYEE_READ_FAILED",
+  /** M06 读标签失败：`labelId` 无法解析成名称。 */
+  LINK_METADATA_UNRESOLVED: "LINK_METADATA_UNRESOLVED",
+  /** M06 读项目失败：项目名退回标识。 */
+  PROJECT_READ_FAILED: "PROJECT_READ_FAILED",
+  /** M06 读项目角色失败：写权限判定降级（§1.7.1，仍待拍板是否改 503）。 */
+  PROJECT_ROLE_READ_FAILED: "PROJECT_ROLE_READ_FAILED",
+  /** M06 可见项目集合不可用 —— **安全边界**，列表可能整批缺失，不是「少一列」。 */
+  VISIBLE_SCOPE_UNAVAILABLE: "VISIBLE_SCOPE_UNAVAILABLE",
+  /** M07 读需求失败：关联需求标题退回标识。 */
+  REQUIREMENT_READ_FAILED: "REQUIREMENT_READ_FAILED",
+  /** M08 读任务失败：关联任务标题退回标识。 */
+  TASK_READ_FAILED: "TASK_READ_FAILED",
+  /** M04 读优先级标签失败：优先级退回 `P1` 这类原始编码。 */
+  PRIORITY_LABEL_READ_FAILED: "PRIORITY_LABEL_READ_FAILED",
+  /** 通用「依赖不可用」，仅作兜底。 */
+  DEPENDENCY_UNAVAILABLE: "DEPENDENCY_UNAVAILABLE",
+} as const;

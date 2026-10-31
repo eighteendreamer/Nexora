@@ -19,21 +19,30 @@
  * **同一个规则有了两个实现**（AGENTS.md：同一规则只能有一个可信实现）。
  * 因此**本模块不得出现任何原生 `fetch`**。
  *
- * ## 哪几个读接口会带 `degradations`（逐字核对控制器）
+ * ## 哪几个读接口会带 `degradations`（逐字核对控制器，2026-10-31 重核）
  *
  * | 端点 | 带 `degradations` | 本文件用的方法 |
  * |---|---|---|
- * | `GET /api/v1/testcases`（池视图） | ❌（控制器未传） | `api.get` |
- * | `GET /api/v1/projects/{id}/testcases` | ❌ | `api.get` |
- * | `GET /api/v1/test-projects/{id}/test-cases` | ❌ | `api.get` |
- * | `GET /api/v1/test-cases/{id}`（详情） | ❌ | `api.get` |
- * | `GET /api/v1/test-projects/{id}/test-suites/tree` | ❌ | `api.get` |
+ * | `GET /api/v1/testcases`（池视图） | ✅ `queryService.degradations()` | `api.getEnvelope` |
+ * | `GET /api/v1/projects/{id}/testcases` | ✅ 同上 | `api.getEnvelope` |
+ * | `GET /api/v1/test-projects/{id}/test-cases` | ✅ 同上 | `api.getEnvelope` |
+ * | `GET /api/v1/test-cases/{id}`（详情） | ✅ `detailQueryService.degradations()` | `api.getEnvelope` |
+ * | `GET /api/v1/test-cases/{id}/versions` | ✅ `versionQueryService.degradations()` | `api.getEnvelope` |
+ * | `GET /api/v1/test-cases/{id}/versions/{no}` | ✅ 同上 | `api.getEnvelope` |
+ * | `GET /api/v1/test-cases/{id}/change-logs` | ✅ `changeLogQueryService.degradations()` | `api.getEnvelope` |
+ * | `GET /api/v1/projects/{id}/test-projects` | ✅ `testProjectQueryService.degradations()` | `api.getEnvelope` |
+ * | `GET /api/v1/test-projects/{id}` | ✅ 同上 | `api.getEnvelope` |
+ * | `GET /api/v1/test-projects/{id}/test-suites/tree` | ❌（控制器未传） | `api.get` |
  *
- * ⚠️ **M09 的读接口一个都不带 `degradations`**——与 M06 / M07 / M08 不同。
- * 这不是遗漏：M09 的可见性降级（「可见项目过多 → 只给与我相关的」）
- * 由 M06 的 `visibleProjects` 决定，而它的降级记录在 **M06 的**响应里。
- * 因此 M09 的页面**不渲染降级提示条**（渲染它永远是空的），
- * 改为在「可见范围可能不完整」的地方按实际情况给说明。
+ * ⚠️ **本表此前是错的**（2026-10-31 修正）：原文写着「M09 的读接口一个都不带
+ * `degradations`」，理由是「可见性降级由 M06 的响应负责」。前半句在第 99 轮
+ * 就不成立了 —— 那轮把 9 个读端点的降级接到了响应里（`04-api-contract.md` §1.7.4），
+ * 而前端仍用 `api.get`（只返回 `data`），**降级在客户端这一层被丢掉**，
+ * 于是后端修好了、用户依旧看到「优先级显示成 P1」而不知道为什么。
+ *
+ * 现在的判据是**后端源码**：控制器里 `Result.success(..., xxx.degradations())`
+ * 出现过的端点才用 `getEnvelope`。套件树没有，所以它继续用 `api.get`
+ * （「顺手统一成 getEnvelope」会让调用方多一层 `.data`，还暗示这里有降级）。
  */
 
 import { api, type PageResult } from "@/lib/api-client";
@@ -102,7 +111,9 @@ export const testCaseApi = {
     projectId: number,
     query: { status?: TestProjectStatus; pageNumber?: number; pageSize?: number } = {},
   ) =>
-    api.get<PageResult<TestProject>>(`/projects/${projectId}/test-projects${toQueryString(query)}`),
+    api.getEnvelope<PageResult<TestProject>>(
+      `/projects/${projectId}/test-projects${toQueryString(query)}`,
+    ),
 
   /** 创建测试项目。 */
   createTestProject: (projectId: number, payload: { name: string; description: string | null }) =>
@@ -110,7 +121,7 @@ export const testCaseApi = {
 
   /** 测试项目详情。 */
   getTestProject: (testProjectId: number) =>
-    api.get<TestProject>(`/test-projects/${testProjectId}`),
+    api.getEnvelope<TestProject>(`/test-projects/${testProjectId}`),
 
   /** 更新测试项目（`PATCH` 语义）。 */
   updateTestProject: (
@@ -183,18 +194,20 @@ export const testCaseApi = {
    * 这是契约里的既成事实，两个路径的命名风格不一致，**不能「统一」**。
    */
   listPoolTestCases: (query: TestCaseListQuery = {}) =>
-    api.get<PageResult<TestCaseSummary>>(`/testcases${toQueryString(query)}`),
+    api.getEnvelope<PageResult<TestCaseSummary>>(`/testcases${toQueryString(query)}`),
 
   /** 项目内用例列表。 */
   listProjectTestCases: (projectId: number, query: TestCaseListQuery = {}) =>
-    api.get<PageResult<TestCaseSummary>>(`/projects/${projectId}/testcases${toQueryString(query)}`),
+    api.getEnvelope<PageResult<TestCaseSummary>>(
+      `/projects/${projectId}/testcases${toQueryString(query)}`,
+    ),
 
   /** 某测试项目下的用例列表（含「未分组」视图）。 */
   listTestProjectTestCases: (
     testProjectId: number,
     query: TestCaseListQuery & { ungrouped?: boolean } = {},
   ) =>
-    api.get<PageResult<TestCaseSummary>>(
+    api.getEnvelope<PageResult<TestCaseSummary>>(
       `/test-projects/${testProjectId}/test-cases${toQueryString(query)}`,
     ),
 
@@ -209,7 +222,7 @@ export const testCaseApi = {
     api.post<number>(`/test-projects/${testProjectId}/test-cases`, { body: payload }),
 
   /** 用例详情（含 `allowedActions`）。 */
-  getTestCase: (testCaseId: number) => api.get<TestCaseDetail>(`/test-cases/${testCaseId}`),
+  getTestCase: (testCaseId: number) => api.getEnvelope<TestCaseDetail>(`/test-cases/${testCaseId}`),
 
   /** 更新用例基本信息（`PATCH` 语义）。 */
   updateTestCase: (testCaseId: number, payload: UpdateTestCasePayload) =>
@@ -293,13 +306,13 @@ export const testCaseApi = {
     testCaseId: number,
     query: { pageNumber?: number; pageSize?: number } = {},
   ) =>
-    api.get<PageResult<TestCaseVersionSummary>>(
+    api.getEnvelope<PageResult<TestCaseVersionSummary>>(
       `/test-cases/${testCaseId}/versions${toQueryString(query)}`,
     ),
 
   /** 单个版本（**含 snapshot**）。 */
   getTestCaseVersion: (testCaseId: number, versionNo: number) =>
-    api.get<TestCaseVersionDetail>(`/test-cases/${testCaseId}/versions/${versionNo}`),
+    api.getEnvelope<TestCaseVersionDetail>(`/test-cases/${testCaseId}/versions/${versionNo}`),
 
   /**
    * 变更记录列表。
@@ -311,7 +324,7 @@ export const testCaseApi = {
     testCaseId: number,
     query: { pageNumber?: number; pageSize?: number } = {},
   ) =>
-    api.get<PageResult<TestCaseChangeLog>>(
+    api.getEnvelope<PageResult<TestCaseChangeLog>>(
       `/test-cases/${testCaseId}/change-logs${toQueryString(query)}`,
     ),
 };
