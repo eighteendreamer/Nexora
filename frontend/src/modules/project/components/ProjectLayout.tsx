@@ -12,7 +12,7 @@ import { useProjectDetail } from "../hooks/use-project";
 import { useProjectTabs } from "../hooks/use-project-tabs";
 import { useUnarchiveProject } from "../hooks/use-projects";
 import {
-  describeNameDegradation,
+  describeDegradations,
   isArchivedProject,
   isForbidden,
   isProjectNotFound,
@@ -35,7 +35,8 @@ import { ProjectStatusBadge } from "./ProjectStatusBadge";
  * 2. 渲染头部：编码（等宽）+ 名称 + 状态徽标 + 我的角色徽标；
  * 3. 渲染二级 Tabs（从 `REGISTERED_MODULES` 的 `projectTabs` 收集，见 §2.4）；
  * 4. 归档时渲染归档横幅；
- * 5. 名称类降级时渲染降级提示；
+ * 5. 降级时渲染降级提示（数据来源是详情信封顶层的 `degradations`，
+ *    **不是**「名称为 `null`」的反推 —— 见 `describeDegradations` 的注释）；
  * 6. 通过 React Context 向下提供 `{ project, myRole, governor, archived }`，
  *    **避免每个 Tab 页重复请求**（4 个 Tab = 4 次请求 + 切换闪烁）。
  *    `governor` 是「数据范围为全部 → 本项目内等同 OWNER」的标记（决策 D78），
@@ -128,7 +129,7 @@ export function ProjectLayout() {
     );
   }
 
-  const project = query.data;
+  const project = query.data?.data;
   if (project === undefined) {
     return null;
   }
@@ -138,15 +139,11 @@ export function ProjectLayout() {
   const governor = project.governor;
   const activeTab = location.pathname.split("/")[3] ?? "overview";
 
-  const degradationText = describeNameDegradation({
-    organization: project.organizationName === null,
-    employee:
-      project.leadEmployeeName === null ||
-      project.members.some((member) => member.employeeName === null),
-    department: project.members.some(
-      (member) => member.departmentId !== null && member.departmentName === null,
-    ),
-  });
+  // ★ 降级提示的数据来源是**真实的 `degradations`**，不是「名称为 `null`」。
+  //   此前这里写的是 `describeNameDegradation({ organization: name === null, ... })`，
+  //   它把「企业本来没填名字」与「组织模块挂了」混为一谈 —— 那正是「读不到当没有」。
+  //   现在名称为 `null` 只影响**显示**（退化为「企业 #7」），不再附带任何猜测。
+  const degradationText = describeDegradations(query.data?.degradations);
 
   return (
     <ProjectContext.Provider

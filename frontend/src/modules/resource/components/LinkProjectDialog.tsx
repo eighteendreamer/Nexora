@@ -61,7 +61,8 @@ export function LinkProjectDialog({
 
   // ⚠️ 复用 M06 的项目列表接口（不新造一个「可选项目」端点）
   const projects = useProjectList({ page: 1, pageSize: 100 });
-  const records = projects.data?.records ?? [];
+  // ⚠️ 信封 → 取 `.data`（M06 的列表接口带 `degradations`）
+  const records = projects.data?.data?.records ?? [];
 
   // ⚠️ 有建议时把它**置顶** —— 用户最可能选的就是它
   const suggestedId = application.suggestion?.projectId ?? null;

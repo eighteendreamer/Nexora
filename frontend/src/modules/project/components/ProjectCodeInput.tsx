@@ -48,7 +48,7 @@ export function ProjectCodeInput({
     enabled: checkEnabled && formatValid,
   });
 
-  const duplicate = (query.data?.records ?? []).some(
+  const duplicate = (query.data?.data?.records ?? []).some(
     (item) => item.code.toUpperCase() === trimmed.toUpperCase(),
   );
 

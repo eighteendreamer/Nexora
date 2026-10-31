@@ -52,8 +52,10 @@ export function useVisibleProjects(): VisibleProjects {
     pageSize: VISIBLE_PROJECT_LIMIT,
   });
 
-  const projects = query.data?.records ?? [];
-  const total = query.data?.total ?? 0;
+  // ⚠️ `useProjectList` 返回的是**信封**（M06 的列表接口带 `degradations`），
+  //    取数据要 `.data`。少写一层不会报错，只会让选择器**永远是空的**。
+  const projects = query.data?.data?.records ?? [];
+  const total = query.data?.data?.total ?? 0;
 
   return {
     projects,

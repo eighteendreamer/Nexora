@@ -32,11 +32,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+import { DegradationNotice } from "../components/DegradationNotice";
 import { ProjectEmptyState } from "../components/ProjectEmptyState";
 import { ProjectFilters } from "../components/ProjectFilters";
 import { ProjectFormDialog } from "../components/ProjectFormDialog";
 import { ProjectTable } from "../components/ProjectTable";
 import { useMyProjects, useProjectList } from "../hooks/use-projects";
+import { describeDegradations } from "../lib/project-format";
 import { PROJECT_PERMISSIONS } from "../permissions";
 import {
   PROJECT_PAGE_SIZE,
@@ -77,9 +79,13 @@ export function ProjectListPage() {
   const myQuery = useMyProjects(scope === "my");
 
   const query = scope === "my" ? myQuery : listQuery;
+  // ⚠️ 两个接口都返回**信封**（`{data, degradations, traceId}`），这里取 `.data`。
+  //    直接写 `listQuery.data?.records` 会把信封当载荷，`rows` 恒为空数组
+  //    ——「列表永远是空的」而不报错，是最难发现的一类接线错误。
   const rows: ProjectListItem[] =
-    scope === "my" ? (myQuery.data ?? []) : (listQuery.data?.records ?? []);
-  const total = scope === "my" ? rows.length : (listQuery.data?.total ?? 0);
+    scope === "my" ? (myQuery.data?.data ?? []) : (listQuery.data?.data?.records ?? []);
+  const total = scope === "my" ? rows.length : (listQuery.data?.data?.total ?? 0);
+  const degradations = scope === "my" ? myQuery.data?.degradations : listQuery.data?.degradations;
   const hasFilters = keyword !== "" || applied.status !== "ACTIVE";
 
   /** 切换范围写进 URL（决策 D108）；其余条件留在本地草稿里。 */
@@ -145,7 +151,7 @@ export function ProjectListPage() {
 
       {scope === "all" ? (
         <div className="flex items-center justify-end gap-2">
-          <span className="text-sm text-muted-foreground">每页</span>
+          <span className="text-sm text-muted-foreground">每页</span>{" "}
           <Select
             value={String(pageSize)}
             onValueChange={(value) => {
@@ -167,6 +173,11 @@ export function ProjectListPage() {
         </div>
       ) : null}
 
+      {/* ★ 降级提示必须渲染在表格 / 空态**之上**，且与它们**并列**。
+          M02 不可用时后端返回空列表 + `degradations`（不是 503）：
+          只看到空列表就渲染「还没有项目」会让用户以为数据丢了。 */}
+      <DegradationNotice text={describeDegradations(degradations)} />
+
       <ProjectTable
         rows={rows}
         loading={query.isLoading}
@@ -184,7 +195,7 @@ export function ProjectListPage() {
               }
             : {
                 page,
-                pageSize: listQuery.data?.pageSize ?? pageSize,
+                pageSize: listQuery.data?.data?.pageSize ?? pageSize,
                 total,
                 onPageChange: setPage,
               }

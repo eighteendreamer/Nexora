@@ -11,7 +11,7 @@
  * | `GET /projects/{id}` 响应含 `limits`（决策 D113 依赖它，Q10） | **没有该字段** | 上限值只能硬编码，见 {@link PROJECT_LIMITS} |
  * | `GET /projects` 接受 `leadEmployeeId` | 接受参数但**显式抛 400**（查询模型未暴露该维度） | 前端不放该筛选项，见 {@link ProjectListParams} |
  * | `GET /projects` 接受 `labelCode`（§2.2） | **不接受该参数**（标签项目内私有，决策 D59） | 前端不放该筛选项 |
- * | 读响应带 `degradations[]`（§1.6） | **没有任何响应带它**：分页统一用 Core 的 `PageResult`（`records/page/pageSize/total`），详情 DTO 也没有该字段。后端注释把这一点记为已知缺口，并写明「前端拿到 `null` 名称时无法区分『没名字』与『模块挂了』」 | 降级提示由「名称为 `null`」**反推**，措辞包含「可能」，见 {@link DEGRADATION_IMPACT_LABELS} |
+ * | 读响应带 `degradations[]`（§1.6） | **4 个读端点带它**（`GET /projects`、`/projects/my`、`/projects/{id}`、`/projects/{id}/members`），位置是 **`Result` 信封的顶层**，不在 `data` 里。后端实发 **2 个** `impact`（见 {@link DEGRADATION_IMPACTS}） | 由 `api.getEnvelope` 读取，见 `api.ts` 文件头；**不再由「名称为 `null`」反推降级** |
  * | `ProjectCustomFieldResponse` 应含选项 | **不含 `options`**（只有 `fieldId/code/label/fieldType/value/required/enabled/sortOrder`） | 单选 / 多选只能退化为文本输入 |
  *
  * 显示元数据（状态 / 角色 / 布局文案、编码与颜色正则、上限、降级项文案）也放在本文件：
@@ -211,36 +211,62 @@ export const PROJECT_LIMITS = {
 // ------------------------------------------------------------ 降级项
 
 /**
- * 降级项 `impact` → 中文名。
+ * 降级来源（`degradations[].dependency`）。
  *
- * 与契约 §1.6 的 `degradations[].impact` 枚举一一对应（`07-ui-pages.md` §5.4）。
- *
- * **但契约 §1.6 的 `degradations[]` 目前没有实现**：本模块的分页响应统一用 Core 的
- * `PageResult`（`records/page/pageSize/total`），没有承载该字段的位置；
- * `ProjectDetailResponse` 同样没有。后端 `ProjectQueryService` 的注释把这一点记为
- * 已知缺口，并写明后果：「前端拿到 `null` 名称时无法区分『没名字』与『模块挂了』」。
- *
- * 因此这些文案目前被 {@link import("./lib/project-format").describeNameDegradation}
- * 用于**由 `null` 反推**的提示；一旦后端补上 `degradations`，只需替换数据来源，
- * 文案不用动。
+ * 本模块**只有 `organization` 一个来源**：M06 的跨模块依赖只有 M02（企业 / 员工 / 部门名）
+ * 与 M04（自定义字段），而 M04 的降级不经过 `degradations`（它在写路径上直接 503，
+ * 见 `PROJECT_ERROR_CODES.DEPENDENCY_UNAVAILABLE`）。
  */
-export const DEGRADATION_IMPACT_LABELS: Record<string, string> = {
-  ORGANIZATION_NAME_UNAVAILABLE: "企业名称",
-  EMPLOYEE_NAME_UNAVAILABLE: "员工姓名",
-  DEPARTMENT_NAME_UNAVAILABLE: "部门名称",
-  CUSTOM_FIELD_UNAVAILABLE: "自定义字段",
-};
+export const DEGRADATION_DEPENDENCIES = {
+  ORGANIZATION: "organization",
+} as const;
 
 /**
- * 单条降级标记（契约 §1.6 的形状）。
+ * 降级影响标识（`degradations[].impact`）。
  *
- * **保留类型但当前没有数据来源**（见 {@link DEGRADATION_IMPACT_LABELS} 的说明）：
- * 它记录了契约要求与实现现状的差距，删除它会让这个缺口从代码里消失。
+ * ⚠️ **这张表必须与后端源码一一对应**：
+ * `grep 'IMPACT_[A-Z_]* = "' backend/modules/Nexora_Project/src/main/java`
+ * 实测只有 **2 个**（`OrganizationFacadeAdapter` 里）：
+ *
+ * | 常量 | 取值 | 何时产生 |
+ * |---|---|---|
+ * | `IMPACT_NAME_UNAVAILABLE` | `ORGANIZATION_NAME_UNAVAILABLE` | M02 的 Bean **不在**（模块未装配） |
+ * | `IMPACT_ORGANIZATION_READ_FAILED` | `ORGANIZATION_READ_FAILED` | M02 在，但**这一次调用抛了** |
+ *
+ * 两者**必须分开**：降级收集按 `dependency + impact` 去重，共用一个值会让
+ * 「模块整体没装配上」与「这一次查库失败」互相吞并，最终留下哪条取决于调用顺序
+ * （后端 `OrganizationFacadeAdapter` 的注释原文）。
+ *
+ * ## 这张表此前是错的（2026-10-31 修正）
+ *
+ * 原表叫 `DEGRADATION_IMPACT_LABELS`，有 4 个键：
+ * `ORGANIZATION_NAME_UNAVAILABLE` / `EMPLOYEE_NAME_UNAVAILABLE` /
+ * `DEPARTMENT_NAME_UNAVAILABLE` / `CUSTOM_FIELD_UNAVAILABLE` ——
+ * **后三个后端从来没有发过**，而真实存在的 `ORGANIZATION_READ_FAILED` **不在表里**。
+ * 按那张表写 `switch` 的结果是：一条命中也命中不了，全部走兜底。
+ *
+ * 这与 M09 第一百四十九轮踩的是同一个坑（契约表里的常量名是设计期拟的、一个都没实现）。
+ * 判据同一条：**常量以后端源码为准，文档与旧代码只做转述。**
+ */
+export const DEGRADATION_IMPACTS = {
+  ORGANIZATION_NAME_UNAVAILABLE: "ORGANIZATION_NAME_UNAVAILABLE",
+  ORGANIZATION_READ_FAILED: "ORGANIZATION_READ_FAILED",
+} as const;
+
+/**
+ * 单条降级记录（`Result` 信封顶层的 `degradations[]`）。
+ *
+ * **它不在 `data` 里**：`degradations` 挂在 `Result` 上，与 `data` 的形状
+ * （分页 `PageResult` 还是数组）无关。此前本模块据此认为「`PageResult` 没有承载
+ * 该字段的位置 ⇒ 接口带不了降级」，把两个层次搞混了，于是 `api.ts` 全部用
+ * `api.get`，降级在客户端第一层就被丢掉。
+ *
+ * 现在由 `api.getEnvelope` 读取，见 `api.ts` 文件头那张表。
  */
 export interface Degradation {
   dependency: string;
   impact: string;
-  hint: string;
+  hint: string | null;
 }
 
 // ------------------------------------------------------------ 错误码

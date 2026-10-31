@@ -57,6 +57,25 @@ function bodyOf(init: RequestInit): Record<string, unknown> {
   return JSON.parse(String(init.body)) as Record<string, unknown>;
 }
 
+/**
+ * 一个最小可用的成功信封。
+ *
+ * `degradations` 在 **`Result` 的顶层**（与 `data` 的形状无关），
+ * 因此列表（`PageResult`）与「我的项目」（数组）用的是同一个信封。
+ */
+function envelope(data: unknown = null, extra: Record<string, unknown> = {}): Response {
+  return fakeResponse(
+    200,
+    JSON.stringify({
+      code: "SUCCESS",
+      message: "success",
+      data,
+      traceId: "t-project",
+      ...extra,
+    }),
+  );
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -387,5 +406,95 @@ describe("权限点（07-ui-pages §8 对齐点 1）", () => {
       ].sort(),
     );
     expect(Object.keys(PROJECT_PERMISSIONS)).toHaveLength(11);
+  });
+});
+
+/**
+ * ## 哪几个读端点带 `degradations`（2026-10-31 补）
+ *
+ * 后端有 **4 个**读端点把 `degradations` 放进了 `Result` 的信封：
+ * `GET /projects`、`GET /projects/my`、`GET /projects/{id}`、`GET /projects/{id}/members`。
+ * 其中前 3 个由前端读取，`members` **刻意**保持 `api.get`（降级与详情同源，
+ * 同一页只提示一次）—— 最后一条用例把「不该切」也钉住，
+ * 避免有人「顺手统一成 `getEnvelope`」而让提示条重复出现。
+ *
+ * 本模块此前 `getEnvelope` 用量是 **0** —— 理由是 `types.ts` 与 `lib/project-format.ts`
+ * 都写着「分页统一用 Core 的 `PageResult`，**没有承载 `degradations` 的位置**」。
+ * 那句话把两个层次搞混了：`degradations` 在 **`Result` 信封的顶层**，
+ * 与 `data` 的形状（`PageResult` 还是数组）**无关**。于是整条通道在客户端第一层就断了，
+ * 而 `describeNameDegradation` 只能由「名称为 `null`」**反推**降级 ——
+ * 正是「读不到当没有」。
+ */
+describe("projectApi 读取响应体里的 degradations（4 个端点）", () => {
+  it("项目列表能拿到 degradations", async () => {
+    stubFetch(() =>
+      envelope(
+        { records: [], page: 1, pageSize: 20, total: 0 },
+        {
+          degradations: [
+            { dependency: "organization", impact: "ORGANIZATION_READ_FAILED", hint: null },
+          ],
+        },
+      ),
+    );
+
+    const result = await projectApi.list({ status: "ACTIVE", page: 1, pageSize: 20 });
+
+    expect(result.data.total).toBe(0);
+    expect(result.degradations).toEqual([
+      { dependency: "organization", impact: "ORGANIZATION_READ_FAILED", hint: null },
+    ]);
+  });
+
+  it("「我的项目」能拿到 degradations（它返回数组，同样有信封）", async () => {
+    stubFetch(() =>
+      envelope([], {
+        degradations: [
+          { dependency: "organization", impact: "ORGANIZATION_NAME_UNAVAILABLE", hint: null },
+        ],
+      }),
+    );
+
+    const result = await projectApi.myProjects();
+
+    expect(result.data).toEqual([]);
+    expect(result.degradations).toHaveLength(1);
+  });
+
+  it("项目详情能拿到 degradations", async () => {
+    stubFetch(() =>
+      envelope(
+        { id: 7 },
+        {
+          degradations: [
+            { dependency: "organization", impact: "ORGANIZATION_READ_FAILED", hint: "稍后重试" },
+          ],
+        },
+      ),
+    );
+
+    const result = await projectApi.detail(7);
+
+    expect(result.data.id).toBe(7);
+    expect(result.degradations[0].hint).toBe("稍后重试");
+  });
+
+  it("成员列表**保持** `api.get`：降级与详情同源，同一页只提示一次", async () => {
+    stubFetch(() =>
+      envelope(
+        { records: [], page: 1, pageSize: 20, total: 0 },
+        {
+          degradations: [
+            { dependency: "organization", impact: "ORGANIZATION_READ_FAILED", hint: null },
+          ],
+        },
+      ),
+    );
+
+    const result = await projectApi.members(7, { status: "ALL", page: 1, pageSize: 20 });
+
+    // 返回的是**裸数据**（`api.get`），不是信封
+    expect("degradations" in (result as object)).toBe(false);
+    expect(result.total).toBe(0);
   });
 });

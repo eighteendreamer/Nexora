@@ -10,10 +10,11 @@
 import { ApiError } from "@/lib/api-client";
 
 import {
-  DEGRADATION_IMPACT_LABELS,
+  DEGRADATION_IMPACTS,
   PROJECT_ERROR_CODES,
   PROJECT_ERROR_MESSAGES,
   PROJECT_STATUS_LABELS,
+  type Degradation,
   type MilestoneStatus,
   type ProjectListItem,
   type ProjectMilestone,
@@ -127,40 +128,76 @@ export function displayDepartmentName(id: number | null, name: string | null): s
 }
 
 /**
- * 名称类降级的提示文案。
+ * 降级记录的提示文案（`07-ui-pages.md` §5.4）。
  *
- * **数据来源是「字段为 null」而不是契约 §1.6 的 `degradations[]`**——本模块的
- * 响应统一用 Core 的 `PageResult`（`records/page/pageSize/total`），
- * **没有承载 `degradations` 的位置**。后端 `ProjectQueryService` 的注释把这一点
- * 记为已知缺口，并明确写出后果：「前端拿到 `null` 名称时无法区分『没名字』
- * 与『模块挂了』」。
+ * ## 数据来源是 `Result` 信封顶层的 `degradations[]`
  *
- * 因此这里的措辞**刻意包含「可能」**：不假装我们知道组织模块挂了。
- * 装作确定会让用户去重启一个本来正常的东西；完全不提示则会让
- * 「企业名都是数字」变成一个没人能解释的现象。诚实的模糊比虚假的确定好。
+ * 本文件此前有一个 `describeNameDegradation({ organization: name === null, ... })`，
+ * 它**由「名称为 `null`」反推降级**——因为当时 `api.ts` 用 `api.get`，
+ * 降级记录在客户端第一层就被丢掉了。反推必然把两件事混为一谈：
  *
- * @param missing 哪些名称类字段出现了未解析（`null`）
- * @returns 提示文本；全部正常时返回 null
+ * - 企业**本来就没填名字**（正常数据）；
+ * - 组织模块**挂了**（故障）。
+ *
+ * 这正是「读不到当没有」。2026-10-31 起 `api.ts` 改用 `api.getEnvelope`，
+ * 反推函数删除，提示改由**真实的 `degradations`** 驱动。
+ * 名称退化为「企业 #7」仍然会发生，但那只是**显示规则**，不再附带任何猜测。
+ *
+ * ## 两种 `impact` 必须说成两件事
+ *
+ * `ORGANIZATION_NAME_UNAVAILABLE` 是「模块整体不在」（Bean 缺失），
+ * `ORGANIZATION_READ_FAILED` 是「这一次调用抛了」。用户能做的事一样（稍后重试），
+ * 但管理员要查的东西完全不同，因此措辞必须能区分 —— 见
+ * `lib/project-format.test.ts` 里「两条的措辞必须不同」那条。
+ *
+ * @param degradations 信封里的降级记录
+ * @returns 提示文本；无降级时返回 `null`
  */
-export function describeNameDegradation(missing: {
-  organization?: boolean;
-  employee?: boolean;
-  department?: boolean;
-}): string | null {
-  const names: string[] = [];
-  if (missing.organization === true) {
-    names.push(DEGRADATION_IMPACT_LABELS.ORGANIZATION_NAME_UNAVAILABLE);
-  }
-  if (missing.employee === true) {
-    names.push(DEGRADATION_IMPACT_LABELS.EMPLOYEE_NAME_UNAVAILABLE);
-  }
-  if (missing.department === true) {
-    names.push(DEGRADATION_IMPACT_LABELS.DEPARTMENT_NAME_UNAVAILABLE);
-  }
-  if (names.length === 0) {
+export function describeDegradations(
+  degradations: readonly Degradation[] | undefined,
+): string | null {
+  if (degradations === undefined || degradations.length === 0) {
     return null;
   }
-  return `${names.join("、")}未能解析，已退化为显示标识（如「企业 #7」）。可能是组织服务暂时不可用，也可能是对应记录缺失。其余功能正常。`;
+
+  const seen = new Set<string>();
+  const sentences: string[] = [];
+
+  for (const item of degradations) {
+    const key = `${item.dependency}|${item.impact}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+
+    const hint = item.hint === null || item.hint === "" ? "" : `（${item.hint}）`;
+
+    if (item.impact === DEGRADATION_IMPACTS.ORGANIZATION_NAME_UNAVAILABLE) {
+      sentences.push(
+        "组织模块当前不可用：企业名称与成员姓名暂时无法解析，已退化为显示标识（如「企业 #7」）。" +
+          "这不是「没有名字」——是这个模块没有装配上。其余功能正常，请联系管理员。" +
+          hint,
+      );
+      continue;
+    }
+
+    if (item.impact === DEGRADATION_IMPACTS.ORGANIZATION_READ_FAILED) {
+      sentences.push(
+        "组织数据这次读取失败：企业名称与成员姓名暂时无法解析，已退化为显示标识。" +
+          "数据本身没有丢失，稍后重试即可恢复；若持续失败请联系管理员。" +
+          hint,
+      );
+      continue;
+    }
+
+    // 不认识的 impact：如实展示原始标识，不猜它的含义。
+    // 猜错会让用户去排查一个本来正常的东西。
+    sentences.push(
+      `依赖「${item.dependency}」发生了降级（影响标识 ${item.impact}），含义请咨询管理员。${hint}`,
+    );
+  }
+
+  return sentences.length === 0 ? null : sentences.join("");
 }
 
 // ------------------------------------------------------------ 错误提示

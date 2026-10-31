@@ -21,6 +21,39 @@
  * | `GET /projects/{id}` 含 `limits` / `governor` | `governor` **已补齐**（缺陷 O-25 的修复）；`limits` **仍没有** | 治理者由 `governor` 驱动各页面的角色门禁；上限仍硬编码 |
  * | `POST /projects/{id}/members` 部分失败返回失败明细 | **遇到第一个非法员工即抛异常**（400 + 该员工错误码），**不给逐条明细** | 提示文案写明「整批未生效，请逐个确认成员有效性」 |
  * | `PUT /projects/{id}/custom-fields` | 「取值非空」时返回 **503**（M04 未交付 `CustomFieldWriteFacade`） | 由调用点识别并给出可读提示，见 `lib/project-format.ts` |
+ *
+ * ## 哪几个读接口会带 `degradations`（逐字核对控制器）
+ *
+ * | 端点 | 带 `degradations` | 本文件用的方法 |
+ * |---|---|---|
+ * | `GET /projects`（列表） | ✅ `queryService.degradations()` | `api.getEnvelope` |
+ * | `GET /projects/my` | ✅ `queryService.degradations()` | `api.getEnvelope` |
+ * | `GET /projects/{id}`（详情） | ✅ `queryService.degradations()` | `api.getEnvelope` |
+ * | `GET /projects/{id}/members` | ✅ `queryService.degradations()` | `api.get`（**刻意**，见下） |
+ *
+ * 其余读接口（迭代 / 里程碑 / 标签 / 视图 / 自定义字段 / 文档链接 / 统计）
+ * 控制器**没有**传 `degradations()`，保持 `api.get`。
+ *
+ * ### ★ 本文件此前 4 个端点全用 `api.get`，理由是错的（2026-10-31 修正）
+ *
+ * `types.ts` 与 `lib/project-format.ts` 都写着「本模块的分页响应统一用 Core 的
+ * `PageResult`（`records/page/pageSize/total`），**没有承载 `degradations` 的位置**」。
+ *
+ * 这句话把两个层次搞混了：`degradations` 挂在 **`Result` 信封的顶层**，
+ * 与 `data` 的形状（`PageResult` 还是数组）**毫无关系**。
+ * 于是整条通道在客户端第一层就断了，而界面只能由「名称为 `null`」**反推**降级 ——
+ * 把「企业本来没填名字」与「组织模块挂了」混为一谈。
+ *
+ * 判据：**「某个字段有没有」要去后端看 `Result.success(...)` 的第二个参数，
+ * 不要从 `data` 的 DTO 形状去推。**
+ *
+ * ### 为什么成员列表保持 `api.get`
+ *
+ * `GET /projects/{id}/members` 的降级与详情**同源**（都是 M02 解析姓名），
+ * 而成员页是 `ProjectLayout` 的一个 Tab —— 外壳的详情请求必然先到，
+ * 提示条已经在页头渲染过一次。这里再读一遍只会让同一件事提示两次。
+ * 这与 M08 把 `change-logs` 留在 `api.get` 是同一条判断：
+ * **同一页最多一条降级提示**。
  */
 import { api, type PageResult } from "@/lib/api-client";
 
@@ -66,7 +99,7 @@ export const projectApi = {
    * 因此调用方必须显式传 `ACTIVE` / `ARCHIVED`，不要指望「不传 = 全部」。
    */
   list: (params: ProjectListParams) =>
-    api.get<PageResult<ProjectListItem>>(BASE, {
+    api.getEnvelope<PageResult<ProjectListItem>>(BASE, {
       query: {
         organizationId: params.organizationId,
         status: params.status,
@@ -83,8 +116,11 @@ export const projectApi = {
    * **与列表接口不是同一个接口，语义也不同**（契约 §3.5）：
    * 它不受数据范围收窄（自己参与的项目必然可见），且**返回数组而不是分页**。
    * 无账号 / 无员工档案时返回**空数组**而不是报错（平台管理员可能没有员工档案）。
+   *
+   * 返回**信封**（`degradations` 在 `Result` 顶层）：它同样可能因 M02 不可用而降级，
+   * 只是降级的是姓名而不是条目本身。
    */
-  myProjects: () => api.get<ProjectListItem[]>(`${BASE}/my`),
+  myProjects: () => api.getEnvelope<ProjectListItem[]>(`${BASE}/my`),
 
   /**
    * 项目详情。
@@ -96,7 +132,7 @@ export const projectApi = {
    * @param includeInactive 是否包含已离职成员（「历史成员」视角）
    */
   detail: (id: number, includeInactive = false) =>
-    api.get<ProjectDetail>(`${BASE}/${id}`, { query: { includeInactive } }),
+    api.getEnvelope<ProjectDetail>(`${BASE}/${id}`, { query: { includeInactive } }),
 
   /** 创建项目；创建者与指定负责人自动成为 `OWNER` 成员。 */
   create: (payload: CreateProjectPayload) => api.post<IdResult>(BASE, { body: payload }),
@@ -141,7 +177,13 @@ export const projectApi = {
 
   // ---------------------------------------------------------------- 成员
 
-  /** 成员列表。`keyword` 由服务端解析姓名后在内存里过滤（决策 D60）。 */
+  /**
+   * 成员列表。`keyword` 由服务端解析姓名后在内存里过滤（决策 D60）。
+   *
+   * 控制器**带** `degradations()`，但这里**刻意**用 `api.get`：它的降级与详情
+   * 同源（M02 解析姓名），而成员页是 `ProjectLayout` 的 Tab —— 外壳的详情请求
+   * 必然先到，提示条已在页头渲染过一次。理由见文件头「为什么成员列表保持 `api.get`」。
+   */
   members: (projectId: number, params: MemberListParams) =>
     api.get<PageResult<ProjectMember>>(`${BASE}/${projectId}/members`, {
       query: {
