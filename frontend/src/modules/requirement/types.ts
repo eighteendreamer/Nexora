@@ -307,14 +307,42 @@ export const DEGRADATION_DEPENDENCIES = {
 /**
  * 降级影响标识常量（**稳定契约**，`04-api-contract.md` §1.7 / `07-ui-pages.md` §8 对齐点 7）。
  *
- * 后端把这两个值定义为适配器里的 `private static final String`，
+ * 后端把它们定义为适配器里的 `private static final String`，
  * 前端**必须按字面量比较**——它们是对外契约，不是内部实现细节。
+ *
+ * ⚠️ **这张表必须与后端源码一一对应**：
+ * `grep 'IMPACT_[A-Z_]* = "' backend/modules/Nexora_Requirement/src/main/java`
+ * 实测 **8 个**（2026-10-31 核对）。
+ *
+ * ## 这张表此前只有 2 个（2026-10-31 修正）
+ *
+ * 其余 6 个（`VISIBLE_SCOPE_UNAVAILABLE` / `PROJECT_READ_FAILED` /
+ * `PROJECT_ROLE_READ_FAILED` / `EMPLOYEE_READ_FAILED` /
+ * `PRIORITY_LABEL_READ_FAILED` / `CUSTOM_FIELD_READ_FAILED`）**全部落到兜底分支**，
+ * 表现为把内部标识直接显示给用户：
+ *
+ * > 依赖「project」发生了降级（影响标识 PROJECT_READ_FAILED），含义请咨询管理员。
+ *
+ * 不报错、不崩溃，只是文案变成了一句没人看得懂的话 —— 而 `describeDegradations`
+ * 当时**一条测试都没有**，所以一直没人发现。与 M08 第一百五十轮是同一个病。
  */
 export const DEGRADATION_IMPACTS = {
-  /** 可见项目过多，本次列表已按「与我相关」收窄。 */
+  /** 可见项目过多，本次列表已按「与我相关」收窄（有「按项目筛选」按钮）。 */
   VISIBLE_SCOPE_TRUNCATED: "VISIBLE_SCOPE_TRUNCATED",
-  /** 依赖模块不可用（读路径降级为「看得少」，写路径是 503）。 */
+  /** 依赖模块**没装配上**（Bean 缺失）；读路径降级为「看得少」，写路径是 503。 */
   DEPENDENCY_UNAVAILABLE: "DEPENDENCY_UNAVAILABLE",
+  /** 依赖模块在，但**这一次**算可见范围时抛了（运行期）。列表可能不完整。 */
+  VISIBLE_SCOPE_UNAVAILABLE: "VISIBLE_SCOPE_UNAVAILABLE",
+  /** 项目名 / 项目信息读失败 → 退回「项目 #12」。 */
+  PROJECT_READ_FAILED: "PROJECT_READ_FAILED",
+  /** 项目角色读失败 → 可操作范围可能偏保守（后端仍按真实角色校验）。 */
+  PROJECT_ROLE_READ_FAILED: "PROJECT_ROLE_READ_FAILED",
+  /** 员工姓名读失败 → 退回「员工 #88」。 */
+  EMPLOYEE_READ_FAILED: "EMPLOYEE_READ_FAILED",
+  /** 优先级字典读失败 → 显示原始编码（不翻译成中文）。 */
+  PRIORITY_LABEL_READ_FAILED: "PRIORITY_LABEL_READ_FAILED",
+  /** 自定义字段读失败 → 该区域暂不渲染，字段值本身没丢。 */
+  CUSTOM_FIELD_READ_FAILED: "CUSTOM_FIELD_READ_FAILED",
 } as const;
 
 // ------------------------------------------------------------ 错误码

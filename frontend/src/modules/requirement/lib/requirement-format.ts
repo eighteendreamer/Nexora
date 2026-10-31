@@ -266,6 +266,54 @@ export function describeDegradations(
       continue;
     }
 
+    // ---- 运行期「读库失败」这一类（后端第 95–98 轮新增，前端此前没跟上）----
+    // 与 DEPENDENCY_UNAVAILABLE 的区别：那是「模块整体不在」（Bean 缺失），
+    // 这些是「模块在、但这次调用抛了」——用户能做的事一样（稍后重试），
+    // 但受影响的列不同，必须说清楚是哪一列。
+    // ⚠️ 这一组曾经**全部落到兜底**（只认上面 2 个 impact），表现为把
+    //    `PROJECT_READ_FAILED` 这样的内部标识直接显示给用户。见 `types.ts` 的说明。
+
+    if (item.impact === DEGRADATION_IMPACTS.VISIBLE_SCOPE_UNAVAILABLE) {
+      sentences.push(
+        "可见项目范围暂时不可用：当前列表可能不完整，它只包含已确认与你相关的需求；" +
+          "这不是「系统里只有这些需求」。稍后重试即可恢复。" +
+          hint,
+      );
+      continue;
+    }
+
+    if (item.impact === DEGRADATION_IMPACTS.PROJECT_READ_FAILED) {
+      sentences.push("项目模块暂时不可用：项目名称无法解析，已退化为显示项目标识。" + hint);
+      continue;
+    }
+
+    if (item.impact === DEGRADATION_IMPACTS.PROJECT_ROLE_READ_FAILED) {
+      sentences.push(
+        "项目角色暂时无法读取：可操作范围可能偏保守，后端仍会按真实角色校验每一次写操作。" + hint,
+      );
+      continue;
+    }
+
+    if (item.impact === DEGRADATION_IMPACTS.EMPLOYEE_READ_FAILED) {
+      sentences.push(
+        "组织模块暂时不可用：负责人与操作人的姓名无法解析，已退化为显示标识（如「员工 #88」）。" +
+          hint,
+      );
+      continue;
+    }
+
+    if (item.impact === DEGRADATION_IMPACTS.PRIORITY_LABEL_READ_FAILED) {
+      sentences.push(
+        "字典服务暂时不可用：优先级显示原始编码（如 P1），未翻译成中文；不是你的配置错了。" + hint,
+      );
+      continue;
+    }
+
+    if (item.impact === DEGRADATION_IMPACTS.CUSTOM_FIELD_READ_FAILED) {
+      sentences.push("字典服务暂时不可用：自定义字段区域暂不渲染，字段值本身没有丢失。" + hint);
+      continue;
+    }
+
     // 不认识的 impact：如实展示原始标识，不猜它的含义。
     // 猜错会让用户去排查一个本来正常的东西。
     sentences.push(
