@@ -2,6 +2,7 @@ package com.nexora.requirement.application;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.tenant.TenantContext;
 import com.nexora.project.api.VisibleProjects;
@@ -244,6 +245,41 @@ public class RequirementAccessGuard {
      */
     public boolean governor() {
         return visibleProjects().unrestricted();
+    }
+
+    /**
+     * <strong>跨项目需求池</strong>用的可见性：与 {@link #visibility()} 相同，额外在
+     * 「可见项目被截断」时记一条降级。
+     *
+     * <h2>⚠️ 为什么单独开一个入口，而不是直接在 {@link #visibility()} 里记</h2>
+     *
+     * <p>「可见项目被截断」只在<strong>跨项目列表</strong>里改变结果语义：列表被收窄成
+     * 「与我相关的需求」，用户看到的条数变少。而<strong>项目内列表</strong>
+     * （{@code projectRequirements}）与<strong>详情</strong>走的是同一条
+     * {@link #visibility()}，它们<strong>不受</strong> {@code visible-project.limit}
+     * 影响（项目由 URL 指定）—— 在那里挂「本次列表只覆盖一部分」就是一句假话。
+     *
+     * <h2>⚠️ 2026-10-31 之前这里是断的</h2>
+     *
+     * <p>{@link #degradations()} 的注释写着「由读用例在解析出
+     * {@link RequirementVisibility#truncated()} 之后追加
+     * （{@link ProjectFacadeAdapter#truncatedDegradation()}）」——
+     * 而那个方法在本模块<strong>只有一个调用点</strong>：
+     * {@code RequirementHierarchyQueryService#treeDegradations}（**需求树节点数超限**，
+     * 与「可见项目过多」是两件事）。需求池列表<strong>没有任何提示</strong>，
+     * 于是「列表变短」与「系统里只有这些需求」在界面上完全一样。
+     *
+     * <p>⚠️ 与 M08 的差别：M08 在截断时把可见性收窄成「与我相关的任务」，
+     * 本模块同样是 {@code truncatedToSelf}，因此说「与我相关」<strong>是对的</strong>。
+     *
+     * @return 可见性条件（{@code truncated = true} 时已记录降级）
+     */
+    public RequirementVisibility listVisibility() {
+        RequirementVisibility visibility = visibility();
+        if (visibility.truncated()) {
+            DegradationCollector.record(projectAdapter.truncatedDegradation());
+        }
+        return visibility;
     }
 
     /**

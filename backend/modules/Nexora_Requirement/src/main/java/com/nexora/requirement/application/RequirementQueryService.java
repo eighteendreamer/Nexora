@@ -183,7 +183,10 @@ public class RequirementQueryService {
             // 把它登记为一条降级路径
             return new PageSlice<>(List.of(), 0L, pageNumber, pageSize);
         }
-        return page(tenantId, query, guard.visibility());
+        // ⚠️ 用 listVisibility() 而不是 visibility()：可见项目被截断时它会记一条降级
+        //    （此前 truncatedDegradation() 在本模块只有一个调用点 —— 树节点数超限，
+        //      需求池列表截断时没有任何提示）
+        return page(tenantId, query, guard.listVisibility());
     }
 
     /**
