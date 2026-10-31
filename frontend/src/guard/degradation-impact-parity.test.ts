@@ -44,6 +44,12 @@ import process from "node:process";
 
 import { describe, expect, it } from "vitest";
 
+import {
+  CI_RUNNER_NAME_UNAVAILABLE_IMPACT,
+  CI_RUNNERS_UNAVAILABLE_IMPACT,
+} from "@/modules/cicd/lib/ci-error-messages";
+import { DEPLOY_SERVER_NAME_UNAVAILABLE_IMPACT } from "@/modules/deployment/lib/deploy-error-messages";
+import { LOG_STORAGE_UNAVAILABLE_IMPACT } from "@/modules/log/lib/log-error-messages";
 import { MONITOR_CADVISOR_UNAVAILABLE_IMPACT } from "@/modules/monitor/lib/monitor-error-messages";
 import { DEGRADATION_IMPACTS as PROJECT_IMPACTS } from "@/modules/project/types";
 import { DEGRADATION_IMPACTS as REQUIREMENT_IMPACTS } from "@/modules/requirement/types";
@@ -60,6 +66,19 @@ import { DEGRADATION_IMPACTS as TESTCASE_IMPACTS } from "@/modules/testcase/type
  * 这类小写值的常量排除在外（它们不是 impact）。
  */
 const IMPACT_CONSTANT = /(?:IMPACT_[A-Z0-9_]+|[A-Z0-9_]+_IMPACT)\s*=\s*"([A-Z][A-Z0-9_]*)"/g;
+
+/**
+ * **第三种形态：控制器里直接写死的 impact 字面量**。
+ *
+ * M13 Log / M14 CI-CD / M15 Deployment 的控制器**没有** `IMPACT_*` 常量，
+ * 而是就地写 `Degradation.of("server", "CI_RUNNERS_UNAVAILABLE", "…")`。
+ * 只扫常量声明会让这三个模块**整个落在守卫视野之外**（2026-10-31 实测：
+ * 后端降级端点从 36 个变成 40 个，多出来的 4 个全是这种形态）。
+ *
+ * 只认 `Degradation.of(` 的**第二个实参是字面量**——第一个实参是 `dependency`
+ * （小写，如 `"server"`），不会被这条正则命中。
+ */
+const IMPACT_INLINE_LITERAL = /Degradation\.of\(\s*"[^"]*"\s*,\s*"([A-Z][A-Z0-9_]*)"/g;
 
 interface ModuleUnderGuard {
   /** 后端模块目录名（`backend/modules/<name>`）。 */
@@ -104,6 +123,27 @@ const MODULES: readonly ModuleUnderGuard[] = [
     declared: [MONITOR_CADVISOR_UNAVAILABLE_IMPACT],
     expectedCount: 1,
   },
+  {
+    backend: "Nexora_CICD",
+    frontend: "cicd",
+    // M14 的 impact 是**控制器里的字面量**，前端同样是零散常量而不是映射表。
+    // ⚠️ 两个 impact 同因（M10 不可用）但**后果不同**：runners 是「下拉框选不了」，
+    //    runner-name 是「每行名称显示成 `#id（名称不可用）`」。少一个就少一类提示。
+    declared: [CI_RUNNERS_UNAVAILABLE_IMPACT, CI_RUNNER_NAME_UNAVAILABLE_IMPACT],
+    expectedCount: 2,
+  },
+  {
+    backend: "Nexora_Deployment",
+    frontend: "deployment",
+    declared: [DEPLOY_SERVER_NAME_UNAVAILABLE_IMPACT],
+    expectedCount: 1,
+  },
+  {
+    backend: "Nexora_Log",
+    frontend: "log",
+    declared: [LOG_STORAGE_UNAVAILABLE_IMPACT],
+    expectedCount: 1,
+  },
 ];
 
 /** 从测试文件位置向上找到同时含 `backend/` 与 `frontend/` 的目录（仓库根）。 */
@@ -139,7 +179,7 @@ function collectJavaFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** 解析一个后端模块的全部 impact 常量（去重、排序）。 */
+/** 解析一个后端模块的全部 impact（常量声明 + 控制器内联字面量，去重、排序）。 */
 function parseBackendImpacts(moduleName: string): string[] {
   const root = findRepoRoot();
   const sourceRoot = path.join(root, "backend", "modules", moduleName, "src", "main", "java");
@@ -149,6 +189,9 @@ function parseBackendImpacts(moduleName: string): string[] {
     for (const match of source.matchAll(IMPACT_CONSTANT)) {
       found.add(match[1]);
     }
+    for (const match of source.matchAll(IMPACT_INLINE_LITERAL)) {
+      found.add(match[1]);
+    }
   }
   return [...found].sort();
 }
@@ -156,17 +199,17 @@ function parseBackendImpacts(moduleName: string): string[] {
 describe("降级 impact 清单守卫：前端认得的 == 后端发得出的", () => {
   it("后端 impact 解析有效（防止解析失效导致的假绿）", () => {
     // 解析失效（目录改名 / 常量改成另一种写法）会让下面的比对「无差异可报」而假绿。
-    // 这里钉住两条下限：每个模块至少 1 条、五个模块合计 32 条。
+    // 这里钉住两条下限：每个模块至少 1 条、八个模块合计 36 条。
     let total = 0;
     for (const module of MODULES) {
       const impacts = parseBackendImpacts(module.backend);
       expect(
         impacts.length,
-        `${module.backend} 的 impact 常量解析结果为 0 —— 要么目录/命名变了，要么本守卫的正则失效`,
+        `${module.backend} 的 impact 解析结果为 0 —— 要么目录/命名变了，要么本守卫的正则失效`,
       ).toBeGreaterThan(0);
       total += impacts.length;
     }
-    expect(total).toBe(32);
+    expect(total).toBe(36);
   });
 
   it.each(MODULES.map((module) => [module.backend, module] as const))(
