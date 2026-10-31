@@ -8071,6 +8071,75 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百四十八、M01 租户枚举守卫：「两种键形状互补」与 `COMMENT ON` 伪装成谓词（2026-10-31）
+
+#### 改动
+
+- 新增 `Nexora_Tenant/src/test/java/com/nexora/tenant/domain/model/TenantEnumConsistencyTest.java`（**9 项**）。
+- `docs/modules/Nexora_Tenant/09-test-plan.md` 新增 §2.5（9 项表 + 三条必测判据 + 两处单侧登记 + 32 次变异表 + 四个坑）。
+- 本模块 **8 条唯一命名 `CHECK`** 逐条被引用（`grep` 反向核过，全部命中）。
+
+#### 最值钱的一条：两种「键」的形状恰好互补
+
+| 列 | 正则 | 要什么 | 不要什么 |
+|---|---|---|---|
+| `setting_key` | `^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$` | 命名空间，**必须**带 `.` | **不许** `-` |
+| `feature_key` | `^[a-z][a-z0-9-]*$` | 一段短横线名 | **不许** `.` |
+
+只测「合法值能过」等于没测 —— 两个正则**互换**后合法值照样全过。
+用例同时断言「另一个键的合法值在这个键上非法」，两个方向都钉住。
+
+#### 另一条：`expired_at` 与 `status` 正交，只能用「库层没有约束」来钉
+
+不硬造一条 `CHECK (expired_at IS NULL OR ...)` 的镜像（那是测试自己编的规则）。
+做法是：**所有 CHECK 体里都不出现 `expired_at`**，再用领域用例证明
+「过期不改 `status`、但让 `isAccessible()` 变 `false`」。
+变异 **L17** 真的往库层加一条引用 `expired_at` 的 CHECK，测试立刻红 —— 这才是「不编假守卫」的正向证明。
+
+#### 验证
+
+- `TenantEnumConsistencyTest`：**9 项 / 0 失败**（首跑 11 处编译错误 + 2 处断言失败，见下）。
+- **变异 32 次 32 红**；首轮 **29 红 + 1 假绿**（L13），补断言后全红，另加 L20 反向对照。
+  迁移与领域类均字节级还原，`git diff --stat -- backend/modules/Nexora_Tenant/src/main` 为空。
+- 模块全量：**46 条 / 0 失败 / 0 错误**；5 份 XML / **46 个 `testcase` 元素**（与 console 一致）。
+- 未跑集成组 —— 改动只有单元测试与文档。
+
+#### 本轮的假红：`COMMENT ON COLUMN ... IS` 伪装成谓词
+
+迁移第 30 行是 `COMMENT ON COLUMN core.tenant.expired_at IS '到期时间…与 status 正交…'`。
+对全文做 `doesNotContainPattern("expired_at\\s+(IS|<=|>=|<|>)")` 会命中这里的 `expired_at IS`
+⇒ **假红**。这与 M15 的「必须剥 `--` 行注释」是同一族陷阱，只是这次伪装成 **SQL 的 `COMMENT ON` 语句**
+而不是注释。修法：**只在 CHECK 体里找**，且 CHECK 体必须括号配对截取
+（正则 `CHECK\s*\(([^)]*)\)` 遇到 `CHECK (a IN ('x','y') AND b <> '')` 会在第一个 `)` 处截断）。
+
+#### 本轮的假绿：`[\s\S]*?` 会跨语句借用邻居的干净片段
+
+断言 `CREATE INDEX idx_tenant_member_user[\s\S]*?WHERE status = 'ACTIVE';`，
+只改坏**第一条**索引（追加 `OR TRUE` 退化成全量索引）时测试**仍绿** ——
+惰性通配一路吞过分号，匹配到**第二条**索引（`idx_tenant_member_tenant_type`）的干净
+`WHERE status = 'ACTIVE';` 才算命中。改成 `[^;]*?`（不许出现分号）后两条索引各自独立被钉住。
+
+> **判据：断言的搜索域太宽，等于没断言。** 这是「`contains(片段)` 挡不住追加谓词」（M19）、
+> 「解析成功 ≠ 语义正确」（M16）之后的第三种同族形态 —— 前两种是**字面量**太短，
+> 这一种是**通配符**太长。三种都要把断言截到**句法边界**。
+
+#### 首跑的两个非守卫问题
+
+1. **状态转换要发领域事件，事件带 `tenantId`**：`create` 出来的聚合 `id` 为 `null`，
+   直接 `disable/activate/archive` 会在 `requireId()` 抛 `IllegalStateException`
+   ——报的是 **Error 不是 Failure**，容易误读成「断言写错」。必须先 `assignId(1L)`（`renew` 不发事件，不需要）。
+2. **`isExpired()` 用的是 `Instant.now()`**：写死 `NOW = Instant.parse("2026-10-31T00:00:00Z")` 后，
+   `renew(NOW.plusSeconds(3600))` 会随真实时间流逝变成「仍在过去」⇒ 某天之后**假红**。常量取 `Instant.now()`。
+
+另外 11 处编译错误全是 API 面事实：`Tenant` / `TenantMember` 是**类**不是 record ⇒ `getStatus()` 不是 `status()`；
+「可用」叫 `isAccessible()`（`ACTIVE && !isExpired()`）不是 `isUsable()`。
+
+#### 未做（剩余清单更新，**以本节为准**）
+
+**枚举一致性守卫已全部清零**：`find backend -name "*EnumConsistencyTest.java" -not -path "*/target/*"`
+共 **22 个文件 / 22 个模块**（`Nexora_CICD` 的类名是 `CiEnumConsistencyTest`）。
+本轮补完最后一个 `Nexora_Tenant`（8 条唯一命名 CHECK）。
+
 ### 一百四十七、M16 制品枚举守卫：「类型 × 六个可空列」的载荷矩阵与两处「不可删 vs 软删」的索引差异（2026-10-31）
 
 #### 改动

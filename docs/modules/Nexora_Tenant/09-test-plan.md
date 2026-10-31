@@ -72,6 +72,81 @@
 
 应用层测试使用**仓储桩**（in-memory 实现），不启动 Spring 容器。
 
+### 2.5 枚举与库层 CHECK 的一致性守卫（`TenantEnumConsistencyTest`）
+
+本模块的 CHECK 全在 `V100__tenant_core_tables.sql` 里，共 **8 条唯一命名约束**。守卫测试把
+「Java 枚举 / 值对象正则」与「库层 `IN (...)` / `~ '正则'`」逐字对齐，共 **9 项**：
+
+| # | 用例 | 钉住的约束 | 验证点 |
+|---|---|---|---|
+| 1 | `租户编码与库层一致` | `ck_tenant_code_format` | 正则**逐字**相等（`^[a-z][a-z0-9-]{2,31}$`）+ 11 个探针等价 + trim 归一 |
+| 2 | `租户名与库层一致` | `ck_tenant_name_not_blank` | 库层只有 `btrim(name) <> ''`；64 上限是**领域层单侧** |
+| 3 | `租户状态与库层一致` | `ck_tenant_status` | 三态 `ACTIVE/DISABLED/ARCHIVED` + 状态机方向（`activate` 只从 `DISABLED`，`ARCHIVED` 终态） |
+| 4 | `到期时间与状态正交` | **无**（刻意不编假守卫） | 库层**没有任何** CHECK 引用 `expired_at`；过期只影响 `isAccessible()`，不改 `status` |
+| 5 | `成员枚举与库层一致` | `ck_tenant_member_type` / `ck_tenant_member_status` | `OWNER/ADMIN/MEMBER` 与 `ACTIVE/REMOVED`（**不是** `DELETED`——移除是软删） |
+| 6 | `两种键的形状互补` | `ck_tenant_setting_key_format` / `ck_tenant_feature_key_format` | 配置键**必须**带点、**不许**连字符；功能开关键**必须**带连字符、**不许**点 |
+| 7 | `配置值类型与库层一致` | `ck_tenant_setting_value_type` | 四态 `STRING/NUMBER/BOOLEAN/JSON`；「值能否按类型解析」是**领域层单侧** |
+| 8 | `功能开关与库层一致` | —（列定义） | `enabled` 默认 `false`；`config` 刻意是 `text` **不是** `jsonb` |
+| 9 | `结构与迁移纪律` | —（结构） | 三张子表都 `ON DELETE CASCADE`、两个部分索引都带 `WHERE status = 'ACTIVE'`、唯一键带 `tenant_id`、`user_id` 不建跨模块外键 |
+
+**三条必测判据**
+
+1. **两种「键」的形状必须成对钉住，且方向相反**。`setting_key` 是命名空间（要 `.`、不许 `-`），
+   `feature_key` 是一段短横线名（要 `-`、不许 `.`）。只测「合法值能过」等于没测——两个正则
+   互换后合法值照样全过；必须同时断言「另一个键的合法值在这个键上**非法**」。
+2. **`expired_at` 与 `status` 正交这件事，只能用「库层没有约束」来钉**。硬造一条
+   `CHECK (expired_at IS NULL OR ...)` 的镜像，就变成了测试自己编的规则；正确做法是断言
+   **所有 CHECK 体里都不出现 `expired_at`**，同时用领域用例证明「过期不改状态、但影响可访问性」。
+3. **`REMOVED` 不是 `DELETED`**。成员移除是软删以保留归属历史，枚举名一旦被「顺手改成 DELETED」，
+   库层 `IN ('ACTIVE','REMOVED')` 会立刻拒写——这类「名字看着更自然但语义不同」的取值必须双向断言。
+
+**两处单侧登记（库层管不了，不编假守卫）**
+
+| 判据 | 为什么是单侧 |
+|---|---|
+| 租户名 64 上限 | 库层 `varchar(64)` 只是列宽，超长是 PG 的 `22001` 而不是 CHECK；领域层 `MAX_LENGTH` 才是唯一把关点 |
+| 配置值能否按 `value_type` 解析 | 库层只有 `value_type IN (...)`，`setting_value` 是裸 `text`，**没有** `~` 正则；`NUMBER` 传 `abc` 由领域层拒 |
+
+另外两处「归一不是不对称」：`TenantCode` / `SettingKey` 都是先 `trim` 再校验，
+所以**原始入参带空格时领域层接受、库层正则拒绝**——落库的是归一后的值，探针必须比归一后的值。
+
+**变异验证：32 次 32 红**
+
+| 组 | 变异 | 结果 |
+|---|---|---|
+| 库层 L01–L11 | 状态少 `ARCHIVED` / 多 `PENDING`、编码正则上界 `31→32`、去连字符、允许大写、去 `btrim`、`+`→`*`、允许点、`REMOVED`→`DELETED`、删 `ADMIN`、`JSON`→`OBJECT` | 11 红 |
+| 库层 L12–L20 | feature 子表丢 `CASCADE`、两条部分索引各自退化成全量、`uk_tenant_code` 加列、`config`→`jsonb`、`enabled` 默认 `true`、**新增**引用 `expired_at` 的 CHECK、`user_id` 加外键、`uk_tenant_member` 丢 `tenant_id` | 9 红 |
+| 领域层 D01–D07 | `TenantCode` 上界 / 不 `trim`、`TenantName` 不拒空白 / 上限 `65`、`SettingKey` `+`→`*`、`FeatureKey` 允许点、`SettingValue` 跳过 NUMBER 解析 | 7 红 |
+| 领域层 D08–D12 | `activate` 条件取反、`isAccessible` 忽略过期、`archive` 不改状态、成员移除不改状态、`feature.change` 忽略入参 | 5 红 |
+
+其中 **L17（新增一条引用 `expired_at` 的 CHECK）** 是第 4 项「正交」守卫的正向证明：
+不编假守卫不等于不设防，一旦有人真的往库层加这条约束，测试立刻红。
+
+**四个坑（本轮实测）**
+
+1. **`COMMENT ON COLUMN ... IS` 会伪装成谓词**。迁移第 30 行是
+   `COMMENT ON COLUMN core.tenant.expired_at IS '到期时间…与 status 正交…'`，
+   对全文做 `doesNotContainPattern("expired_at\\s+(IS|<=|>=|<|>)")` 会命中这里的 `expired_at IS`
+   ⇒ **假红**。这是「必须剥 `--` 行注释」的同族陷阱，只是这次伪装成 SQL 的 `COMMENT ON` 语句。
+   正确做法是**只在 CHECK 体里找**（括号配对截取，不能正则 `CHECK\s*\(([^)]*)\)`——遇到嵌套括号会截断）。
+2. **`[\s\S]*?` 的惰性匹配会跨语句借用邻居的干净片段**。断言
+   `CREATE INDEX idx_tenant_member_user[\s\S]*?WHERE status = 'ACTIVE';` 在只改坏**第一条**索引时
+   仍然通过——惰性通配一路吞到**第二条**索引的 `WHERE status = 'ACTIVE';` 才算命中 ⇒ **假绿**。
+   改成 `[^;]*?`（不许出现分号）后，两条索引各自独立被钉住，并补了 L20 做反向对照。
+   这与「`contains(片段)` 挡不住追加谓词」是同一族：**断言的搜索域太宽**。
+3. **状态转换要发领域事件，事件带 `tenantId`**。`create` 出来的聚合 `id` 为 `null`，
+   直接调 `disable/activate/archive` 会在 `requireId()` 抛 `IllegalStateException`
+   ——报的是 **Error 而不是 Failure**，容易被误读成「断言写错了」。必须先 `assignId(1L)`。
+   （`renew` 不发事件，不需要 id。）
+4. **`isExpired()` 用的是 `Instant.now()`，不是测试常量**。写死
+   `NOW = Instant.parse("2026-10-31T00:00:00Z")` 之后，`renew(NOW.plusSeconds(3600))` 会随着
+   真实时间流逝变成「仍在过去」⇒ 某天之后突然**假红**，且红的原因与守卫无关。常量必须取 `Instant.now()`。
+
+> 首跑还踩到一个纯 API 面的事实：`Tenant` / `TenantMember` 是**类**不是 record，取值是
+> `getStatus()` 不是 `status()`；「可用」叫 `isAccessible()`（`ACTIVE && !isExpired()`）
+> 不是 `isUsable()`。共 11 处编译错误，全部是这类符号名不符，改完即绿。
+
+
 ---
 
 ## 3. 集成测试
