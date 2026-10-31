@@ -188,6 +188,32 @@
 | **webhook 未命中触发条件** | 202 + `triggered:false`（外部不区分「无此 pipeline」与「条件不符」） |
 | **M10 不可用（runners 页）** | 200 + `degradations`（读可降级——写路径不受影响） |
 
+---
+
+## 四之二、降级 `impact` 清单（**以源码为准**，2026-10-31 补齐）
+
+本模块的 `impact` **不是常量**，而是控制器里就地写的字面量
+（`CiRunnerController` / `CiPipelineController` 的 `Degradation.of("server", "…", "…")`）。
+这一点很要紧：跨前后端的 impact 守卫最初只扫 `IMPACT_*` 常量声明，
+**整个 M14 因此落在守卫视野之外**。
+
+| 端点 | `impact` | 触发条件 | 用户看到什么 | 前端消费点 |
+|---|---|---|---|---|
+| `GET /ci/runners` | `CI_RUNNERS_UNAVAILABLE` | M10 不可用（执行器列表取不到） | 新建流水线对话框里执行器下拉为空 + 「暂时无法新建流水线」 | `describeRunnersDegradation`（`RunnersPage` / `PipelinesPage` 对话框） |
+| `GET /ci/pipelines` | `CI_RUNNER_NAME_UNAVAILABLE` | M10 不可用（行内 `runnerServerName` 为 `null`） | 每行执行器显示 `#id（名称不可用）` + 表格上方一条原因提示 | `describeRunnerNameDegradation`（`PipelinesPage`） |
+
+⚠️ **两个 impact 同因但后果不同**，不能合并：
+
+- 前者影响「选不了执行器」，后者影响「已有行的名称读不到」；
+- 只提示前者时，用户看到满屏 `#id（名称不可用）` 却不知道是 M10 挂了
+  （行内后缀只说**结果**，说不出**原因**）。
+
+⚠️ **2026-10-31 之前 `CI_RUNNER_NAME_UNAVAILABLE` 前端连常量都没有**：后端一直在发，
+前端既没有文案分支、`GET /ci/pipelines` 也用的 `api.get`（信封在客户端第一层就被丢掉）。
+判据：**「后端发得出」与「前端认不认得」必须机械比对**，靠读注释发现不了
+（当时 `ci-error-messages.ts` 的注释写着「与后端 `CiRunnerController` 的 impact 逐字一致」——
+那句话对，但它只覆盖了两个 impact 里的一个）。
+
 ## 五、下一步
 
 `05-permission-matrix.md`（5 个权限点的论证 + **M03 第 6 次四处注册清单**）→

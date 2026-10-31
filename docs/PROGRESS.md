@@ -8071,6 +8071,78 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百五十五、后端降级端点从 36 变 40：枚举判据漏了「控制器内联构造」这一形态（2026-10-31）
+
+#### 起因
+
+上一轮用「方法体含 `degradations()`」枚举后端降级端点，得 **36 个**。本轮核对 impact 守卫的
+覆盖范围时发现 M13/M14/M15 的控制器**根本不调 `degradations()`**，而是就地写
+`Degradation.of("server", "CI_RUNNERS_UNAVAILABLE", "…")`。
+
+改用「含 `Degradation.of(` **或** `degradations()`」重扫：**514 个端点 / 40 个带降级**，
+多出来的 4 个全是这种形态 —— `/ci/pipelines`、`/ci/runners`、`/deployment/targets`、`/log/search`。
+
+#### 判据修正（本轮最重要的产出）
+
+| 对象 | 形态一 | 形态二（此前被漏掉） |
+|---|---|---|
+| 后端**发得出降级** | 服务方法 `degradations()` 转发 | 控制器内联 `Degradation.of(...)` |
+| 后端**发得出 impact** | `IMPACT_* = "…"` / `*_IMPACT = "…"` 常量声明 | `Degradation.of` **第二实参的字面量** |
+
+只认一种就会**整模块漏掉**。impact 守卫此前只扫常量声明 ⇒ M13 Log / M14 CI-CD /
+M15 Deployment **三个模块完全在守卫视野之外**。
+
+#### 真缺口：`CI_RUNNER_NAME_UNAVAILABLE` 前端一个分支也没有
+
+扩展守卫后**第一版就跑红**，报得精确：
+
+> `Nexora_CICD 会下发这些 impact，而前端 cicd 的清单里没有：CI_RUNNER_NAME_UNAVAILABLE`
+
+核实结果：
+
+- 后端 `CiPipelineController#list` 在 M10 不可用时返回 **200 + 该 impact**，每行 `runnerServerName: null`；
+- 前端 `cicdApi.pipelines` 用的是 **`api.get`**（信封在客户端第一层就被丢掉）；
+- `ci-error-messages.ts` 里**只有** `CI_RUNNERS_UNAVAILABLE` 一个常量 ——
+  而文件注释写着「与后端 `CiRunnerController` 的 impact 逐字一致」，**那句话对，但只覆盖了两个 impact 里的一个**；
+- 行内只有 `#id（名称不可用）`：**说结果，不说原因**。用户会以为「这台机器本来就没配名字」。
+
+#### 改动
+
+- **守卫**（`degradation-impact-parity.test.ts`）：新增 `IMPACT_INLINE_LITERAL` 扫描并入
+  `parseBackendImpacts`（常量 ∪ 内联字面量）；模块表加 CICD(2) / Deployment(1) / Log(1)，
+  合计 32 → **36**，用例 6 → 9。
+- **`ci-error-messages.ts`**：新增 `CI_RUNNER_NAME_UNAVAILABLE_IMPACT` + `describeRunnerNameDegradation`。
+- **`cicd/api.ts`**：`pipelines` 改 `getEnvelope`。`typecheck` 一次报出 **4 个消费点**
+  （`PipelinesPage` + `RunsPage`/`SecretsPage`/`VariablesPage` 的 `.data.records`），
+  全部改 `.data.data.records` —— 印证「改这一层必须跑 typecheck」。
+- **`PipelinesPage`**：表格**上方**渲染原因提示（`role="status"`），行内后缀保持不变。
+- **测试**：新增 `ci-error-messages.test.ts`（9 项）、`PipelinesPage.test.tsx`（4 项，含「列表数据从信封解包」）。
+- **文档**：M14 `04` 新增 §四之二（impact 清单 + 两个 impact 为何不能合并）、
+  `07` 新增 §3.3.1（第四种状态：M10 不可用不是空，是「名称读不到」）。
+
+#### 验证
+
+- impact 守卫 **9 项绿**；cicd 相关 **64 项绿**；前端全量 **117 文件 / 937 项**
+  （原 115 / 921）；`typecheck` / `lint`（0 错误、3 条既有警告）/ `format:check` 全绿。
+- 路径守卫的 `getEnvelope` 快照**如设计般拦住**新增的一处（cicd 1→2），已更新为合计 **26**。
+- 未启动 Vite、浏览器/CDP 或后端服务。
+
+#### 变异（2 次 2 红）
+
+| 变异 | 结果 |
+|---|---|
+| ① 移除 `PipelinesPage` 的提示条 JSX | 页面用例 **1 项红**（其余 3 项仍绿 —— 它们本就断言「不出现」） |
+| ② 去掉守卫里的内联字面量扫描 | 守卫 **4 项红**（CICD/Deployment/Log 各报「解析结果为 0」+ 合计不等） |
+
+#### 未做 / 需要写明的边界
+
+- **`api.get` → `getEnvelope` 的类型断裂由 `typecheck` 兜住，不是由测试兜住**：
+  `api.get<PageResult<Pipeline>>` 时 `.data.data` 编译不过。页面用例喂的是固定信封，
+  把 `api.ts` 改回去它**不会红** —— 这一点必须写明，否则会误以为页面用例覆盖了它。
+- M15 `DEPLOY_SERVER_NAME_UNAVAILABLE` 与 M13 `LOG_STORAGE_UNAVAILABLE` 现在**进了守卫**
+  （后端字面量 ↔ 前端常量已机械比对），但**没有专属文案单测**；它们已有页面级接线用例。
+- 两个 impact 同因不同果，未合并成一个 —— 合并会让「选不了执行器」与「名称读不到」共用一句话。
+
 ### 一百五十四、路径守卫漏掉 `api.getEnvelope`：25 处调用 0 处被扫（2026-10-31）
 
 #### 起因：机械核对「后端 36 个带降级的端点」↔ 前端调用形态
