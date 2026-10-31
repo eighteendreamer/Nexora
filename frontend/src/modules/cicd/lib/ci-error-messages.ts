@@ -133,6 +133,15 @@ export function describeCiError(error: unknown): string {
 export const CI_RUNNERS_UNAVAILABLE_IMPACT = "CI_RUNNERS_UNAVAILABLE";
 
 /**
+ * 流水线**列表**用到的降级标识（与后端 `CiPipelineController` 的 `impact` 逐字一致）。
+ *
+ * ⚠️ 它与 {@link CI_RUNNERS_UNAVAILABLE_IMPACT} 是**两个** impact，虽然同因（M10 不可用）：
+ * 前者影响「执行器下拉框选不了」，后者影响「每行的执行器名称显示成 `#id（名称不可用）`」。
+ * 2026-10-31 之前前端**连这个常量都没有** —— 后端发了一年，前端一个分支也没写。
+ */
+export const CI_RUNNER_NAME_UNAVAILABLE_IMPACT = "CI_RUNNER_NAME_UNAVAILABLE";
+
+/**
  * 把「执行器列表取不到」的那条降级转成展示文案。
  *
  * ⚠️ 只认**本页用到**的 impact（不是「有降级就提示」）—— 与 M13 的
@@ -151,4 +160,25 @@ export function describeRunnersDegradation(
     return null;
   }
   return found.hint ?? "服务器模块当前不可用——未取得执行器列表（这不代表 M10 里没有服务器）。";
+}
+
+/**
+ * 把「流水线行的执行器名称取不到」的那条降级转成展示文案。
+ *
+ * 行内已经写了 `#id（名称不可用）`，但它只说**结果**不说**原因**；
+ * 这条文案补的是原因（M10 不可用），与 M15 `describeServerNameDegradation` 同型。
+ *
+ * @param degradations 流水线列表信封上的降级记录
+ * @returns 文案；没有相关降级时 `null`
+ */
+export function describeRunnerNameDegradation(
+  degradations: readonly Degradation[] | undefined | null,
+): string | null {
+  const found = degradations?.find(
+    (degradation) => degradation.impact === CI_RUNNER_NAME_UNAVAILABLE_IMPACT,
+  );
+  if (!found) {
+    return null;
+  }
+  return found.hint ?? "服务器模块当前不可用——执行器名称未取得（不影响流水线本身）。";
 }

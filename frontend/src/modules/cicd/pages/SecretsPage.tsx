@@ -89,7 +89,7 @@ export function SecretsPage() {
 
   const records = secrets.data?.records ?? [];
   const total = secrets.data?.total ?? 0;
-  const pipelineRecords = pipelines.data?.records ?? [];
+  const pipelineRecords = pipelines.data?.data?.records ?? [];
 
   /** 作用域 → 显示名。 */
   function scopeLabel(pipelineId: number | null): string {

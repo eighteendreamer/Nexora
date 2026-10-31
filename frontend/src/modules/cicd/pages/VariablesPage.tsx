@@ -83,7 +83,7 @@ export function VariablesPage() {
 
   const records = variables.data?.records ?? [];
   const total = variables.data?.total ?? 0;
-  const pipelineRecords = pipelines.data?.records ?? [];
+  const pipelineRecords = pipelines.data?.data?.records ?? [];
 
   /** 作用域 → 显示名（pipelineId → 流水线名）。 */
   function scopeLabel(pipelineId: number | null): string {

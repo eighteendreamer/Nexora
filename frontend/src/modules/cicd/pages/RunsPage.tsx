@@ -54,7 +54,7 @@ export function RunsPage() {
 
   const records = runs.data?.records ?? [];
   const total = runs.data?.total ?? 0;
-  const pipelineRecords = pipelines.data?.records ?? [];
+  const pipelineRecords = pipelines.data?.data?.records ?? [];
   const filtered = pipelineId !== null || status !== null || triggerKind !== null;
 
   return (

@@ -64,7 +64,7 @@ import {
   formatRelativeTime,
   formatRunStatus,
 } from "../lib/ci-display";
-import { describeCiError } from "../lib/ci-error-messages";
+import { describeCiError, describeRunnerNameDegradation } from "../lib/ci-error-messages";
 import { CI_PERMISSIONS } from "../permissions";
 import type { Pipeline, PipelineTriggers } from "../types";
 
@@ -112,12 +112,16 @@ export function PipelinesPage() {
   const [toggleTarget, setToggleTarget] = useState<Pipeline | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Pipeline | null>(null);
 
-  const records = pipelines.data?.records ?? [];
-  const total = pipelines.data?.total ?? 0;
+  // ⚠️ 列表返回的是**信封**（`{data, degradations, traceId}`）：
+  //    `runnerServerName` 为 null 有两种原因 ——「服务器本来就没名字」与
+  //    「M10 不可用」，只有信封上的 `degradations` 能分开它们。
+  const records = pipelines.data?.data?.records ?? [];
+  const total = pipelines.data?.data?.total ?? 0;
   const repoRecords = repositories.data?.records ?? [];
   const repoTotal = repositories.data?.total ?? 0;
   const runnerRecords = runners.data?.data ?? [];
   const runnerDegradation = runners.data?.degradations ?? [];
+  const runnerNameDegradation = describeRunnerNameDegradation(pipelines.data?.degradations);
 
   const createInvalid =
     form.name.trim() === "" ||
@@ -276,6 +280,14 @@ export function PipelinesPage() {
           </Can>
         </div>
       </div>
+
+      {/* 降级提示必须渲染在表格**之上**：M10 不可用时列表照常返回（200 + degradations），
+          每行执行器名称变成 `#id（名称不可用）` —— 只看到这个后缀会以为「这台机器没配名字」。 */}
+      {runnerNameDegradation !== null ? (
+        <p className="text-destructive text-xs" role="status">
+          {runnerNameDegradation}
+        </p>
+      ) : null}
 
       <DataTable
         columns={columns}

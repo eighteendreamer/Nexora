@@ -123,9 +123,16 @@ export const cicdApi = {
 
   // ── 流水线（端点 6–10）──────────────────────────────────
 
-  /** 流水线列表（行含 `repositoryName` / `runnerServerName`（可空）/ `lastRun`）。 */
+  /**
+   * 流水线列表（行含 `repositoryName` / `runnerServerName`（可空）/ `lastRun`）。
+   *
+   * ⚠️ 用 `getEnvelope` —— M10 不可用时后端返回 200 + `CI_RUNNER_NAME_UNAVAILABLE`，
+   * 行里的 `runnerServerName` 全为 null。**行内只写了「（名称不可用）」，说不出原因**；
+   * 原因只有信封上的降级记录里有。此前这里是 `api.get`，于是那一整列降级在
+   * 客户端第一层就被丢掉了（2026-10-31）。
+   */
   pipelines: (query: PageQuery) =>
-    api.get<PageResult<Pipeline>>("/ci/pipelines", {
+    api.getEnvelope<PageResult<Pipeline>>("/ci/pipelines", {
       query: { page: query.page, pageSize: query.pageSize },
     }),
 
