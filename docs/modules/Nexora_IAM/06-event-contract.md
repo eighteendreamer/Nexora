@@ -143,7 +143,7 @@ M02 标记离职 → EmployeeResignedEvent(tenantId, organizationId, employeeId,
 | `Nexora_Audit` (M05) | 本模块全部事件 | 落审计 |
 | `Nexora_Organization` (M02) | `UserCreatedEvent`、`UserDisabledEvent` | 回填 `employee.user_id`；同步账号状态 |
 | `Nexora_Project` (M06) | `UserDisabledEvent` | 回收项目成员身份 |
-| `Nexora_IAM` (本模块) | M01 `TenantCreatedEvent`；M02 `EmployeeResignedEvent`、`DepartmentMovedEvent`、`DepartmentDisabledEvent` | 见 §3 |
+| `Nexora_IAM` (本模块) | M01 `TenantCreatedEvent`；M02 `EmployeeResignedEvent` | 见 §3。⚠️ **不订阅** `DepartmentMovedEvent` / `DepartmentDisabledEvent`（§3.0，O-7） |
 
 **当前阶段**：除本模块订阅 M01/M02 的事件外，其余订阅方在各自模块交付时接入。
 本阶段需保证事件已发布且载荷完整，并用 `@ApplicationModuleTest` 验证。

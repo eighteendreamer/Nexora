@@ -289,17 +289,17 @@ POST /api/v1/system/custom-tags
 
 ## 9. 主题、国际化、文件配置
 
+**已交付的接口（本章唯一可依赖的部分）**：
+
 ```
 GET /api/v1/system/themes
 PUT /api/v1/system/themes/{themeCode}
-GET /api/v1/system/i18n?locale=zh-CN
-PUT /api/v1/system/i18n
-GET /api/v1/system/file-configs
-PUT /api/v1/system/file-configs/{key}
 ```
 
-> 交付状态：主题的两条接口**已交付**；国际化与文件配置的四条接口**尚未交付**
-> （无 Controller），调用方不要依赖。
+> ✅ **2026-10-31 拍板（O-5）：国际化与文件配置的 4 个端点<u>从未交付</u>，已从契约正文移出**
+> （见 §9.2）。本节曾把 6 个端点并列列出、只在下方写一句「尚未交付」——
+> ⚠️ **那种写法等于「契约里写着、实现里没有」**：调用方扫一遍端点清单就会以为能用，
+> 而报错发生在运行时（404）。现在**只有真实存在的端点留在正文**。
 
 ### 9.1 主题
 
@@ -344,6 +344,37 @@ PUT /api/v1/system/file-configs/{key}
 （隐藏告警、伪装按钮），而这类问题在代码评审里看不出来。
 白名单的权威定义在后端 `ThemeVariables.ALLOWED_KEYS`，
 必须与前端 `types.ts` 的 `THEME_VARIABLE_KEYS` 保持一致。
+
+### 9.2 ⚠️ 未交付（后续阶段）：国际化与文件配置
+
+**以下 4 个端点<u>不存在</u>，不要调用**（`O-5` 拍板：**不做，写明**）：
+
+```
+GET /api/v1/system/i18n?locale=zh-CN     ← 无 Controller
+PUT /api/v1/system/i18n                  ← 无 Controller
+GET /api/v1/system/file-configs          ← 无 Controller
+PUT /api/v1/system/file-configs/{key}    ← 无 Controller
+```
+
+**现状**：`Nexora_System` 的 `adapter/input/web/` 下有 **11 个控制器**，
+其中**没有** `I18nController` / `FileConfigController` ——
+全模块**没有任何一处**把 `/i18n` 或 `/file-configs` 映射成路由
+（`grep -rn '"/i18n"\|"/file-configs"\|system/i18n' backend/modules/Nexora_System/src/main/java` **零命中**；
+⚠️ 宽泛的 `grep "i18n"` 会命中菜单的 `i18nKey` 字段，那是**菜单项的国际化 key**，不是这个端点）。
+表与实体**是有的**（`sys_i18n`、`sys_file_config`），所以这不是「设计没想」，而是「停在持久层」。
+
+**为什么不补齐（①）**：
+
+| 判据 | 事实 |
+|---|---|
+| 前端**零调用方** | 全仓没有页面用 i18n / file-config ⇒ 补了就是**死代码**，而且没人验过它 |
+| 会牵出一串新决策 | i18n 至少要定「默认语言存哪、切换如何生效、与前端打包的文案表谁优先」；file-config 要定「上限、允许的后缀、与 M19 存储的分工」——这些都是**新的产品决策**，不是补两个 Controller |
+| 「有表无接口」本身不构成欠账 | 表是**预留**，不是**承诺**；承诺是契约写的，所以改契约即可 |
+
+**将来要做时的最小切法**：先只做 `GET /system/i18n`（读）+ `PUT`（写整包），
+不碰「按 key 分片」与「灰度生效」；`file-configs` 与 M19 的存储能力对齐后再定。
+
+**登记**：`09-test-plan.md` **§7.1「未交付的端点」**（该文件 §九 是「待评审确认」，不适合放未交付项）。
 
 ---
 
@@ -402,8 +433,10 @@ public interface MenuCatalogFacade {
 | `POST/PATCH/DELETE /dictionaries*`、`/dictionary-items/*` | `system:dictionary:manage` |
 | `GET /custom-fields*`、`/custom-field-values*` | `system:custom-field:view` |
 | `POST/PATCH/DELETE /custom-fields*`、`PUT /custom-field-values` | `system:custom-field:manage` |
-| `GET /themes`、`GET /i18n`、`GET /file-configs` | `system:config:view` |
-| `PUT /themes/*`、`PUT /i18n`、`PUT /file-configs/*` | `system:config:manage` |
+| `GET /themes` | `system:config:view` |
+| `PUT /themes/*` | `system:config:manage` |
+| ~~`GET /i18n`、`GET /file-configs`~~ | ⚠️ **未交付**（§9.2，O-5）—— 权限点本身已在目录里，但没有端点用它 |
+| ~~`PUT /i18n`、`PUT /file-configs/*`~~ | ⚠️ **未交付**（§9.2，O-5） |
 
 ---
 

@@ -492,6 +492,19 @@ M10 的 `ServerQueryFacade` **同样调用方为零**（M11 / M12 / M13 / M15 �
 | B | `server:*` 权限点**恰好 23 个**，且**每个都被至少一个端点使用**（`05-permission-matrix` §七 #4） |
 | C | **控制器注册的路由恰好 32 条**（`RouteRegistrationTest` 的形态，M08/M09 都有） |
 
+### 7.2 ⚠️ 已知行为（**不是缺陷**）：白名单前缀配成根 `/` ⇒ 全拒
+
+**O-66（2026-10-31 拍板：保持现状 + 写明）。**
+
+`requireUploadable` 的匹配是 `equals(prefix) || startsWith(prefix + "/")`。
+`normalizePrefix("/")` 仍是 `/`（不能削成空串 —— `startsWith("")` 会放行一切），
+于是配成根时判定退化为 `equals("/") || startsWith("//")` ⇒ **任何非根路径都不匹配**。
+
+- 方向是 **fail-closed**（更严），不会越权；
+- 「配根」本身就是异常配置，因此**不加启动期校验**（收益只是早报错）；
+- 已由 `ServerFilePathPolicyTest#根前缀不匹配非根路径` 钉住；
+- ⚠️ 若哪天有人「顺手修」成「配根 = 放行一切」，那条用例会**红** —— 这正是它的作用。
+
 ---
 
 ## 8. 下一步

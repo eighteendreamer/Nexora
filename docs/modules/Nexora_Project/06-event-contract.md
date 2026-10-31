@@ -231,7 +231,7 @@ M06 归档项目 P12
 | 1 | `EmployeeResignedEvent` | `tenantId`, `organizationId`, `employeeId`, `resignedAt`, `reason`, `occurredAt` | 把该员工在**所有项目**里的成员置 `INACTIVE`（`leftReason = RESIGNED`）；若某项目因此失去最后一个 `ACTIVE OWNER` → 记 `WARN` + 指标（**不拒绝**） | 按 `(tenantId, employeeId, member_status = ACTIVE)` 批量更新，已是 `INACTIVE` 则自然跳过（**天然幂等**） |
 | 2 | `EmployeeDepartmentChangedEvent` | `tenantId`, `organizationId`, `employeeId`, `departmentId`, `action` | 刷新该员工在**所有项目**里的 `department_id` / `department_path` 快照 | 按 `(tenantId, employeeId)` 覆盖写（**幂等**，后写覆盖前写） |
 | 3 | `DepartmentMovedEvent` | `tenantId`, `organizationId`, `departmentId`, `oldParentId`, `newParentId`, `occurredAt` | 按旧前缀 → 新前缀刷新所有相关成员的 `department_path` 快照 | 前缀替换（**幂等**：同一事件重复投递，第二次找不到旧前缀，影响 0 行）；**需要先查 M02 取新路径** |
-| 4 | `OrganizationDisabledEvent` | `tenantId`, `organizationId`, `reason` | 失效企业可用性缓存 `nexora:project:org:{tenantId}:{orgId}` | 删缓存（**幂等**） |
+| 4 | `OrganizationDisabledEvent` | — | ⚠️ **不订阅（O-60 结案，2026-10-31）**：M06 **没有**企业名缓存，因此没有可失效的东西；「停用 = 不再允许新开通，**不冻结存量数据**」 | 不适用 |
 
 > **M02 的事件契约明确要求 M06 订阅前两个**（`Nexora_Organization/06-event-contract.md` §2.4 与 §2.5）：
 > 「`EmployeeResignedEvent` … 订阅方：M03 IAM（停用账号）、M05 Audit、**M06 Project（回收项目成员）**、M20 Notification」。
@@ -330,10 +330,10 @@ M06 归档项目 P12
 **规范**：替换的匹配串与替换串**都必须以 `/` 结尾**，且用 SQL 的 `overlay` / `regexp_replace` 时
 必须锚定前缀（`^/1/5/`）。**这条与 `05-permission-matrix.md` §7.4 坑一是同一个坑的两处表现**。
 
-#### 4.2.4 `OrganizationDisabledEvent`
+#### 4.2.4 `OrganizationDisabledEvent`（⚠️ **不订阅**）
 
 ```text
-① 删 Redis 缓存键 nexora:project:org:{tenantId}:{orgId}
+① **不订阅**（O-60，2026-10-31）：本模块没有企业名缓存，没有可失效的东西
 ② **不改任何项目数据**（已有项目保持可读，只是不能再在其下新建项目）
 ```
 
@@ -341,7 +341,8 @@ M06 归档项目 P12
 |---|---|
 | 为什么不改项目状态 | 企业停用是**组织侧**的动作。项目**仍属于**该企业（归属是事实），只是该企业不再可用。若把项目一并标记为不可用，企业**重新启用**时要恢复——而恢复的判据（哪些项目是「因停用而标记的」）需要额外的状态位，复杂度远超收益 |
 | 新建项目的拦截 | `ProjectCommandService.create` 调 `OrganizationQueryFacade.findOrganization` 后校验状态，已停用返回 `PROJECT_ORGANIZATION_DISABLED`（409）。**这是「实时校验」，不是「靠事件标记」** |
-| 缓存的唯一作用 | 列表页显示企业名。不失效则「已停用企业仍显示为正常」——**只是显示问题，不是安全问题** |
+| 为什么文档曾写「订阅它」 | 原稿假设有一个企业名缓存 `nexora:project:org:{...}`。**实现从未建过这个缓存**（全仓无该键），订阅也就无从谈起 —— 文档承诺与实现不一致，以「不订阅」结案 |
+| 列表页怎么显示企业名 | 实时调 M02 的门面（无缓存）⇒ **停用后立即显示为「已停用」**，不存在「缓存陈旧」的问题 |
 | **审计** | **不发**（缓存操作） |
 
 > **`OrganizationEnabledEvent` 为什么不订阅**：本稿**不缓存「已停用」这个状态**——
