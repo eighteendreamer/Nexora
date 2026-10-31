@@ -194,6 +194,7 @@ M06 的降级来自「M02/M03/M04 不可用」。**M07 多了一处 M06 自己�
 | `dependency` | `impact`（稳定常量） | 触发条件 | 前端表现 |
 |---|---|---|---|
 | `project` | `VISIBLE_SCOPE_TRUNCATED` | `visibleProjects(...).truncated = true`（`01-module-design.md` §4.1.4） | 列表上方黄色提示条 + 「按项目筛选」按钮 |
+| `requirement` | `TREE_TRUNCATED` | 需求树节点数超 `requirement.tree.node-limit`（响应收窄为只返回顶层，O-67） | 中性提示条：**「只返回顶层，请逐层展开」**（**没有**「按项目筛选」按钮——本页已在一个项目内） |
 | `project` | `DEPENDENCY_UNAVAILABLE` | M06 的 Facade 抛异常 / Bean 不存在 | 列表为空 + 红色提示条（「需求列表暂时不可用」） |
 | `organization` | `DEPENDENCY_UNAVAILABLE` | M02 不可用 | 负责人显示为 `#<员工id>` + 提示条 |
 | `system` | `DEPENDENCY_UNAVAILABLE` | M04 不可用 | 优先级显示原始 code、自定义字段区不渲染 + 提示条 |
@@ -287,13 +288,14 @@ M06 的降级来自「M02/M03/M04 不可用」。**M07 多了一处 M06 自己�
 > （写路径）与 `#actorOf` / `#actorOfProject`（读路径：审计、展示）两族，
 > **写路径不得调用读路径那两族**。
 
-#### 1.7.4 前端侧的通道：8 个 `impact`、18 个端点（2026-10-31 核对）
+#### 1.7.4 前端侧的通道：9 个 `impact`、18 个端点（2026-11-01 核对）
 
-**后端实发的 `impact` 共 8 个**（`grep 'IMPACT_[A-Z_]* = "'` 实测）：
+**后端实发的 `impact` 共 9 个**（`grep 'IMPACT_[A-Z_]* = "'` 实测）：
 
 | `impact` | 谁发的 | 界面后果 |
 |---|---|---|
 | `VISIBLE_SCOPE_TRUNCATED` | 可见项目过多（M06 决策） | 中性 + **「按项目筛选」按钮** |
+| `TREE_TRUNCATED` | 需求树节点数超限（O-67，`dependency = requirement`） | 中性：**「只返回顶层，请逐层展开」**（无按钮） |
 | `DEPENDENCY_UNAVAILABLE` | Bean **缺失**（`project` / `organization` / `system`） | `project` 走**错误级**；其余中性 |
 | `VISIBLE_SCOPE_UNAVAILABLE` | `visibleProjects` 抛异常 | 列表可能不完整（**不是「没有需求」**） |
 | `PROJECT_READ_FAILED` | 项目名 / 项目信息读失败 | 中性：退回「项目 #12」 |
@@ -309,7 +311,7 @@ M06 的降级来自「M02/M03/M04 不可用」。**M07 多了一处 M06 自己�
 
 **不报错、不崩溃，只是把内部标识甩给用户** —— 而 `describeDegradations`
 当时**一条测试都没有**，所以一直没人发现。2026-10-31 补到 8 个并逐条钉住
-（`it.each` + 两条元断言：8 条互不相同、且没有一条是兜底）。
+（`it.each` + 两条元断言：8 条互不相同、且没有一条是兜底）；2026-11-01 因 O-67 增到 **9 个**。
 
 **带 `degradations` 的端点共 18 个**，前端的处理分两类：
 
@@ -336,16 +338,22 @@ M06 把 `members` 留在 `api.get` 是同一条判断）。
 > 这与第 149 轮 M09 的审计教训是同一条：那次用「后端带降级的端点数 vs
 > 前端 `getEnvelope` 调用数」比大小，报出 25 处假 GAP。
 
-#### 1.7.5 `VISIBLE_SCOPE_TRUNCATED` 的**两个来源**与 2026-10-31 的补线（第一百五十三轮）
+#### 1.7.5 两个「截断」来源：2026-10-31 补线、2026-11-01 拆开（O-67）
 
-上表第 1 行写的是「可见项目过多（M06 决策）」—— **在 2026-10-31 之前这句话不完整**：
-`truncatedDegradation()` 在本模块**只有一个调用点**，而它的条件是
-**需求树节点数超限**，不是「可见项目过多」：
+上表第 1 行写的是「可见项目过多（M06 决策）」。这句话在 **2026-10-31 之前不完整**
+（`truncatedDegradation()` 唯一调用点的条件其实是「需求树节点数超限」），
+在 **2026-11-01 之前**则变成「两个来源共用同一个 `impact`」—— 下面这张表说明
+为什么它们**必须**是两个 `impact`：
 
-| 调用点 | 条件 | 用户看到的应该是 |
-|---|---|---|
-| `RequirementHierarchyQueryService#treeDegradations` | `RequirementTreeView.truncated()`（**节点数超上限**，响应被主动收窄） | 「树太大，请逐层展开」 |
-| `RequirementAccessGuard#listVisibility()`（**2026-10-31 新增**） | `VisibleProjects.truncated()`（**可见项目过多**，列表收窄为「与我相关」） | 「范围被收窄，请按项目筛选」 |
+| 来源 | 条件 | 用户的下一步动作 | `impact` |
+|---|---|---|---|
+| `RequirementAccessGuard#listVisibility()` | `VisibleProjects.truncated()`（**可见项目过多**，列表收窄为「与我相关」） | **用「项目」筛选器指定一个项目** | `VISIBLE_SCOPE_TRUNCATED` |
+| `RequirementHierarchyQueryService#treeDegradations` | `RequirementTreeView.truncated()`（**节点数超上限**，只返回顶层） | **逐层展开**（本页已在一个项目内） | `TREE_TRUNCATED`（O-67 新增） |
+
+⚠️ **共用一个 `impact` 的后果**：需求树页面会显示「你可见的项目过多，本次列表已收窄为
+「与我相关的需求」」—— **一件没有发生的事**，而且「按项目筛选」在该页面没有指涉对象
+（它本来就在一个项目里）。这与第 153 轮 M09 的判据同源：
+**对用户说一件没发生的事，比没有提示更糟。**
 
 **修前**：需求池列表（`GET /requirements`）在可见项目超限时**静默**只返回
 「与我相关的需求」，`degradations` 里什么都没有 —— 短列表与「系统里只有这些需求」
@@ -356,7 +364,10 @@ M06 把 `members` 留在 `api.get` 是同一条判断）。
 它们由 URL 指定项目，契约明确「不受 `visible-project.limit` 影响」，
 在那里挂「本次列表只覆盖一部分」就是假话。
 `RequirementTruncatedScopeDegradationTest` 用 4 条用例把两侧都钉住
-（截断必报 / 未截断不报 / 治理者不报 / **项目内路径不报**）。
+（截断必报 / 未截断不报 / 治理者不报 / **项目内路径不报**）；
+`RequirementTreeTruncationDegradationTest`（4 条）钉住树的那个 `impact`
+—— 其中一条是**成对断言**：`TREE_TRUNCATED != VISIBLE_SCOPE_TRUNCATED`，
+只断言「树发 TREE_TRUNCATED」会在两个常量恰好同值时假绿。
 
 > ⚠️ **仍然未解决的是「两个来源共用一个 `impact`」**：`hint` 与前端文案
 > 都只说「可见项目过多 / 已收窄为「与我相关的需求」」⇒ 在**树节点超限**的场景下

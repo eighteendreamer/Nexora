@@ -102,7 +102,8 @@ const MODULES: readonly ModuleUnderGuard[] = [
     backend: "Nexora_Requirement",
     frontend: "requirement",
     declared: Object.values(REQUIREMENT_IMPACTS),
-    expectedCount: 8,
+    // O-67：8 → 9（新增 TREE_TRUNCATED —— 需求树节点数超限，与「可见项目过多」分开）。
+    expectedCount: 9,
   },
   {
     backend: "Nexora_Task",
@@ -199,7 +200,7 @@ function parseBackendImpacts(moduleName: string): string[] {
 describe("降级 impact 清单守卫：前端认得的 == 后端发得出的", () => {
   it("后端 impact 解析有效（防止解析失效导致的假绿）", () => {
     // 解析失效（目录改名 / 常量改成另一种写法）会让下面的比对「无差异可报」而假绿。
-    // 这里钉住两条下限：每个模块至少 1 条、八个模块合计 36 条。
+    // 这里钉住两条下限：每个模块至少 1 条、八个模块合计 37 条。
     let total = 0;
     for (const module of MODULES) {
       const impacts = parseBackendImpacts(module.backend);
@@ -209,7 +210,7 @@ describe("降级 impact 清单守卫：前端认得的 == 后端发得出的", (
       ).toBeGreaterThan(0);
       total += impacts.length;
     }
-    expect(total).toBe(36);
+    expect(total).toBe(37);
   });
 
   it.each(MODULES.map((module) => [module.backend, module] as const))(

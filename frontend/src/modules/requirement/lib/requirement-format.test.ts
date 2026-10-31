@@ -33,9 +33,10 @@ function degradation(
   return { dependency, impact, hint };
 }
 
-/** 后端实发的 8 个 `impact`（`grep 'IMPACT_[A-Z_]* = "'` 实测结果）。 */
+/** 后端实发的 9 个 `impact`（`grep 'IMPACT_[A-Z_]* = "'` 实测结果）。 */
 const REAL_IMPACTS = [
   "VISIBLE_SCOPE_TRUNCATED",
+  "TREE_TRUNCATED",
   "DEPENDENCY_UNAVAILABLE",
   "VISIBLE_SCOPE_UNAVAILABLE",
   "PROJECT_READ_FAILED",
@@ -53,6 +54,7 @@ describe("describeDegradations", () => {
 
   it.each([
     ["VISIBLE_SCOPE_TRUNCATED", "已收窄为「与我相关的需求」"],
+    ["TREE_TRUNCATED", "只返回顶层"],
     ["DEPENDENCY_UNAVAILABLE", "暂时不可用"],
     ["VISIBLE_SCOPE_UNAVAILABLE", "可能不完整"],
     ["PROJECT_READ_FAILED", "项目名称无法解析"],
@@ -66,13 +68,13 @@ describe("describeDegradations", () => {
     expect(text).toContain(keyword);
   });
 
-  it("8 条文案互不相同", () => {
+  it("9 条文案互不相同", () => {
     const texts = REAL_IMPACTS.map((impact) => describeDegradations([degradation(impact)]));
 
     expect(new Set(texts).size).toBe(REAL_IMPACTS.length);
   });
 
-  it("★ 8 条都不是兜底文案（没有一条含「影响标识」）", () => {
+  it("★ 9 条都不是兜底文案（没有一条含「影响标识」）", () => {
     const texts = REAL_IMPACTS.map((impact) => describeDegradations([degradation(impact)]));
 
     expect(texts.filter((text) => text !== null && text.includes("影响标识"))).toEqual([]);
@@ -103,6 +105,21 @@ describe("describeDegradations", () => {
 
     expect(text).toContain("SOMETHING_NEW");
     expect(text).toContain("影响标识");
+  });
+
+  it("★ O-67：两个「截断」来源的文案必须各说各的，不能互相串", () => {
+    // 缺陷形态：两处截断（可见项目过多 / 需求树节点过多）共用 VISIBLE_SCOPE_TRUNCATED，
+    // 于是在需求树页面上，系统对用户说「你可见的项目过多」——一件没有发生的事，
+    // 而且给出的下一步动作（按项目筛选）在该页面没有指涉对象（本页已在一个项目内）。
+    const treeText = describeDegradations([degradation("TREE_TRUNCATED", "requirement")]);
+    const scopeText = describeDegradations([degradation("VISIBLE_SCOPE_TRUNCATED")]);
+
+    expect(treeText).toContain("只返回顶层");
+    expect(treeText).toContain("逐层展开");
+    expect(treeText).not.toContain("可见的项目过多");
+
+    expect(scopeText).toContain("可见的项目过多");
+    expect(scopeText).not.toContain("只返回顶层");
   });
 
   it("hint 非空时附在句末（后端给的排查指引不能丢）", () => {

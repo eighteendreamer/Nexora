@@ -11,7 +11,9 @@ import java.util.List;
  *
  * <p><strong>{@code total} 是加载到的节点总数</strong>，不受 {@code maxDepth} 影响：
  * 前端据此判断「树里还有没展开的东西」。若本次响应因节点数超限被收窄为只返回顶层，
- * 响应里会带一条降级记录（{@code project} / {@code VISIBLE_SCOPE_TRUNCATED}）。
+ * 响应里会带一条降级记录（{@code requirement} / {@code TREE_TRUNCATED}）。
+ * ⚠️ 它<strong>不</strong>是 {@code VISIBLE_SCOPE_TRUNCATED}（那是「可见项目过多」，
+ * 属于跨项目列表）—— 两者的下一步动作不同，见 O-67。
  *
  * @param items 顶层节点
  * @param total 加载到的节点总数

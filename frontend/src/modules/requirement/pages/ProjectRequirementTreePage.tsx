@@ -141,10 +141,10 @@ export function ProjectRequirementTreePage() {
         </div>
       </div>
 
-      <RequirementDegradationNotice
-        degradations={degradations}
-        scopeHint="请逐层展开查看——顶层的子需求数仍然准确，只是本次没有把子树一并返回。"
-      />
+      {/* O-67：本页的截断是 `TREE_TRUNCATED`（节点数超限），文案自带「逐层展开」的指引，
+          因此**不需要** `scopeHint` —— 之前那句「请逐层展开查看」是给
+          `VISIBLE_SCOPE_TRUNCATED` 打的补丁，而那个 impact 在本页根本不发生。 */}
+      <RequirementDegradationNotice degradations={degradations} />
 
       {tree.isPending ? (
         <RequirementSkeleton variant="tree" />

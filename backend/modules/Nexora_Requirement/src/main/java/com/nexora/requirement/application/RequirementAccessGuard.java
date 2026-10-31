@@ -269,6 +269,11 @@ public class RequirementAccessGuard {
      * 与「可见项目过多」是两件事）。需求池列表<strong>没有任何提示</strong>，
      * 于是「列表变短」与「系统里只有这些需求」在界面上完全一样。
      *
+     * <p><strong>2026-11-01（O-67）两个问题都收了</strong>：
+     * ① 本方法成为 {@code truncatedDegradation()} 的唯一调用点（跨项目列表）；
+     * ② 需求树改用它自己的 {@code TREE_TRUNCATED}，不再借用「可见项目过多」那个 impact
+     * —— 两处截断的下一步动作不同（「用项目筛选器」vs「逐层展开」）。
+     *
      * <p>⚠️ 与 M08 的差别：M08 在截断时把可见性收窄成「与我相关的任务」，
      * 本模块同样是 {@code truncatedToSelf}，因此说「与我相关」<strong>是对的</strong>。
      *

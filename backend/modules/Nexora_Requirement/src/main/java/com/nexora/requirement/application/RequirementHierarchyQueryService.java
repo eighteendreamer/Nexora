@@ -12,7 +12,6 @@ import com.nexora.requirement.domain.model.Requirement;
 import com.nexora.requirement.domain.model.RequirementQuery;
 import com.nexora.requirement.domain.model.RequirementVisibility;
 import com.nexora.requirement.domain.repository.RequirementRepository;
-import com.nexora.requirement.infrastructure.ProjectFacadeAdapter;
 import com.nexora.requirement.infrastructure.RequirementSettings;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -61,9 +60,28 @@ public class RequirementHierarchyQueryService {
      */
     private static final int FALLBACK_TREE_NODE_LIMIT = 2000;
 
+    /**
+     * 降级来源标识：<strong>本模块自己</strong>。
+     *
+     * <p>节点数保护是 M07 自己的上限，不是外部依赖故障。用 {@code requirement}
+     * 而不是借用 {@code project}：后者会让前端把「树太大」与「项目模块不可用」
+     * 聚合成同一组提示。
+     */
+    private static final String DEPENDENCY_SELF = "requirement";
+
+    /**
+     * 降级影响标识：需求树节点数超过上限，本次只返回顶层（O-67）。
+     *
+     * <p><strong>为什么不复用 {@code VISIBLE_SCOPE_TRUNCATED}</strong>：那个 impact 的
+     * 语义是「<em>可见项目</em>过多，列表已收窄为与我相关」，用户的下一步动作是
+     * <strong>用项目筛选器指定一个项目</strong>；而本 impact 的下一步动作是
+     * <strong>逐层展开</strong>——需求树页面本身已经在一个项目内，「按项目筛选」没有指涉对象。
+     * 两者共用一句文案时，系统会对用户<strong>说一件没有发生的事</strong>。
+     */
+    private static final String IMPACT_TREE_TRUNCATED = "TREE_TRUNCATED";
+
     private final RequirementAccessGuard guard;
     private final RequirementRepository requirementRepository;
-    private final ProjectFacadeAdapter projectAdapter;
     private final RequirementSettings settings;
 
     /**
@@ -71,17 +89,14 @@ public class RequirementHierarchyQueryService {
      *
      * @param guard                 需求访问守卫
      * @param requirementRepository 需求仓储
-     * @param projectAdapter        M06 适配器（降级记录）
      * @param settings              本模块配置（树的节点数上限、默认最大深度）
      */
     public RequirementHierarchyQueryService(
             RequirementAccessGuard guard,
             RequirementRepository requirementRepository,
-            ProjectFacadeAdapter projectAdapter,
             RequirementSettings settings) {
         this.guard = guard;
         this.requirementRepository = requirementRepository;
-        this.projectAdapter = projectAdapter;
         this.settings = settings;
     }
 
@@ -156,12 +171,21 @@ public class RequirementHierarchyQueryService {
      * <strong>不</strong>是「依赖不可用」，而是「本次响应被主动收窄」，
      * 两者的前端表现不同（前者是错误条，后者是「请逐层展开」的引导）。
      *
-     * @param tree 树读模型
+     * <p><strong>O-67</strong>：这里发的是 {@link #IMPACT_TREE_TRUNCATED}，
+     * <strong>不再</strong>借用 {@code ProjectFacadeAdapter#truncatedDegradation()}
+     * —— 那个的语义是「可见项目过多」，与「树太大」是两件事，
+     * 共用会让需求树页面显示「你可见的项目过多」这句没发生的话。
+     *
+     * @param tree 树读模型，可为 {@code null}
      * @return 降级记录；未触发节点数保护时为空列表
      */
     public List<Degradation> treeDegradations(RequirementTreeView tree) {
         return tree != null && tree.truncated()
-                ? List.of(projectAdapter.truncatedDegradation())
+                ? List.of(Degradation.of(
+                        DEPENDENCY_SELF,
+                        IMPACT_TREE_TRUNCATED,
+                        "需求树节点过多，本次只返回顶层节点（顶层的子需求数仍然准确）。"
+                                + "请逐层展开查看，或用更深一层的子树接口按需加载。"))
                 : List.of();
     }
 

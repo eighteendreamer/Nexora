@@ -302,6 +302,14 @@ export const DEGRADATION_DEPENDENCIES = {
   PROJECT: "project",
   ORGANIZATION: "organization",
   SYSTEM: "system",
+  /**
+   * **本模块自己**（O-67）。
+   *
+   * 需求树节点数超限是 M07 自己的上限，不是外部依赖故障；
+   * 用 `requirement` 而不是借用 `project`，否则前端会把「树太大」与
+   * 「项目模块不可用」聚合成同一组提示。
+   */
+  REQUIREMENT: "requirement",
 } as const;
 
 /**
@@ -312,7 +320,7 @@ export const DEGRADATION_DEPENDENCIES = {
  *
  * ⚠️ **这张表必须与后端源码一一对应**：
  * `grep 'IMPACT_[A-Z_]* = "' backend/modules/Nexora_Requirement/src/main/java`
- * 实测 **8 个**（2026-10-31 核对）。
+ * 实测 **9 个**（2026-11-01 核对；第 9 个是 O-67 新增的 `TREE_TRUNCATED`）。
  *
  * ## 这张表此前只有 2 个（2026-10-31 修正）
  *
@@ -329,6 +337,14 @@ export const DEGRADATION_DEPENDENCIES = {
 export const DEGRADATION_IMPACTS = {
   /** 可见项目过多，本次列表已按「与我相关」收窄（有「按项目筛选」按钮）。 */
   VISIBLE_SCOPE_TRUNCATED: "VISIBLE_SCOPE_TRUNCATED",
+  /**
+   * 需求树节点数超限，本次只返回顶层（O-67）。
+   *
+   * ⚠️ **不能与 `VISIBLE_SCOPE_TRUNCATED` 合并**：两者的下一步动作不同 ——
+   * 前者是「用项目筛选器指定一个项目」，后者是「逐层展开」（需求树页面
+   * 本身已经在一个项目内，「按项目筛选」没有指涉对象）。
+   */
+  TREE_TRUNCATED: "TREE_TRUNCATED",
   /** 依赖模块**没装配上**（Bean 缺失）；读路径降级为「看得少」，写路径是 503。 */
   DEPENDENCY_UNAVAILABLE: "DEPENDENCY_UNAVAILABLE",
   /** 依赖模块在，但**这一次**算可见范围时抛了（运行期）。列表可能不完整。 */

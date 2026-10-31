@@ -833,7 +833,7 @@ M07 若发该事件，会造成同一拒绝落两条审计（`05-permission-matr
 | 319 | **截断必须产生降级** | `truncated=true` → `guard.listVisibility().truncated()` 为真 **且** `guard.degradations()` 含 `VISIBLE_SCOPE_TRUNCATED` | `RequirementTruncatedScopeDegradationTest` |
 | 320 | **反向对照** | `truncated=false` 与 `VisibleProjects.all()` 两种情形下都**不含**它 | 同上 |
 | 321 | **项目内路径不得出现** | `guard.visibility()`（`projectRequirements` 与详情走这条）在 `truncated=true` 时**不**记录 —— 契约明确「项目内列表不受 `visible-project.limit` 影响」 | 同上 |
-| 322 | **清单守卫**（跨前后端） | 后端 8 个 `impact` ↔ 前端 `DEGRADATION_IMPACTS` 双向 + 条数快照 | `frontend/src/guard/degradation-impact-parity.test.ts` |
+| 322 | **清单守卫**（跨前后端） | 后端 **9** 个 `impact` ↔ 前端 `DEGRADATION_IMPACTS` 双向 + 条数快照（8→9 见 §5.5） | `frontend/src/guard/degradation-impact-parity.test.ts` |
 
 **变异验证（1 次，1 红）**：去掉 `RequirementAccessGuard#listVisibility()` 里的
 `DegradationCollector.record(...)` → 319 **恰好 1 项红**（320/321 本就断言「不出现」）。
@@ -846,6 +846,38 @@ M07 若发该事件，会造成同一拒绝落两条审计（`05-permission-matr
 > `truncatedDegradation()` 一直是对的、也一直被测试覆盖（如果有的话），
 > 但它**没人调用**——只有从 `listVisibility()` 走一遍再看 `degradations()`
 > 里有没有它，才证明这条链是通的。
+
+---
+
+### 5.5 两处「截断」共用一个 `impact`（用例 323–326，2026-11-01，O-67）
+
+> **§5.4 修完之后仍然有第二个病**：`truncatedDegradation()` 有两个调用点，
+> 一个说「可见项目过多」，一个说「树节点数超限」。两者**共用**
+> `VISIBLE_SCOPE_TRUNCATED` ⇒ 需求树页面显示「你可见的项目过多」（没发生的事），
+> 而给出的下一步动作「按项目筛选」在该页面**没有指涉对象**（本页已在一个项目内）。
+
+| # | 用例 | 断言 | 落点 |
+|---|---|---|---|
+| 323 | **树截断发自己的 `impact`** | `treeDegradations(truncated=true)` → 恰好 1 条，`impact = TREE_TRUNCATED`，`dependency = requirement`，`hint` 含「逐层展开」且**不含**「按项目筛选」 | `RequirementTreeTruncationDegradationTest` |
+| 324 | **★ 成对：两个 `impact` 必须不同** | `treeDegradations(...).impact != projectAdapter.truncatedDegradation().impact`，且后者 `== VISIBLE_SCOPE_TRUNCATED` | 同上 |
+| 325 | **反向对照** | `truncated=false` 与 `tree == null` 都返回空列表 | 同上 |
+| 326 | **前端文案不得互串** | `TREE_TRUNCATED` 的句子含「只返回顶层」「逐层展开」且**不含**「可见的项目过多」；`VISIBLE_SCOPE_TRUNCATED` 反之 | `requirement-format.test.ts` |
+
+**变异验证（2 次，成对）**：
+
+| 变异 | 期望 |
+|---|---|
+| `treeDegradations` 改回 `projectAdapter.truncatedDegradation()` | 323 / 324 **红**（324 是那条成对断言，专门防「两个常量恰好同值」的假绿） |
+| 前端 `TREE_TRUNCATED` 分支删掉（落回兜底） | 326 **红**（兜底文案含「影响标识」，且不含「只返回顶层」） |
+
+> **★ 为什么 324 不能省**：只断言「树发 `TREE_TRUNCATED`」时，如果哪天有人把
+> `IMPACT_TREE_TRUNCATED` 的值也写成 `"VISIBLE_SCOPE_TRUNCATED"`，
+> 323 会红但**判据仍指向错误方向**（看起来像常量没生效）。成对断言把
+> 「两者必须不同」这件事本身钉住。
+>
+> **★ 顺带删掉的死依赖**：`RequirementHierarchyQueryService` 原先注入
+> `ProjectFacadeAdapter` 只为发这条降级。拆开后它**零使用** ⇒ 连字段带构造参数
+> 一起删（否则就是一个「注入了但没人用」的死依赖，正是 O-37 那类形态）。
 
 ---
 

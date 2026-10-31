@@ -238,6 +238,17 @@ export function describeDegradations(
       continue;
     }
 
+    // O-67：需求树节点数超限。与上一条**必须分开**——两件事的下一步动作不同，
+    // 共用一句会在需求树页面上说「你可见的项目过多」（没发生的事），
+    // 而那里「按项目筛选」没有指涉对象（页面已经在一个项目内）。
+    if (item.impact === DEGRADATION_IMPACTS.TREE_TRUNCATED) {
+      sentences.push(
+        "这个项目的需求树节点过多，本次只返回顶层节点——顶层的子需求数仍然准确，" +
+          "不是「树里只有这些」。请逐层展开查看。",
+      );
+      continue;
+    }
+
     if (item.impact === DEGRADATION_IMPACTS.DEPENDENCY_UNAVAILABLE) {
       if (item.dependency === DEGRADATION_DEPENDENCIES.PROJECT) {
         sentences.push(
