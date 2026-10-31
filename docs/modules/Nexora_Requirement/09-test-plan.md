@@ -821,6 +821,32 @@ M07 若发该事件，会造成同一拒绝落两条审计（`05-permission-matr
 > 判据是「这个端点的降级会不会带来页面上**还没有**的信息」，
 > 不是「两个数字是否相等」（M09 第一百四十九轮用比大小报出过 25 处假 GAP）。
 
+### 5.4 「可见项目被截断」在需求池里从未上报（用例 319–322，2026-10-31 第一百五十三轮）
+
+> **为什么 5.3 抓不到它**：5.3 全部是**前端**用例，喂的是**手写的** `degradations`。
+> 「后端从不发这一条」在前端用例里永远看不出来 —— 而那正是本轮的缺陷：
+> `truncatedDegradation()` 在本模块**只有一个调用点**（`treeDegradations`，
+> 条件是**需求树节点数超限**），需求池列表的截断**静默**。
+
+| # | 用例 | 断言 | 落点 |
+|---|---|---|---|
+| 319 | **截断必须产生降级** | `truncated=true` → `guard.listVisibility().truncated()` 为真 **且** `guard.degradations()` 含 `VISIBLE_SCOPE_TRUNCATED` | `RequirementTruncatedScopeDegradationTest` |
+| 320 | **反向对照** | `truncated=false` 与 `VisibleProjects.all()` 两种情形下都**不含**它 | 同上 |
+| 321 | **项目内路径不得出现** | `guard.visibility()`（`projectRequirements` 与详情走这条）在 `truncated=true` 时**不**记录 —— 契约明确「项目内列表不受 `visible-project.limit` 影响」 | 同上 |
+| 322 | **清单守卫**（跨前后端） | 后端 8 个 `impact` ↔ 前端 `DEGRADATION_IMPACTS` 双向 + 条数快照 | `frontend/src/guard/degradation-impact-parity.test.ts` |
+
+**变异验证（1 次，1 红）**：去掉 `RequirementAccessGuard#listVisibility()` 里的
+`DegradationCollector.record(...)` → 319 **恰好 1 项红**（320/321 本就断言「不出现」）。
+
+> **★ 坑：必须有请求上下文。** 降级记录走 `DegradationCollector`（请求级属性），
+> 非 HTTP 线程里 `record` 是空操作 ⇒ 不挂 `ServletRequestAttributes` 的话，
+> 这个测试**怎么改都不红**（假绿）。
+>
+> **★ 判据：零调用方的方法，其单元测试全绿不能说明任何事。**
+> `truncatedDegradation()` 一直是对的、也一直被测试覆盖（如果有的话），
+> 但它**没人调用**——只有从 `listVisibility()` 走一遍再看 `degradations()`
+> 里有没有它，才证明这条链是通的。
+
 ---
 
 ## 6. 覆盖率与质量门禁（§50）

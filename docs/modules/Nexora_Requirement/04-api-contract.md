@@ -336,6 +336,33 @@ M06 把 `members` 留在 `api.get` 是同一条判断）。
 > 这与第 149 轮 M09 的审计教训是同一条：那次用「后端带降级的端点数 vs
 > 前端 `getEnvelope` 调用数」比大小，报出 25 处假 GAP。
 
+#### 1.7.5 `VISIBLE_SCOPE_TRUNCATED` 的**两个来源**与 2026-10-31 的补线（第一百五十三轮）
+
+上表第 1 行写的是「可见项目过多（M06 决策）」—— **在 2026-10-31 之前这句话不完整**：
+`truncatedDegradation()` 在本模块**只有一个调用点**，而它的条件是
+**需求树节点数超限**，不是「可见项目过多」：
+
+| 调用点 | 条件 | 用户看到的应该是 |
+|---|---|---|
+| `RequirementHierarchyQueryService#treeDegradations` | `RequirementTreeView.truncated()`（**节点数超上限**，响应被主动收窄） | 「树太大，请逐层展开」 |
+| `RequirementAccessGuard#listVisibility()`（**2026-10-31 新增**） | `VisibleProjects.truncated()`（**可见项目过多**，列表收窄为「与我相关」） | 「范围被收窄，请按项目筛选」 |
+
+**修前**：需求池列表（`GET /requirements`）在可见项目超限时**静默**只返回
+「与我相关的需求」，`degradations` 里什么都没有 —— 短列表与「系统里只有这些需求」
+在界面上完全一样（与 M08 / M09 修前同型）。
+
+**修法**：`RequirementQueryService#list` 改用 `guard.listVisibility()`；
+`projectRequirements`（项目内列表）与详情继续用 `visibility()` ——
+它们由 URL 指定项目，契约明确「不受 `visible-project.limit` 影响」，
+在那里挂「本次列表只覆盖一部分」就是假话。
+`RequirementTruncatedScopeDegradationTest` 用 4 条用例把两侧都钉住
+（截断必报 / 未截断不报 / 治理者不报 / **项目内路径不报**）。
+
+> ⚠️ **仍然未解决的是「两个来源共用一个 `impact`」**：`hint` 与前端文案
+> 都只说「可见项目过多 / 已收窄为「与我相关的需求」」⇒ 在**树节点超限**的场景下
+> 那句话是假的（那时并没有「与我相关」的收窄）。已登记 **O-67**（三个方案待拍板），
+> 本轮**不擅自**拆 `impact` —— 那会同时改动契约、前端常量与守卫快照。
+
 ---
 
 ## 2. 错误码（`RequirementErrorCode`）

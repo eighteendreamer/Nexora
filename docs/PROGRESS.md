@@ -8071,7 +8071,7 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
-### 一百五十三、「可见项目被截断」从未上报：`truncatedDegradation()` 零调用方，前端连常量都没有（2026-10-31）
+### 一百五十三、「可见项目被截断」从未上报：三个模块的 `truncatedDegradation()` 零调用方（2026-10-31）
 
 #### 起因（先证明判据可靠，不凭记忆）
 
@@ -8117,24 +8117,34 @@ M06–M09 上一轮刚修过文案映射，M12 只有一条且已接完 —— �
    详情走的是同一条 `visibility()`，而详情页没有「列表被收窄」这回事 ——
    在那里挂这条提示就是假话（用例 259 钉住这条边界）。
 6. **M08 的 `hint` 保持原样**：M08 截断时确实 `truncatedToSelf`，说「与我相关」是**对的**。
+7. **M07 同款缺口（顺带修的第三个模块）**：`RequirementFacadeAdapter#truncatedDegradation()`
+   在本模块**只有一个调用点** `treeDegradations`（条件是**需求树节点数超限**，不是可见项目过多）
+   ⇒ 需求池列表截断时同样静默。新增 `RequirementAccessGuard#listVisibility()`，
+   `RequirementQueryService#list` 改用它；`projectRequirements` 与详情保持 `visibility()`
+   （契约明确「项目内列表不受 `visible-project.limit` 影响」）。
 
 #### 验证
 
-- `Nexora_Task`：**21 个 XML / 231 项全绿**；`Nexora_TestCase`：**19 个 XML / 187 项全绿**
+- `Nexora_Task`：**21 个 XML / 231 项全绿**；`Nexora_TestCase`：**19 个 XML / 187 项全绿**；
+  `Nexora_Requirement`：**191 项全绿**（187 + 4 新增）
   （数字用 `xml.etree` 数 `testcase` 元素，不用 `tests=` 属性）。
 - 前端全量：**115 个文件 / 918 项全绿**（新增守卫 6 + 池页 1 + 文案 2）。
-- **变异 2 次 2 红**：① 去掉 M09 的 `DegradationCollector.record(...)` → 新增用例
+- **变异 3 次 3 红**：① 去掉 M09 的 `DegradationCollector.record(...)` → 新增用例
   **恰好 1 项红**（另 3 项本来就断言「不出现」）；② 前端删掉常量 → 守卫精确报缺（这次是
-  先写守卫，等于天然变异）。每次都用 `git diff --stat -- src/main` 核对还原干净。
+  先写守卫，等于天然变异）；③ 去掉 M07 的 `DegradationCollector.record(...)` → 恰好 1 项红。
+  每次都用 `git diff --stat -- src/main` 核对还原干净。
 - `typecheck` / `lint`（0 错误，3 条既有 Fast Refresh 警告）/ `build` 全通过。
 
 #### 未做
 
-- **M07 的同款措辞问题未改**：M07 的 `truncatedDegradation()` 唯一的调用点是
-  `RequirementHierarchyQueryService#treeDegradations`（**需求树节点数超限**），
-  而它的 `hint` 与前端文案都写着「可见项目过多 / 与我相关」——
-  **触发条件与文案对不上**。这属于「截断」在 M07 有**两个不同来源**（可见范围 / 树节点数）
-  却共用同一个 `impact` 的语义问题，改哪一侧都会改变用户看到的说法，**留待拍板**。
+- **M07 的「两个来源共用一个 `impact`」未改（已登记 O-67）**：补完 `listVisibility()` 后，
+  `truncatedDegradation()` 在 M07 有**两个**调用点（需求树节点数超限 / 可见项目过多），
+  而 `hint` 与前端文案都只说「可见项目过多 / 已收窄为「与我相关的需求」」
+  ⇒ 在**树节点超限**的场景下那句话是假的。拆 `impact` 会同时改动契约、前端常量与
+  守卫快照，**留待拍板**（`OPEN-DECISIONS` O-67 给了三个方案）。
+- **顺带结案 O-65**（原「`degradations` 记录仍未产生」）：第八十七轮的 `DegradationCollector`
+  就是它要的「请求级传递」，第 95–98 轮各适配器已接上；本轮的同一条通道再做了一次变异验证。
+  已知局限仍是「`@Async` 线程不继承请求上下文」。
 - 未做浏览器联调；未启动 Vite / Chrome / 后端服务 / 新容器。
 
 ### 一百五十二、M07 降级文案：8 个 `impact` 只认 2 个，而且一条测试都没有（2026-10-31）
