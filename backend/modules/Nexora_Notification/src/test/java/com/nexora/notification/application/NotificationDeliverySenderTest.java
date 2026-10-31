@@ -327,7 +327,7 @@ class NotificationDeliverySenderTest {
         return NotificationDelivery.restore(
                 DELIVERY_ID, TENANT, NOTIFICATION_ID, channel, providerCode,
                 DeliveryStatus.SENDING, 1, NotificationDelivery.DEFAULT_MAX_ATTEMPTS,
-                null, null, AT, AT);
+                null, null, null, AT, AT);
     }
 
     private static Notification notification() {

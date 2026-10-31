@@ -58,6 +58,32 @@ public class NotificationDelivery {
     /** 最后一次的结果。 */
     private DeliveryOutcome outcome;
 
+    /**
+     * 被偏好拦掉的原因编码：<strong>收件人关掉了这个渠道</strong>（O-50）。
+     *
+     * <p>⚠️ 它<strong>不是</strong> {@code outcome_code}（<strong>供应商</strong>返回了什么）。
+     * 混用会写出「响应码 = 偏好关闭」这种自相矛盾的投递日志，
+     * 并让「按响应码统计失败率」把<strong>用户的选择</strong>算成故障。
+     *
+     * <p>⚠️ 常量放在<strong>领域层</strong>而不是派发服务：它是「投递行为什么没发」的
+     * <strong>领域词表</strong>，而域层测试不该反向依赖应用层。
+     */
+    public static final String SUPPRESS_REASON_PREFERENCE_OFF = "PREFERENCE_OFF";
+
+    /**
+     * 被偏好拦掉的原因（O-50）；只有 {@code SUPPRESSED} 行才有值。
+     *
+     * <p>⚠️ <strong>不复用 {@code outcome} 的两个分量</strong>：那两个字段的语义是
+     * 「<em>供应商</em>返回了什么」（{@code 02} §四 第 5 条）。把
+     * {@code PREFERENCE_OFF} 塞进 {@code outcome_code} 会让投递日志里出现
+     * 「供应商响应码 = 偏好关闭」这种自相矛盾的记录，也会让「按响应码统计失败率」
+     * 把用户的选择算成故障。
+     *
+     * <p>⚠️ <strong>不是 {@code final}</strong>：{@code restore} 与工厂方法要写它，
+     * 而 {@code restore} 是静态的（与 {@code outcome} 同一处理方式）。
+     */
+    private String suppressedReason;
+
     /** 送达时刻；未送达为 {@code null}。 */
     private Instant deliveredAt;
 
@@ -101,6 +127,39 @@ public class NotificationDelivery {
         this.status = DeliveryStatus.PENDING;
         this.attemptCount = 0;
         this.outcome = DeliveryOutcome.none();
+        this.suppressedReason = null;
+    }
+
+    /**
+     * 新建一条<strong>被偏好拦掉</strong>的投递行（{@code SUPPRESSED}，O-50）。
+     *
+     * <p>⚠️ <strong>为什么要有这一行</strong>：投递日志的用途就是回答「为什么没发」。
+     * 不建行的话，「用户说没收到」在数据里<strong>查不到任何原因</strong> ——
+     * 短列表与「系统里本来就没有」在界面上完全一样（本仓反复出现的那类形态）。
+     *
+     * <p>⚠️ 它<strong>不是</strong>「投递失败」：{@code attemptCount = 0}、
+     * 无 {@code outcome}、无 {@code deliveredAt}。把它记成 {@code FAILED}
+     * 会把用户自己的选择算进失败率与告警。
+     *
+     * @param tenantId       租户标识（&gt; 0）
+     * @param notificationId 所属通知标识（&gt; 0）
+     * @param channel        渠道
+     * @param reason         拦掉的原因编码（非空，如 {@code PREFERENCE_OFF}）
+     * @param now            创建时刻
+     * @return 投递行（{@code SUPPRESSED}）
+     * @throws NexoraException 租户/通知非正，或原因为空
+     */
+    public static NotificationDelivery suppressed(
+            long tenantId,
+            long notificationId,
+            NotificationChannel channel,
+            String reason,
+            Instant now) {
+        NotificationDelivery delivery = new NotificationDelivery(
+                tenantId, notificationId, channel, null, DEFAULT_MAX_ATTEMPTS, now);
+        delivery.status = DeliveryStatus.SUPPRESSED;
+        delivery.suppressedReason = requireSuppressedReason(reason);
+        return delivery;
     }
 
     /**
@@ -116,12 +175,14 @@ public class NotificationDelivery {
      * @param status        状态
      * @param attemptCount  已尝试次数
      * @param maxAttempts   重试上限
-     * @param outcome       最后一次的结果，可为 {@code null}
-     * @param deliveredAt   送达时刻，可为 {@code null}
-     * @param createdAt     创建时刻
-     * @param updatedAt     更新时刻
+     * @param outcome          最后一次的结果，可为 {@code null}
+     * @param suppressedReason 被偏好拦掉的原因，可为 {@code null}（仅 {@code SUPPRESSED} 行有值）
+     * @param deliveredAt      送达时刻，可为 {@code null}
+     * @param createdAt        创建时刻
+     * @param updatedAt        更新时刻
      * @return 聚合
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public static NotificationDelivery restore(
             Long id,
             long tenantId,
@@ -132,6 +193,7 @@ public class NotificationDelivery {
             int attemptCount,
             int maxAttempts,
             DeliveryOutcome outcome,
+            String suppressedReason,
             Instant deliveredAt,
             Instant createdAt,
             Instant updatedAt) {
@@ -148,6 +210,12 @@ public class NotificationDelivery {
         delivery.status = Objects.requireNonNull(status, "状态不可为空");
         delivery.attemptCount = requireAttemptCount(attemptCount, maxAttempts);
         delivery.outcome = outcome == null ? DeliveryOutcome.none() : outcome;
+        // ⚠️ 库层用布尔等值约束钉住「status = SUPPRESSED ⟺ suppressed_reason IS NOT NULL」，
+        //    这里只做形状校验（不做业务校验，与 restore 的其余部分一致）。
+        delivery.suppressedReason =
+                delivery.status == DeliveryStatus.SUPPRESSED
+                        ? requireSuppressedReason(suppressedReason)
+                        : null;
         delivery.deliveredAt = deliveredAt;
         delivery.updatedAt = Objects.requireNonNull(updatedAt, "更新时刻不可为空");
         return delivery;
@@ -343,6 +411,24 @@ public class NotificationDelivery {
     }
 
     /**
+     * 被偏好拦掉的原因（O-50）。
+     *
+     * @return 原因编码；非 {@code SUPPRESSED} 行为 {@code null}
+     */
+    public String suppressedReason() {
+        return suppressedReason;
+    }
+
+    /**
+     * 是否「被偏好拦掉、从未尝试投递」。
+     *
+     * @return {@code SUPPRESSED} 返回 {@code true}
+     */
+    public boolean suppressed() {
+        return status == DeliveryStatus.SUPPRESSED;
+    }
+
+    /**
      * 送达时刻。
      *
      * @return 时刻，未送达为 {@code null}
@@ -408,6 +494,26 @@ public class NotificationDelivery {
                     NotificationErrorCode.NOTIFICATION_DELIVERY_STATUS_INVALID,
                     "重试上限必须为正数，实际：" + maxAttempts);
         }
+    }
+
+    /**
+     * 校验「被拦原因」非空。
+     *
+     * <p>⚠️ 与库层 {@code ck_notification_delivery_suppressed_reason} 同向：
+     * {@code status = 'SUPPRESSED'} <strong>⟺</strong> {@code suppressed_reason IS NOT NULL}。
+     * 没有原因的 {@code SUPPRESSED} 行等于「查不到为什么没发」——
+     * 那正是建这一行要解决的问题。
+     *
+     * @param reason 原因编码
+     * @return 原值（去首尾空白后）
+     */
+    private static String requireSuppressedReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new NexoraException(
+                    NotificationErrorCode.NOTIFICATION_DELIVERY_STATUS_INVALID,
+                    "SUPPRESSED 投递必须有原因（否则「为什么没发」查不到）");
+        }
+        return reason.trim();
     }
 
     /**

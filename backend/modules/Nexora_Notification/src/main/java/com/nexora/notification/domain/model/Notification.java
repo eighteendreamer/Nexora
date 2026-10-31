@@ -423,13 +423,21 @@ public class Notification {
      */
     private static NotificationStatus resolveTarget(
             List<NotificationDelivery> deliveries, int suppressedCount) {
-        if (deliveries.isEmpty()) {
-            // ⚠️ 无投递行：只有「全部被偏好拦掉」才谈得上「处理完毕」；
-            //    否则任务还没跑，保持 PENDING
+        // ⚠️⚠️ O-50：**被偏好拦掉的行不参与状态判定**。
+        //    它们既不是「送达」也不是「失败」—— 它们根本不该被尝试。
+        //    若不剔除：① 全渠道被拦 → `delivered == 0` → 通知变成 FAILED，
+        //    用户什么也没做错却看到「投递失败」；② 部分被拦 → PARTIAL，
+        //    把用户自己的偏好说成「部分失败」。
+        List<NotificationDelivery> attempted =
+                deliveries.stream().filter(delivery -> !delivery.suppressed()).toList();
+        if (attempted.isEmpty()) {
+            // ⚠️ 一行都**没被真正尝试**（全被拦，或本来就没有行）：
+            //    只有「确实有渠道被拦」才谈得上「处理完毕」；否则任务还没跑，保持 PENDING
             return suppressedCount > 0
                     ? NotificationStatus.DELIVERED
                     : NotificationStatus.PENDING;
         }
+        deliveries = attempted;
         // ⚠️⚠️ **一条都还没开始投** → 保持 PENDING（§3.1 的 `DELIVERING` 判据是「**有投递开始**」）。
         //    刚建好投递行、尚未开投时返回 DELIVERING 是**提前**的：
         //    界面会显示「投递中」，而实际一次尝试都没发生。

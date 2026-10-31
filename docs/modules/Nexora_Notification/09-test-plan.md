@@ -119,6 +119,26 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 24 | ⚠️ **重试上限** | `attemptCount >= maxAttempts` 时**不允许**再 `PENDING → SENDING`；且**必须先 `FAILED`**（`03` 的 `ck_..._failed_exhausted`） |
 | 25–30 | `errorCode` 与 `attemptCount` 的组合 | ① `FAILED` 必须带 `errorCode`；② 非 `FAILED` 带 `errorCode` → 抛；③ `attemptCount = 0` 的 `SENDING` → 抛（`03` 的 `ck_..._sending_attempt`） |
 
+#### 3.2.1 ✅ 已落地：`SUPPRESSED`（**用例 206–210**，O-50，2026-10-31）
+
+> 用例 13–30 是「投递**过程**」的状态机；`SUPPRESSED` **不在这张图的任何一条边上** ——
+> 它只能由**新建**产生。因此单列一组。
+
+| # | 用例 | 断言 | 落点 |
+|---|---|---|---|
+| 206 | 工厂建出来就是终态 | `NotificationDelivery.suppressed(...)` → 状态 `SUPPRESSED`、`attemptCount = 0`、`deliveredAt = null`、`suppressedReason = PREFERENCE_OFF` | `DeliveryStatusTest` / `NotificationEnumConsistencyTest` |
+| 207 | ⚠️ **不得迁入** | `@EnumSource(DeliveryStatus.class)`：**每一个**状态 `→ SUPPRESSED` 都抛（含 `PENDING → SUPPRESSED`：那是「排队之后被悄悄取消」） | `DeliveryStatusTest.不得迁入suppressed` |
+| 208 | ⚠️⚠️ **被拦的行不参与状态判定** | ① 全被拦 → 通知 `DELIVERED`（**不是 `FAILED`**）；② 部分被拦 → `PENDING`（**不是 `PARTIAL`**）；③ 部分被拦且有失败 → `FAILED`/`PARTIAL` 按**未拦**的那些算 | `NotificationAggregateTest`（4 条） |
+| 209 | ⚠️ **原因不能塞进 `outcome_code`** | 被拦行的 `suppressedReason = PREFERENCE_OFF`，**且** `outcome().code() != PREFERENCE_OFF` —— 成对断言，防「两个字段同值」的假绿 | `NotificationDispatchServiceTest.全部被拦` |
+| 210 | ★★ 库层形状（静态守卫） | ① `ck_notification_delivery_status` **两次定义**、取最后一次含 `SUPPRESSED`；② `ck_..._suppressed_shape` = `status <> 'SUPPRESSED' OR attempt_count = 0`，穷举 `attempt_count ∈ {0,1,3}`；③ `ck_..._suppressed_reason` 是**布尔等值** `(status = 'SUPPRESSED') = (suppressed_reason IS NOT NULL)`，**不能**写成单侧 `OR` | `NotificationEnumConsistencyTest.被拦投递行的形状与库层一致` |
+
+> ⚠️ **为什么 210 不能省**：只改 Java 不改迁移 ⇒ 插 `SUPPRESSED` 行被库层直接拒绝，
+> 而所有单元测试（桩仓储）**全绿**。
+>
+> ⚠️ **为什么 210 的第 ③ 条必须是布尔等值**：
+> 写成 `status <> 'SUPPRESSED' OR suppressed_reason IS NOT NULL` 只拦「有 `SUPPRESSED` 却没原因」，
+> 漏掉「**有原因却没标 `SUPPRESSED`**」—— 那种行看起来像「被拦了但没原因」，谁也解释不了。
+
 ### 3.3 投递编排的幂等（用例 31–44）⭐ 本模块独有
 
 | # | 用例 | 断言 |
@@ -131,8 +151,8 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 36 | `Notification.status` **由投递行重算** | 3 渠道：全成功 → `DELIVERED`；部分成功 → `PARTIAL`；全失败 → `FAILED` |
 | 37 | ⚠️ **重算幂等** | 同一组投递行重算两次 → 状态不变，且**不重复发** `CompletedEvent`（`06` §4.3） |
 | 38 | ⚠️ **只有「非终态 → 终态」那一次发事件** | 断言事件发布次数**恰好 1** |
-| 39 | ⚠️ **被偏好拦掉的渠道计入 `suppressedCount`** | 用户关掉 Email → 该渠道**不建投递行**（或建了就立刻置 `DELIVERED`？）→ ⚠️ **见 §九 第 4 条** |
-| 40 | ⚠️ **全部渠道被拦掉** | `Notification.status` = `DELIVERED` 且 `deliveredCount = 0`、`suppressedCount = N`（`06` §3.2：这正是载荷里必须带它的原因） |
+| 39 | ⚠️ **被偏好拦掉的渠道** | ✅ **O-50 已拍板：<u>建一行</u>，状态 `SUPPRESSED`、`attemptCount = 0`、`suppressedReason = PREFERENCE_OFF`**。⚠️ 不建行 ⇒「用户说没收到」在数据里查不到原因；置 `DELIVERED` ⇒ 说谎；置 `FAILED` ⇒ 把用户的选择记成故障（见 §九 第 4 条） |
+| 40 | ⚠️ **全部渠道被拦掉** | `Notification.status` = `DELIVERED` 且 `deliveredCount = 0`、`suppressedCount = N`（`06` §3.2：这正是载荷里必须带它的原因）。⚠️ **每个渠道仍各有一行 `SUPPRESSED`**，且这些行**不参与状态判定** —— 否则 `delivered == 0` 会让通知变成 `FAILED` |
 | 41 | `In-App` 渠道不经过 provider | 断言 `In-App` 的投递**不调** `provider.send` |
 | 42 | ⚠️ **收件人用 `userId` 而不是邮箱** | 断言投递行的收件人字段是 id；邮箱**只在调用 `EmailProvider` 的那一刻**由 IAM 解析 |
 | 43 | ⚠️ **IAM 不可用时投递失败**（不是发错人） | 桩 IAM 抛异常 → 投递 `FAILED`，`errorCode` 是「收件人不可解析」（`02` §2.2 的**刻意代价**） |
@@ -484,10 +504,14 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 > 而 `package-info.java` 的 javadoc 里**很容易提到** `@NamedInterface("api")`（本模块两份都提到了），
 > 于是「删掉真注解、注释还在」**照样绿**。本模块**先滤掉注释行**再断言（`MEMORY.md` 5.1）。
 
-### 6.1 ✅ 已落地：`NotificationEnumConsistencyTest`（18 项，2026-10-30）
+### 6.1 ✅ 已落地：`NotificationEnumConsistencyTest`（19 项，2026-10-30；O-50 后 +1）
 
 **测试类不抄库层字面量，而是从迁移文件里解析出来比对。** 抄一份副本只能证明「我抄得对」。
-本模块 34 条命名 `CHECK` **逐条被引用**（用 `grep` 反向核过：没有一条漏网）。
+本模块 5 份迁移里共 **37 条**命名 `CHECK`，逐条被引用：
+**36 条**由本类引用，`ck_notification_provider_secret_shape` 由集成测试
+（`NotificationPersistenceIntegrationTest`，真插一条违规行看报错）引用。
+⚠️ 这个数字是 **2026-10-31 用 `grep -ohE 'CONSTRAINT +ck_'` 实测**的，
+不要凭印象改（原稿写的「34 条」偏低一条 —— 漏算了 O-49 的 `secret_shape`）。
 
 > 与 §四 4.1 的关系：4.1 是「真插一条」的**集成**验证（证明库层真的这样判，需要数据库）；
 > 本节是**不依赖数据库的静态守卫**（证明领域层与库层同源，`mvn test` 就跑）。
@@ -497,7 +521,7 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 |---|---|---|
 | 1 | ★ 渠道清单在四处一致 | 三个 `*_channel` 的 `IN (...)` + `ck_notification_workflow_channels_valid` 的 `<@ ARRAY[...]` |
 | 2 | 通知状态与库层一致 | `ck_notification_status` + `isTerminal` 恰是后三个 + `delivered()` 只对 `DELIVERED` 为真 |
-| 3 | 投递状态与库层一致 | `ck_notification_delivery_status` + `isTerminal` 恰是后两个 |
+| 3 | 投递状态与库层一致 | `ck_notification_delivery_status`（**O-50 后是五个值、两次定义**）+ `isTerminal` 恰是后三个 |
 | 4 | **★★ 投递时刻与状态是双条件** | `*_delivered_shape` 与 `*_not_delivered_shape` 一对逆否，穷举 4 状态 × 2 时刻 |
 | 5 | 投递尝试次数形状与库层一致 | `ck_notification_delivery_attempts` 三条 + `SENDING` / `FAILED` 两条形状 |
 | 6 | **★★ 工作流渠道非空用 `cardinality`** | `ck_notification_workflow_channels_not_empty` 的**两次定义** |
@@ -513,6 +537,7 @@ PENDING ⇄ SENDING → DELIVERED / FAILED
 | 16 | 租户与用户标识为正 | 六处 `tenant_id > 0` + `recipient_user_id > 0` + `user_id > 0` |
 | 17 | 被拦渠道数非负 | `ck_notification_suppressed_non_negative` ↔ `requireSuppressedCount` |
 | 18 | 收件人非空只在领域层 | `V2002` 的**单侧守卫登记** + 去重 + 非正数 |
+| 19 | **★★ 被拦投递行的形状（O-50 新增，用例 210）** | `ck_notification_delivery_suppressed_shape`（`SUPPRESSED ⟹ attempt_count = 0`，穷举 0/1/3）+ `ck_notification_delivery_suppressed_reason` 的**布尔等值** `(status = 'SUPPRESSED') = (suppressed_reason IS NOT NULL)`。⚠️ 单侧 `OR` 只拦一半 |
 
 #### ★★ 用例 6：`V2000` 那条「渠道非空」对空数组**完全不生效**
 
@@ -743,7 +768,7 @@ assertThat(regexLiteral("ck_notification_preference_category_format"))
 | 1 | ⚠️⚠️ **库层 CHECK 管不了状态转换** | `03` §3.2 实测：`DELIVERED → SENDING` **能改成功**。**转换靠领域层**（用例 21）—— ⚠️ **不要为此写触发器**（会让状态机变成两份实现） |
 | 2 | ⚠️ **`channels <@ ARRAY[...]::varchar(16)[]` 可用于 CHECK** | 已实测（`03` §3.3）；⚠️ **右边必须显式转型**，否则 `text[]` 与 `varchar[]` 类型不匹配 |
 | 3 | ⚠️ **`config ?| ARRAY['password',...]` 可用于 CHECK** | 已实测；⚠️ 它是**库层**的闸，与用例 164 的**反射闸**是两层 |
-| 4 | ⚠️ **「被偏好拦掉」的渠道要不要建投递行** | ⚠️ **本稿未定** —— 建（置 `DELIVERED` + 标记 suppressed）vs 不建。**判据：投递日志要回答「为什么没发」** → 倾向**建**，否则「用户没收到」在数据里查不到原因 |
+| 4 | ⚠️ **「被偏好拦掉」的渠道要不要建投递行** | ✅ **2026-10-31 结案（O-50）**：**建**，单列终态 `SUPPRESSED` + `suppressed_reason`。原稿的「置 `DELIVERED` + 标记 suppressed」被否决 —— 那**说谎**（一行没发却记「已送达」），且与「真的送达了」在数据上无法区分。判据没变：**投递日志要回答「为什么没发」** |
 | 5 | ⚠️ **`provider.send` 里读数据库**（用例 31） | ⚠️ 若 provider 桩与投递在同一事务里，会读到**未提交**的状态 —— **必须用独立事务/独立连接**，否则用例 31 是**假绿**（`MEMORY.md` 2.4 第 ① 条） |
 | 6 | ⚠️ **`SENDING` 的回收阈值要大于最慢的 provider 超时** | 否则「正在发」的行会被回收 → **重复发送**（正是 D103 要避免的） |
 | 7 | ⚠️ **审计里不写完整 Webhook URL** | URL 可能含 token（用例 59） |
@@ -760,7 +785,7 @@ assertThat(regexLiteral("ck_notification_preference_category_format"))
 
 1. **本稿待你确认** —— 特别是：
    - **§八 第 1/2/3 条未覆盖项**（真实渠道 / 多实例）；
-   - **§九 第 4 条**（被偏好拦掉的渠道要不要建投递行）—— ⚠️ **本稿倾向「建」，但没有定**；
+   - ~~**§九 第 4 条**（被偏好拦掉的渠道要不要建投递行）~~ —— ✅ **2026-10-31 已结案（O-50）**；
    - **§九 第 6 条**（`SENDING` 回收阈值与 provider 超时的关系）。
 2. ⚠️ **至此 M20 的 9 份设计文档全部完成** → 可以进入实现阶段：
    `V2000` 应用 → 后端（domain → port → persistence → api → application → adapter）

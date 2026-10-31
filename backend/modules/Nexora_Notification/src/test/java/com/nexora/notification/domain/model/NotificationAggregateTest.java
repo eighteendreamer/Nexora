@@ -67,6 +67,18 @@ class NotificationAggregateTest {
     }
 
     /**
+     * 造一条<strong>被偏好拦掉</strong>的投递行（O-50）。
+     *
+     * @param channel 渠道
+     * @return 投递行（{@code SUPPRESSED}）
+     */
+    private static NotificationDelivery suppressed(NotificationChannel channel) {
+        return NotificationDelivery.suppressed(
+                TENANT, NOTIFICATION_ID, channel,
+                NotificationDelivery.SUPPRESS_REASON_PREFERENCE_OFF, NOW);
+    }
+
+    /**
      * 造一条待投递的行。
      *
      * @param channel 渠道
@@ -190,6 +202,72 @@ class NotificationAggregateTest {
             assertThat(n.status()).isEqualTo(NotificationStatus.DELIVERED);
             assertThat(n.suppressedCount()).isEqualTo(3);
             assertThat(n.fullySuppressed()).isTrue();
+        }
+
+        @Test
+        @DisplayName("⚠️ 全渠道被拦且**落了 SUPPRESSED 行** → 仍是 DELIVERED（不是 FAILED）")
+        void 全被拦有行仍送达() {
+            Notification n = notification();
+
+            // ⚠️ 这是 O-50 的核心判据：被拦的渠道**有行**，但那些行既不是 DELIVERED
+            //    也不是 FAILED。若把它们算进分母，`delivered == 0` 会让通知变成 FAILED
+            //    —— 用户什么也没做错，却看到「投递失败」。
+            boolean terminal =
+                    n.recomputeStatus(
+                            List.of(
+                                    suppressed(NotificationChannel.EMAIL),
+                                    suppressed(NotificationChannel.WEBHOOK)),
+                            2);
+
+            assertThat(terminal).isTrue();
+            assertThat(n.status()).isEqualTo(NotificationStatus.DELIVERED);
+            assertThat(n.suppressedCount()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("⚠️ 部分被拦：送达的那条算数，被拦的不算「部分失败」")
+        void 部分被拦仍是送达() {
+            Notification n = notification();
+
+            n.recomputeStatus(
+                    List.of(
+                            delivered(NotificationChannel.IN_APP),
+                            suppressed(NotificationChannel.EMAIL)),
+                    1);
+
+            assertThat(n.status())
+                    .as("用户自己关掉了邮件 —— 剩下的渠道全部送达，就是 DELIVERED")
+                    .isEqualTo(NotificationStatus.DELIVERED);
+        }
+
+        @Test
+        @DisplayName("⚠️ 部分被拦 + 有渠道失败 → FAILED（被拦不影响「失败」这个结论）")
+        void 部分被拦且有失败() {
+            Notification n = notification();
+
+            n.recomputeStatus(
+                    List.of(
+                            failed(NotificationChannel.EMAIL),
+                            suppressed(NotificationChannel.WEBHOOK)),
+                    1);
+
+            assertThat(n.status()).isEqualTo(NotificationStatus.FAILED);
+        }
+
+        @Test
+        @DisplayName("⚠️ 只有 SUPPRESSED 行 + 其余还没开投 → 保持 PENDING")
+        void 有被拦但还没开投() {
+            Notification n = notification();
+
+            assertThat(
+                            n.recomputeStatus(
+                                    List.of(
+                                            pending(NotificationChannel.EMAIL),
+                                            suppressed(NotificationChannel.WEBHOOK)),
+                                    1))
+                    .as("SUPPRESSED 不算「已开始投递」—— 否则界面会显示「投递中」而一次尝试都没发生")
+                    .isFalse();
+            assertThat(n.status()).isEqualTo(NotificationStatus.PENDING);
         }
 
         @Test
@@ -492,7 +570,7 @@ class NotificationAggregateTest {
                     NotificationDelivery.restore(
                             900L, TENANT, NOTIFICATION_ID, NotificationChannel.EMAIL, "smtp-1",
                             DeliveryStatus.FAILED, 3, 3, DeliveryOutcome.of("550", "no"),
-                            null, NOW, NOW);
+                            null, null, NOW, NOW);
 
             assertThat(d.id()).isEqualTo(900L);
             assertThat(d.status()).isEqualTo(DeliveryStatus.FAILED);

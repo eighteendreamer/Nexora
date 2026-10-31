@@ -39,7 +39,7 @@ public class NotificationDeliveryEntity {
     /** Provider 编码，{@code IN_APP} 时为 {@code null} */
     private String providerCode;
 
-    /** 状态（PENDING / SENDING / DELIVERED / FAILED） */
+    /** 状态（PENDING / SENDING / DELIVERED / FAILED / SUPPRESSED） */
     private String status;
 
     /** 已尝试次数 */
@@ -53,6 +53,15 @@ public class NotificationDeliveryEntity {
 
     /** **已脱敏**的结果说明 */
     private String outcomeMessage;
+
+    /**
+     * 被偏好拦掉的原因（{@code SUPPRESSED} 行才有值，{@code V2004} 新增）。
+     *
+     * <p>⚠️ 与 {@link #outcomeCode} 分开：那个是「<strong>供应商</strong>返回了什么」，
+     * 本列是「<strong>本模块</strong>为什么没发」。库层 {@code ck_..._suppressed_reason}
+     * 用布尔等值钉住「{@code status = 'SUPPRESSED'} ⟺ 本列非空」。
+     */
+    private String suppressedReason;
 
     /** 送达时刻，未送达为 {@code null} */
     private Instant deliveredAt;
@@ -141,6 +150,14 @@ public class NotificationDeliveryEntity {
 
     public void setOutcomeMessage(String outcomeMessage) {
         this.outcomeMessage = outcomeMessage;
+    }
+
+    public String getSuppressedReason() {
+        return suppressedReason;
+    }
+
+    public void setSuppressedReason(String suppressedReason) {
+        this.suppressedReason = suppressedReason;
     }
 
     public Instant getDeliveredAt() {

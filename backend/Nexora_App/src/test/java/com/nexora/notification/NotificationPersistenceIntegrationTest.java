@@ -446,7 +446,7 @@ class NotificationPersistenceIntegrationTest extends AbstractIntegrationTest {
                     NotificationDelivery.restore(
                             first.id(), TENANT, n.id(), NotificationChannel.EMAIL, "smtp-1",
                             DeliveryStatus.PENDING, 0, NotificationDelivery.DEFAULT_MAX_ATTEMPTS,
-                            DeliveryOutcome.none(), null, AT, AT);
+                            DeliveryOutcome.none(), null, null, AT, AT);
             second.claim(AT.plusSeconds(2));
 
             assertThat(deliveryRepository.updateIfStatus(second, DeliveryStatus.PENDING))
@@ -631,7 +631,7 @@ class NotificationPersistenceIntegrationTest extends AbstractIntegrationTest {
     // ═════════════════════════════════════════════════════════════
 
     @Nested
-    @DisplayName("§4.1 库层约束「真插一条」（17 条）")
+    @DisplayName("§4.1 库层约束「真插一条」（26 条 = 本类 @Test 计数，2026-10-31 实测）")
     class 库层约束 {
 
         /**
@@ -664,13 +664,32 @@ class NotificationPersistenceIntegrationTest extends AbstractIntegrationTest {
         private void rawInsertDelivery(
                 long tenantId, long notificationId, String status, int attemptCount, int maxAttempts,
                 Instant deliveredAt) {
+            rawInsertDelivery(tenantId, notificationId, status, attemptCount, maxAttempts,
+                    deliveredAt, null);
+        }
+
+        /**
+         * 直接插一行投递（带 {@code suppressed_reason}，O-50）。
+         *
+         * @param tenantId         租户
+         * @param notificationId   所属通知
+         * @param status           状态
+         * @param attemptCount     已尝试次数
+         * @param maxAttempts      上限
+         * @param deliveredAt      送达时刻，可为 {@code null}
+         * @param suppressedReason 被拦原因，可为 {@code null}
+         */
+        private void rawInsertDelivery(
+                long tenantId, long notificationId, String status, int attemptCount, int maxAttempts,
+                Instant deliveredAt, String suppressedReason) {
             jdbcTemplate.update(
                     "INSERT INTO platform.notification_delivery "
                             + "(tenant_id, notification_id, channel, provider_code, status,"
-                            + " attempt_count, max_attempts, delivered_at, created_at, updated_at)"
-                            + " VALUES (?, ?, 'EMAIL', 'smtp-1', ?, ?, ?, ?, ?, ?)",
+                            + " attempt_count, max_attempts, delivered_at, suppressed_reason,"
+                            + " created_at, updated_at)"
+                            + " VALUES (?, ?, 'EMAIL', 'smtp-1', ?, ?, ?, ?, ?, ?, ?)",
                     tenantId, notificationId, status, attemptCount, maxAttempts,
-                    ts(deliveredAt), ts(AT), ts(AT));
+                    ts(deliveredAt), suppressedReason, ts(AT), ts(AT));
         }
 
         /**
@@ -1038,6 +1057,73 @@ class NotificationPersistenceIntegrationTest extends AbstractIntegrationTest {
                                             TENANT, USER, ts(AT), ts(AT)))
                     .isInstanceOf(DataIntegrityViolationException.class)
                     .hasMessageContaining("ck_notification_preference_category_format");
+        }
+
+        // ── O-50：SUPPRESSED 的形状（真插一条，桩仓储证明不了 DDL）────────────
+
+        @Test
+        @DisplayName("㉑ 合法 SUPPRESSED（有原因、attempt=0）→ 成功，且原因读得回来")
+        void 合法被拦投递() {
+            rawInsertNotification(TENANT, "PENDING", "正文");
+
+            rawInsertDelivery(
+                    TENANT, anyNotificationId(), "SUPPRESSED", 0, 3, null,
+                    NotificationDelivery.SUPPRESS_REASON_PREFERENCE_OFF);
+
+            // ⚠️ 这一条是 O-50 的**唯一**库层证据：
+            //    「为什么没发」必须能从数据里读出来，而不是只在内存里。
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    "SELECT suppressed_reason FROM platform.notification_delivery"
+                                            + " WHERE tenant_id = ?",
+                                    String.class, TENANT))
+                    .isEqualTo(NotificationDelivery.SUPPRESS_REASON_PREFERENCE_OFF);
+        }
+
+        @Test
+        @DisplayName("㉒ SUPPRESSED 但没有原因 → 被 ck_..._suppressed_reason 拒（布尔等值的一个方向）")
+        void 被拦却无原因被拒() {
+            rawInsertNotification(TENANT, "PENDING", "正文");
+
+            assertThatThrownBy(
+                            () ->
+                                    rawInsertDelivery(
+                                            TENANT, anyNotificationId(), "SUPPRESSED", 0, 3, null, null))
+                    .as("没有原因的 SUPPRESSED 行 = 「查不到为什么没发」")
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_notification_delivery_suppressed_reason");
+        }
+
+        @Test
+        @DisplayName("㉓ ⚠️ **不是** SUPPRESSED 却带原因 → 被同一个约束拒（布尔等值的<u>另一个</u>方向）")
+        void 未被拦却带原因被拒() {
+            rawInsertNotification(TENANT, "PENDING", "正文");
+
+            // ⚠️⚠️ 这一条是「写成单侧 OR 就漏掉」的那一半：
+            //    `status <> 'SUPPRESSED' OR suppressed_reason IS NOT NULL` 会放行它。
+            //    那种行看起来像「被拦了但没原因」，谁也解释不了。
+            assertThatThrownBy(
+                            () ->
+                                    rawInsertDelivery(
+                                            TENANT, anyNotificationId(), "PENDING", 0, 3, null,
+                                            NotificationDelivery.SUPPRESS_REASON_PREFERENCE_OFF))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_notification_delivery_suppressed_reason");
+        }
+
+        @Test
+        @DisplayName("㉔ SUPPRESSED 且 attempt_count = 1 → 被 ck_..._suppressed_shape 拒（它是「从未尝试」）")
+        void 被拦却尝试过被拒() {
+            rawInsertNotification(TENANT, "PENDING", "正文");
+
+            assertThatThrownBy(
+                            () ->
+                                    rawInsertDelivery(
+                                            TENANT, anyNotificationId(), "SUPPRESSED", 1, 3, null,
+                                            NotificationDelivery.SUPPRESS_REASON_PREFERENCE_OFF))
+                    .as("有尝试次数的 SUPPRESSED 行 = 「发了之后才说没打算发」")
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("ck_notification_delivery_suppressed_shape");
         }
     }
 }

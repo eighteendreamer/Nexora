@@ -170,6 +170,7 @@ public class NotificationDeliveryRepositoryImpl implements NotificationDeliveryR
                         ? NotificationDelivery.DEFAULT_MAX_ATTEMPTS
                         : entity.getMaxAttempts(),
                 outcome,
+                entity.getSuppressedReason(),
                 entity.getDeliveredAt(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt());
@@ -193,6 +194,9 @@ public class NotificationDeliveryRepositoryImpl implements NotificationDeliveryR
         entity.setMaxAttempts(delivery.maxAttempts());
         entity.setOutcomeCode(delivery.outcome().code());
         entity.setOutcomeMessage(delivery.outcome().message());
+        // ⚠️ 与 outcome_* 分开：`suppressed_reason` 是**本模块**的原因（O-50），
+        //    不是供应商返回了什么。库层有布尔等值约束钉住它与 status 同进同退。
+        entity.setSuppressedReason(delivery.suppressedReason());
         entity.setDeliveredAt(delivery.deliveredAt());
         entity.setCreatedAt(delivery.createdAt());
         entity.setUpdatedAt(delivery.updatedAt());

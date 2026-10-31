@@ -19,6 +19,7 @@ import com.nexora.notification.domain.model.EventCode;
 import com.nexora.notification.domain.model.Notification;
 import com.nexora.notification.domain.model.NotificationChannel;
 import com.nexora.notification.domain.model.NotificationDelivery;
+import com.nexora.notification.domain.model.DeliveryStatus;
 import com.nexora.notification.domain.model.NotificationPreference;
 import com.nexora.notification.domain.model.NotificationProvider;
 import com.nexora.notification.domain.model.NotificationStatus;
@@ -415,7 +416,7 @@ class NotificationDispatchServiceTest {
     class 偏好过滤 {
 
         @Test
-        @DisplayName("⚠️⚠️ 全部渠道被拦掉 → 无投递行 + **直接 DELIVERED** + suppressedCount 记下数量")
+        @DisplayName("⚠️⚠️ 全部渠道被拦掉 → **每个渠道一条 SUPPRESSED 行** + DELIVERED + suppressedCount")
         void 全部被拦() {
             givenHappyPath(List.of(NotificationChannel.EMAIL, NotificationChannel.WEBHOOK));
             when(preferenceRepository.listByUser(TENANT, USER))
@@ -426,15 +427,38 @@ class NotificationDispatchServiceTest {
 
             Notification sent = service.send(TENANT, "u1", request(List.of()));
 
-            verify(deliveryRepository, never()).insert(any(NotificationDelivery.class));
+            // ⚠️ O-50：被拦的渠道**必须留一行**。不建行的话，「用户说没收到」
+            //    在数据里查不到原因 —— 而这正是投递日志的用途。
+            ArgumentCaptor<NotificationDelivery> inserted =
+                    ArgumentCaptor.forClass(NotificationDelivery.class);
+            verify(deliveryRepository, times(2)).insert(inserted.capture());
+            assertThat(inserted.getAllValues())
+                    .allSatisfy(
+                            delivery -> {
+                                assertThat(delivery.status()).isEqualTo(DeliveryStatus.SUPPRESSED);
+                                assertThat(delivery.attemptCount()).isZero();
+                                assertThat(delivery.suppressedReason())
+                                        .as("为什么没发 —— 必须能从数据里读出来")
+                                        .isEqualTo(
+                                                NotificationDispatchService
+                                                        .SUPPRESS_REASON_PREFERENCE_OFF);
+                                // ⚠️ 成对断言：原因**不能**塞进 outcome_code ——
+                                //    那是「供应商返回了什么」，塞进去会写出
+                                //    「响应码 = 偏好关闭」这种自相矛盾的记录
+                                assertThat(delivery.outcome().code())
+                                        .as("从未尝试过 → 没有供应商响应码")
+                                        .isNotEqualTo(
+                                                NotificationDispatchService
+                                                        .SUPPRESS_REASON_PREFERENCE_OFF);
+                            });
             assertThat(sent.status())
-                    .as("⚠️ 无投递行 + 有被拦 → 「本模块处理完毕」（02 §3.4）")
+                    .as("⚠️ 被拦的行不参与状态判定 → 仍是「本模块处理完毕」（02 §3.4）")
                     .isEqualTo(NotificationStatus.DELIVERED);
             assertThat(sent.suppressedCount()).isEqualTo(2);
         }
 
         @Test
-        @DisplayName("部分被拦 → 只给未被拦的渠道落投递行，并记下被拦数")
+        @DisplayName("部分被拦 → 未拦的渠道 PENDING + 被拦的渠道 SUPPRESSED，各一行")
         void 部分被拦() {
             givenHappyPath(List.of(NotificationChannel.EMAIL, NotificationChannel.IN_APP));
             when(preferenceRepository.listByUser(TENANT, USER))
@@ -442,10 +466,24 @@ class NotificationDispatchServiceTest {
 
             Notification sent = service.send(TENANT, "u1", request(List.of()));
 
-            ArgumentCaptor<NotificationDelivery> deliveries =
+            ArgumentCaptor<NotificationDelivery> inserted =
                     ArgumentCaptor.forClass(NotificationDelivery.class);
-            verify(deliveryRepository, times(1)).insert(deliveries.capture());
-            assertThat(deliveries.getValue().channel()).isEqualTo(NotificationChannel.IN_APP);
+            verify(deliveryRepository, times(2)).insert(inserted.capture());
+
+            // ⚠️ 按渠道取，不按插入顺序取 —— 顺序是实现细节，渠道才是判据
+            NotificationDelivery email =
+                    inserted.getAllValues().stream()
+                            .filter(d -> d.channel() == NotificationChannel.EMAIL)
+                            .findFirst()
+                            .orElseThrow();
+            NotificationDelivery inApp =
+                    inserted.getAllValues().stream()
+                            .filter(d -> d.channel() == NotificationChannel.IN_APP)
+                            .findFirst()
+                            .orElseThrow();
+
+            assertThat(email.status()).isEqualTo(DeliveryStatus.SUPPRESSED);
+            assertThat(inApp.status()).isEqualTo(DeliveryStatus.PENDING);
             assertThat(sent.suppressedCount()).isEqualTo(1);
             assertThat(sent.status()).as("还有要投的 → 保持 PENDING").isEqualTo(NotificationStatus.PENDING);
         }

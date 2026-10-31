@@ -883,8 +883,10 @@ class NotificationApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                                     "it",
                                     AT)));
 
-            // ⚠️ 显式发 channels=IN_APP，但收件人把 IN_APP 关掉 → 没有任何投递行
-            //    → §3.1/§3.4：无人接收是**事实**，因此 PENDING → DELIVERED 合法
+            // ⚠️ 显式发 channels=IN_APP，但收件人把 IN_APP 关掉 → **一行 `SUPPRESSED`**
+            //    （O-50：被拦的渠道也留一行，「为什么没发」才查得到），
+            //    而它**不参与状态判定** → §3.1/§3.4：无人接收是**事实**，
+            //    因此 PENDING → DELIVERED 合法
             perform(post("/api/v1/notifications/send")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""

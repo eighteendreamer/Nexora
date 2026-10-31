@@ -361,7 +361,7 @@ PUT /api/v1/notification-preferences
 | 3 | **`POST /notifications/{id}/retry`** | ⚠️ 重试是**定时任务**的职责（`01` D102）。人工触发会绕过「重试上限」（`02` §3.3）—— 人工重发**必须是新的一行**，而那要走端点 6 |
 | 4 | **`DELETE /notification-templates/{id}`** | 用 `enabled = false`（**入口见 §3.6**）。同上：删除会让历史通知的 `template_code` 悬空 |
 | 5 | **任何「批量发送」端点** | ⚠️ 批量群发需要**限流 + 二次确认 + 影响预览**，本模块**没有**做（`00-scope` §八 第 2 条已登记：`notification:send` 定位为运维/调试） |
-| 6 | **`GET /notification-deliveries`** | 投递日志是**运维视图**，不是租户功能。第一阶段只留**表**，界面留到有真实需求时（M12 接入时一并评估） |
+| 6 | **`GET /notification-deliveries`** | 投递日志是**运维视图**，不是租户功能。第一阶段只留**表**，界面留到有真实需求时（M12 接入时一并评估）。⚠️ **表里现在有四种事实**（O-50）：`DELIVERED` / `FAILED` / `PENDING`·`SENDING` / **`SUPPRESSED`（被偏好拦掉，从未尝试，带 `suppressed_reason`）** —— 将来做这个视图时**不要只认前两种**，否则「用户说没收到」仍旧查不到原因 |
 
 ---
 

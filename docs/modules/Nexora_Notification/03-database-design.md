@@ -74,12 +74,14 @@ ALTER TABLE platform.notification_provider
 
 | 约束 | 管什么 |
 |---|---|
-| `ck_..._status` | 状态取值在四个之内 |
+| `ck_..._status` | 状态取值在**五个**之内（O-50 加了 `SUPPRESSED`，**重定义**而非新增） |
 | `ck_..._attempts` | `0 ≤ attempt_count ≤ max_attempts`，`max_attempts > 0` |
 | `ck_..._sending_shape` | `SENDING` ⟹ `attempt_count ≥ 1` |
 | `ck_..._delivered_shape` | `DELIVERED` ⟹ `delivered_at IS NOT NULL` |
 | `ck_..._failed_shape` | `FAILED` ⟹ `attempt_count ≥ max_attempts` |
 | `ck_..._not_delivered_shape` | 非 `DELIVERED` ⟹ `delivered_at IS NULL` |
+| `ck_..._suppressed_shape`（`V2004`） | `SUPPRESSED` ⟹ `attempt_count = 0` —— 它是「**从未尝试**」，不是「投了但失败了」 |
+| `ck_..._suppressed_reason`（`V2004`） | ⚠️ **布尔等值**：`(status = 'SUPPRESSED') = (suppressed_reason IS NOT NULL)`。写成单侧 `OR` 只拦「有状态没原因」，漏掉「有原因没状态」 |
 
 ⚠️ **它们<u>都</u>看不到「旧值」** —— CHECK 只能看**当前行**。
 因此 `DELIVERED → SENDING` 这种**回退**在库层**拦不住**（实测：会成功）。

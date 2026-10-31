@@ -7,6 +7,7 @@ import com.nexora.notification.domain.NotificationErrorCode;
  * 单次投递的状态（{@code 02-domain-model.md} §3.2）。
  *
  * <pre>
+ * （新建时直接 SUPPRESSED —— 被偏好拦掉，见 O-50；它不在这张图的任何一条边上）
  * PENDING ──claim──▶ SENDING ──成功──▶ DELIVERED（终态）
  *    ▲                 │
  *    │                 ├── 失败且 attempt &lt; max ──▶ PENDING（重试）
@@ -44,7 +45,33 @@ public enum DeliveryStatus {
     DELIVERED,
 
     /** 已失败且<strong>用尽尝试次数</strong>（终态）。 */
-    FAILED;
+    FAILED,
+
+    /**
+     * <strong>被用户偏好拦掉，从未尝试投递</strong>（终态，O-50）。
+     *
+     * <h2>⚠️ 为什么必须是独立状态，而不是「不建行」或「DELIVERED」</h2>
+     *
+     * <table border="1">
+     *   <caption>三个候选</caption>
+     *   <tr><th>做法</th><th>后果</th></tr>
+     *   <tr><td><b>不建行</b>（旧实现）</td>
+     *       <td>「用户说没收到」在数据里<b>查不到原因</b> —— 投递日志的意义就是回答这个</td></tr>
+     *   <tr><td>置 <b>DELIVERED</b></td>
+     *       <td><b>说谎</b>：一行都没发出去，却记为「已送达」；且与「真的送达了」在数据上无法区分</td></tr>
+     *   <tr><td>置 <b>FAILED</b></td>
+     *       <td>把<b>用户自己的选择</b>记成系统故障，会污染失败率与告警</td></tr>
+     * </table>
+     *
+     * <p>因此单列一个终态，并用 {@code suppressed_reason} 说明「为什么没发」。
+     *
+     * <h2>⚠️ 它只能由「新建」产生，<u>没有任何边迁入</u></h2>
+     *
+     * <p>「没打算投」是<strong>创建时</strong>的决定，不是投递过程中的一次状态变化。
+     * 若允许 {@code PENDING → SUPPRESSED}，就等于允许「排队之后被悄悄取消」——
+     * 而那会让「被偏好拦掉」与「被取消」在数据里混成一种。
+     */
+    SUPPRESSED;
 
     /**
      * 校验是否可以流转到目标状态（<strong>状态机的唯一实现</strong>）。
@@ -75,10 +102,11 @@ public enum DeliveryStatus {
             case PENDING -> target == SENDING;
             // ⚠️ SENDING → SENDING 非法：那是**并发重复领取**，会让同一条被发两次
             case SENDING -> target == DELIVERED || target == PENDING || target == FAILED;
-            // ⚠️ 两个终态都不允许再迁：DELIVERED 是单向的事实；
+            // ⚠️ 三个终态都不允许再迁：DELIVERED 是单向的事实；
             //    而 FAILED → PENDING 会让「重试上限」形同虚设（扫描任务永远重试）
-            //    —— 人工重发**必须是新的一行**，这样「被发过几次」在数据里看得出来
-            case DELIVERED, FAILED -> false;
+            //    —— 人工重发**必须是新的一行**，这样「被发过几次」在数据里看得出来；
+            //    SUPPRESSED 是「从未尝试」，更不可能变成「投过了」
+            case DELIVERED, FAILED, SUPPRESSED -> false;
         };
         if (!allowed) {
             throw new NexoraException(
@@ -123,9 +151,9 @@ public enum DeliveryStatus {
     /**
      * 是否终态。
      *
-     * @return {@code DELIVERED} / {@code FAILED} 返回 {@code true}
+     * @return {@code DELIVERED} / {@code FAILED} / {@code SUPPRESSED} 返回 {@code true}
      */
     public boolean isTerminal() {
-        return this == DELIVERED || this == FAILED;
+        return this == DELIVERED || this == FAILED || this == SUPPRESSED;
     }
 }

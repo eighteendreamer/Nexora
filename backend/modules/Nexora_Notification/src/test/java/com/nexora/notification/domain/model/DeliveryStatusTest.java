@@ -68,8 +68,9 @@ class DeliveryStatusTest {
     }
 
     @ParameterizedTest
-    @DisplayName("⚠️ 两个终态都不可再迁（DELIVERED 是单向事实；FAILED→PENDING 会让重试上限形同虚设）")
-    @EnumSource(value = DeliveryStatus.class, names = {"DELIVERED", "FAILED"})
+    @DisplayName("⚠️ 三个终态都不可再迁（DELIVERED 是单向事实；FAILED→PENDING 会让重试上限形同虚设；"
+            + "SUPPRESSED 是「没投」，更不可能变成「投了」）")
+    @EnumSource(value = DeliveryStatus.class, names = {"DELIVERED", "FAILED", "SUPPRESSED"})
     void 终态不可再迁(DeliveryStatus terminal) {
         for (DeliveryStatus target : ALL) {
             assertThatThrownBy(() -> terminal.requireTransitionTo(target))
@@ -131,11 +132,29 @@ class DeliveryStatusTest {
     // ── isTerminal ──────────────────────────────────────────────
 
     @Test
-    @DisplayName("isTerminal：只有 DELIVERED / FAILED 是终态")
+    @DisplayName("isTerminal：DELIVERED / FAILED / SUPPRESSED 是终态")
     void 终态判定() {
         assertThat(DeliveryStatus.DELIVERED.isTerminal()).isTrue();
         assertThat(DeliveryStatus.FAILED.isTerminal()).isTrue();
+        assertThat(DeliveryStatus.SUPPRESSED.isTerminal())
+                .as("SUPPRESSED 是终态：这一行永远不会有第二次投递机会")
+                .isTrue();
         assertThat(DeliveryStatus.PENDING.isTerminal()).isFalse();
         assertThat(DeliveryStatus.SENDING.isTerminal()).isFalse();
+    }
+
+    // ── SUPPRESSED（O-50）────────────────────────────────────────
+
+    @ParameterizedTest
+    @DisplayName("⚠️ 任何状态都不得<u>迁入</u> SUPPRESSED（它只能由「新建」产生）")
+    @EnumSource(DeliveryStatus.class)
+    void 不得迁入suppressed(DeliveryStatus from) {
+        // 判据：SUPPRESSED 的含义是「**根本没打算投**」——那是创建时的决定，
+        // 不是投递过程中的一次状态变化。若允许 PENDING → SUPPRESSED，
+        // 就等于允许「排队之后被悄悄取消」，而这会与「重试」混在一起：
+        // 用户看到的是「没发」，但数据里看不出是偏好拦的还是一次取消。
+        assertThatThrownBy(() -> from.requireTransitionTo(DeliveryStatus.SUPPRESSED))
+                .as("%s → SUPPRESSED 必须被拒", from)
+                .isInstanceOf(NexoraException.class);
     }
 }

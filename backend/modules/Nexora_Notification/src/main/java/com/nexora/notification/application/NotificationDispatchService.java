@@ -55,6 +55,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NotificationDispatchService {
 
+    /**
+     * 被偏好拦掉的投递行，其 {@code suppressed_reason} 的取值（O-50）。
+     *
+     * <p>⚠️ 词表本身定义在领域层（{@link NotificationDelivery#SUPPRESS_REASON_PREFERENCE_OFF}）——
+     * 这里只是<strong>转发</strong>一个更好找的名字，避免调用方为了一个字符串 import 两个类。
+     */
+    public static final String SUPPRESS_REASON_PREFERENCE_OFF =
+            NotificationDelivery.SUPPRESS_REASON_PREFERENCE_OFF;
+
     private final NotificationTemplateRepository templateRepository;
     private final NotificationWorkflowRepository workflowRepository;
     private final NotificationProviderRepository providerRepository;
@@ -138,7 +147,12 @@ public class NotificationDispatchService {
                 preferenceRepository.listByUser(tenantId, request.recipientUserId());
         List<NotificationChannel> allowed =
                 ChannelPreferencePolicy.allowedChannels(preferences, candidates, code.preferenceCategory());
-        int suppressedCount = candidates.size() - allowed.size();
+        // ⚠️ O-50：被拦的渠道**也要留一行**（SUPPRESSED）。
+        //    只留「没被拦的」会让「用户说没收到」在数据里查不到原因 ——
+        //    而投递日志的全部用途就是回答这个。
+        List<NotificationChannel> suppressed =
+                candidates.stream().filter(channel -> !allowed.contains(channel)).toList();
+        int suppressedCount = suppressed.size();
 
         // ── ⑤ 每个渠道的 Provider（**必须在插入之前**校验完）──────────
         List<ProviderChoice> choices = new ArrayList<>(allowed.size());
@@ -153,8 +167,10 @@ public class NotificationDispatchService {
                         operator, now);
         notification = notificationRepository.insert(notification);
 
-        // ── ⑦ 落投递行（每个渠道一行，PENDING）────────────────────────
-        List<NotificationDelivery> created = new ArrayList<>(choices.size());
+        // ── ⑦ 落投递行（**每个候选渠道**一行）────────────────────────
+        //    ⚠️ 未拦的 → PENDING（等定时任务）；
+        //    ⚠️ 被拦的 → SUPPRESSED（**从不尝试**，见 DeliveryStatus 的三候选对比）
+        List<NotificationDelivery> created = new ArrayList<>(candidates.size());
         for (ProviderChoice choice : choices) {
             created.add(
                     deliveryRepository.insert(
@@ -166,14 +182,25 @@ public class NotificationDispatchService {
                                     NotificationDelivery.DEFAULT_MAX_ATTEMPTS,
                                     now)));
         }
+        for (NotificationChannel channel : suppressed) {
+            created.add(
+                    deliveryRepository.insert(
+                            NotificationDelivery.suppressed(
+                                    tenantId,
+                                    notification.id(),
+                                    channel,
+                                    SUPPRESS_REASON_PREFERENCE_OFF,
+                                    now)));
+        }
 
         // ── ⑧ 重算状态与 suppressedCount ──────────────────────────────
         // ⚠️ **必须在这里调**，否则 `suppressedCount` 永远写不进去 ——
         //    而「部分被拦」正是那个字段要回答的场景（02 §3.4：
         //    「你关掉了邮件，所以只发了站内信」）。
-        // ⚠️ 此时投递行都还是 PENDING，因此目标状态仍是 PENDING —— **不会推动状态**。
-        // ⚠️ 全部渠道被拦掉时投递行为空 → 目标 DELIVERED（PENDING → DELIVERED
-        //    是 §3.1/§3.4 唯一合法的「无投递行」路径）。
+        // ⚠️ 此时投递行都还是 PENDING（或 SUPPRESSED），因此目标状态仍是 PENDING —— **不会推动状态**。
+        // ⚠️ 全部渠道被拦掉时**只有 SUPPRESSED 行**，而它们不参与状态判定 →
+        //    目标仍是 DELIVERED（「本模块处理完毕」）。⚠️ 若不剔除它们，
+        //    `delivered == 0` 会让通知变成 FAILED —— 用户什么也没做错却看到「投递失败」。
         boolean terminal = notification.recomputeStatus(created, suppressedCount);
         // ⚠️ 只在**真的变了**的时候才 UPDATE：状态到终态、或有被拦的渠道。
         //    否则这次写入没有任何语义变化（updated_at 不该被无意义地刷新）。

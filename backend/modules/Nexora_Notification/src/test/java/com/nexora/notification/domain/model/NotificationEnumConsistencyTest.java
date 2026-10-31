@@ -60,9 +60,11 @@ class NotificationEnumConsistencyTest {
     private static final String V2001 =
             "db/migration/notification/V2001__fix_workflow_channels_not_empty.sql";
     private static final String V2002 = "db/migration/notification/V2002__workflow_recipients.sql";
+    private static final String V2004 =
+            "db/migration/notification/V2004__notification_delivery_suppressed.sql";
 
     /** 按版本升序——顺序即语义，后出现的定义覆盖先出现的。 */
-    private static final List<String> MIGRATIONS = List.of(V2000, V2001, V2002);
+    private static final List<String> MIGRATIONS = List.of(V2000, V2001, V2002, V2004);
 
     private static final Pattern IN_LIST = Pattern.compile("IN\\s*\\(([^)]*)\\)");
     private static final Pattern QUOTED = Pattern.compile("'([^']*)'");
@@ -147,12 +149,16 @@ class NotificationEnumConsistencyTest {
     }
 
     @Test
-    @DisplayName("DeliveryStatus 的取值集合 == ck_notification_delivery_status；isTerminal 恰是后两个")
+    @DisplayName("DeliveryStatus 的取值集合 == ck_notification_delivery_status；isTerminal 恰是后三个")
     void 投递状态与库层一致() {
         assertThat(names(DeliveryStatus.values()))
                 .isEqualTo(inList("ck_notification_delivery_status"));
+        // ⚠️ O-50 之后是**五个**值，且 `ck_notification_delivery_status` 被定义了两次
+        //    （V2000 建四值、V2004 DROP 后重建五值）—— 守卫取**最后一次**才拿到真的那一版。
+        //    只改 Java 不改迁移 ⇒ 插 SUPPRESSED 行会被库层直接拒绝，而单测全绿。
         assertThat(inList("ck_notification_delivery_status"))
-                .containsExactlyInAnyOrder("PENDING", "SENDING", "DELIVERED", "FAILED");
+                .containsExactlyInAnyOrder(
+                        "PENDING", "SENDING", "DELIVERED", "FAILED", "SUPPRESSED");
 
         Set<String> terminal = new LinkedHashSet<>();
         for (DeliveryStatus status : DeliveryStatus.values()) {
@@ -160,7 +166,7 @@ class NotificationEnumConsistencyTest {
                 terminal.add(status.name());
             }
         }
-        assertThat(terminal).containsExactlyInAnyOrder("DELIVERED", "FAILED");
+        assertThat(terminal).containsExactlyInAnyOrder("DELIVERED", "FAILED", "SUPPRESSED");
     }
 
     // ──────────────────────────────────────────────── ★★ 双条件
@@ -264,9 +270,80 @@ class NotificationEnumConsistencyTest {
                         () ->
                                 NotificationDelivery.restore(
                                         1L, 1L, 1L, NotificationChannel.EMAIL, "smtp",
-                                        DeliveryStatus.PENDING, 4, 3, null, null, NOW, NOW))
+                                        DeliveryStatus.PENDING, 4, 3, null, null, null, NOW, NOW))
                 .as("已尝试次数超过上限的行说明有人绕过领域层写了库")
                 .isInstanceOf(NexoraException.class);
+    }
+
+    // ──────────────────────────────────────────────── ★★ O-50 SUPPRESSED
+
+    @Test
+    @DisplayName("★★ O-50：SUPPRESSED ⟹ 从未尝试 + 原因与状态<u>同进同退</u>（布尔等值，两个方向都拦）")
+    void 被拦投递行的形状与库层一致() {
+        // ① 状态取值必须**重定义**过：只改 Java 不改迁移 ⇒ 插 SUPPRESSED 行被库层拒绝
+        assertThat(blocks("ck_notification_delivery_status"))
+                .as("V2000 建四值、V2004 DROP 后重建五值——两次带 CHECK 的定义")
+                .hasSize(2);
+
+        // ② 「从未尝试」：SUPPRESSED ⟹ attempt_count = 0
+        List<ShapeRule> rules = shapeRules("ck_notification_delivery_suppressed_shape");
+        assertThat(rules).hasSize(1);
+        assertThat(rules.get(0).negated())
+                .as("必须是 `status <> 'SUPPRESSED' OR …` 形态")
+                .isTrue();
+        assertThat(rules.get(0).status()).isEqualTo("SUPPRESSED");
+        assertThat(rules.get(0).column()).isEqualTo("attempt_count");
+        assertThat(rules.get(0).condition()).isEqualTo("attempt_count = 0");
+        for (int attemptCount : new int[] {0, 1, 3}) {
+            assertThat(acceptsByRules(rules, DeliveryStatus.SUPPRESSED, attemptCount, 3, false))
+                    .as("SUPPRESSED 且 attempt_count=%s", attemptCount)
+                    .isEqualTo(attemptCount == 0);
+        }
+        // ⚠️ 成对：别的状态**不受**这条约束（否则 PENDING 一建就被拒）
+        for (DeliveryStatus status : DeliveryStatus.values()) {
+            if (status == DeliveryStatus.SUPPRESSED) {
+                continue;
+            }
+            assertThat(acceptsByRules(rules, status, 3, 3, status == DeliveryStatus.DELIVERED))
+                    .as("%s 不该被 suppressed_shape 影响", status)
+                    .isTrue();
+        }
+
+        // ③ 「为什么没发」必须查得到，且**不能**用没有原因的 SUPPRESSED 蒙过去 ——
+        //    布尔等值 `(A) = (B)` 是唯一两个方向都拦的写法；
+        //    写成 `status <> 'SUPPRESSED' OR suppressed_reason IS NOT NULL` 只拦一半。
+        String reasonBlock = latestBlock("ck_notification_delivery_suppressed_reason");
+        assertThat(reasonBlock)
+                .as("必须是布尔等值，不能是单侧 OR")
+                .contains("(status = 'SUPPRESSED') = (suppressed_reason IS NOT NULL)");
+        assertThat(reasonBlock)
+                .as("单侧 OR 只拦「有 SUPPRESSED 却没原因」，漏掉「有原因却没标 SUPPRESSED」")
+                .doesNotContain("status <> 'SUPPRESSED' OR");
+
+        // ④ 领域层：新建就是终态、无尝试、无时刻，且原因必填
+        NotificationDelivery suppressed =
+                NotificationDelivery.suppressed(
+                        1L, 1L, NotificationChannel.EMAIL, "PREFERENCE_OFF", NOW);
+        assertThat(suppressed.status()).isEqualTo(DeliveryStatus.SUPPRESSED);
+        assertThat(suppressed.suppressed()).isTrue();
+        assertThat(suppressed.attemptCount()).isZero();
+        assertThat(suppressed.deliveredAt()).isNull();
+        assertThat(suppressed.suppressedReason()).isEqualTo("PREFERENCE_OFF");
+        assertThatThrownBy(
+                        () ->
+                                NotificationDelivery.suppressed(
+                                        1L, 1L, NotificationChannel.EMAIL, "  ", NOW))
+                .as("没有原因的 SUPPRESSED 行等于「查不到为什么没发」")
+                .isInstanceOf(NexoraException.class);
+        // ⚠️ 成对：非 SUPPRESSED 行**不得**带原因（restore 归一成 null，与库层同向）
+        assertThat(
+                        NotificationDelivery.restore(
+                                        1L, 1L, 1L, NotificationChannel.EMAIL, "smtp",
+                                        DeliveryStatus.PENDING, 0, 3, null, "PREFERENCE_OFF",
+                                        null, NOW, NOW)
+                                .suppressedReason())
+                .as("非 SUPPRESSED 行带原因是数据写坏了 —— 领域层归一成 null，与布尔等值约束同向")
+                .isNull();
     }
 
     // ──────────────────────────────────────────────── ★★ V2001
@@ -772,13 +849,22 @@ class NotificationEnumConsistencyTest {
      * @return 规则清单
      */
     private static List<ShapeRule> shapeRules() {
+        return shapeRules(
+                "ck_notification_delivery_delivered_shape",
+                "ck_notification_delivery_sending_shape",
+                "ck_notification_delivery_failed_shape",
+                "ck_notification_delivery_not_delivered_shape");
+    }
+
+    /**
+     * 把指定约束的「{@code status <比较符> 'X' OR <条件>}」形态解析成规则。
+     *
+     * @param constraints 约束名（各取最后一次定义）
+     * @return 规则清单
+     */
+    private static List<ShapeRule> shapeRules(String... constraints) {
         List<ShapeRule> rules = new ArrayList<>();
-        for (String constraint :
-                List.of(
-                        "ck_notification_delivery_delivered_shape",
-                        "ck_notification_delivery_sending_shape",
-                        "ck_notification_delivery_failed_shape",
-                        "ck_notification_delivery_not_delivered_shape")) {
+        for (String constraint : constraints) {
             String block = latestBlock(constraint);
             Matcher matcher = SHAPE_RULE.matcher(block);
             assertThat(matcher.find())
@@ -854,6 +940,8 @@ class NotificationEnumConsistencyTest {
                 case "delivered_at IS NULL" -> !hasDeliveredAt;
                 case "attempt_count >= 1" -> attemptCount >= 1;
                 case "attempt_count >= max_attempts" -> attemptCount >= maxAttempts;
+                // O-50：`SUPPRESSED` 是「**从未尝试**」，不是「投了但失败了」
+                case "attempt_count = 0" -> attemptCount == 0;
                 // ⚠️ 出现未登记的条件形态时**大声失败**，而不是默认放行
                 default -> throw new AssertionError("未登记的形状条件：" + condition);
             };

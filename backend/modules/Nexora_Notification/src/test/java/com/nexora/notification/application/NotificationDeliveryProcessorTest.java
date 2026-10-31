@@ -286,28 +286,28 @@ class NotificationDeliveryProcessorTest {
         return NotificationDelivery.restore(
                 DELIVERY_ID, TENANT, NOTIFICATION_ID, NotificationChannel.EMAIL, "smtp-1",
                 DeliveryStatus.PENDING, attemptCount, NotificationDelivery.DEFAULT_MAX_ATTEMPTS,
-                null, null, AT, AT);
+                null, null, null, AT, AT);
     }
 
     private static NotificationDelivery sending(int attemptCount) {
         return NotificationDelivery.restore(
                 DELIVERY_ID, TENANT, NOTIFICATION_ID, NotificationChannel.EMAIL, "smtp-1",
                 DeliveryStatus.SENDING, attemptCount, NotificationDelivery.DEFAULT_MAX_ATTEMPTS,
-                null, null, AT, AT);
+                null, null, null, AT, AT);
     }
 
     private static NotificationDelivery delivered(int attemptCount) {
         return NotificationDelivery.restore(
                 DELIVERY_ID, TENANT, NOTIFICATION_ID, NotificationChannel.EMAIL, "smtp-1",
                 DeliveryStatus.DELIVERED, attemptCount, NotificationDelivery.DEFAULT_MAX_ATTEMPTS,
-                DeliveryOutcome.none(), AT, AT, AT);
+                DeliveryOutcome.none(), null, AT, AT, AT);
     }
 
     private static NotificationDelivery failed(int attemptCount) {
         return NotificationDelivery.restore(
                 DELIVERY_ID, TENANT, NOTIFICATION_ID, NotificationChannel.EMAIL, "smtp-1",
                 DeliveryStatus.FAILED, attemptCount, NotificationDelivery.DEFAULT_MAX_ATTEMPTS,
-                DeliveryOutcome.of("500", "boom"), null, AT, AT);
+                DeliveryOutcome.of("500", "boom"), null, null, AT, AT);
     }
 
     private static Notification notification(NotificationStatus status) {

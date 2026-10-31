@@ -215,7 +215,7 @@ class NotificationDispatchJobTest {
         return NotificationDelivery.restore(
                 id, TENANT, NOTIFICATION_ID, NotificationChannel.EMAIL, "smtp-1",
                 DeliveryStatus.PENDING, 0, NotificationDelivery.DEFAULT_MAX_ATTEMPTS,
-                null, null, AT, AT);
+                null, null, null, AT, AT);
     }
 
     private static NotificationDelivery sending() {
@@ -226,7 +226,7 @@ class NotificationDispatchJobTest {
         return NotificationDelivery.restore(
                 id, TENANT, NOTIFICATION_ID, NotificationChannel.EMAIL, "smtp-1",
                 DeliveryStatus.SENDING, 1, NotificationDelivery.DEFAULT_MAX_ATTEMPTS,
-                null, null, AT, AT);
+                null, null, null, AT, AT);
     }
 
 }
