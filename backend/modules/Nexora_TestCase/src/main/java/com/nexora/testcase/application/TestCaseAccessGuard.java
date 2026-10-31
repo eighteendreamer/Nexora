@@ -2,6 +2,7 @@ package com.nexora.testcase.application;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.tenant.TenantContext;
 import com.nexora.organization.api.EmployeeSnapshot;
@@ -200,6 +201,9 @@ public class TestCaseAccessGuard {
      *
      * <p>只汇总四个依赖的「模块不可用」记录；「可见项目被截断」是
      * <strong>条件性</strong>降级，由读用例在解析出 {@code truncated} 之后追加。
+     *
+     * <p>⚠️ 追加点是 {@link #listVisibleProjects()}（跨项目池视图）。
+     * 2026-10-31 之前这里只有这句注释、没有任何调用方 —— 见该方法的说明。
      *
      * @return 降级记录
      */
@@ -479,7 +483,52 @@ public class TestCaseAccessGuard {
      * @return 可见项目标识；不受限时为空集合
      */
     public List<Long> visibleProjectIds() {
+        return projectIdsOf(visibleProjects());
+    }
+
+    /**
+     * <strong>跨项目池视图</strong>用的可见项目集合：与 {@link #visibleProjectIds()} 相同，
+     * 额外在「可见项目被截断」时记一条降级。
+     *
+     * <h2>⚠️ 为什么单独开一个入口</h2>
+     *
+     * <p>「可见项目被截断」只改变<strong>跨项目列表</strong>的语义：列表只覆盖
+     * M06 给出的<strong>那一部分</strong>项目。项目内列表（{@code listByProject}）由 URL
+     * 指定项目、已经过 {@code requireProjectReadable}，不存在「被收窄」这回事 ——
+     * 在那里挂这条降级就是一句假话。
+     *
+     * <h2>⚠️ 2026-10-31 之前这里是断的</h2>
+     *
+     * <p>{@code ProjectFacadeAdapter#truncatedDegradation()} 早已存在但<strong>零调用方</strong>；
+     * 本类 {@link #degradations()} 的注释写着「由读用例在解析出 {@code truncated} 之后追加」，
+     * 而没有任何读用例追加。后果：用户可见项目超过上限时，池视图<strong>静默</strong>只返回
+     * 其中一部分项目的用例 —— 与「系统里只有这些用例」不可区分。
+     *
+     * <p>⚠️ 与 M08 的差别：M08 在截断时把可见性收窄成「与我相关的任务」
+     * （{@code TaskVisibility.truncatedToSelf}），而<strong>本模块没有这个动作</strong>
+     * （用例没有「分配给我」的概念）。因此本模块的 {@code hint} 也不该说
+     * 「已按「与我相关」过滤」—— 那句话是照 M08 抄的，已一并改正。
+     *
+     * @return 可见项目集合（{@code truncated = true} 时已记录降级）
+     */
+    public VisibleProjects listVisibleProjects() {
         VisibleProjects visible = visibleProjects();
+        if (visible.truncated()) {
+            DegradationCollector.record(projectAdapter.truncatedDegradation());
+        }
+        return visible;
+    }
+
+    /**
+     * 把可见项目集合翻译成查询用的项目标识集合。
+     *
+     * <p><strong>不受限时返回空集合</strong>，由调用方把 {@code unrestricted = true}
+     * 一并传给查询对象。
+     *
+     * @param visible 可见项目集合
+     * @return 可见项目标识；不受限时为空集合
+     */
+    public List<Long> projectIdsOf(VisibleProjects visible) {
         return visible.unrestricted() ? List.of() : visible.projectIds();
     }
 

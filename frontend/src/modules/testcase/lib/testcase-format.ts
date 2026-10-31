@@ -241,6 +241,12 @@ export function describeDegradations(
  */
 function sentenceOf(item: Degradation): string | null {
   switch (item.impact) {
+    case DEGRADATION_IMPACTS.VISIBLE_SCOPE_TRUNCATED:
+      // ⚠️ 这句必须**如实描述本模块做过什么**：M09 只是拿 M06 给的**部分**项目集合
+      //    做 `IN` 过滤，**没有**「只显示与我相关的用例」这一步（用例没有「分配给我」）。
+      //    后端 `hint` 里那句「已按「与我相关」过滤」是照 M08 抄的，与本模块行为不符 ——
+      //    这里刻意不复述它，改用「只覆盖其中一部分项目 + 怎么拿到完整结果」。
+      return "你可见的项目过多，本次列表只覆盖其中一部分项目。请用「项目」筛选器缩小范围后查看完整结果。";
     case DEGRADATION_IMPACTS.EMPLOYEE_READ_FAILED:
       return "人员姓名暂时无法显示，当前显示的是用户标识。";
     case DEGRADATION_IMPACTS.LINK_METADATA_UNRESOLVED:

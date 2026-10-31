@@ -302,6 +302,19 @@ export const DEGRADATION_DEPENDENCIES = {
  * 按旧名字写 `switch` 会让提示条永远走兜底分支（而且不会报错）。
  */
 export const DEGRADATION_IMPACTS = {
+  /**
+   * 可见项目过多：本次列表**只覆盖其中一部分项目**（M06 的 `truncated`）。
+   *
+   * ⚠️ 2026-10-31 补：此前这里**没有这个常量**，而 `Nexora_TestCase` 的
+   * `ProjectFacadeAdapter` 早就在 `IMPACT_TRUNCATED = "VISIBLE_SCOPE_TRUNCATED"`
+   * 定义了它（`truncatedDegradation()`）。于是即使后端把这条降级发出来，
+   * 前端也只会走 `sentenceOf` 的 `default` 分支 —— 直接显示后端 `hint`，
+   * 而那句 `hint` 说的是「已按「与我相关」过滤」，**本模块并没有这个过滤**
+   * （用例没有「分配给我」的概念）。文案与实际行为不符，比没有文案更糟。
+   *
+   * 守卫：`src/guard/degradation-impact-parity.test.ts` 双向比对两侧清单。
+   */
+  VISIBLE_SCOPE_TRUNCATED: "VISIBLE_SCOPE_TRUNCATED",
   /** M02 读员工失败：创建人 / 负责人姓名退回原始标识。 */
   EMPLOYEE_READ_FAILED: "EMPLOYEE_READ_FAILED",
   /** M06 读标签失败：`labelId` 无法解析成名称。 */

@@ -2,6 +2,7 @@ package com.nexora.testcase.application;
 
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.core.common.response.Degradation;
+import com.nexora.project.api.VisibleProjects;
 import com.nexora.testcase.application.query.TestCaseSummaryView;
 import com.nexora.testcase.domain.model.TestCase;
 import com.nexora.testcase.domain.model.TestCaseStatus;
@@ -151,6 +152,10 @@ public class TestCaseQueryService {
             String keyword, int page, int pageSize) {
         long tenantId = guard.tenantId();
         TestCasePaging.requirePage(page, pageSize, guard.pageSizeMax());
+        // ⚠️ 一次 M06 调用同时拿到 unrestricted / projectIds / truncated：
+        //    用 listVisibleProjects() 而不是 governor() + visibleProjectIds() 两次调用，
+        //    并在截断时记一条降级（否则池视图会静默只覆盖一部分项目）
+        VisibleProjects visible = guard.listVisibleProjects();
         TestCaseRepository.TestCaseQuery query = new TestCaseRepository.TestCaseQuery(
                 tenantId,
                 null,
@@ -159,8 +164,8 @@ public class TestCaseQueryService {
                 false,
                 status,
                 keyword,
-                guard.governor(),
-                guard.visibleProjectIds(),
+                visible.unrestricted(),
+                guard.projectIdsOf(visible),
                 page,
                 pageSize);
         return toView(testCaseRepository.list(query));

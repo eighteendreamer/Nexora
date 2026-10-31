@@ -90,4 +90,29 @@ describe("TestCasePoolPage 的降级提示", () => {
     expect(alert.textContent).toContain("部分信息暂时不可用");
     expect(alert.textContent).toContain("优先级");
   });
+
+  /**
+   * 「可见项目过多」的接线（2026-10-31 补）。
+   *
+   * 后端在 M06 返回 `truncated = true` 时发一条 `VISIBLE_SCOPE_TRUNCATED`；
+   * 这条链路此前**两端都断**：后端 `truncatedDegradation()` 零调用方、
+   * 前端连常量都没有。所以这里断言的是**用户能不能看出列表被收窄了** ——
+   * 页面必须说「只覆盖其中一部分项目」并指出下一步，而不是让空/短列表
+   * 长得像「系统里就这些用例」。
+   */
+  it("可见项目被截断时，中性提示必须说清「只覆盖一部分」并给出筛选引导", () => {
+    mocks.usePoolTestCases.mockReturnValue(
+      queryResult(
+        pageEnvelope([{ dependency: "project", impact: "VISIBLE_SCOPE_TRUNCATED", hint: null }]),
+      ),
+    );
+
+    renderPage();
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("只覆盖其中一部分项目");
+    expect(alert.textContent).toContain("「项目」筛选器");
+    // 不得复述后端 hint 里那句与本模块行为不符的「与我相关」
+    expect(alert.textContent).not.toContain("与我相关");
+  });
 });

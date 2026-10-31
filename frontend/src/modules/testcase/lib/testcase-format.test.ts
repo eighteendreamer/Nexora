@@ -161,6 +161,7 @@ describe("describeDegradations", () => {
       ["task", "TASK_READ_FAILED", "任务"],
       ["system", "PRIORITY_LABEL_READ_FAILED", "优先级"],
       ["project", "VISIBLE_SCOPE_UNAVAILABLE", "可见"],
+      ["project", "VISIBLE_SCOPE_TRUNCATED", "可见的项目过多"],
     ];
 
     const texts = cases.map(([dependency, impact, keyword]) => {
@@ -195,6 +196,32 @@ describe("describeDegradations", () => {
 
   it("项目角色降级刻意不提示（§6.3 第 2 条：allowedActions 已由后端算出）", () => {
     expect(describeDegradations([degradation("project", "PROJECT_ROLE_READ_FAILED")])).toBeNull();
+  });
+
+  /**
+   * 「可见项目被截断」的文案必须**如实**描述本模块的行为。
+   *
+   * 后端 `hint` 写的是「已按「与我相关」过滤」—— 那是 M08 任务池的做法
+   * （`TaskVisibility.truncatedToSelf`），M09 **没有**这一步：它只是拿 M06 给的
+   * **部分**项目集合做 `IN` 过滤。照抄那句 `hint` 会让用户以为「看不到的用例
+   * 都是别人的」，从而**漏测**。
+   */
+  it("可见项目被截断：说清「只覆盖一部分项目」并给出下一步，不复述「与我相关」", () => {
+    const text = describeDegradations([
+      degradation(
+        "project",
+        "VISIBLE_SCOPE_TRUNCATED",
+        "可见项目过多，已按「与我相关」过滤，列表可能不完整。",
+      ),
+    ]);
+
+    expect(text).not.toBeNull();
+    // ① 说清发生了什么
+    expect(text).toContain("只覆盖其中一部分项目");
+    // ② 给出下一步（否则用户只能刷新）
+    expect(text).toContain("「项目」筛选器");
+    // ③ 不得复述后端那句与事实不符的「与我相关」
+    expect(text).not.toContain("与我相关");
   });
 
   it("角色降级与其他降级同时出现时，只提示后者", () => {

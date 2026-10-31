@@ -151,13 +151,21 @@ public class ProjectFacadeAdapter {
      * M06 是<strong>可用</strong>的，只是返回的集合不完整。两者混在一起会让
      * 前端无法区分「模块挂了」与「范围被收窄」。
      *
+     * <p>⚠️ <strong>`hint` 2026-10-31 改正</strong>：原文写「已按「与我相关」过滤」——
+     * 那是照 M08 抄的（M08 在截断时确实把可见性收窄成
+     * {@code TaskVisibility.truncatedToSelf}）。<strong>本模块没有这个动作</strong>：
+     * 用例没有「分配给我」的概念，截断时只是拿 M06 给的<strong>部分</strong>项目集合
+     * 做 {@code IN} 过滤。照抄会让用户以为「看不到的用例都是别人的」，从而漏测。
+     *
+     * <p>调用点：{@code TestCaseAccessGuard#listVisibleProjects()}（池视图）。
+     *
      * @return 降级记录（单条）
      */
     public Degradation truncatedDegradation() {
         return Degradation.of(
                 DEPENDENCY,
                 IMPACT_TRUNCATED,
-                "可见项目过多，已按「与我相关」过滤，列表可能不完整。请按项目筛选查看完整用例。");
+                "可见项目过多，本次结果只覆盖其中一部分项目，列表可能不完整。请按项目筛选后查看完整用例。");
     }
 
     /**
