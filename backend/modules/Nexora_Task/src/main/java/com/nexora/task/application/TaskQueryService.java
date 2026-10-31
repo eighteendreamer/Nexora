@@ -134,7 +134,9 @@ public class TaskQueryService {
             // 把它登记为一条降级路径
             return new PageSlice<>(List.of(), 0L, pageNumber, pageSize);
         }
-        return page(tenantId, query, guard.visibility());
+        // ⚠️ 用 listVisibility() 而不是 visibility()：可见项目被截断时它会记一条降级
+        //    （`truncatedDegradation()` 在 2026-10-31 之前零调用方，前端提示条永远不出现）
+        return page(tenantId, query, guard.listVisibility());
     }
 
     /**

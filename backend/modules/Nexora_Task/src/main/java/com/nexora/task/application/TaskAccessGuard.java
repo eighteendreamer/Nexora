@@ -2,6 +2,7 @@ package com.nexora.task.application;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.Degradation;
+import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.tenant.TenantContext;
 import com.nexora.project.api.VisibleProjects;
@@ -208,11 +209,49 @@ public class TaskAccessGuard {
     }
 
     /**
+     * <strong>跨项目列表</strong>用的可见性：与 {@link #visibility()} 相同，额外在
+     * 「可见项目被截断」时记一条降级。
+     *
+     * <h2>⚠️ 为什么单独开一个入口，而不是直接在 {@link #visibility()} 里记</h2>
+     *
+     * <p>「可见项目被截断」只在<strong>跨项目列表</strong>里改变结果的语义：
+     * 列表被收窄成「与我相关的任务」，用户看到的条数变少。而<strong>详情</strong>走的是
+     * 同一条 {@link #visibility()}（{@code findByIdVisible}），详情页并没有「列表被收窄」
+     * 这回事 —— 在那里挂一条「本次列表只覆盖一部分项目」就是一句<strong>假话</strong>。
+     *
+     * <p>契约 {@code 04-api-contract.md} §1.7 把「截断」列为<strong>条件性</strong>降级，
+     * 由读用例在解析出 {@code truncated} 之后追加；本方法是那个「读用例」的入口。
+     *
+     * <h2>⚠️ 2026-10-31 之前这里是断的</h2>
+     *
+     * <p>{@code ProjectFacadeAdapter#truncatedDegradation()} 早已存在，但
+     * <strong>零调用方</strong>：本类的 {@link #degradations()} 注释写着「由读用例追加」，
+     * 而没有任何读用例追加；{@code TaskQueryService#list} 的 Javadoc 甚至逐字写着
+     * 「可见项目被截断时<strong>额外</strong>追加一条降级记录」，实现里却没有。
+     * 于是前端那条「你可见的项目过多…」的提示<strong>永远不出现</strong>，
+     * 而列表确实被收窄了 —— 用户看到的短列表与「系统里只有这些任务」不可区分。
+     *
+     * @return 可见性条件（{@code truncated = true} 时已记录降级）
+     */
+    public TaskVisibility listVisibility() {
+        TaskVisibility visibility = visibility();
+        if (visibility.truncated()) {
+            // 用请求级收集器而不是改返回值：控制器拿到的仍是 PageSlice，
+            // 降级由 degradations() → 适配器 merge 时一并取出（与运行期读失败同一条通道）
+            DegradationCollector.record(projectAdapter.truncatedDegradation());
+        }
+        return visibility;
+    }
+
+    /**
      * 本次读响应的降级记录（无降级时为空列表）。
      *
      * <p>只汇总四个依赖的「模块不可用」记录；「可见项目被截断」「标签 / 迭代不可解析」
      * 是<strong>条件性</strong>降级，由读用例在解析出 {@link TaskVisibility#truncated()}
      * 之后追加。
+     *
+     * <p>⚠️ 「可见项目被截断」的追加点是 {@link #listVisibility()}（跨项目任务池）。
+     * 2026-10-31 之前这里只有这句注释、没有任何调用方 —— 见该方法的说明。
      *
      * @return 降级记录
      */
