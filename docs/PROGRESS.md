@@ -12,6 +12,9 @@
 
 > **待项目方拍板的事项：一页版 [`DECISIONS-NEEDED.md`](DECISIONS-NEEDED.md)**；
 > 完整背景见 [`OPEN-DECISIONS.md`](OPEN-DECISIONS.md)。
+> 📌 **2026-10-31 新增**：**可照着拍的逐条建议单 [`DECISION-RECOMMENDATIONS.md`](DECISION-RECOMMENDATIONS.md)**
+> —— 12 条待决（O-5 / O-7 / O-47 / O-49 / O-50 / O-58~O-62 / O-66 / O-67 + e2e 归属），
+> 每条给「推荐方案 + 理由 + 代价 + 拍板后做什么」，并按风险分成三批。
 
 
 
