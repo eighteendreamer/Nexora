@@ -120,6 +120,73 @@
 
 `.workbuddy-ai/e2e/m22_probe.sql` —— 5 条闸门正反各验 + 断言 `mismatches = 0` / `total = 24`。
 
+### 7.1 已落地：枚举 / 值对象与库层 `CHECK` 的一致性守卫（19 项）
+
+> `AiEnumConsistencyTest`（`domain/model` 包内）。本模块 **18 条唯一命名 `CHECK`** 逐条被引用
+> （`grep` 反向核过）。首跑即绿 —— 守卫类测试的红只能由**变异**证明（见下表 30 条）。
+
+| # | 用例 | 覆盖的库层约束 / 交叉断言 |
+|---|---|---|
+| 1 | 编码正则逐字同源，**最小长度 2** | `ck_ai_provider_code`（`{1,31}` 是闭区间：`a` 被拒） |
+| 2 | 类型是单值域 | `ck_ai_provider_kind`（枚举也只有 1 个常量） |
+| 3 | 基地址：`http(s)` + 不以 `/` 结尾 + 500 | `ck_ai_provider_base_url`（两侧边界） |
+| 4 | 超时 1–120 / 输出上限 1–32768 | `ck_ai_provider_timeout` + `ck_ai_provider_max_tokens` + **列默认值落在区间内** |
+| 5 | 平台级：`tenant_id` 恒 0 | `ck_ai_provider_platform` |
+| 6 | 密钥：空白归一成 `NULL`、`toString` 不泄明文 | `encrypted_api_key` 可空 + `ApiKey` |
+| 7 | 调用目的三态 | `ck_ai_invocation_purpose` |
+| 8 | **调用状态只有两态，没有 `PENDING`** | `ck_ai_invocation_status`（append-only 的直接后果） |
+| 9 | token 与延迟非负 | `ck_ai_invocation_tokens` + `ck_ai_invocation_latency` |
+| 10 | 摘要 64 位小写 hex | `ck_ai_invocation_digest`（探针等价 + `PromptDigest.of` 产物） |
+| 11 | **错误码与状态是双条件** | `ck_ai_invocation_error`（四象限 × `isConsistent()`） |
+| 12 | **`findings` 必须是非空数组** | `ck_ai_analysis_findings`（`jsonb_array_length` 而非 `array_length`） |
+| 13 | 主题 / 结论非空白，主题列宽 200 | `ck_ai_analysis_subject` + `ck_ai_analysis_summary` |
+| 14 | `FindingKind` 无库层约束（在 JSONB 里） | 如实登记，不编假守卫 |
+| 15 | 提案四态 + 迁移闭包（3 条出边） | `ck_ai_proposal_status` + `allowedTargets()` |
+| 16 | **执行行数与状态是双条件** | `ck_ai_proposal_rows`（四态产出行全部放行） |
+| 17 | 校验不通过必须有原因（单向，刻意） | `ck_ai_proposal_validation` + `requireExecutable()` |
+| 18 | 提案上限：自然语言 2000 / SQL 20000 | `varchar(2000)` + 两个常量 |
+| 19 | 结构：跨模块软引用 / 两张表 append-only / 编码全局唯一 / 无占位符 | `provider_id`/`connection_id` 无外键；无 `ai_conversation`/`ai_message`；`uk_ai_provider_code UNIQUE (code)` 不带 `tenant_id` |
+
+#### ⚠️ 两条「必须按这个姿势测」的判据
+
+1. **双条件必须写成布尔等值 `(A) = (B)`，不是单向 `OR`。**
+   `ck_ai_invocation_error` 若是 `status <> 'FAILED' OR error_code IS NOT NULL`，只挡住
+   「失败没原因」这一半，**「成功却带错误码」照样落库** —— 界面同时显示「成功」和一条失败原因。
+   用例 11 断言块里是 `=` 形态且不含 ` OR `，并用 `isConsistent()` 在四象限上逐格比对真值
+   （这个判据目前只有本测试在用，它是库层约束的领域侧镜像，改任一侧都必须红）。
+2. **空数组判据要选对函数。** `array_length(arr, 1)` 对空数组返回 `NULL`，而 `CHECK` 只在
+   `FALSE` 时判违反 ⇒ 空数组**静默通过**（M20 的真实事故）；`jsonb_array_length` 返回 **0**，
+   配 `> 0` 才生效。用例 12 用 `doesNotContainPattern("(?<!jsonb_)array_length\\(")` 防止
+   有人「顺手统一写法」把闸门改回失效版本。
+
+#### 一处「库层管不了」，如实登记
+
+| 位置 | 现状 | 方向 |
+|---|---|---|
+| `FindingKind`（JSONB 数组元素的种类） | 库层只能校验「是数组且非空」，管不了元素种类 | 只有领域层能拦；不编假守卫，只钉住「迁移里确实没有种类约束」这个现状 |
+
+#### 变异表（**30 次 30 红**，首轮即全红）
+
+| # | 变异 | 结果 |
+|---|---|---|
+| 1–6 | Provider：编码 `{1,31}`→`{0,31}` / 类型多一值 / 基地址放过尾斜杠 / 超时 120→60 / 输出上限 32768→16384 / 平台闸门 `= 0`→`>= 0` | 各 1 红 |
+| 7–11 | 调用：目的少一值 / 状态多 `PENDING` / token 只校验 prompt / 延迟允许负 / 摘要允许 63 位 | 各 1 红 |
+| 12 | **错误码双条件退化成单向 `OR`** | 1 红 |
+| 13–15 | 分析：findings `> 0`→`>= 0` / 主题允许空白 / 结论允许空白 | 各 1 红 |
+| 16–18 | 提案：状态少 `REJECTED` / **行数双条件退化成单向 `OR`** / 校验原因单向改双向 | 各 1 红 |
+| 19–23 | 领域层：`ProviderCode` 正则 / `BaseUrl` 尾斜杠 / 超时常量 / 输出上限常量 / 密钥归一 | 各 1 红 |
+| 24–30 | `isConsistent()` 恒真 / 失败调用允许空白错误码 / 允许空 `findings` / 允许负行数 / token 只校验 prompt / `PromptDigest` 允许 63 位 / 不通过校验可不写原因 | 各 1 红 |
+
+迁移的 18 次变异全部**字节级还原**，`git diff --stat -- src/main` 为空。
+
+#### 本轮踩到的两个坑（都是探针错，不是实现错）
+
+1. **`restore(...)` 不校验** —— 边界探针若用 `AiProvider.restore(...)` / `AiInvocation.restore(...)`
+   构造，永远不会抛异常，断言「必须拒」直接失败。**读路径的工厂绕过校验，探针必须走 `create` /
+   `succeeded` / `failed`。**
+2. **`jsonb_array_length` 里含 `array_length` 子串** —— `doesNotContain("array_length(findings")`
+   对正确的实现也报红。要加负向先行断言 `(?<!jsonb_)array_length\(`。
+
 ---
 
 ## 八、⚠️ 未覆盖项（**如实登记，不用折衷冒充**）

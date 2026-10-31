@@ -8071,6 +8071,63 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百四十三、M22 AI 枚举守卫：两处「双条件」必须是布尔等值，不是单向 OR（2026-10-31）
+
+#### 改动
+
+- 新增 `Nexora_AI/src/test/java/com/nexora/ai/domain/model/AiEnumConsistencyTest.java`（**19 项**）。
+- `docs/modules/Nexora_AI/09-test-plan.md` 新增 §7.1（19 项表 + 两条必测判据 + 单侧登记 + 30 次变异表 + 两个探针坑）。
+- 本模块 **18 条唯一命名 `CHECK`** 逐条被引用（`grep` 反向核过）。
+
+#### 两条最值钱的判据
+
+1. **双条件写成布尔等值 `(A) = (B)`，不是单向 `OR`。**
+   `ck_ai_invocation_error` 是 `(status = 'FAILED') = (error_code IS NOT NULL)`，
+   `ck_ai_proposal_rows` 是 `(status = 'EXECUTED') = (executed_rows IS NOT NULL)`。
+   若退化成 `status <> 'FAILED' OR error_code IS NOT NULL`，只挡住「失败没原因」这一半，
+   **「成功却带错误码」照样落库** —— 界面同时显示「成功」与一条失败原因。
+   用例断言块里是 `=` 形态且不含 ` OR `，并用 `AiInvocation#isConsistent()` 在**四象限**上
+   逐格比对真值（该判据目前只有本测试在用，它是库层约束的领域侧镜像）。
+2. **空数组判据要选对函数。** `array_length(arr,1)` 对空数组返回 `NULL`，`CHECK` 只在 `FALSE`
+   时判违反 ⇒ 空数组**静默通过**（M20 的真实事故）；`jsonb_array_length` 返回 **0**，
+   配 `> 0` 才生效。用例用 `doesNotContainPattern("(?<!jsonb_)array_length\\(")` 防止有人
+   「顺手统一写法」把闸门改回失效版本。
+
+#### 两处如实登记（不编假守卫）
+
+- `FindingKind` 住在 JSONB 数组里，库层只能校验「是数组且非空」，管不了元素种类 ⇒ 只有领域层能拦。
+- `AiAnalysis` 的 `MAX_FINDINGS = 20` 是**应用层单侧**（库层没有对应 `CHECK`）。
+
+#### 验证
+
+- `AiEnumConsistencyTest`：**19 项 / 0 失败**。
+- **变异 30 次 30 红**，首轮即全红（18 次打在迁移、12 次打在领域层）。迁移全部字节级还原，
+  `git diff --stat -- src/main` 为空。
+- 模块全量：**73 条 / 0 失败**；5 份 XML / **73 个 `testcase` 元素**（与 console 的
+  `Tests run: 73` 一致）。
+- 未跑集成组 —— 改动只有单元测试与文档。
+
+#### 两个坑（都是探针错）
+
+1. **`restore(...)` 不校验**：边界探针若用 `AiProvider.restore` / `AiInvocation.restore` 构造，
+   永远不会抛异常。**读路径工厂绕过校验，探针必须走 `create` / `succeeded` / `failed`。**
+2. **`jsonb_array_length` 里含 `array_length` 子串**：`doesNotContain("array_length(findings")`
+   对正确实现也报红，要加负向先行断言。
+
+#### 未做（剩余清单更新，**以本节为准**）
+
+本轮补完 **M22 AI**。已做 **17 个**模块的枚举守卫。未补 **5 个共 59 条**：
+
+| 模块 | 唯一命名 CHECK | 风险 |
+|---|---|---|
+| `Nexora_Resource` | 14 | 中（资源规格与状态） |
+| `Nexora_Storage` | 13 | 低 |
+| `Nexora_Report` | 12 | 低 |
+| `Nexora_Artifact` | 12 | 低 |
+| `Nexora_Tenant` | 8 | 最低 |
+
+下一站建议 **M11 Resource**。
+
 ### 一百四十二、M15 部署枚举守卫：`failed_stage IS NOT NULL` 与「注释满足断言」的假红（2026-10-31）
 
 #### 改动
