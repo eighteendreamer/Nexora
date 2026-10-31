@@ -386,12 +386,40 @@ export const DEGRADATION_DEPENDENCIES = {
  *
  * 后端把这两个值定义为适配器里的 `private static final String`，
  * 前端**必须按字面量比较**——它们是对外契约，不是内部实现细节。
+ *
+ * ## ⚠️ 2026-10-31 补齐：原来只有 2 个，后端实际发 11 个
+ *
+ * 第 95–98 轮给适配器补「运行期读库失败」时新增了一批 `*_READ_FAILED` /
+ * `*_UNRESOLVED` 标识，而前端这张表**没跟着改** —— 后果不是报错，而是
+ * 把原始标识直接给用户看：「依赖「organization」发生了降级
+ * （影响标识 EMPLOYEE_READ_FAILED），含义请咨询管理员。」
+ *
+ * **判据：这张表必须与后端 `grep 'IMPACT_[A-Z_]* = "'` 的结果一一对应**，
+ * 少一个就等于「那一类降级用户看不懂」。
  */
 export const DEGRADATION_IMPACTS = {
   /** 可见项目过多，本次列表已按「与我相关」收窄（M08 的任务池会出现）。 */
   VISIBLE_SCOPE_TRUNCATED: "VISIBLE_SCOPE_TRUNCATED",
-  /** 依赖模块不可用（读路径降级为「看得少」，写路径 fail-closed 拒绝）。 */
+  /** 依赖模块**整体**不可用（Bean 缺失，装配期）。读路径降级为「看得少」，写路径 fail-closed 拒绝。 */
   DEPENDENCY_UNAVAILABLE: "DEPENDENCY_UNAVAILABLE",
+  /** 可见项目集合**读失败**（M06 存在但调用抛异常）—— 列表可能整批缺失，比「收窄」严重。 */
+  VISIBLE_SCOPE_UNAVAILABLE: "VISIBLE_SCOPE_UNAVAILABLE",
+  /** M02 读员工失败：负责人 / 报告人姓名退回标识。 */
+  EMPLOYEE_READ_FAILED: "EMPLOYEE_READ_FAILED",
+  /** M06 读项目失败：项目名退回标识。 */
+  PROJECT_READ_FAILED: "PROJECT_READ_FAILED",
+  /** M06 读项目成员失败：成员选择器可能不完整。 */
+  PROJECT_MEMBER_READ_FAILED: "PROJECT_MEMBER_READ_FAILED",
+  /** M06 读项目角色失败：可操作范围可能偏保守（`allowedActions` 仍由后端算出）。 */
+  PROJECT_ROLE_READ_FAILED: "PROJECT_ROLE_READ_FAILED",
+  /** M06 读标签失败：`labelId` 无法解析成名称。 */
+  LINK_METADATA_UNRESOLVED: "LINK_METADATA_UNRESOLVED",
+  /** M07 读需求失败：关联需求标题退回标识。 */
+  REQUIREMENT_READ_FAILED: "REQUIREMENT_READ_FAILED",
+  /** M04 读优先级标签失败：优先级显示原始编码（`P1`）。 */
+  PRIORITY_LABEL_READ_FAILED: "PRIORITY_LABEL_READ_FAILED",
+  /** M04 读自定义字段失败：自定义字段区域不渲染。 */
+  CUSTOM_FIELD_READ_FAILED: "CUSTOM_FIELD_READ_FAILED",
 } as const;
 
 // ------------------------------------------------------------ 错误码

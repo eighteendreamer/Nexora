@@ -205,6 +205,26 @@ describe("taskApi 的单值筛选（照抄 M07 的多值写法会 400）", () =>
   });
 });
 
+describe("taskApi 的详情也读 degradations（契约 §3.3，第 94 轮后端已补）", () => {
+  it("详情能拿到响应体里的 degradations", async () => {
+    stubFetch(() =>
+      envelope(
+        { id: 5 },
+        {
+          degradations: [{ dependency: "project", impact: "PROJECT_READ_FAILED", hint: null }],
+        },
+      ),
+    );
+
+    const result = await taskApi.detail(5);
+
+    expect(result.data.id).toBe(5);
+    expect(result.degradations).toEqual([
+      { dependency: "project", impact: "PROJECT_READ_FAILED", hint: null },
+    ]);
+  });
+});
+
 describe("taskApi 的详情与写入", () => {
   it("详情是 GET /tasks/{taskId}，不带查询参数", async () => {
     const fn = stubFetch(() => envelope({ id: 5 }));

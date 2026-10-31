@@ -18,6 +18,7 @@ import { TaskChildrenPanel } from "../components/TaskChildrenPanel";
 import { TaskCode } from "../components/TaskCode";
 import { TaskCommentList } from "../components/TaskCommentList";
 import { TaskCustomFieldPanel } from "../components/TaskCustomFieldPanel";
+import { TaskDegradationNotice } from "../components/TaskDegradationNotice";
 import { TaskErrorState } from "../components/TaskErrorState";
 import { TaskFormDialog } from "../components/TaskFormDialog";
 import { TaskLinkPanel } from "../components/TaskLinkPanel";
@@ -117,7 +118,11 @@ export function TaskDetailPage() {
   const tab = normalizeTab(searchParams.get("tab"));
 
   const query = useTaskDetail(taskId);
-  const task = query.data;
+  // ⚠️ 详情接口返回的是**信封**（`{data, degradations, traceId}`），
+  //    这里取 `.data`；直接写 `query.data` 会把信封当载荷，`task.labels.length`
+  //    立刻 `TypeError`（本轮 3 条页面用例就是这么红的）。
+  const task = query.data?.data;
+  const degradations = query.data?.degradations;
 
   const priorities = useTaskPriorities();
   const currentEmployee = useCurrentEmployeeId(task?.projectId ?? null);
@@ -223,6 +228,13 @@ export function TaskDetailPage() {
 
         <PathBreadcrumb path={task.path} currentId={task.id} currentTitle={task.title} />
       </header>
+
+      {/* ★ 降级提示必须渲染在这里（页头之下、各区块之上）。
+          详情里的 `myRole`、`assigneeActive`、`labels`、`requirements` 在
+          M02 / M06 读失败时会退化成「看起来正常但其实是空」的值——没有这一行，
+          「我的角色：非成员」与「确实不是成员」在界面上完全一样。
+          与 M09 同型：后端把 `degradations` 送到了响应，前端不接就等于没做。 */}
+      <TaskDegradationNotice degradations={degradations} />
 
       {archived ? (
         <Alert variant="destructive">

@@ -36,15 +36,25 @@
  * | `GET /projects/{id}/tasks/tree` | ✅ `hierarchyQueryService.degradations()` | `api.getEnvelope` |
  * | `GET /projects/{id}/tasks/board` | ✅ `queryService.degradations()` | `api.getEnvelope` |
  * | `GET /projects/{id}/tasks` / `/issues` | ❌（控制器未传） | `api.get` |
- * | `GET /tasks/{id}`（详情） | ❌（控制器未传） | `api.get` |
+ * | `GET /tasks/{id}`（详情） | ✅ `detailQueryService.degradations()` | `api.getEnvelope` |
  * | `GET /tasks/{id}/change-logs` | ✅ `queryService.degradations()` | `api.get`（见下） |
  *
- * **契约 §3.3 说详情也带 `degradations`，实现里没有**——这是第 10 处不一致，
- * 如实记录。因此详情页不渲染降级提示条（渲染它永远是空的），
- * 改为在「标签」「关联需求」区块上按字段为空的实际情况给说明。
+ * ## ★ 这张表此前把详情写成「❌（控制器未传）」，是错的（2026-10-31 修正）
  *
- * 变更记录虽然带 `degradations`，但它的降级与详情同源（M02 姓名解析），
- * 且它是详情页的一个区块——**同一页最多一条降级提示**，因此用 `api.get`
+ * `TaskController#detail` 在第 94 轮就补上了 `detailQueryService.degradations()`
+ * （那轮修的是「详情从不带 degradations ⇒ 契约 §1.7 第 2/3 条只兑现前半」）。
+ * 后端改了，本文件没改：注释仍写着「控制器未传」，于是详情**继续用 `api.get`**，
+ * 把后端刚补上的 `degradations` 在客户端第一层就丢掉了。
+ *
+ * 后果不是「少一条提示」而是**页面上的断言变成了假话**：详情页的「我的角色：非成员」
+ * 与空标签列表，在 M02/M06 读失败时与「确实没有」长得一模一样——
+ * 而这正是 `04-api-contract.md` §1.7 要求带 `degradations` 的全部理由。
+ *
+ * 教训：注释里关于「后端有没有传」的断言必须能指向**后端源码的某一行**；
+ * 不能指向的，就不要写进注释（它会在后端修好之后继续替缺陷站岗）。
+ *
+ * 变更记录虽然带 `degradations`，但它的降级与详情同源（M02 姓名解析、M06 项目名），
+ * 且它是详情页的一个区块——**同一页最多一条降级提示**，因此仍用 `api.get`
  * 拿 `data` 即可，不重复提示。
  *
  * ## 为什么必须走共享客户端
@@ -175,9 +185,14 @@ export const taskApi = {
    * 任务详情。
    *
    * 不可见时 404（**不区分「不存在」与「不可见」**，与 M06 的 D58 同构）。
-   * **不带 `degradations`**（控制器未传）——因此用 `api.get` 而不是 `getEnvelope`。
+   *
+   * **带 `degradations`**（`TaskController#detail` 第 94 轮已补
+   * `detailQueryService.degradations()`）。这不是可选的装饰：
+   * 详情的 `myRole`、`assigneeActive`、`labels`、`requirements` 都可能在
+   * M02 / M06 读失败时**退化成「看起来正常但其实是空」**的值，
+   * 不读 `degradations` 就无法把它们与「确实没有」区分开。
    */
-  detail: (taskId: number) => api.get<TaskDetail>(`${BASE}/${taskId}`),
+  detail: (taskId: number) => api.getEnvelope<TaskDetail>(`${BASE}/${taskId}`),
 
   /**
    * 更新任务基本信息（`PATCH` 语义，局部更新）。
