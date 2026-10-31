@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-10-30
+**最后更新**：2026-10-31
 
 > **需要项目方拍板的事项集中在 [`OPEN-DECISIONS.md`](OPEN-DECISIONS.md)**：
 > 含阻塞性的租户解析契约、Flyway 乱序迁移，以及各模块的功能缺口。
@@ -8070,6 +8070,83 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
 - 处理：`docker start nexora-loki`（重启**既有**容器，未拉镜像、未起新容器），
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
+
+### 一百五十四、路径守卫漏掉 `api.getEnvelope`：25 处调用 0 处被扫（2026-10-31）
+
+#### 起因：机械核对「后端 36 个带降级的端点」↔ 前端调用形态
+
+用脚本枚举后端 **514 个 controller 端点**（其中 **36 个**方法体含 `degradations()`）与前端
+**492 处** `api.*` 调用，归一化（模板串插值 → `*`、Java `{x}` → `*`、模块内 `const BASE`
+替换、`${toQueryString(...)}` 剥离）后对照，得到 **15 处「后端发了、前端未用 `getEnvelope`」**。
+
+**逐条核实后 15 处全部有据可依，无缺口**（这也是本轮结论之一，写下来免得下次再核一遍）：
+
+| 模块 | 端点 | 为何 `api.get` 也够 |
+|---|---|---|
+| M06 | `GET /projects/{id}/members` | 成员页是 `ProjectLayout` 的 Tab，外壳详情请求必然先到，提示条已在页头渲染 |
+| M07 | `GET /requirements/{id}/comments`、`/attachments`、`/change-logs`、`/custom-fields` | `RequirementDetailPage` 用详情信封渲染 `RequirementDegradationNotice`，子资源都是该页 Tab |
+| M07 | `GET /requirement-templates/{id}` | `requirementApi.template(id)` 目前**零调用方**（`use-requirements.ts` 只有 key 定义） |
+| M07 | 8 个写端点（submit / start-review / resubmit / start / complete / reopen / approve / reject） | 返回 `RequirementDetailResponse`；写后 `invalidateRequirementViews` 重新拉详情（`getEnvelope`），提示条随之刷新 |
+| M08 | `GET /tasks/{id}/change-logs` | `TaskDetailPage` 的 history Tab，详情信封已带提示 |
+
+即**「同一页最多一条降级提示」**这一取舍是成立的（M06/M07/M08 三处都写在 `api.ts` 的注释里）。
+
+#### 缺口：`api-path-parity.test.ts` 只认 `api.get|post|put|patch|delete` + 字面量首参
+
+核对过程中发现**守卫自己漏了一整类调用**，三处漏扫，每一处都让一整类调用静默失效：
+
+1. **`api.getEnvelope(…)` 整类不匹配**。正则 `api\.(get|post|…)\s*(?:<[^>]*>)?\(` 会把
+   `api.getEnvelope(` 截成 `get` + `Envelope`，随后要求 `(` 却看到 `E` ⇒ 不匹配。
+   实测源码 **25 处 `api.getEnvelope(` 调用、0 处被扫**。而 `getEnvelope` 是**降级通道唯一的入口**
+   （M06/M07/M08/M09 的页面级读全靠它）——它漏扫，等于「最要紧的那一半没查」。
+2. **`api.upload(…)` 从未被检查**（方法名不在备选里，2 处 multipart 路径）。
+3. **首参是裸常量时整类漏掉**（`api.getEnvelope(BASE, …)`，15 处）——只认 `` `…` `` / `"…"` 字面量。
+
+#### 改动（`frontend/src/guard/api-path-parity.test.ts`，4 项 → 7 项）
+
+- `API_METHODS` 表登记 `getEnvelope → GET`、`upload → POST`；方法名正则改成
+  `(getEnvelope|upload|get|post|put|patch|delete)\b`（**长名在前 + `\b` 收尾**）。
+- 泛型改用 `[^()]*`：`api.getEnvelope<PageResult<X>>(…)` 有两层尖括号，`[^>]*` 会在第一个 `>` 停住。
+- 首参新增裸标识符分支：命中模块内 `const NAME = "…"` 才解析，**解析不到就跳过**——
+  `import` 进来的常量静态拿不到，把它登记进 `KNOWN_DYNAMIC` 只会制造假绿。
+- `FrontendCall` 增加 `api` / `pathSource` 两个字段，把「扫了哪些调用形态」变成**可断言的对象**。
+- 新增 3 条用例：`getEnvelope` 每模块处数快照（cicd 1 / deployment 1 / log 1 / monitor 1 /
+  project 3 / requirement 5 / task 4 / testcase 9 = **25**）、`upload` ≥ 1、首参为常量 ≥ 11。
+
+#### 验证
+
+- 单文件：**7 项通过**（原 4 项）。
+- 前端全量：**115 文件 / 921 项通过**（原 918）。
+- `typecheck` 通过；`lint` 0 错误、3 条既有 Fast Refresh 警告；`prettier --check` 通过。
+- 未启动 Vite、浏览器/CDP 或后端服务。
+
+#### 变异（三次，每次做「旧守卫 / 新守卫」对照）
+
+| 变异 | 旧守卫 | 新守卫 |
+|---|---|---|
+| ① `testcase/api.ts` 池视图 `/testcases` → `/testcase`（后端无此路由） | **4 项全绿**（假绿坐实） | 路径一致性 **1 项红** |
+| ② `requirement/api.ts` `const BASE = "/requirements"` → `"/requirement"` | 1 项红 | 1 项红 |
+| ③ 模板列表 `api.getEnvelope<…>(TEMPLATE_BASE` → `api.get<…>`（降级通道又断） | **4 项全绿** | `getEnvelope` 快照 **1 项红**（requirement 5→4） |
+
+**变异 ② 的对照要单独记一笔：它红的不是我想证明的那条路径。** `BASE` 同时被
+`` `${BASE}/${id}` `` 这样的模板串引用，旧守卫靠那条就能发现常量写错；因此「裸常量首参」
+这一支在当前代码里**没有可独立观测的变异**，它是防御性的（新增一个只作裸首参使用的常量时才生效）。
+注释里已写明这一点，否则下一个人会以为它有独立证据。
+
+#### 未做
+
+- 15 处 `api.get` 保持原样（见上表）：改它们会让同一件事提示两次。
+- 写端点的 `degradations` 要取到需给共享客户端加 `api.postEnvelope`；当前靠「写后重新拉详情」覆盖，
+  未新增该方法（属于 `api-client` 的能力扩展，需单独评估）。
+- `requirementApi.template(id)` 零调用方未删（API 面完整性，不是缺陷）。
+
+#### 本轮新增的判据
+
+- **守卫的「覆盖度」本身要被断言。** `api-path-parity` 此前只有「后端一条路由都没扫到就报错」这条下限，
+  没有「某一类调用形态一处都没扫到」的断言 ⇒ 漏掉 25 处调用仍然全绿。
+  **凡是靠正则扫描的守卫，都要有一条用例钉住「它认得每一种调用形态」**，否则「扫描范围非空」
+  只能证明它扫到了**别的**调用。
+- **「核对后无缺口」也是结论，但必须连核对口径一起写下来**，否则下一个人会把同样 15 条再核一遍。
 
 ### 一百五十三、「可见项目被截断」从未上报：三个模块的 `truncatedDegradation()` 零调用方（2026-10-31）
 
