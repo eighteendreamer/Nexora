@@ -8094,6 +8094,89 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百六十、第三批前两条：O-67 拆两个 `impact` + O-50 被拦渠道落 `SUPPRESSED` 行（2026-10-31）
+
+#### 背景
+
+`DECISION-RECOMMENDATIONS.md` 的 12 条待决已一次拍完，按「第一批 → 第二批 → 第三批」推进。
+前两批见上一轮。本轮做第三批的前两条（都在 M07 / M20，改动集中，可一次验完）。
+两条都走 **TDD**：先写红用例 → 实现 → 转绿 → **成对变异**证明用例钉在缺陷机制上。
+
+#### O-67：M07 的两个「截断」来源共用一个 `impact`
+
+| 项 | 内容 |
+|---|---|
+| 缺陷 | `truncatedDegradation()` 有两个调用点：① 需求树节点数超限；② 可见项目过多。`impact` 与文案都只说②，于是①的场景下**说了没发生的事**（那时并没有「与我相关」的收窄） |
+| 改法 | 新增 `TREE_TRUNCATED`：后端 `RequirementHierarchyQueryService#treeDegradations` 发自己的 `impact`；前端 `DEGRADATION_IMPACTS.TREE_TRUNCATED` + `requirement-format.ts` 专属文案 |
+| 快照 | `degradation-impact-parity` 8 → **9**，合计 36 → **37** |
+
+⚠️ **文案与原建议不同**：原建议写「用**项目筛选器**收窄」，但需求树页**已经在一个项目内** ——
+「按项目筛选」在该页**没有指涉对象**。改为「请逐层展开查看，或用更深一层的子树接口按需加载」。
+**判据：对用户说一件没发生的事，比没有提示更糟**（第 153 轮 M09 同源）。
+
+⚠️ **成对断言不能省**：只断言「树发 `TREE_TRUNCATED`」时，若有人把两个常量的**值**写成同一个，
+断言会红但**判据方向错**。因此另加 `assertThat(treeImpact).isNotEqualTo(visibleScopeImpact)`。
+
+⚠️ **顺带删掉一处死依赖**：拆开后 `RequirementHierarchyQueryService` 对 `ProjectFacadeAdapter`
+**零使用**（它原先只为发这条降级而注入）—— 连字段带构造参数带 import 一起删，
+否则正是 O-37 那类「注入了但没人用」。
+
+#### O-50：被偏好拦掉的渠道也要留一行
+
+| 项 | 内容 |
+|---|---|
+| 缺陷 | 只把被拦渠道计进 `notification.suppressed_count`，**不落投递行** ⇒「用户说没收到」在数据里**查不到是哪个渠道、为什么** |
+| 改法 | 单列终态 `DeliveryStatus.SUPPRESSED` + `suppressed_reason`；`NotificationDelivery.suppressed(...)` 工厂；迁移 `V2004` |
+
+**为什么不是「不建行」或「置 `DELIVERED` / `FAILED`」**（`DeliveryStatus` 类注释里有完整对比表）：
+
+| 做法 | 后果 |
+|---|---|
+| 不建行（旧实现） | 查不到原因 —— 投递日志的意义就是回答这个 |
+| 置 `DELIVERED` | **说谎**：一行没发却记「已送达」，且与真的送达在数据上无法区分 |
+| 置 `FAILED` | 把**用户自己的选择**记成系统故障，污染失败率与告警 |
+
+⚠️⚠️ **被拦的行不参与状态判定**（`Notification.resolveTarget` 先剔除）。否则：
+① 全渠道被拦 → `delivered == 0` → 通知变 `FAILED`，**用户什么也没做错却看到「投递失败」**；
+② 部分被拦 → `PARTIAL`，把用户自己的偏好说成「部分失败」。
+
+⚠️ **原因不复用 `outcome_code`**：那是「**供应商**返回了什么」。塞进去会写出
+「响应码 = 偏好关闭」这种自相矛盾的记录，并污染「按响应码统计失败率」。
+
+⚠️ **`SUPPRESSED` 只能由「新建」产生，没有任何边迁入**：「没打算投」是**创建时**的决定，
+不是投递过程中的一次状态变化。若允许 `PENDING → SUPPRESSED`，等于允许「排队之后被悄悄取消」。
+
+⚠️ **库层必须<u>重定义</u> `ck_notification_delivery_status`**（原约束只允许四个值）——
+只改 Java 不改迁移 ⇒ 插 `SUPPRESSED` 行被库层直接拒绝，而所有单元测试（桩仓储）**全绿**。
+`ck_..._suppressed_reason` 用**布尔等值** `(status = 'SUPPRESSED') = (suppressed_reason IS NOT NULL)`；
+写成单侧 `OR` 只拦「有状态没原因」，漏掉「**有原因没状态**」。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `Nexora_Requirement` | **195 项** / 0 失败（新增 `RequirementTreeTruncationDegradationTest` 4 项） |
+| `Nexora_Notification` | **334 项**（基线 323，+11）/ 0 失败（`clean test` 后按 XML 统计 334 testcase） |
+| `NotificationPersistenceIntegrationTest`（真实 PG + Flyway） | **50 项** / 0 失败，其中「真插一条」**26 项**（新增 ㉑–㉔）；`V2004` 已应用 |
+| 前端 | `requirement` **34 项**、`degradation-impact-parity` **9 项**；`typecheck`/`eslint`/`prettier` 干净 |
+| 成对变异 | O-67 **2 次**、O-50 **3 次**，全部按预期红并已还原 |
+
+#### ⚠️ 变异过程中踩到的两个**假信号**（都不是被测对象的问题）
+
+1. **`-Dtest=A+B` 不是 surefire 的分隔符**。配上 `-Dsurefire.failIfNoSpecifiedTests=false`，
+   「一条用例都没跑」也 `exit=0` —— 三个变异全都「没红」，看起来像「变异无效」，
+   其实是**根本没跑**。修法：变异脚本必须**同时断言「跑了 N 项」**（下限 334）。
+2. **`shutil.copy2` 还原时保留了原 mtime**。Maven 增量编译认为 `.class` 还新，
+   「还原后」那一次跑的还是**变异后的字节码** ⇒ 报 1 条失败。
+   修法：**还原后必须 `clean` 复核**（`clean test` 后 334 项全绿）。
+
+> ⚠️ 共同形态：**「绿」也可能来自「什么都没跑」**。这与 MEMORY 里「旧 jar」那一族同源 ——
+> 判据不是看 exit code，而是看**跑了几项**。
+
+#### 未做
+
+- **O-59**（告警预置模板 + 工作流）与 **e2e 资产归属**仍是第三批的剩余两条，各需一轮。
+
 ### 一百五十九、12 条待决一次拍板：第一批三条交付 + 第二批六条结案（2026-10-31）
 
 #### 背景

@@ -47,7 +47,8 @@
 | **O-49** | ✅ **已交付** | 见下「O-49 落地记录」 |
 | **O-47** | ✅ **已交付** | 见下「O-47 落地记录」 |
 | O-60 / O-66 / O-62 / O-61 / O-5 / O-7 | ✅ **已交付（纯文档）** | 见下「第二批落地记录」 |
-| O-59 / O-50 / O-67 / e2e | ⏳ 待做 | — |
+| **O-67 / O-50** | ✅ **已交付（代码 + 文档）** | 见下「第三批（前两条）落地记录」 |
+| O-59 / e2e | ⏳ 待做 | — |
 
 ### 第二批落地记录（O-60 / O-66 / O-62 / O-61 / O-5 / O-7，纯文档）
 
@@ -222,6 +223,31 @@
 
 ---
 
+### 第三批（前两条）落地记录（O-67 / O-50，2026-10-31）
+
+| 编号 | 结果 | 关键偏差 / 判据 |
+|---|---|---|
+| **O-67** | ✅ 已交付 | 按①拆成 `TREE_TRUNCATED` 与 `VISIBLE_SCOPE_TRUNCATED`。⚠️ **文案与本文件原建议不同**：原建议写「用**项目筛选器**收窄」，但需求树页**已经在一个项目内**，「按项目筛选」在该页**没有指涉对象** —— 改为「请逐层展开查看，或用更深一层的子树接口按需加载」 |
+| **O-50** | ✅ 已交付 | 按①建行，但**不置 `DELIVERED`**（那会说谎），改为**单列终态 `SUPPRESSED`** + `suppressed_reason`。⚠️ 原因**不复用** `outcome_code`（那是供应商响应码） |
+
+**O-67 验证**：`Nexora_Requirement` **195 项** / 0 失败；前端 `requirement` **34 项** +
+`degradation-impact-parity` **9 项**；`typecheck`/`eslint`/`prettier` 干净。
+成对变异 2 次：① `IMPACT_TREE_TRUNCATED` 的值改成 `VISIBLE_SCOPE_TRUNCATED` → **2 条红**
+（含「两个截断来源的 impact 必须不同」—— 正是防「两常量同值」假绿的那条）；
+② 删掉前端 `TREE_TRUNCATED` 分支 → **2 条红**。
+
+**O-50 验证**：`Nexora_Notification` **334 项**（基线 323，+11）/ 0 失败；
+`NotificationPersistenceIntegrationTest` **50 项**（真实 PG + Flyway，`V2004` 已应用）/
+0 失败，其中「真插一条」**26 项**（新增 ㉑–㉔）。
+成对变异 3 次，全部按预期红并已还原（详见 `OPEN-DECISIONS` O-50 段）。
+⚠️ 变异过程中踩到两个**假信号**，判据如下：
+① `-Dtest=A+B` 不是 surefire 的分隔符，配 `failIfNoSpecifiedTests=false` 会让
+「一条用例都没跑」也 `exit=0` —— **必须同时断言「跑了 N 项」**；
+② `copy2` 还原保留原 mtime ⇒ Maven 增量编译认为 `.class` 还新，
+「还原后」跑的是**变异后的字节码** —— **还原后必须 `clean` 复核**。
+
+---
+
 ## 二、第二批：写明即可（零或极低代价，可一次全批）
 
 ### O-60　停用企业不影响其下项目
@@ -382,6 +408,12 @@
 这一条**不需要新增平台能力**，是纯代码。
 
 **拍板后我会做**：改分支 + 枚举 + 2 用例 + 回写 M20 `09-test-plan` §九 第 4 条。
+✅ **已执行（2026-10-31）**：新增 `DeliveryStatus.SUPPRESSED` + `NotificationDelivery.suppressed(...)`
++ 迁移 `V2004`；`resolveTarget` **剔除**被拦行（否则全被拦会变成 `FAILED`）；
+`09-test-plan` §3.2.1 用例 **206–210**、§九 第 4 条结案、§3.3 用例 39/40 改写；
+`02` §3.1/§3.2/§3.3/§3.4 与 `03` §3.1 同步。⚠️ **与原建议的偏差**：
+原方案是「置 `DELIVERED` + 标记 suppressed」，那**说谎**（一行没发却记已送达），
+因此改为单列终态 `SUPPRESSED`；原因也**不复用** `outcome_code`。
 
 ---
 
@@ -406,6 +438,14 @@
 是本仓已经用过的判据（第 153 轮 M09）。
 
 **拍板后我会做**：后端常量 + 2 调用点 → 前端常量/文案 → 守卫快照 9 → 双向变异验证 → 回写契约。
+✅ **已执行（2026-10-31）**：后端 `IMPACT_TREE_TRUNCATED` + `RequirementHierarchyQueryService#treeDegradations`
+自己的 `impact`；前端 `DEGRADATION_IMPACTS.TREE_TRUNCATED` + `requirement-format.ts` 分支；
+`degradation-impact-parity` 快照 8 → **9**、合计 36 → **37**；
+`04-api-contract` §1.7 加行与 §1.7.5 重写；`09-test-plan` §5.5 用例 **323–326**。
+⚠️ **与原建议的偏差**：原建议的文案是「用**项目筛选器**收窄」，而需求树页**已经在一个项目内** ——
+「按项目筛选」在该页**没有指涉对象**，改为「请逐层展开查看，或用更深一层的子树接口按需加载」。
+⚠️ 顺带删掉 `RequirementHierarchyQueryService` 对 `ProjectFacadeAdapter` 的**死依赖**
+（拆开后零使用 —— 否则正是 O-37 那类「注入了但没人用」）。
 
 ---
 
