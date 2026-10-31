@@ -545,11 +545,35 @@ export interface FrontendModule {
 
 | 规则 | 说明 |
 |---|---|
-| 数据来源 | `04-api-contract.md` §1.6 的 `data.degradations[]` |
+| 数据来源 | `04-api-contract.md` §1.6 的 **`Result` 顶层** `degradations[]`（**不在 `data` 里**，见 §1.6 的警告） |
 | **只有「读」接口才有降级成功响应** | 写接口在依赖不可用时返回 503（`PROJECT_ORGANIZATION_UNAVAILABLE`），不是降级 |
-| 用 `Alert` 的 `info` 变体，不用 `destructive` | 降级是「功能部分可用」不是「操作失败」 |
-| 只提示**当前页面用到的**降级项 | 例如概览页不需要成员姓名，就不提示 `MEMBER_NAME` 的降级 |
-| 降级项 → 文案的映射表 | `ORGANIZATION_NAME` → 「企业名称」；`EMPLOYEE_NAME` → 「成员姓名」；`DEPARTMENT_NAME` → 「部门名称」；`CUSTOM_FIELD` → 「自定义字段」 |
+| 用 `Alert` 的中性变体，不用 `destructive` | 降级是「功能部分可用」不是「操作失败」（组件库里没有 `info` 变体，`default` 即中性色） |
+| 只提示**当前页面用到的**降级项 | 例如概览页不需要成员姓名，就不提示成员姓名的降级 |
+| 降级项 → 文案的映射表 | **只有 2 个**（2026-10-31 按后端源码更正）：`ORGANIZATION_NAME_UNAVAILABLE` → 「组织模块当前不可用…这不是『没有名字』」；`ORGANIZATION_READ_FAILED` → 「组织数据这次读取失败…数据本身没有丢失」 |
+
+**★ 文案必须由真实的 `degradations` 驱动，不能由「名称为 `null`」反推。**
+
+本稿原表列了 4 个 `impact`（`ORGANIZATION_NAME` / `EMPLOYEE_NAME` /
+`DEPARTMENT_NAME` / `CUSTOM_FIELD`），**后端一个都没有发过**；而真实存在的
+`ORGANIZATION_READ_FAILED` 不在表里。照原表写 `switch` 会全部走兜底。
+
+反推的问题更根本：`organizationName === null` 有两种完全不同的原因 ——
+「企业本来就没填名字」与「组织模块挂了」。反推把两者混为一谈，
+等于告诉用户「可能是组织服务暂时不可用」，而它可能只是没填名字；
+反过来，模块挂了却因为名字恰好有缓存值而不提示，也完全可能。
+**降级必须由后端说，前端不要猜。**
+
+**组件与调用点**：
+
+| 位置 | 说明 |
+|---|---|
+| `components/DegradationNotice.tsx` | 中性渲染（`text: string \| null`），只有一份实现 |
+| `lib/project-format.ts#describeDegradations` | 降级记录 → 文案；去重、未知 `impact` 保留原始标识 |
+| `ProjectLayout` 页头 | 详情信封的 `degradations`，**所有 Tab 共用一条** |
+| `ProjectListPage` | 列表 / 「我的项目」**各自读自己的信封**（切到 `?scope=my` 时不能拿列表的降级冒充） |
+
+`GET /projects/{id}/members` 的降级**不单独提示**：它与详情同源，
+而成员页是 `ProjectLayout` 的 Tab，页头已经提示过一次。同一页最多一条。
 
 ---
 

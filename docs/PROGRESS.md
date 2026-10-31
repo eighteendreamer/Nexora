@@ -8071,6 +8071,96 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百五十一、M06 降级通道：文档把 `degradations` 画进了 `data`，前端据此论证「放不下」（2026-10-31）
+
+#### 改动
+
+- `frontend/src/modules/project/api.ts`：`list` / `myProjects` / `detail` 三个读接口
+  `api.get` → **`api.getEnvelope`**（本模块此前 `getEnvelope` 用量 **0**）；
+  文件头新增「哪几个读接口会带 `degradations`」的表。
+  `members` **刻意**保持 `api.get`（降级与详情同源，同一页最多一条提示）。
+- `types.ts`：`DEGRADATION_IMPACT_LABELS`（4 个键，其中 3 个后端从没发过、
+  唯一真实存在的 `ORGANIZATION_READ_FAILED` 反而不在表里）改为
+  `DEGRADATION_IMPACTS`（**2 个**，照 `grep 'IMPACT_[A-Z_]* = "'` 取）
+  + `DEGRADATION_DEPENDENCIES`；`Degradation.hint` 由 `string` 改 `string | null`
+  （后端就是可空的）。
+- `lib/project-format.ts`：**删除** `describeNameDegradation`（由「名称为 `null`」反推降级），
+  新增 `describeDegradations(degradations)`。两种 `impact` 的措辞**必须不同**：
+  「模块没装配上」与「这一次读失败」用户能做的事一样，但管理员要查的东西完全不同。
+- `components/ProjectLayout.tsx`：`query.data` → `query.data?.data`；提示文案改由
+  `describeDegradations(query.data?.degradations)` 驱动。
+- `pages/ProjectListPage.tsx`：`rows` / `total` / `pageSize` 都改取 `.data`，
+  新增 `<DegradationNotice>`（渲染在表格 / 空态**之上**，与它们并列）。
+- **跨模块消费方同步修 4 处**（见下）：`project/components/ProjectCodeInput.tsx`、
+  `requirement/hooks/use-visible-projects.ts`、`task/hooks/use-visible-projects.ts`、
+  `resource/components/LinkProjectDialog.tsx`。
+
+#### 根因：文档里的样例 JSON 把 `degradations` 嵌进了 `data`
+
+`04-api-contract.md` §1.6 的样例写成：
+
+```json
+"data": { "records": [...], "page": 1, "degradations": [ ... ] }
+```
+
+而真实实现是 `Result.success(PageResult.of(...), degradations)` ——
+`degradations` 在 **`Result` 顶层**，与 `data` 平级。
+
+前端 `types.ts` 与 `lib/project-format.ts` 都据此写下这句：
+
+> 「本模块的分页响应统一用 Core 的 `PageResult`（`records/page/pageSize/total`），
+> **没有承载 `degradations` 的位置**。」
+
+于是四个读接口全部用 `api.get`，降级在客户端第一层被丢掉，
+界面只能由「名称为 `null`」**反推**降级 —— 把「企业本来没填名字」与「组织模块挂了」
+混为一谈，正是「读不到当没有」。**一个画错的样例 JSON 让整条通道一年没接上。**
+
+而 §1.6 在 2026-10-29 还写着「本节的设计意图（前端必须展示降级提示）**已经在兑现**」
+—— 那句话只核对了后端。**「只核一半」的结论会让缺口在文档里看起来已经关闭。**
+
+#### 第二处：`impact` 常量表 4 个键里 3 个不存在
+
+`DEGRADATION_IMPACT_LABELS` 有 `ORGANIZATION_NAME_UNAVAILABLE` /
+`EMPLOYEE_NAME_UNAVAILABLE` / `DEPARTMENT_NAME_UNAVAILABLE` / `CUSTOM_FIELD_UNAVAILABLE`。
+后端实测只发 **2 个**：`ORGANIZATION_NAME_UNAVAILABLE` 与 `ORGANIZATION_READ_FAILED`
+（都在 `OrganizationFacadeAdapter`）—— 后三个是设计期拟的名字，
+而唯一真实存在的运行期标识**不在表里**。照表写 `switch` 一条都命中不了，全走兜底。
+
+与第 149 轮 M09、第 150 轮 M08 是同一个病，第三次出现。判据同一条：
+**常量以后端源码为准；文档与旧代码只做转述。**
+
+#### 跨模块：改 `getEnvelope` 会静默打断 3 个别的模块
+
+`useProjectList` 被复用：M07 / M08 的 `use-visible-projects`、M11 的
+`LinkProjectDialog`、本模块的 `ProjectCodeInput`。它们都写
+`query.data?.records ?? []` —— 改成信封后这句**静默得到 `[]`**，
+项目选择器永远是空的且**不报错**。
+
+本轮实测 `npm run typecheck` 一次报出 4 个文件 6 处
+`Property 'records' does not exist on type 'ApiEnvelope<PageResult<...>>'`。
+**这是少见的「类型检查真的挡住了运行期静默错误」的场景** ——
+因此改这一层必须跑 typecheck，不能只跑测试（测试只覆盖本模块）。
+
+#### 验证（TDD：先红后绿）
+
+- 先写并**确认红**：`api.test.ts` 3 项（`result.degradations` 是 `undefined`）；
+  `project-format.test.ts` 10 项（`describeDegradations is not a function`）；
+  `ProjectLayout.test.tsx` 4 项、`ProjectListPage.test.tsx` 4 项。
+  **同时**有 2 项一开始就绿（两个页面的「没有降级时不渲染提示条」）——
+  它们证明「不是所有情况都该有提示条」，是必要的反向对照。
+- 实现后：`project` 模块 **7 文件 / 56 项全绿**；前端全量 **112 文件 / 890 项全绿**
+  （上一轮基线 109 / 868，新增 **22 项**）。
+- `typecheck` / `lint`（0 错误、3 条既有 Fast Refresh 警告）/ `format:check` / `build` 全部通过。
+- **变异 9 次 9 红**：M1 列表退回 `api.get`、M2 详情退回、M3 外壳不渲染、
+  M4 信封当载荷、M5 列表页不渲染、M6 列表页统一读 `listQuery`、M7 两条文案合并、
+  M8 丢 `hint`、M9 去掉去重。还原后复核全绿。
+
+#### 未做
+
+- `Nexora_Requirement` 后端 17 / 前端 7（**最后一个同型缺口**，需一轮）。
+- `GET /projects/{id}/members` 保持 `api.get`（刻意：与详情同源，同一页只提示一次）。
+- 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
+
 ### 一百五十、M08 详情降级接线：11 个 `impact` 只认 2 个，其余 9 个把原始标识甩给用户（2026-10-31）
 
 #### 改动

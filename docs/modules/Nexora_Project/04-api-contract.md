@@ -125,19 +125,31 @@
       { "id": 100, "code": "NEX", "name": "Nexora 平台",
         "organizationId": 7, "organizationName": null, "leadEmployeeName": null }
     ],
-    "page": 1, "pageSize": 20, "total": 3,
-    "degradations": [
-      { "dependency": "organization", "impact": "ORGANIZATION_NAME_UNAVAILABLE",
-        "hint": "组织模块当前不可用，企业名与成员姓名暂时无法解析" }
-    ]
+    "page": 1, "pageSize": 20, "total": 3
   },
-  "traceId": "..."
+  "traceId": "...",
+  "degradations": [
+    { "dependency": "organization", "impact": "ORGANIZATION_NAME_UNAVAILABLE",
+      "hint": "组织模块当前不可用，企业名与成员姓名暂时无法解析" }
+  ]
 }
 ```
 
+> **⚠️ `degradations` 在 `Result` 的顶层，不是 `data` 的一个字段。**
+>
+> 本节此前的样例把 `degradations` 写在了 `data`（`PageResult`）**内部** —— 那是错的，
+> 而且这个错误**直接导致前端整条通道没接**：`types.ts` 与 `lib/project-format.ts`
+> 据此推断「分页统一用 `PageResult`，**没有承载 `degradations` 的位置**」，
+> 于是 `api.ts` 四个读接口全部用 `api.get`，降级在客户端第一层就被丢掉，
+> 界面只能由「名称为 `null`」**反推**降级（= 「读不到当没有」）。
+> 2026-10-31 修正样例并接上通道，详见 §1.6.2。
+>
+> 判据：**`degradations` 是信封的字段，与 `data` 的形状无关**；
+> 文档里的样例 JSON 若把两者嵌套错，会变成实现阶段的错误前提。
+
 | 项 | 说明 |
 |---|---|
-| `degradations` 是可选的数组 | 无降级时不出现 |
+| `degradations` 是可选数组 | 无降级时**不出现该字段**（不是空数组），前端要能处理字段缺席 |
 | **只有「读」才有降级成功响应** | 「写」在依赖不可用时一律**失败**（`PROJECT_ORGANIZATION_UNAVAILABLE`），因为写需要真实校验（企业存在、员工在职），拿不到就不能放行 |
 | 前端必须展示降级提示 | 静默降级会让「组织模块挂了」表现为「企业名都是数字」，而没人知道为什么（`01-module-design.md` §4.6.3） |
 
@@ -145,8 +157,11 @@
 > 原文说「`degradations` 当前未实现、只做日志降级」——**已不成立**。
 > 实际实现是 `Result.success(data, degradations)` 的**响应级**承载
 > （`ProjectController` 三处 + `ProjectMemberController` 一处），
-> 不依赖 `PageResult` 加字段。因此本节的设计意图（「前端必须展示降级提示」）
-> **已经在兑现**，不再是缺口。
+> 不依赖 `PageResult` 加字段。
+>
+> **但「后端补了」不等于「前端在兑现」**：前端到 2026-10-31 才接上（§1.6.2）。
+> 上一句「本节的设计意图已经在兑现」当时只核对了后端——这类「只核一半」的结论
+> 会让缺口在文档里看起来已经关闭。
 
 #### 1.6.1 M02 适配器的实现补齐表（2026-10-29，第九十八轮）
 
@@ -174,6 +189,61 @@ M02 的 `OrganizationQueryFacadeImpl` 只是
 与 M08 的 `isTaskWritable`、M09 的 `isRequirementWritable` 是同一条判据：
 **判定入口不能降级**。`degradations()` 用 `merge(DEPENDENCY, declared)`，
 只合并本适配器的记录（否则上层逐适配器拼接时一条降级会报 N 次）。
+
+#### 1.6.2 前端侧的通道：2 个 `impact`、4 个端点（2026-10-31 补齐）
+
+**后端实发的 `impact` 只有 2 个**（`grep 'IMPACT_[A-Z_]* = "'` 实测，
+都在 `OrganizationFacadeAdapter` 里）：
+
+| `impact` | 何时产生 | 用户能做什么 |
+|---|---|---|
+| `ORGANIZATION_NAME_UNAVAILABLE` | M02 的 Bean **不在**（模块未装配） | 联系管理员 |
+| `ORGANIZATION_READ_FAILED` | M02 在，但**这一次调用抛了** | 稍后重试 |
+
+两者**必须分开**（后端注释原文：降级按 `dependency + impact` 去重，共用一个值会让
+「模块整体没装配上」与「这一次查库失败」互相吞并，最终留下哪条取决于调用顺序）。
+前端的措辞也必须分开——用户能做的事一样，但管理员要查的东西完全不同。
+
+**前端 `types.ts` 此前叫 `DEGRADATION_IMPACT_LABELS`，有 4 个键**：
+
+```
+ORGANIZATION_NAME_UNAVAILABLE   ✅ 真的存在
+EMPLOYEE_NAME_UNAVAILABLE       ❌ 后端从来没有发过
+DEPARTMENT_NAME_UNAVAILABLE     ❌ 同上
+CUSTOM_FIELD_UNAVAILABLE        ❌ 同上
+ORGANIZATION_READ_FAILED        ❌ **真实存在，但不在表里**
+```
+
+即：4 个键里 3 个是设计期拟的名字，而唯一新加的真实值缺席。
+照那张表写 `switch` 的结果是**一条都命中不了，全部走兜底**。
+这与 M09 第一百四十九轮、M08 第一百五十轮是同一个病：**前端照一份过期的清单写映射**。
+2026-10-31 改为 `DEGRADATION_IMPACTS` / `DEGRADATION_DEPENDENCIES`，
+并在注释里写明「这张表必须与 `grep` 结果一一对应」。
+
+**带 `degradations` 的端点共 4 个**：
+
+| 端点 | 前端方法 | 渲染提示条 |
+|---|---|---|
+| `GET /projects` | `api.getEnvelope` | ✅ 项目列表页 |
+| `GET /projects/my` | `api.getEnvelope` | ✅ 项目列表页（`?scope=my`） |
+| `GET /projects/{id}` | `api.getEnvelope` | ✅ `ProjectLayout` 页头（所有 Tab 共用） |
+| `GET /projects/{id}/members` | `api.get`（**刻意**） | — |
+
+`members` 不接的理由：它的降级与详情**同源**（都是 M02 解析姓名），而成员页是
+`ProjectLayout` 的 Tab —— 外壳的详情请求必然先到，提示条已在页头渲染过一次。
+同一页最多一条降级提示（与 M08 把 `change-logs` 留在 `api.get` 同一条判断）。
+
+> **★ 改成 `getEnvelope` 会打断跨模块消费方，但 `tsc` 会抓到**
+>
+> `useProjectList` 被 **3 个别的模块**复用：M07 与 M08 的 `use-visible-projects`、
+> M11 的 `LinkProjectDialog`（外加本模块的 `ProjectCodeInput`）。它们都写
+> `query.data?.records ?? []` —— 改成信封后这一句会静默得到 `[]`，
+> **项目选择器永远是空的且不报错**。
+>
+> 本轮实测：`npm run typecheck` 一次报出 4 个文件 6 处
+> `Property 'records' does not exist on type 'ApiEnvelope<PageResult<...>>'`。
+> 这是少见的「类型检查真的挡住了运行期静默错误」的场景 ——
+> 因此**改这一层时必须跑 typecheck，不能只跑测试**（测试只覆盖本模块）。
 
 ---
 
