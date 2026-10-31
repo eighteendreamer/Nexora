@@ -87,8 +87,23 @@ Spring Modulith 默认 `Type.CLOSED`，模块内部包对外不可见。因此**
 |---|---|---|
 | M01 Tenant | `TenantCreatedEvent` | 为该租户建立首个 `TENANT_OWNER` 角色分配（绑定事件里的 `ownerUserId`） |
 | M02 Organization | `EmployeeResignedEvent` | 停用对应账号（经 `employee.user_id`；未绑定账号则跳过） |
-| M02 Organization | `DepartmentMovedEvent` | 失效部门级数据范围缓存（`path` 前缀已变） |
-| M02 Organization | `DepartmentDisabledEvent` | 失效部门级数据范围缓存 |
+
+### 3.0 ⚠️ 本模块**不订阅**部门事件（2026-10-31 更正）
+
+本表此前列了 `DepartmentMovedEvent` / `DepartmentDisabledEvent`，用途写「失效部门级数据范围缓存」。
+**这句话是空的**：本模块**没有任何缓存**（`EffectivePermissionResolver`、`DataScopeResolver`
+与 `DepartmentSubtreePort` 的适配器**每次都实时查 M02 门面**），订阅了也没有东西可失效 ——
+正是 `OPEN-DECISIONS.md` **O-7** 说的「空转」。
+
+| 项 | 事实 |
+|---|---|
+| 缓存 | **无**（全 M03 主源码零 `@Cacheable` / Caffeine / `CacheManager`） |
+| 部门事件订阅 | **无**（去注释后零引用） |
+| 实测 | `organization_deep_smoke.py` D3：把部门 B 挂回 A 后，A 的子树**立刻**又含 B/C —— 无陈旧缓存（`docs/INTEGRATION-CHECK-M02.md` §8.2） |
+| 守卫 | `DepartmentScopeCacheGuardTest`：**缓存与订阅必须同向** —— 只加缓存不加订阅（权限静默陈旧）、只加订阅不加缓存（死订阅）都会红 |
+
+> ⚠️ **若将来给解析链路加缓存**，必须**同时**补这两个订阅并回写本节，
+> 否则用户被移出部门后仍按旧子树可见，**且不会有任何报错**。
 
 ### 3.1 租户创建时建立租户管理员
 

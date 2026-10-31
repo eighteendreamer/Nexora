@@ -14,9 +14,17 @@ import java.util.List;
  *   <li>领域测试可用桩实现，不启动整个应用上下文。</li>
  * </ul>
  *
- * <p>M02 的物化路径（{@code path} 前缀匹配）是本能力的基础，因此
- * {@code DepartmentMovedEvent} / {@code DepartmentDisabledEvent} 到达时
- * 本模块需失效相关缓存（{@code 06-event-contract.md} §3）。
+ * <p>M02 的物化路径（{@code path} 前缀匹配）是本能力的基础。
+ *
+ * <p>⚠️ <strong>本模块当前<u>不缓存</u>子树查询结果，因此<u>不订阅</u></strong>
+ * {@code DepartmentMovedEvent} / {@code DepartmentDisabledEvent} ——
+ * 每次实时查 M02 门面，部门一移动立刻生效（实测见
+ * {@code docs/INTEGRATION-CHECK-M02.md} §8.2 的 D3 段）。
+ *
+ * <p>⚠️ 这句话此前写的是「事件到达时本模块需失效相关缓存」，而当时
+ * <strong>既没有缓存、也没有订阅</strong> —— 一句没有指涉对象的承诺。
+ * <strong>若将来引入缓存，必须同时补订阅</strong>，否则权限会按旧子树静默生效；
+ * 这条成对不变式由 {@code DepartmentScopeCacheGuardTest} 守着。
  */
 public interface DepartmentSubtreePort {
 
