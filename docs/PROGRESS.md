@@ -8071,6 +8071,80 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百四十四、M11 资源枚举守卫：枚举名与存储码不同字面量、归一是「归一」不是「不对称」（2026-10-31）
+
+#### 改动
+
+- 新增 `Nexora_Resource/src/test/java/com/nexora/resource/domain/model/ResourceEnumConsistencyTest.java`（**15 项**）。
+- `docs/modules/Nexora_Resource/09-test-plan.md` 新增 §6.1（15 项表 + 三条必测判据 + 两处单侧登记 + 24 次变异表 + 三个坑）。
+- 本模块 **14 条唯一命名 `CHECK`** 逐条被引用（`grep` 反向核过）。
+
+#### 三条最值钱的判据
+
+1. **枚举名与存储码不是同一个字面量 —— 必须用 `code()`。**
+   `ContainerState.RUNNING` 对应库层 `'running'`（Docker 原样）。用 `Enum#name()` 比会**全红**。
+   用例反过来把陷阱本身钉住：`names()` 里**有** `RUNNING` 且**没有** `running`。
+   ⚠️ 这与 M19 `StorageStatus`（库层存 `'READY'`，`name()` 就对）**结论相反** ——
+   判据只能是「迁移文件里写的到底是什么」，不能跨模块照抄。
+2. **`ContainerId` / `ImageId` 先归一再校验 —— 这是归一，不是不对称。**
+   大写输入领域层接受、库层正则（只认小写）拒绝，因为**落库的是归一后的值**。
+   探针必须断言「**归一后**的值满足库层正则」；拿原始入参去比会把正确实现判成 500 风险。
+3. **复合外键 `(tenant_id, server_id)` 是租户隔离的库层保证。**
+   单列 `FOREIGN KEY (server_id)` 挡不住「租户 A 的资源指向租户 B 的服务器」——
+   那种坏数据**能存进去**，而按 `tenant_id` 过滤**永远查不出来**。
+   七张表逐个断言复合形态，并反向断言**不存在**单列形态。
+
+#### 两处如实登记（不编假守卫）
+
+- `RunCommandOutcome.FailureKind` 只有 `COMMENT` 里的清单，库层**没有** `CHECK` ⇒ 领域层单侧。
+- `ResourceApplication#confirmedBy` 是纯审计字段，库层只有 `IS NOT NULL`；用例断言形状块里
+  **不含** `confirmed_by` —— 它进了不变式会让「取消关联」被「谁确认的」挡住。
+
+#### 验证
+
+- `ResourceEnumConsistencyTest`：**15 项 / 0 失败**。
+- **变异 24 次 24 红**；首轮 **23 红 + 1 假绿**（第 20 条，见下），补齐探针后全红。
+  迁移全部字节级还原，`git diff --stat -- src/main` 为空。
+- 模块全量：**179 条 / 0 失败**；14 份 XML / **179 个 `testcase` 元素**（与 console 的
+  `Tests run: 179` 一致）。
+- 未跑集成组 —— 改动只有单元测试与文档。
+
+#### 本轮唯一的假绿：「长度对但前缀错」是独立的一格
+
+变异 20 把 `ImageId` 的前缀校验改成 `if (false)`，测试**全绿**。原因不是断言写错，而是
+**探针选错了输入**：裸 `hex`（64 位）与 `"md5:" + hex`（68 位）在 `substring(7)` 之后都**不是**
+64 位，于是被**下游的长度校验**兜住 —— 拒绝发生了，但不是因为前缀校验。
+
+只有 `"abcdefg" + hex`（7+64=71 位，第 8 位起正好 64 个 hex）才能穿过长度校验。
+补上这一格后第 20 条立刻变红。
+
+> **判据：一条「必须拒绝」的断言，要问「它还能被哪条别的规则拒掉」——
+> 被别的规则兜住的拒绝，证明不了这条规则存在。**
+
+#### 三个坑
+
+1. **`siteKey` 的顺序无关性只能靠真实现证明**：`NginxConfigParser.siteKey` 用 `TreeSet` 排序后
+   做 SHA-256；改成 `LinkedHashSet` 后，`nginx -T` 里 `server_name` 换个顺序就产生**假 `CHANGED`**
+   —— 每轮发现都报「站点被改了」。
+2. **`DiffableResource` 的 `keyFields` 不含 `displayName`**：只改显示名**不会**产生 `CHANGED` 行
+   （期望 3 条实际 2 条）。要让它真的出现，必须改参与 `keyFields` 的字段。
+3. **变异脚本的「未生效」必须与「全绿」分开报**：目标串命中 0 次时若照常去跑，会得到
+   「测试没红」的结论而去改本来没问题的测试。本轮 `ContainerState` 那条目标串就命中 0 次
+   （源码里两个常量之间夹着注释），预检拦下后改成单行替换才对。
+
+#### 未做（剩余清单更新，**以本节为准**）
+
+本轮补完 **M11 Resource**。已做 **18 个**模块的枚举守卫。未补 **4 个共 45 条**：
+
+| 模块 | 唯一命名 CHECK | 风险 |
+|---|---|---|
+| `Nexora_Storage` | 12 | 中（`ready_shape` 被 V1901 重写过） |
+| `Nexora_Report` | 12 | 低 |
+| `Nexora_Artifact` | 12 | 低 |
+| `Nexora_Tenant` | 8 | 最低 |
+
+下一站建议 **M19 Storage**。
+
 ### 一百四十三、M22 AI 枚举守卫：两处「双条件」必须是布尔等值，不是单向 OR（2026-10-31）
 
 #### 改动

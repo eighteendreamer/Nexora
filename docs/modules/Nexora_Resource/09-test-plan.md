@@ -262,6 +262,86 @@ e09812135a097e18c1272b9d41b3cd2e836f7aab11698e5c211b64b0dc36bd6d\tbigdata-major\
 > 看起来「太浅」，但它防的是「有人加了第 10 条命令却忘了加 `--no-pager`」，
 > 而那会导致**命令挂死直到超时**（`01-module-design` D5）。
 
+### 6.1 已落地：枚举 / 值对象与库层 `CHECK` 的一致性守卫（15 项）
+
+> `ResourceEnumConsistencyTest`（`domain/model` 包内）。本模块 **14 条唯一命名 `CHECK`**
+> 逐条被引用（`grep` 反向核过）。首跑即绿 —— 守卫类测试的红只能由**变异**证明（见下表 24 条）。
+
+| # | 用例 | 覆盖的库层约束 / 交叉断言 |
+|---|---|---|
+| 1 | 容器状态：库层存**小写码**，枚举名是大写 | `ck_resource_container_state` + `ContainerState#code()` + `fromCode` 归一（`" Running "` / `"RUNNING"`） |
+| 2 | 容器 id：64 位小写 hex | `ck_resource_container_id_format` + **归一**（大写输入 → 落库小写）+ 12 位截断值被拒 |
+| 3 | 镜像 id：必须带 `sha256:` 前缀 | `ck_resource_image_id_format` + `ImageId` 前缀与 hex 双归一 |
+| 4 | Nginx `site_key`：sha256 hex，且与 `server_name` **顺序无关** | `ck_resource_nginx_site_key` + `NginxConfigParser.siteKey` 的 `TreeSet` 排序 |
+| 5 | 应用关联形状：`project_id` 与 `confirmed_at` **布尔等值** | `ck_resource_app_link_shape` + 四象限（`restore` 两个「只写一半」方向各一条 400） |
+| 6 | 轮次状态 / 触发源 | `ck_discovery_run_status` + `ck_discovery_run_trigger` |
+| 7 | 终态必须有 `finished_at`（`status <> 'RUNNING'` == `isTerminal()`） | `ck_discovery_run_finished_shape` + 四个状态逐个走一遍 `finish` |
+| 8 | 并发闸门谓词 == 「未结束」 | `uk_discovery_run_running` 的 `WHERE status = 'RUNNING'` |
+| 9 | 命令状态四态（`SKIPPED` ≠ `FAILED`） | `ck_run_command_status` + `FailureKind` 的**单侧**登记 |
+| 10 | `SKIPPED` 必须没有退出码（`NOT (A AND B)`） | `ck_run_command_skipped_shape` |
+| 11 | `OK` 必须 `exit_code = 0` | `ck_run_command_ok_shape` + 四态 × 三取值（`null`/0/1）矩阵 |
+| 12 | 差异类型三态 / 资源类型六态 | `ck_change_type` + `ck_change_resource_type` |
+| 13 | `CHANGED` 必须有 `changed_fields`，`ADDED`/`REMOVED` 必须没有 | `ck_change_fields_shape` + 三态穷举 |
+| 14 | 六张表全部是**复合外键** `(tenant_id, server_id)` | 单列外键**挡不住跨租户引用**（见下） |
+| 15 | 结构：`application_id` 已删、轮次表无 `version`、迁移无占位符 | `V1102` 的 `DROP COLUMN` / `DROP CONSTRAINT` |
+
+#### ⚠️ 三条「必须按这个姿势测」的判据
+
+1. **`ContainerState` 的枚举名与存储码<u>不是同一个字面量</u> —— 必须用 `code()`。**
+   枚举名是 `RUNNING`，库层 `ck_resource_container_state` 存 `'running'`（Docker 原样）。
+   用 `Enum#name()` 去比会**全红**；用例同时断言 `names()` 里**有** `RUNNING` 且**没有** `running`，
+   把这个陷阱本身钉住。**同一个写法在不同模块结论相反**（M19 的 `StorageStatus` 就是 `name()` 对），
+   判据只能是「迁移文件里写的到底是什么」。
+2. **`ContainerId` / `ImageId` 先归一再校验 —— 这是「归一」，不是「不对称」。**
+   大写输入领域层接受、库层正则（只认小写）拒绝，因为**落库的是归一后的值**。
+   探针必须断言「**归一后**的值满足库层正则」；拿原始入参去比会把正确实现判成 500 风险
+   （`MEMORY.md` 的「探针等价先扣归一」）。
+3. **复合外键 `(tenant_id, server_id)` 是租户隔离的库层保证。**
+   单列 `FOREIGN KEY (server_id)` 挡不住「租户 A 的资源指向租户 B 的服务器」——
+   那种坏数据**能存进去**，而按 `tenant_id` 过滤**永远查不出来**（表现为一批幽灵行）。
+   用例对七张表逐个断言复合形态，并反向断言**不存在**单列形态。
+
+#### ⚠️ 两处「库层单侧 / 无可比对象」，如实登记（不编假守卫）
+
+| 位置 | 现状 | 方向 |
+|---|---|---|
+| `RunCommandOutcome.FailureKind` | 只有 `COMMENT` 里的清单，库层**没有** `CHECK` | 领域层单侧；用例只断言取值集合，不假装库层也在管 |
+| `ResourceApplication#confirmedBy` | 纯审计字段，库层只有 `IS NOT NULL` | 用例断言形状块里**不含** `confirmed_by` —— 它进了不变式会让「取消关联」被「谁确认的」挡住 |
+
+#### 变异表（**24 次 24 红**；首轮 **23 红 + 1 假绿**，补齐探针后全红）
+
+| # | 变异 | 结果 |
+|---|---|---|
+| 1–4 | 容器状态少 `dead` / 容器 id 允许 12 位 / 镜像 id 去掉 `sha256:` / `site_key` 允许大写 | 各 1 红 |
+| 5–6 | 应用关联形状改单向 / 改成看 `confirmed_by` | 各 1 红 |
+| 7 | 复合外键退化成单列（跨租户引用面打开） | 1 红 |
+| 8–9 | 轮次状态少 `PARTIAL` / 触发源多 `WEBHOOK` | 各 1 红 |
+| 10 | 终态形状改单向 | 1 红 |
+| 11 | 并发闸门放宽到两个状态 | 1 红 |
+| 12 | 命令状态少 `UNPARSEABLE` | 1 红 |
+| 13–14 | 跳过形状退化成恒真 / `OK` 不再要求退出码为 0 | 各 1 红 |
+| 15–17 | 差异类型少 `REMOVED` / 资源类型多 `PROCESS` / 差异字段形状改单向 | 各 1 红 |
+| 18–24 | 领域层与适配器：`ContainerState` 少一个码 / `ContainerId` 不归一 / `ImageId` 允许无前缀 / `ResourceApplication` 形状放过一半 / `DiscoveryRun.finish` 不写 `finishedAt` / `isTerminal` 恒真 / `siteKey` 不再排序 | 各 1 红 |
+
+#### 四个坑
+
+1. **`siteKey` 的顺序无关性只能靠真实现证明**：`NginxConfigParser.siteKey` 用 `TreeSet` 排序后
+   做 SHA-256。若改成 `LinkedHashSet`，`nginx -T` 里 `server_name` 换个顺序就会产生**假 `CHANGED`**
+   —— 每轮发现都报「站点被改了」。变异 24 专门打这一处。
+2. **`DiffableResource` 的 `keyFields` 不含 `displayName`**：构造差异夹具时只改显示名**不会**产生
+   `CHANGED` 行（三个变更期望实际只有两个）。要让 `CHANGED` 真的出现，必须改参与 `keyFields` 的字段
+   （本例是 `image`）。
+3. **`assertThatThrownBy` 不能用 `restore` 造夹具**：`ResourceApplication.restore` 走
+   `requireLinkShape`（会校验），但 `DiscoveryRun` / `RunCommandOutcome` 的读路径工厂不校验 ——
+   探针一律走 `create` / `finish` 这类**写路径**方法。
+4. ⚠️ **「长度对但前缀错」是独立的一格，不能省。** 变异 20 把 `ImageId` 的前缀校验改成
+   `if (false)`，测试**全绿** —— 因为裸 `hex`（64 位）与 `"md5:" + hex`（68 位）都会被
+   **下游的长度校验**兜住：`substring(7)` 之后都不是 64 位。
+   只有 `"abcdefg" + hex`（7+64=71 位，第 8 位起正好 64 个 hex）才能穿过长度校验、
+   暴露「前缀没人管」。
+   **判据：一条「必须拒绝」的断言，要问「它还能被哪条别的规则拒掉」——
+   被别的规则兜住的拒绝，证明不了这条规则存在。**（与「桩同时满足两条候选路径」同族）
+
 ---
 
 ## 七、前端测试（用例 201–240）
