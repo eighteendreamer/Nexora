@@ -577,17 +577,34 @@ const ACTIONS: Array<{ key: string; label: string; variant: string }> = [
 > **M08 仍不新增「查版本号」的接口**（M07 曾新增一个读接口绕开它，
 > 本稿不重复那个做法——多一个接口就是多一条读路径，`04-api-contract.md` §14 D46）。
 
-### 6.3 降级态（**4 个**）
+### 6.3 降级态（**11 个 `impact`，按表现归为 4 类**）
 
-| # | `dependency` | 前端表现 |
-|---|---|---|
-| 1 | `project`（可见范围） | 任务池显示**黄色提示条**「可见项目范围暂时不可用，列表可能不完整」（**不是空态**） |
-| 2 | `project`（角色） | 详情页 `myRole` 为空 → **不显示角色相关的提示**（`allowedActions` 已由后端算出） |
-| 3 | `project`（标签） | 标签区块显示「标签暂时不可用」 |
-| 4 | `requirement` | 关联需求区块显示「需求数据暂时不可用」 |
+后端实发 11 个 `impact` 常量（清单与来源见 `04-api-contract.md` §1.7.6）。
+界面按**表现**归为 4 类——同一类共用一套措辞，不逐条造文案：
 
-**统一组件**：`DegradationNotice`（读 `api.getEnvelope` 的 `degradations`，
-由 M07 的 O-24 修复提供）。
+| 类 | 触发 | 前端表现 | 组件 |
+|---|---|---|---|
+| **A. 可见范围不可用** | `VISIBLE_SCOPE_UNAVAILABLE` / `DEPENDENCY_UNAVAILABLE` + `project` | **错误级**提示条：「项目服务暂时不可用」+「列表可能不完整」——**绝不是**「没有任务」 | `TaskDegradationNotice`（`variant="destructive"`） |
+| **B. 可见范围被收窄** | `VISIBLE_SCOPE_TRUNCATED` | 中性提示 + **「按项目筛选」按钮** | `TaskDegradationNotice` |
+| **C. 字段退化**（姓名 / 项目名 / 标签 / 需求标题 / 优先级 / 自定义字段 / 成员 / 角色） | `EMPLOYEE_READ_FAILED`、`PROJECT_READ_FAILED`、`PROJECT_MEMBER_READ_FAILED`、`LINK_METADATA_UNRESOLVED`、`REQUIREMENT_READ_FAILED`、`PRIORITY_LABEL_READ_FAILED`、`CUSTOM_FIELD_READ_FAILED` | 中性提示条，**逐条说清是哪一列退了**（姓名退回「员工 #88」、优先级显示原始编码…） | `TaskDegradationNotice` → 中性渲染交给 M06 的 `DegradationNotice` |
+| **D. 角色读失败** | `PROJECT_ROLE_READ_FAILED` | **刻意不提示**（见下） | — |
+
+**★ 第 D 类「不提示」是设计，不是遗漏。**
+角色只影响「能不能写」，而 `allowedActions` 已由后端按状态机 + 角色算出；
+再弹一条「角色暂时读不到」只会让用户以为权限出了问题，去做一次无意义的排查。
+**必须有用例钉住这个 `null`**（`task-format.test.ts`），否则下一个人会「顺手补上」。
+
+**★ 降级态与空态必须区分**（`04-api-contract.md` §1.7 第 1 条）。
+把降级显示成「没有任务」会让用户以为数据丢了——
+**这正是 M06 的 `VisibleProjects` 提供 `degradations` 的原因**。
+
+**组件边界**：`TaskDegradationNotice`（本模块）只负责 A / B 两类的**表现差异**
+（错误级 vs 中性 + 动作按钮），中性渲染**复用 M06 的 `DegradationNotice`**——
+「中性降级提示长什么样」只能有一份实现。
+
+**调用点**：5 个带 `degradations` 的端点里，只有 4 个页面级端点渲染提示条
+（任务池 / 项目内树 / 看板 / 详情）；变更记录是详情页的区块，降级与详情同源，
+**不重复提示**。
 
 ### 6.4 二次确认（**5 个**，与 `05-permission-matrix.md` §9.1 一致）
 

@@ -8071,6 +8071,73 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百五十、M08 详情降级接线：11 个 `impact` 只认 2 个，其余 9 个把原始标识甩给用户（2026-10-31）
+
+#### 改动
+
+- `frontend/src/modules/task/api.ts`：`detail` 由 `api.get` → **`api.getEnvelope`**；
+  文件头那张「哪几个读接口带 `degradations`」的表改正（详情那行从 `❌（控制器未传）`
+  改成 `✅ detailQueryService.degradations()`），并删掉「契约说带、实现没带」那段错误结论。
+- `hooks/use-task.ts`：文件头「M08 的详情**不带** `degradations`」整段重写（同一句假话）。
+- `pages/TaskDetailPage.tsx`：`query.data` → `query.data?.data`（信封当载荷用会直接崩），
+  并在页头之下插入 `<TaskDegradationNotice degradations={degradations} />`。
+- `types.ts`：`DEGRADATION_IMPACTS` 由 **2 个补到 11 个**（照后端 `grep 'IMPACT_[A-Z_]* = "'`）。
+- `lib/task-format.ts`：补 9 个 `impact` 的专属文案分支。
+- 文档：`04-api-contract.md` 新增 **§1.7.6**（11 个常量表 + 5 个端点表 + 「两层各自都绿」的复盘）、
+  §3.3 补「本接口带 `degradations`」与四个会退化的字段；`07-ui-pages.md` §6.3 从 4 行改成
+  「11 个 `impact` / 4 类表现」；`09-test-plan.md` 新增 **§5.3**（用例 249–256 + 4 次变异 + 三个坑）。
+
+#### 缺口一：详情端点——后端第 94 轮就补了，前端注释说没有
+
+`TaskController#detail` 第 94 轮已改成
+`Result.success(TaskDetailResponse.from(...), detailQueryService.degradations())`；
+而 `task/api.ts` 的注释写着「**不带 `degradations`**（控制器未传）——因此用 `api.get`」。
+**后端改了、前端注释没改，注释就成了缺陷的挡箭牌**：降级记录在客户端第一层被丢掉。
+
+后果不是「少一条提示」，而是**页面上的断言变成了假话**：详情的 `myRole`、
+`assigneeActive`、`labels`、`requirements` 在 M02 / M06 读失败时会退化成
+「看起来正常但其实是空」的值 —— 「我的角色：非成员」与「确实不是成员」在界面上完全一样。
+
+#### 缺口二：`DEGRADATION_IMPACTS` 只有 2 个，后端实发 11 个
+
+其余 9 个全部落到兜底分支，**不报错、不崩溃**，只是把 `impact` 原始标识直接显示给用户
+（「依赖「project」发生了降级（影响标识 PROJECT_READ_FAILED），含义请咨询管理员」）。
+这与第 149 轮 M09 的「文档常量名一个都没实现」是同一个病：**前端照一份过期的清单写映射**。
+修法同一条：常量以后端源码为准，前端注释里写明「这张表必须与 `grep` 结果一一对应」。
+
+#### 验证（TDD：先红后绿）
+
+- 先写并**确认红**：`api.test.ts` 1 项（`result.degradations` 是 `undefined`）；
+  `TaskDetailPage.test.tsx` 3 项（`TypeError: Cannot read properties of undefined (reading 'length')`，
+  正是 `const task = query.data` 把信封当载荷用）；`task-format.test.ts` 13 项（9 个 `impact` 无文案）。
+- 实现后：`task` 模块 **7 文件 / 88 项全绿**（新增 **17 项**）；
+  前端全量 **109 文件 / 868 项全绿**（上一轮基线 107 / 851）。
+- `typecheck` / `lint`（0 错误、3 条既有 Fast Refresh 警告）/ `format:check` / `build` 全部通过。
+- **变异 4 次 4 红**：M1 移除页面那行接线 → 2 红（无降级那条仍绿，符合预期）；
+  M2 `query.data?.data` → `query.data` → 3 红；M3 `getEnvelope` → `api.get` → 1 红；
+  M4 传 `undefined` → 2 红。还原后复核全绿。
+
+#### 三个坑
+
+1. **`can: () => false` 会让所有条数断言 off-by-one。** 详情页在无查看权限时会渲染
+   「你没有查看任务的权限」`<Alert>`，于是 `queryAllByRole("alert")` 恒为 1、
+   `getAllByRole("alert")` 恒多 1 —— 报错指向 `length` 而不是缺接线，**极易误判成「降级条没接上」**。
+   桩改成 `can: (p) => p === "task:view"`。
+2. **「互不相同」不够，还要断言「都不是兜底」。** 兜底文案里带 `dependency` 名，
+   11 条兜底彼此也互不相同 ⇒ 只比 `new Set(texts).size` 会假绿。
+3. **这条缺陷在 `tsc` 眼里是类型完全正确的。** `useTaskDetail` 的返回类型由
+   `queryFn: () => taskApi.detail(...)` 推断；`detail` 写成 `api.get<TaskDetail>` 时
+   `query.data` 的类型就是 `TaskDetail`，`task.labels.length` 编译期合法 ——
+   `typecheck` 全绿、`lint` 全绿，只有运行到那一行才崩。**类型跟着错误的假设一起错了。**
+
+#### 未做
+
+- **同一缺口剩两个模块**（本轮只做 M08）：`Nexora_Project` 后端 4 处转发 / 前端 `getEnvelope`
+  **0 处**（一整轮的量，连 `api.getEnvelope` 都还没引进这个模块）；
+  `Nexora_Requirement` 后端 17 / 前端 7。
+- `GET /tasks/{id}/change-logs` 仍用 `api.get`（**刻意**：降级与详情同源，同一页最多一条提示）。
+- 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
+
 ### 一百四十九、M09 降级通道打通到界面：后端修好了、前端把它丢了（2026-10-31）
 
 #### 改动
@@ -8131,6 +8198,7 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `Nexora_Requirement` 后端 17 / 前端 7。两者需各自一轮。
 - `Nexora_Task` 的**详情**端点也是同型：`TaskController#detail` 第 94 轮就带了 `degradations`，
   而 `task/api.ts` 仍写「**不带 `degradations`**（控制器未传）」并用 `api.get` —— 注释与代码矛盾。
+  **（已由第一百五十轮修完；该轮还发现 `DEGRADATION_IMPACTS` 只认 2 个、后端实发 11 个。）**
 - 前端页面只覆盖了 4 个主页面；版本 / 变更记录面板的降级**没有单独提示**（与详情同源，避免噪音）。
 - 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
 

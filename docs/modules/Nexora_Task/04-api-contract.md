@@ -355,6 +355,65 @@ boolean active = organizationAdapter.findEmployeeQuietly(tenantId, employeeId)
 > 同一类假绿在 183（标签降级）也出现过，修法一致：**桩的类型必须是真实形态**，
 > 断言必须**窄到具体状态码**。
 
+#### 1.7.6 前端侧的通道：11 个 `impact` 常量与 5 个带降级的端点（2026-10-31 补齐）
+
+**后端实发的 `impact` 取值共 11 个**，以源码为准（`grep 'IMPACT_[A-Z_]* = "'`
+在 `Nexora_Task/src/main/java` 下的结果）：
+
+| `dependency` | `impact` | 谁发的 | 界面后果 |
+|---|---|---|---|
+| `project` | `DEPENDENCY_UNAVAILABLE` | Bean 缺失 | **错误级**：可见范围不可用 / 关联需求区块不完整 |
+| `project` | `VISIBLE_SCOPE_TRUNCATED` | 可见项目过多 | 中性 + 「按项目筛选」按钮 |
+| `project` | `VISIBLE_SCOPE_UNAVAILABLE` | `visibleProjects` 抛异常 | **错误级**：列表可能不完整（不是「没有任务」） |
+| `project` | `PROJECT_READ_FAILED` | 项目名/项目信息读失败 | 中性：项目名称退回标识 |
+| `project` | `PROJECT_ROLE_READ_FAILED` | 项目角色读失败 | 中性：可操作范围偏保守 |
+| `project` | `PROJECT_MEMBER_READ_FAILED` | 成员列表读失败 | 中性：成员选择器不完整 |
+| `project` | `LINK_METADATA_UNRESOLVED` | 标签元数据解析失败 | 中性：标签名退回标识 |
+| `requirement` | `REQUIREMENT_READ_FAILED` | 需求标题读失败 | 中性：关联需求退回标识 |
+| `organization` | `EMPLOYEE_READ_FAILED` | 姓名解析失败 | 中性：姓名退回「员工 #88」 |
+| `system` | `PRIORITY_LABEL_READ_FAILED` | 优先级字典读失败 | 中性：优先级显示原始编码 |
+| `system` | `CUSTOM_FIELD_READ_FAILED` | 自定义字段读失败 | 中性：自定义字段区域不渲染 |
+
+**前端 `types.ts` 的 `DEGRADATION_IMPACTS` 此前只有 2 个**
+（`DEPENDENCY_UNAVAILABLE` / `VISIBLE_SCOPE_TRUNCATED`），其余 9 个全部落到
+兜底分支——**不报错、不崩溃，只是把 `impact` 原始标识直接显示给用户**
+（「依赖「project」发生了降级（影响标识 PROJECT_READ_FAILED），含义请咨询管理员」）。
+2026-10-31 补到 11 个，并在 `task-format.test.ts` 里用 `it.each` 逐条钉住，
+外加两条元断言：**11 条文案互不相同**、**且没有一条是兜底文案**
+（兜底文案里带 `dependency` 名，11 条兜底彼此也互不相同 ⇒ 只比
+`new Set(texts).size` 会假绿）。
+
+**带 `degradations` 的端点共 5 个**，前端必须用 `api.getEnvelope`：
+
+| 端点 | 后端 | 前端方法 |
+|---|---|---|
+| `GET /tasks`（任务池） | `queryService.degradations()` | `api.getEnvelope` |
+| `GET /tasks/{id}`（详情） | `detailQueryService.degradations()` | `api.getEnvelope` |
+| `GET /projects/{id}/tasks/tree` | `hierarchyQueryService.degradations()` | `api.getEnvelope` |
+| `GET /projects/{id}/tasks/board` | `queryService.degradations()` | `api.getEnvelope` |
+| `GET /tasks/{id}/change-logs` | `queryService.degradations()` | `api.get`（**刻意**，见下） |
+
+变更记录是详情页的一个区块，降级与详情**同源**（M02 姓名 / M06 项目名），
+同一页最多一条提示，因此用 `api.get` 拿 `data`，不重复提示。
+
+> **★ 详情端点曾是「两层各自都绿、合起来是断的」**
+>
+> `TaskController#detail` 在第 94 轮就补了 `detailQueryService.degradations()`，
+> 而 `frontend/src/modules/task/api.ts` 仍写着「**不带 `degradations`**（控制器未传）」
+> 并用 `api.get`——后端把降级记录送到了响应，前端在**第一层**就丢掉了。
+>
+> 后果不是「少一条提示」，而是**页面上的断言变成了假话**：详情的
+> `myRole`、`assigneeActive`、`labels`、`requirements` 在 M02 / M06 读失败时
+> 会退化成「看起来正常但其实是空」的值，于是「我的角色：非成员」
+> 与「确实不是成员」在界面上**完全一样**——而区分这两者正是本节存在的全部理由。
+>
+> 教训（与 M09 第一百四十九轮同一条）：**注释里关于「后端有没有传」的断言
+> 必须能指向后端源码的某一行**；指不到的断言，会在后端修好之后继续替缺陷站岗。
+> 另外，`api.test.ts` 与组件测试各自绿**不能**证明通道通了——
+> 必须有**页面级**用例，否则删掉页面那一行接线没有任何测试会红
+> （实测：移除 `<TaskDegradationNotice />` 后 `api.test.ts` 37 项仍全绿，
+> 只有 `TaskDetailPage.test.tsx` 的 2 项转红）。
+
 ### 1.8 二次确认
 
 高危操作（`05-permission-matrix.md` §9 的 6 个）要求请求体带：
@@ -715,6 +774,24 @@ allowedActions = {
 **`assigneeActive`**：负责人是否仍是项目的 ACTIVE 成员。
 **只在详情接口返回**（列表接口不返回，避免 N+1——列表要批量调 `membersOf`）。
 `false` 时前端显示「负责人已不在项目内」。
+
+**★ 本接口带 `degradations`（2026-10-31 更正）**
+
+`TaskController#detail` 返回
+`Result.success(TaskDetailResponse.from(...), detailQueryService.degradations())`。
+上面四个字段里，**三个**会在依赖读失败时退化，且退化后**看起来完全正常**：
+
+| 字段 | 退化后的值 | 对应的 `impact`（§1.7.6） |
+|---|---|---|
+| `myRole` | `null` | `PROJECT_ROLE_READ_FAILED` |
+| `assigneeActive` | `true` | `PROJECT_MEMBER_READ_FAILED` |
+| `labels` | `[]` | `LINK_METADATA_UNRESOLVED` |
+| `requirements` | `[]` | `REQUIREMENT_READ_FAILED` |
+
+因此**详情页必须渲染降级提示条**，否则「我的角色：非成员」「没有标签」
+「没有关联需求」这三个断言在故障时与真相不可区分。
+本契约 §3.3 此前没有写这一句，前端据此在 `api.ts` 里写了「控制器未传」——
+详见 §1.7.6 末尾那段。
 
 **错误**：`TASK_NOT_FOUND`
 

@@ -732,6 +732,60 @@ CHECK 里写 `CURRENT_DATE` 会变成非 IMMUTABLE 表达式，`pg_dump` 恢复�
 > **因此真实浏览器验证必须在 macOS / Linux 环境执行**（或人工在浏览器里点）。
 > **这一点必须写进交付检查清单**，否则「坑 #8 的验证」会被静默跳过。
 
+### 5.3 降级通道打通到界面（用例 249–256，2026-10-31 补）
+
+**为什么单开一节**：用例 237（「`degradations` 非空时显示 `DegradationNotice`」）
+只覆盖了**组件**，覆盖不到**通道**。通道上有三个各自独立的环节，
+任一环节断掉时其余环节的用例都仍然全绿：
+
+```text
+后端 Result.success(data, degradations())  →  api-client  →  api.ts 的方法  →  页面接线  →  用户看见
+       ↑ 用例 249 的集成侧已有                          ↑ 用例 249      ↑ 用例 253–255
+```
+
+| # | 用例 | 断言 | 落点 |
+|---|---|---|---|
+| 249 | 详情**能拿到** `degradations` | `taskApi.detail(5)` 返回 `{data, degradations, traceId}`；`result.degradations` 含 `PROJECT_READ_FAILED` | `api.test.ts` |
+| 250 | 11 个 `impact` **各有专属文案** | `it.each` 逐条断言关键词；**并且** 11 条文案互不相同；**并且** 没有一条含「影响标识」（= 没有一条落到兜底） | `task-format.test.ts` |
+| 251 | 同一 `dependency`+`impact` **只出一句** | 传两条相同记录 → 文案里该关键词只出现 1 次 | `task-format.test.ts` |
+| 252 | 不认识的 `impact` **保留原始标识** | 传 `FUTURE_IMPACT` → 文案含 `FUTURE_IMPACT`，且**不猜**它的含义 | `task-format.test.ts` |
+| 253 | 无降级时**不渲染提示条** | `queryAllByRole("alert")` 长度为 0 | `TaskDetailPage.test.tsx` |
+| 254 | `project` + `DEPENDENCY_UNAVAILABLE` → **错误级** | 恰好 1 条 `alert`，文案含「项目服务暂时不可用」；**并且**任务标题仍然渲染（降级不是错误） | `TaskDetailPage.test.tsx` |
+| 255 | `organization` + `EMPLOYEE_READ_FAILED` → **中性** | 恰好 1 条 `alert`，含「部分信息暂时不可用」与「姓名」 | `TaskDetailPage.test.tsx` |
+| 256 | **变异：删掉页面那一行接线** | 移除 `<TaskDegradationNotice />` → **只有** 253–255 中的 2 项转红，`api.test.ts` 37 项**仍全绿** | 手工变异 |
+
+**变异验证（4 次，4 红）**：
+
+| 变异 | 结果 |
+|---|---|
+| M1 移除 `<TaskDegradationNotice degradations={degradations} />` | 2 红（254 / 255），253 绿——符合预期：没降级时本来就不该有提示 |
+| M2 `query.data?.data` → `query.data`（信封当载荷） | 3 红（`task.labels.length` 崩） |
+| M3 `api.getEnvelope` → `api.get`（丢掉 `degradations`） | 1 红（249） |
+| M4 `degradations={degradations}` → `degradations={undefined}` | 2 红（254 / 255） |
+
+> **★ 三个必须记住的坑**
+>
+> **① `can: () => false` 会让所有条数断言 off-by-one。**
+> 详情页在**无查看权限**时会渲染一条「你没有查看任务的权限」`<Alert>`
+> （`TaskDetailPage.tsx` 末尾）。页面用例的桩若写成 `can: () => false`，
+> 那条提示恒定存在，于是 253 报「expected 1 to have a length of 0」、
+> 254 报「expected 2 to have a length of 1」——**报错指向 `length` 而不是缺接线**，
+> 极易误判成「降级条没接上」。桩应为 `can: (p) => p === "task:view"`。
+> 无权限态由页面自己的用例覆盖，不该混进降级用例。
+>
+> **② 断言「互不相同」不够，还要断言「都不是兜底」。**
+> 兜底文案里带 `dependency` 名（`依赖「project」发生了降级…`），
+> 因此 11 条兜底彼此也互不相同——只比 `new Set(texts).size` 会**假绿**。
+> 必须同时断言 `texts.filter(t => t.includes("影响标识")).toEqual([])`。
+>
+> **③ 这条缺陷在 `tsc` 眼里是「类型完全正确」的。**
+> `useTaskDetail` 的返回类型由 `queryFn: () => taskApi.detail(taskId)` **推断**而来。
+> 当 `detail` 写成 `api.get<TaskDetail>` 时，`query.data` 的类型就是 `TaskDetail`，
+> 于是 `task.labels.length` 在**编译期完全合法**——`npm run typecheck` 全绿，
+> 只有运行到那一行才抛 `Cannot read properties of undefined (reading 'length')`。
+> 换句话说是：**类型跟着错误的假设一起错了，类型检查因此抓不到它**。
+> 结论：**这条只能靠页面级用例抓**，`tsc` 与 `lint` 都无能为力。
+
 ---
 
 ## 6. 覆盖率与门禁
