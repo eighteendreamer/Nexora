@@ -786,6 +786,39 @@ CHECK 里写 `CURRENT_DATE` 会变成非 IMMUTABLE 表达式，`pg_dump` 恢复�
 > 换句话说是：**类型跟着错误的假设一起错了，类型检查因此抓不到它**。
 > 结论：**这条只能靠页面级用例抓**，`tsc` 与 `lint` 都无能为力。
 
+### 5.4 「可见项目被截断」：文档写了、前端写了、后端**从来没发过**（用例 257–260，2026-10-31 第一百五十三轮）
+
+**为什么 §5.3 抓不到它**：§5.3 守的是「后端送了、前端丢了」。
+这一轮的病是**后端压根没送** —— 而 249（`api.test.ts`）喂的是**构造出来的** `degradations`，
+250（`task-format.test.ts`）喂的是**手写的** `impact`，两者都不会因为
+「后端从不发这条」而变红。`VISIBLE_SCOPE_TRUNCATED` 就是这样一个孤儿：
+契约 §1.7 的表里有它、`task-format.ts` 有它的专属文案、`TaskDegradationNotice` 有
+「按项目筛选」的按钮 —— **三处都写了，后端一处都没发**。
+
+| # | 用例 | 断言 | 落点 |
+|---|---|---|---|
+| 257 | **截断必须产生降级** | `truncated=true` → `guard.listVisibility().truncated()` 为真 **且** `guard.degradations()` 含 `VISIBLE_SCOPE_TRUNCATED` | `TaskTruncatedScopeDegradationTest` |
+| 258 | **反向对照：未截断 / 治理者不得出现** | `truncated=false` 与 `VisibleProjects.all()` 两种情形下 `degradations()` 都**不含**它 | `TaskTruncatedScopeDegradationTest` |
+| 259 | **详情路径不得出现** | `guard.visibility()`（详情走这条）在 `truncated=true` 时**不**记录 —— 详情页没有「列表被收窄」这回事 | `TaskTruncatedScopeDegradationTest` |
+| 260 | **清单守卫**（跨前后端） | 后端 `IMPACT_*` / `*_IMPACT` ↔ 前端 `DEGRADATION_IMPACTS` 双向比对 + 条数快照（Task **11**） | `frontend/src/guard/degradation-impact-parity.test.ts` |
+
+**变异验证（1 次，1 红）**：去掉 `TaskAccessGuard#listVisibility()` 里的
+`DegradationCollector.record(...)` → 257 **恰好 1 项红**（258/259 本来就断言「不出现」，
+所以保持绿）—— 这正是「反向对照」的价值：它证明红的是**该红的那一条**。
+
+> **★ 两个坑**
+>
+> **① 必须有请求上下文，否则测试「怎么改都不红」。**
+> 降级记录走 `DegradationCollector`（请求级属性），非 HTTP 线程里 `record` 是**空操作**。
+> 单元测试必须先 `RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(
+> new MockHttpServletRequest()))`，否则 `degradations()` 永远是空列表 —— 这是假绿。
+>
+> **② 为什么放在守卫层测，而不是适配器层。**
+> 适配器的 `truncatedDegradation()` **一直是对的**，它只是**没人调用**。
+> 适配器测试证明不了「有没有调用方」；只有从 `listVisibility()` 走一遍、
+> 再看 `degradations()` 里有没有它，才证明这条链通了。
+> **判据：零调用方的方法，其单元测试全绿也不能说明任何事。**
+
 ---
 
 ## 6. 覆盖率与门禁

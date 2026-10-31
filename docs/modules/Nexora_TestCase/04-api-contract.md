@@ -336,6 +336,69 @@ guard 不需要 M04 做任何判定。而用例摘要的 `priorityLabel` 来自 
 只渲染空态会让用户以为用例丢了（§1.7 开头那条 fail-closed 的语义在这里落地）。
 `TestCasePoolPage.test.tsx` 用一条用例同时断言「出现错误级提示」**且**「空态仍在」。
 
+#### 1.7.6 「可见项目被截断」此前**从未**被上报（2026-10-31，第一百五十三轮）
+
+**这不是「少一条提示」，而是「页面上的短列表变成了一句假话」。**
+
+`ProjectVisibilityFacade` 的 `VisibleProjects.truncated = true` 表示
+「可见项目数超过上限，集合不完整」，契约要求调用方**必须降级**、不能当完整集合用。
+本模块的降级物 `ProjectFacadeAdapter#truncatedDegradation()` 早就写好了 ——
+**零调用方**：
+
+| 证据 | 实测 |
+|---|---|
+| `truncatedDegradation()` 的调用方 | `grep` 在 `Nexora_TestCase/src/main/java` 下**只有定义处** |
+| `TestCaseAccessGuard#degradations()` 的注释 | 写着「由读用例在解析出 `truncated` 之后追加」—— **没有任何读用例追加** |
+| 池视图（`GET /api/v1/testcases`） | 用 `guard.visibleProjectIds()` 拿到**部分**集合做 `IN` 过滤，`truncated` 标志被**丢弃** |
+| 前端 `DEGRADATION_IMPACTS` | **连常量都没有**（9 个里没有它），即使后端发了也只会走 `default` 分支 |
+
+**后果**：用户可见项目超过上限时，池视图只返回其中一部分项目的用例，
+界面上没有任何提示 —— 「只看到一部分」与「系统里只有这些用例」**完全一样**。
+
+**修法**（两个入口分开，理由见下）：
+
+| 入口 | 用在哪 | 是否记录截断降级 |
+|---|---|---|
+| `TestCaseAccessGuard#listVisibleProjects()` | 池视图（`listPool`） | ✅ 是 |
+| `TestCaseAccessGuard#visibleProjectIds()` | 项目内列表（`listByProject` / `listByTestProject`） | ❌ 否 |
+
+**为什么不放在 `visibleProjects()` 里**：项目内列表由 URL 指定项目、已经过
+`requireProjectReadable`，**不存在「列表被收窄」这回事** —— 在那里挂一条
+「本次结果只覆盖一部分项目」就是一句假话。这与会话里反复出现的判据一致：
+**「这个降级会不会带来页面上还没有的信息」**。
+
+**⚠️ 同时改正 `hint`**：原文写「已按「与我相关」过滤」—— 那是照 M08 抄的
+（M08 在截断时确实把可见性收窄成 `TaskVisibility.truncatedToSelf`）。
+**本模块没有这个动作**（用例没有「分配给我」的概念），照抄会让用户以为
+「看不到的用例都是别人的」，从而**漏测**。现改为
+「可见项目过多，本次结果只覆盖其中一部分项目，列表可能不完整。请按项目筛选后查看完整用例。」
+
+**前端同步**：`DEGRADATION_IMPACTS` 补 `VISIBLE_SCOPE_TRUNCATED`（9 → 10），
+`describeDegradations` 给专属文案（**不复述**后端那句「与我相关」），
+并在 `TestCasePoolPage.test.tsx` 里断言页面真的说出「只覆盖其中一部分项目」。
+
+**防复发**：新增跨前后端守卫 `frontend/src/guard/degradation-impact-parity.test.ts`
+（详见 §1.7.7）。
+
+#### 1.7.7 `impact` 清单的守卫（2026-10-31，第一百五十三轮）
+
+同一类缺陷（**前端照一份过期的 `impact` 清单写文案映射**）在 M09 / M08 / M06 / M07
+上各出现过一次，共四次。四次都是手工补清单，**补完之后仍然没有任何东西阻止第五次** ——
+各模块的单测只断言「给定这 N 个 impact 时有 N 条不同文案」，
+它不知道后端明天会不会发第 N+1 个。
+
+`frontend/src/guard/degradation-impact-parity.test.ts` 补的就是这一环：
+
+| 断言 | 内容 |
+|---|---|
+| 解析有效性 | 每个模块至少解析出 1 条；五模块合计 **32** 条（防「正则失效 ⇒ 无差异可报 ⇒ 假绿」） |
+| 双向一致 | 后端发了前端不认得 ⇒ 红（那一类降级只能显示兜底句）；前端认得后端从不发 ⇒ 红（死分支） |
+| 数量快照 | 每模块条数钉住（Project 2 / Requirement 8 / Task 11 / TestCase **10** / Monitor 1）—— 两侧同时缩水时双向比对是绿的，只有快照能发现 |
+
+**判据：`impact` 以后端源码 `grep` 为准**（两种命名形态都要认：
+`IMPACT_XXX = "…"` 前缀式与 `CADVISOR_UNAVAILABLE_IMPACT = "…"` 后缀式，
+只认一种会漏掉整个模块），文档与旧代码只做转述。
+
 ### 1.8 二次确认
 
 **六个高危动作**（`01-module-design.md` §10.2）要求请求体带 `confirmed: true`：

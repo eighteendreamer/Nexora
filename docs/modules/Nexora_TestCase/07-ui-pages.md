@@ -666,7 +666,7 @@ const ACTION_META: Record<string, { label: string; variant: string }> = {
 > 而那时刷新详情就会让按钮消失 —— **所以第 4 条的正确处理其实是「刷新详情」**，
 > Toast + 跳转只是「刷新前的一瞬间」的兜底。
 
-### 6.3 降级态（**6 个**，2026-10-31 按实现补全）
+### 6.3 降级态（**7 个**，2026-10-31 按实现补全）
 
 | # | `dependency` / `impact` | 前端表现 |
 |---|---|---|
@@ -676,6 +676,7 @@ const ACTION_META: Record<string, { label: string; variant: string }> = {
 | 4 | `project` / `PROJECT_READ_FAILED`（项目名） | 中性提示「项目名称暂时无法显示」 |
 | 5 | `requirement` / `REQUIREMENT_READ_FAILED`、`task` / `TASK_READ_FAILED` | **关联区块**说明「关联…的标题暂时无法显示」，**但已关联的 id 仍显示**（见下） |
 | 6 | `organization` / `EMPLOYEE_READ_FAILED`、`system` / `PRIORITY_LABEL_READ_FAILED` | 中性提示「人员姓名 / 优先级名称暂时无法显示，当前显示的是用户标识 / 原始编码」 |
+| 7 | `project` / `VISIBLE_SCOPE_TRUNCATED`（可见项目**过多**） | 中性提示「你可见的项目过多，本次列表只覆盖其中一部分项目。请用「项目」筛选器缩小范围后查看完整结果。」（2026-10-31 补，见下） |
 
 **实现位置**：`components/TestCaseDegradationNotice.tsx` —— 只有第 1 条自己画（错误级），
 其余交给 M06 的 `DegradationNotice` 做中性渲染，保证「中性降级提示长什么样」只有一份实现。
@@ -685,6 +686,20 @@ const ACTION_META: Record<string, { label: string; variant: string }> = {
 > ⚠️ 第 6 条是**补上的**：原表只有 4 行，漏了 M02（姓名）与 M04（优先级）。
 > 漏掉的表现是「优先级显示成 `P1`、负责人显示成 `u-123` 而没有任何解释」——
 > 用户会以为是自己配错了。
+
+> ⚠️⚠️ **第 7 条是 2026-10-31 补的，两端此前都断**：
+> 后端 `truncatedDegradation()` **零调用方**（`truncated` 标志在池视图里被丢弃），
+> 前端 `DEGRADATION_IMPACTS` **连常量都没有**。于是「可见项目超过上限」时
+> 池视图只覆盖一部分项目、界面上却没有任何提示 ——
+> **短列表与「系统里只有这些用例」完全一样**（判据同第 1 条：不能让用户把
+> 「拿不到」读成「没有」）。详见 `04-api-contract.md` §1.7.6。
+>
+> **⚠️ 这一条的文案刻意与 M08 不同**：M08 的截断会把可见性收窄成
+> 「与我相关的任务」（`TaskVisibility.truncatedToSelf`），所以它能说「与我相关」；
+> **M09 没有这个动作**（用例没有「分配给我」的概念），只说「只覆盖其中一部分项目」。
+> 后端 `hint` 原先照抄了 M08 那句「已按「与我相关」过滤」——**那是对用户说了一句没发生的事**，
+> 已一并改正，且前端**不复述**它。
+
 
 > **★ 第 1 条为什么是错误级而不是黄色中性条**：
 > 中性提示的语义是「少了一列」，而可见范围不可用意味着**可能整批用例没出现**。

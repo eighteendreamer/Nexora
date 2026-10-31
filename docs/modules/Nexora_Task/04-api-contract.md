@@ -414,6 +414,34 @@ boolean active = organizationAdapter.findEmployeeQuietly(tenantId, employeeId)
 > （实测：移除 `<TaskDegradationNotice />` 后 `api.test.ts` 37 项仍全绿，
 > 只有 `TaskDetailPage.test.tsx` 的 2 项转红）。
 
+#### 1.7.7 `VISIBLE_SCOPE_TRUNCATED`：文档写了、前端写了，后端**从来没发过**（2026-10-31，第一百五十三轮）
+
+§1.7.6 那张表里有 `project` / `VISIBLE_SCOPE_TRUNCATED`，§3.2 的可见性说明也写着
+「`truncated = true` → 额外返回 degradations」。**两处都是承诺，实现里都没有。**
+
+| 证据 | 实测 |
+|---|---|
+| `ProjectFacadeAdapter#truncatedDegradation()` 的调用方 | `grep` 在 `Nexora_Task/src/main/java` 下**只有定义处** |
+| `TaskAccessGuard#degradations()` 的注释 | 「由读用例在解析出 `truncated` 之后追加」—— **没有读用例追加** |
+| `TaskQueryService#list` 的 Javadoc | 逐字写着「可见项目被截断时**额外**追加一条降级记录」—— 实现里没有 |
+| 前端 `task-format.ts` | **有** `VISIBLE_SCOPE_TRUNCATED` 的专属文案（「你可见的项目过多…请用「项目」筛选器缩小范围」）—— 但**永远命中不到** |
+
+**后果**：可见项目超过上限时，任务池确实被收窄成「与我相关的任务」
+（`TaskVisibility.truncatedToSelf`，这部分一直是对的），但**没有任何提示** ——
+列表变短与「系统里只有这些任务」在界面上**完全一样**。
+
+**修法**：新增 `TaskAccessGuard#listVisibility()`，在 `visibility().truncated()` 时
+用 `DegradationCollector.record(...)` 记一条；`TaskQueryService#list` 改用它。
+
+**为什么单独开一个入口，而不是直接在 `visibility()` 里记**：详情
+（`findByIdVisible`）走的是同一条 `visibility()`，而详情页**没有「列表被收窄」这回事** ——
+在那里挂「本次列表只覆盖一部分项目」就是一句假话。
+`TaskTruncatedScopeDegradationTest` 用一条用例把这条边界钉住
+（`详情路径不产生截断降级`）。
+
+**防复发**：跨前后端守卫 `frontend/src/guard/degradation-impact-parity.test.ts`
+（双向比对 + 数量快照，见 `Nexora_TestCase/04-api-contract.md` §1.7.7 同一节）。
+
 ### 1.8 二次确认
 
 高危操作（`05-permission-matrix.md` §9 的 6 个）要求请求体带：
@@ -636,6 +664,9 @@ unrestricted = true  → 不加项目条件
 unrestricted = false → project_id IN (可见项目 id 列表)
 truncated = true     → 额外返回 degradations（可见范围被截断）
 ```
+
+> ⚠️ 最后一行在 2026-10-31 之前是**假的**（`truncatedDegradation()` 零调用方）。
+> 现在由 `TaskAccessGuard#listVisibility()` 真正记录 —— 见 §1.7.7。
 
 **响应**：
 

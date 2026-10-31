@@ -8071,6 +8071,72 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百五十三、「可见项目被截断」从未上报：`truncatedDegradation()` 零调用方，前端连常量都没有（2026-10-31）
+
+#### 起因（先证明判据可靠，不凭记忆）
+
+用户重申推进指令后，先**不猜下一步**，按「后端产出、前端消费」这条链路逐个模块核对降级通道。
+`grep 'IMPACT_[A-Z_]* = "'` 在 `backend/modules/*/src/main/java` 下得到 **5 个生产者**
+（M06 2 个 / M07 8 个 / M08 11 个 / M09 10 个 / M12 1 个）。
+M06–M09 上一轮刚修过文案映射，M12 只有一条且已接完 —— 于是改查「**谁在发**」这一侧，
+发现：
+
+| 证据 | 实测 |
+|---|---|
+| `Nexora_Task` 的 `truncatedDegradation()` | **只有定义处，零调用方** |
+| `Nexora_TestCase` 的 `truncatedDegradation()` | 同上 |
+| `TaskQueryService#list` 的 Javadoc | 逐字写「可见项目被截断时**额外**追加一条降级记录」—— 实现里没有 |
+| `TaskAccessGuard#degradations()` / `TestCaseAccessGuard#degradations()` 的注释 | 都写「由读用例在解析出 `truncated` 之后追加」—— 没有任何读用例追加 |
+| 前端 M09 `DEGRADATION_IMPACTS` | **9 个里没有它**（后端会发 10 个） |
+| 前端 M08 `task-format.ts` | **有**专属文案与「按项目筛选」按钮 —— 永远命中不到 |
+
+**后果不是「少一条提示」，而是页面上的短列表变成了一句假话**：
+用户可见项目超过上限（`VisibleProjects.truncated = true`）时，任务池被收窄成
+「与我相关的任务」、用例池只覆盖一部分项目，而界面上**没有任何提示** ——
+「只看到一部分」与「系统里就只有这些」完全一样。
+
+#### 改动（先写守卫，让缺陷自己暴露）
+
+1. **新增跨前后端守卫** `frontend/src/guard/degradation-impact-parity.test.ts`（6 项）：
+   解析后端 `IMPACT_*` / `*_IMPACT` 两种命名形态的常量，与前端 `DEGRADATION_IMPACTS`
+   **双向比对**，外加**每模块条数快照**（Project 2 / Requirement 8 / Task 11 /
+   TestCase **10** / Monitor 1）与解析有效性下限（合计 32 条）。
+   ⚠️ **它第一版就跑红了**，精确报出 M09 缺 `VISIBLE_SCOPE_TRUNCATED` —— 缺陷不是我想出来的，
+   是守卫报出来的。
+2. **M09 后端**：新增 `TestCaseAccessGuard#listVisibleProjects()`
+   （截断时 `DegradationCollector.record(...)`）+ `projectIdsOf(VisibleProjects)` 助手；
+   `TestCaseQueryService#listPool` 改用它（顺带把原来两次 M06 调用合成一次）。
+   `visibleProjectIds()` 保持**不记录** —— 项目内列表由 URL 指定项目，没有「被收窄」这回事。
+3. **M09 后端 `hint` 改正**：原文「已按「与我相关」过滤」是照 M08 抄的，
+   而 M09 **没有**这个动作（用例没有「分配给我」的概念）⇒ 改为「本次结果只覆盖其中一部分项目」。
+   **对用户说一件没发生的事，比没有提示更糟。**
+4. **M09 前端**：`DEGRADATION_IMPACTS` 9 → 10，`describeDegradations` 补专属文案
+   （**刻意不复述**后端那句「与我相关」），池页用例断言页面真的说出「只覆盖其中一部分项目」。
+5. **M08 后端**：新增 `TaskAccessGuard#listVisibility()`（截断时记录），
+   `TaskQueryService#list` 改用它。**单独开一个入口而不是改 `visibility()`**：
+   详情走的是同一条 `visibility()`，而详情页没有「列表被收窄」这回事 ——
+   在那里挂这条提示就是假话（用例 259 钉住这条边界）。
+6. **M08 的 `hint` 保持原样**：M08 截断时确实 `truncatedToSelf`，说「与我相关」是**对的**。
+
+#### 验证
+
+- `Nexora_Task`：**21 个 XML / 231 项全绿**；`Nexora_TestCase`：**19 个 XML / 187 项全绿**
+  （数字用 `xml.etree` 数 `testcase` 元素，不用 `tests=` 属性）。
+- 前端全量：**115 个文件 / 918 项全绿**（新增守卫 6 + 池页 1 + 文案 2）。
+- **变异 2 次 2 红**：① 去掉 M09 的 `DegradationCollector.record(...)` → 新增用例
+  **恰好 1 项红**（另 3 项本来就断言「不出现」）；② 前端删掉常量 → 守卫精确报缺（这次是
+  先写守卫，等于天然变异）。每次都用 `git diff --stat -- src/main` 核对还原干净。
+- `typecheck` / `lint`（0 错误，3 条既有 Fast Refresh 警告）/ `build` 全通过。
+
+#### 未做
+
+- **M07 的同款措辞问题未改**：M07 的 `truncatedDegradation()` 唯一的调用点是
+  `RequirementHierarchyQueryService#treeDegradations`（**需求树节点数超限**），
+  而它的 `hint` 与前端文案都写着「可见项目过多 / 与我相关」——
+  **触发条件与文案对不上**。这属于「截断」在 M07 有**两个不同来源**（可见范围 / 树节点数）
+  却共用同一个 `impact` 的语义问题，改哪一侧都会改变用户看到的说法，**留待拍板**。
+- 未做浏览器联调；未启动 Vite / Chrome / 后端服务 / 新容器。
+
 ### 一百五十二、M07 降级文案：8 个 `impact` 只认 2 个，而且一条测试都没有（2026-10-31）
 
 #### 改动
