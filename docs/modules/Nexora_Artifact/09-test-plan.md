@@ -28,6 +28,77 @@
 | 1616 | 仓库：保留期越界 | `-1` / `3651` → `ARTIFACT_RETENTION_INVALID` |
 | 1617 | 仓库：停用幂等 | 已停用时 `setEnabled(false)` 返回**自身**（时间不推进） |
 
+### 1.1 已落地：枚举 / 值对象与库层 `CHECK` 的一致性守卫（12 项）
+
+> `ArtifactEnumConsistencyTest`（`domain/model` 包内）。本模块 **12 条唯一命名 `CHECK`**
+> 逐条被引用（`grep` 反向核过）。首跑即绿 —— 守卫类测试的红只能由**变异**证明（见下表 28 条）。
+
+| # | 用例 | 覆盖的库层约束 / 交叉断言 |
+|---|---|---|
+| 1 | 仓库名形状：`btrim` 三件套 + trim 归一 | `ck_artifact_repo_name_shape` + `RepositoryName` 的控制字符 |
+| 2 | 仓库类型两处 `IN` 都是 OCI / FILE | `ck_artifact_repo_kind` + `ck_artifact_kind` + `ArtifactKind` |
+| 3 | 保留期 0–3650，**配置只能收紧** | `ck_artifact_repo_retention` + `MAX_RETENTION_DAYS` + `create(max=100)` |
+| 4 | 版本号正则逐字一致 + 探针等价（**不 trim**） | `ck_artifact_version_shape` + `ArtifactVersion` |
+| 5 | 校验和 64 位小写 hex；**大写是归一不是拒绝** | `ck_artifact_sha256` + `Checksum` 的 `toLowerCase` |
+| 6 | 大小 0–2 GiB，配置只能收紧 | `ck_artifact_size` + `SizeBytes.HARD_MAX` + `requireWithin` |
+| 7 | 状态两态（`EXPIRED` 不是状态） | `ck_artifact_status` + `isTerminal` + 迁移里**不含** `'EXPIRED'` |
+| 8 | 文件类型 7 种 == `FileType` | `ck_artifact_file_type` + `parseOrNull` 大小写不敏感 |
+| 9 | 存储键：无空白 / 无控制字符 / 非空白串 | `ck_artifact_storage_key_shape` |
+| 10 | **★ 载荷矩阵：128 格穷举** | `ck_artifact_payload_shape` 解析成两个 `Clause` vs 领域层可产出集合 |
+| 11 | **删除形状：四格穷举** | `ck_artifact_deleted_shape` + `softDelete` 幂等 |
+| 12 | 结构：仓库不可删→普通唯一索引；制品软删→部分唯一索引；来源 run 无外键 | `uk_artifact_repo_name` / `uk_artifact_version` / `source_run_id` |
+
+#### ⚠️ 本模块最重要的一条：载荷矩阵的镜像**必须从 SQL 解析**
+
+`ck_artifact_payload_shape` 是「2 种类型 × 6 个可空列」：
+`FILE` 要求「有文件类型 + 有存储键 + 四个 OCI 列**全空**」，`OCI` 恰好相反。
+写成**单向**只挡住一半 —— 「FILE 记录带一个孤立 `oci_registry`」能落库，
+而那个字段**永远不会被清理**（`02` §3.3 不变式 4）。
+
+用例 10 把 SQL 的两个分支解析成 `Clause(kind, required, forbidden)`
+（`IS NOT NULL` → 必填集，`IS NULL` → 必空集），再在 **2 × 2⁶ = 128 格**上与
+「领域层可产出的行」逐格比对。**镜像必须从被测文本解析出来，不能手抄**（M18 的教训）。
+
+#### 三处如实登记
+
+| 位置 | 现状 | 方向 |
+|---|---|---|
+| `expired`（是否过期） | **派生值**（`created_at` + 保留期），库里没有列 | 不编守卫；用例 7 反过来断言迁移里**不含** `'EXPIRED'` |
+| `source_run_id` | 指向 M14，跨模块不建外键 | 悬空引用由登记时的归属校验兜底 |
+| 配置上限（保留期 / 单文件大小） | 库层只有硬上限，配置层只能收紧 | 领域层单侧；用例 3 / 6 断言收紧方向 |
+
+#### 变异表（**28 次 28 红**；首轮 **27 红 + 1 假绿**，补断言后全红）
+
+| # | 变异 | 结果 |
+|---|---|---|
+| 1–2 | 仓库类型少 `FILE` / 制品类型少 `FILE` | 各 1 红 |
+| 3–4 | 保留期上限 3651 / 不允许 0（永久） | 各 1 红 |
+| 5–6 | 版本号长度 65 / 校验和允许大写 | 各 1 红 |
+| 7–8 | 大小上限 +1 / 状态少 `DELETED` | 各 1 红 |
+| 9–10 | 文件类型少 `RPM` / 存储键不再禁空白 | 各 1 红 |
+| 11–12 | **`FILE` 分支漏 `oci_tag IS NULL`** / **`OCI` 分支漏 `storage_key IS NULL`** | 各 1 红 |
+| 13–14 | 删除形状改单向 / 仓库名不再要求规范形态 | 各 1 红 |
+| 15–16 | 版本唯一索引不再部分索引 / 仓库名唯一索引被加上谓词 | 各 1 红 |
+| 17–20 | 领域层：`RepositoryName` 不 trim / 名称上限 65 / 版本号长度 65 / `Checksum` 不归一 | 各 1 红 |
+| 21–24 | `SizeBytes.HARD_MAX` +1 / 保留期硬上限 3651 / 不按配置收紧 / `FileType` 不转大写 | 各 1 红 |
+| 25–28 | `isTerminal` 取反 / `softDelete` 不写删除时刻 / `FILE` 不拒 OCI / `OCI` 不拒文件类型 | 各 1 红 |
+
+#### 三个坑
+
+1. ⚠️ **分支必须是「纯合取」，否则解析结果不可信。** 变异 11 把
+   `AND oci_tag IS NULL` 改成 `AND oci_tag IS NULL OR TRUE`（语义上放行一切），
+   测试**全绿** —— 因为解析器只认 `IS NULL` / `IS NOT NULL` 两种子句，它照旧读到
+   「oci_tag 必须为空」。修法：解析前断言每个分支**不含 ` OR `**。
+   **判据：解析成功 ≠ 语义正确。解析器能识别的语法之外的东西，必须显式禁止，
+   而不是「没识别到就当不存在」。**
+2. **`IS NULL` 与 `IS NOT NULL` 的正则不会互相误配**，但**必须分开收集**：
+   `(\w+)\s+IS NULL` 在 `col IS NOT NULL` 上**不会**命中（`IS ` 后面是 `NOT`），
+   这一点与「形状约束统一解析」那次不同 —— 那里要显式区分，这里天然安全。
+   仍然分开写，是因为**两边的失败信息不同**（缺必填 vs 多必空）。
+3. **`uk_artifact_repo_name` 是普通唯一索引，不是部分索引**：仓库**不可删**（只停用），
+   所以没有 `deleted_at` 可过滤。反过来 `uk_artifact_version` 必须带谓词。
+   这两条一起断言，才能防「顺手统一写法」把其中一个改错。
+
 ---
 
 ## 二、应用层（命令服务的**顺序**与降级）
