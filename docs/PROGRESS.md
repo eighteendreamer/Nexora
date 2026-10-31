@@ -8071,6 +8071,72 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百五十二、M07 降级文案：8 个 `impact` 只认 2 个，而且一条测试都没有（2026-10-31）
+
+#### 改动
+
+- `frontend/src/modules/requirement/types.ts`：`DEGRADATION_IMPACTS` 由 **2 个补到 8 个**
+  （照 `grep 'IMPACT_[A-Z_]* = "'` 实测结果），并写明「这张表必须与后端源码一一对应」。
+- `frontend/src/modules/requirement/lib/requirement-format.ts`：补 6 条专属文案
+  （`VISIBLE_SCOPE_UNAVAILABLE` / `PROJECT_READ_FAILED` / `PROJECT_ROLE_READ_FAILED` /
+  `EMPLOYEE_READ_FAILED` / `PRIORITY_LABEL_READ_FAILED` / `CUSTOM_FIELD_READ_FAILED`）。
+- 新增 `lib/requirement-format.test.ts`（**17 项**）、
+  `pages/RequirementDetailPage.test.tsx`（**3 项**，页面级接线）。
+- 文档：`04-api-contract.md` 新增 §1.7.4（8 个 impact + 18 个端点的四类归属 +
+  「端点数 ≠ 缺口数」）；`07-ui-pages.md` §6.2 补「4 类表现」与调用点、
+  并登记一处**刻意没改的不一致**；`09-test-plan.md` 新增 §5.3（用例 300–318）。
+
+#### 缺口：6 个 `impact` 落到兜底，把内部标识甩给用户
+
+`describeDegradations` 只认 `VISIBLE_SCOPE_TRUNCATED` 与 `DEPENDENCY_UNAVAILABLE`，
+而 M07 的三个适配器（`ProjectFacadeAdapter` / `OrganizationFacadeAdapter` /
+`SystemFacadeAdapter`）实发 **8 个**。其余 6 个的输出是：
+
+> 依赖「project」发生了降级（影响标识 PROJECT_READ_FAILED），含义请咨询管理员。
+
+**不报错、不崩溃**，所以没人发现 —— 而这个函数**一条测试都没有**。
+这与第 150 轮 M08（2/11）、第 151 轮 M06（4/2）是同一个病，**第四次出现**。
+根因都一样：前端照一份过期的清单写映射，而清单没有测试守着。
+
+#### 重要发现：「18 个端点 vs 5 个 `getEnvelope`」不是 13 个缺口
+
+第 151 轮收尾时把 M07 记成「后端 17 / 前端 7，需要一轮」。逐端点核对后
+**一个都不缺**：
+
+| 类别 | 端点 | 前端 | 结论 |
+|---|---|---|---|
+| 页面级读 | 5 个（池 / 详情 / 项目内 / 树 / 模板列表） | `api.getEnvelope` | 5 个页面各渲染一条提示 |
+| 子资源 | 4 个（评论 / 附件 / 变更记录 / 自定义字段） | `api.get` | 降级与详情**同源**（同一个 `RequirementAccessGuard#degradations()`） |
+| 流转写 | 8 个（submit / start-review / resubmit / approve / reject / start / complete / reopen） | `api.post` | 同上 |
+| 未消费 | 1 个（`GET /requirement-templates/{id}`） | 无此方法 | — |
+
+（合计 18：比第 151 轮的「17」多一个，因为树的降级走的是
+`hierarchyQueryService.treeDegradations(tree)`，不匹配 `degradations())` 这个 grep。）
+
+判据：**端点数 ≠ 缺口数**。要问的是「这个端点的降级会不会带来页面上**还没有**的信息」，
+不是「两个数字是否相等」。第 149 轮 M09 用比大小报出过 25 处假 GAP，这是同一个坑的第二次。
+
+#### 验证（TDD：先红后绿）
+
+- 先写并**确认红**：`requirement-format.test.ts` 10 项（6 个 impact 落兜底 +
+  「都不是兜底」+ 去重 + 拼接），`RequirementDetailPage.test.tsx` 3 项。
+- 实现后：需求模块 **5 文件 / 全绿**；前端全量 **114 文件 / 910 项全绿**
+  （上一轮基线 112 / 890，新增 **20 项**）。
+- `typecheck` / `lint`（0 错误、3 条既有 Fast Refresh 警告）/ `format:check` / `build` 全部通过。
+- **变异 8 次 8 红**：删两个分支、分支接错常量、丢 `hint`、去掉重、
+  页面不渲染、信封当载荷、传 `undefined`。还原后复核全绿。
+
+#### 未做（一处刻意的不一致，需拍板）
+
+- `VISIBLE_SCOPE_UNAVAILABLE`（模块在、这次算可见范围时抛了）与
+  `DEPENDENCY_UNAVAILABLE`（模块整体没装配）对用户是**同一件事**：列表可能不完整。
+  但 M07 只把后者放进 `unavailable`（`variant="destructive"`），前者走中性；
+  **M09 的做法相反**（`TestCaseDegradationNotice` 明确把 `VISIBLE_SCOPE_UNAVAILABLE`
+  放进错误级）。两个模块对同一语义给了两种严重程度。
+  本轮**只补文案、不动分级**——分级是产品口径，改动会影响已有页面观感，
+  需要一次明确拍板。已登记在 `07-ui-pages.md` §6.2。
+- 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
+
 ### 一百五十一、M06 降级通道：文档把 `degradations` 画进了 `data`，前端据此论证「放不下」（2026-10-31）
 
 #### 改动

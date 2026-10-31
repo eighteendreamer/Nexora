@@ -287,6 +287,54 @@ M06 的降级来自「M02/M03/M04 不可用」。**M07 多了一处 M06 自己�
 > （写路径）与 `#actorOf` / `#actorOfProject`（读路径：审计、展示）两族，
 > **写路径不得调用读路径那两族**。
 
+#### 1.7.4 前端侧的通道：8 个 `impact`、18 个端点（2026-10-31 核对）
+
+**后端实发的 `impact` 共 8 个**（`grep 'IMPACT_[A-Z_]* = "'` 实测）：
+
+| `impact` | 谁发的 | 界面后果 |
+|---|---|---|
+| `VISIBLE_SCOPE_TRUNCATED` | 可见项目过多（M06 决策） | 中性 + **「按项目筛选」按钮** |
+| `DEPENDENCY_UNAVAILABLE` | Bean **缺失**（`project` / `organization` / `system`） | `project` 走**错误级**；其余中性 |
+| `VISIBLE_SCOPE_UNAVAILABLE` | `visibleProjects` 抛异常 | 列表可能不完整（**不是「没有需求」**） |
+| `PROJECT_READ_FAILED` | 项目名 / 项目信息读失败 | 中性：退回「项目 #12」 |
+| `PROJECT_ROLE_READ_FAILED` | 项目角色读失败 | 中性：可操作范围偏保守 |
+| `EMPLOYEE_READ_FAILED` | 姓名读失败 | 中性：退回「员工 #88」 |
+| `PRIORITY_LABEL_READ_FAILED` | 优先级字典读失败 | 中性：显示原始编码 |
+| `CUSTOM_FIELD_READ_FAILED` | 自定义字段读失败 | 中性：该区域暂不渲染 |
+
+**前端 `DEGRADATION_IMPACTS` 此前只有 2 个**（`VISIBLE_SCOPE_TRUNCATED` /
+`DEPENDENCY_UNAVAILABLE`），其余 6 个全部落到兜底分支：
+
+> 依赖「project」发生了降级（影响标识 PROJECT_READ_FAILED），含义请咨询管理员。
+
+**不报错、不崩溃，只是把内部标识甩给用户** —— 而 `describeDegradations`
+当时**一条测试都没有**，所以一直没人发现。2026-10-31 补到 8 个并逐条钉住
+（`it.each` + 两条元断言：8 条互不相同、且没有一条是兜底）。
+
+**带 `degradations` 的端点共 18 个**，前端的处理分两类：
+
+| 类别 | 端点 | 前端 | 提示条 |
+|---|---|---|---|
+| **页面级读**（5） | `GET /requirements`、`/requirements/{id}`、`/projects/{id}/requirements`、`/projects/{id}/requirements/tree`、`/requirement-templates` | `api.getEnvelope` | ✅ 各自的页面 |
+| **子资源**（4） | `GET /requirements/{id}/comments`、`/attachments`、`/change-logs`、`/custom-fields` | `api.get`（**刻意**） | 不单独提示 |
+| **流转写**（8） | `POST /requirements/{id}/{submit,start-review,resubmit,approve,reject,start,complete,reopen}` | `api.post` | 不提示 |
+| **未消费**（1） | `GET /requirement-templates/{id}` | 前端没有这个方法 | — |
+
+**为什么子资源与流转不接**：它们的降级与**详情同源** —— 都来自同一个
+`RequirementAccessGuard#degradations()`（`project` + `organization` + `system`
+三个适配器），而详情页已经渲染过一条提示。同一页最多一条降级提示，
+否则用户会以为出了好几件事（与 M08 把 `change-logs` 留在 `api.get`、
+M06 把 `members` 留在 `api.get` 是同一条判断）。
+
+> **★ 「18 个端点 vs 5 个 `getEnvelope`」不是 13 个缺口。**
+>
+> 早期把这两个数字相减，记成「M07 后端 17 / 前端 7，需要一轮」。核对后
+> **一个都不缺**：13 个未接的端点里，12 个是详情页的子资源或流转（同源），
+> 1 个前端根本没调用。**端点数不等于缺口数** —— 判据是
+> 「这个端点的降级会不会带来页面上**还没有**的信息」。
+>
+> 这与第 149 轮 M09 的审计教训是同一条：那次用「后端带降级的端点数 vs
+> 前端 `getEnvelope` 调用数」比大小，报出 25 处假 GAP。
 
 ---
 

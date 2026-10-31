@@ -677,6 +677,44 @@ export const REQUIREMENT_TABS: ProjectTab[] = [
 | 4 | **状态流转非法**（`REQUIREMENT_STATUS_TRANSITION_INVALID`，409） | Toast：「该操作在当前状态下不可用，请刷新页面」+ **自动刷新详情** | 通常是「别人先操作了」——刷新后按钮组会更新 |
 | 5 | **并发冲突**（`REQUIREMENT_CONCURRENT_MODIFICATION`，409） | Dialog：「这条需求已被他人修改」+ 「刷新并重试」按钮 | **不能静默失败**——用户会以为自己的修改生效了 |
 
+**★ 第 1、2 项只是降级的 4 类表现里的 2 类（2026-10-31 补全）**
+
+后端实发 **8 个** `impact`（清单与来源见 `04-api-contract.md` §1.7.4），
+界面按**表现**归为 4 类，同一类共用一套措辞：
+
+| 类 | `impact` | 表现 | 组件分支 |
+|---|---|---|---|
+| **A. 可见范围被收窄** | `VISIBLE_SCOPE_TRUNCATED` | 中性 + **「按项目筛选」按钮** | `RequirementDegradationNotice` 的 `truncated` |
+| **B. 可见范围不可用** | `DEPENDENCY_UNAVAILABLE`（`project`）/ `VISIBLE_SCOPE_UNAVAILABLE` | **错误级**：「列表可能不完整」——**绝不是**「没有需求」 | 前者走 `unavailable` 分支；后者当前走 `others`（中性，见下） |
+| **C. 字段退化** | `PROJECT_READ_FAILED`、`PROJECT_ROLE_READ_FAILED`、`EMPLOYEE_READ_FAILED`、`PRIORITY_LABEL_READ_FAILED`、`CUSTOM_FIELD_READ_FAILED` | 中性，**逐条说清是哪一列退了** | `others` → 复用 M06 的 `DegradationNotice` |
+| **D. 模块整体不在** | `DEPENDENCY_UNAVAILABLE`（`organization` / `system`） | 中性（姓名 / 优先级退回原始取值） | `others` |
+
+**C 类此前全部落到兜底分支**（`describeDegradations` 只认 2 个 `impact`），
+表现为把 `PROJECT_READ_FAILED` 这样的内部标识直接显示给用户。
+2026-10-31 补到 8 个，并用 `it.each` 逐条钉住 + 两条元断言
+（8 条互不相同、且**没有一条是兜底**）。
+
+**调用点（5 个页面级读端点各一个，不重复提示）**：
+`RequirementPoolPage`（池）/ `ProjectRequirementPage`（项目内）/
+`ProjectRequirementTreePage`（树）/ `RequirementDetailPage`（详情）/
+`RequirementTemplatePage`（模板）。
+子资源（评论 / 附件 / 变更记录 / 自定义字段）与流转的降级**与详情同源**，不单独提示。
+
+> **⚠️ 一处刻意没改的不一致（登记，不擅自定）**
+>
+> `VISIBLE_SCOPE_UNAVAILABLE`（模块在、这一次算可见范围时抛了）与
+> `DEPENDENCY_UNAVAILABLE`（模块整体没装配）对用户是**同一件事**：列表可能不完整。
+> 但当前组件只把后者放进 `unavailable` 分支（`variant="destructive"`），
+> 前者走 `others`（中性）。
+>
+> **M09 的做法相反**：`TestCaseDegradationNotice` 明确把
+> `VISIBLE_SCOPE_UNAVAILABLE` 放进**错误级**，理由写的是「它比『某一列显示成原始值』
+> 更需要被看到」。两个模块对同一语义给了两种严重程度。
+>
+> 本轮**只补文案、不动分级**：分级是产品口径，改成哪一种都会影响已有页面的观感，
+> 需要一次明确的拍板（M07 与 M09 二选一，或统一到 `Result` 的某个字段）。
+> 已登记在 `docs/PROGRESS.md` 第一百五十二轮的「未做」。
+
 **第 5 项的实现细节（**乐观锁的前端处理**）**：
 
 ```text
