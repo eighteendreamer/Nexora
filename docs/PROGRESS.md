@@ -8071,6 +8071,79 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百四十二、M15 部署枚举守卫：`failed_stage IS NOT NULL` 与「注释满足断言」的假红（2026-10-31）
+
+#### 改动
+
+- 新增 `Nexora_Deployment/src/test/java/com/nexora/deployment/domain/model/DeploymentEnumConsistencyTest.java`（**21 项**）。
+- `docs/modules/Nexora_Deployment/09-test-plan.md` 新增 §7.1（21 项表 + 三条必测判据 + 剥注释纪律 + 两处单侧登记 + 34 次变异表 + 三个坑）。
+- 本模块 **22 条唯一命名 `CHECK`** 逐条被引用（`grep` 反向核过）。
+
+#### 三条最值钱的判据
+
+1. **`ck_deploy_release_failed_stage` 里的 `failed_stage IS NOT NULL` 是必测项。**
+   `CHECK` 只在表达式为 `FALSE` 时判违反；`failed_stage` 为 `NULL` 时 `failed_stage IN (...)` 求值是
+   `NULL`，`NULL OR false` 还是 `NULL` ⇒ **整条约束通过**。「FAILED 但没写失败阶段」这种矛盾行
+   因此能落库，界面渲染成「失败了，但不知道在哪一步」。迁移里已经显式补了那一句，
+   用例 15 把「这一句存在」当成断言 —— 删掉它立刻红。这与 M20 的
+   `array_length(channels,1)` 对空数组返回 `NULL` 是**同一族**：**聚合/集合函数在 CHECK 里，
+   先问「对空/NULL 输入返回什么」**。
+2. **`ck_deploy_release_approval_shape` 的 `CANCELLED` 分支一个列都不能约束。**
+   取消可能来自 `PENDING_APPROVAL`（没批过，审批列全空）也可能来自 `APPROVED`（NORMAL 免审批
+   后取消，审批列都有值）。写成「必须为空」会误拒 NORMAL 环境的取消。用例断言这一支的子句是
+   **空集对空集**（放行组合数 `2^2 = 4`），并把两个来源的 `CANCELLED` 行都送进放行检查。
+3. **并发闸门谓词必须 == `ReleaseStatus.isActive()`。** 宽了误拒合法发布（409），窄了并发。
+
+#### ⚠️ 本轮最重要的方法论：解析器必须剥注释
+
+首跑 5 失败 2 错误。其中 5 条是同一个原因：`ck_deploy_release_failed_stage` 上方的注释里
+**正好写着**「`failed_stage IS NOT NULL` 这一句不能省」，而注释夹在 `finish_shape` 与
+`failed_stage` 两个 `CONSTRAINT` 之间 —— 按「截到下一个 `CONSTRAINT`」取块时，
+`finish_shape` 的块把这段注释吞了进来，于是解析出「PENDING_APPROVAL 必填 `failed_stage`」
+这种根本不存在的规则，五条用例同时**假红**。
+
+修法：`read()` 里先剥掉所有 `--` 行注释。这条纪律是**双向**的：
+
+- 不剥 ⇒ 解析器会读到注释里的「规则」，产生**假红**（本轮）；
+- 不剥 ⇒ 「断言某段文字存在」会被注释里的同段文字满足，产生**假绿**（M10/M14 都差点踩）。
+
+另 2 条错误是**探针错**：`parseOrNull(" running ")` 用的是小写枚举名 —— 枚举名永远大写，
+实现没有问题。
+
+#### 验证
+
+- `DeploymentEnumConsistencyTest`：**21 项 / 0 失败**。
+- **变异 34 次 34 红**，首轮即全红（无假绿）。27 次打在迁移、7 次打在领域层；
+  迁移全部字节级还原，`git diff --stat -- src/main` 为空。
+- 模块全量：**65 条 / 0 失败**；5 份 XML / **65 个 `testcase` 元素**（与 console 的
+  `Tests run: 65` 一致）。
+- 未跑集成组 —— 改动只有单元测试与文档。
+
+#### 三个坑
+
+1. **`stage IN (...)` 会命中 `failed_stage IN (...)`** —— 变异目标串第一次命中 2 次。
+   词边界不够（`failed_stage` 里含 `stage`），要带缩进 `        stage IN` 才能唯一化。
+2. **枚举 `parseOrNull` 大小写敏感**：探针写成小写会抛 400，那不是实现错。
+3. **循环变量不是 effectively final**：600 组穷举里 `() -> 目标(retries, interval)` 编译失败，
+   必须在循环体内复制到 `final int`。
+
+#### 未做（剩余清单更新，**以本节为准**）
+
+本轮补完 **M15 Deployment**。已做 **15 个**模块的枚举守卫（Server52/CICD47/Task45/TestCase44/
+Billing40/Requirement38/Notification34/Monitor34/Project31/Log28/Organization15/IAM15/Audit15/
+System13/Deployment22）。未补 **7 个共 99 条**：
+
+| 模块 | 唯一命名 CHECK | 风险 |
+|---|---|---|
+| `Nexora_AI` | 18 | 中（含配置形状与额度约束） |
+| `Nexora_Resource` | 14 | 中（资源规格与状态） |
+| `Nexora_Storage` | 13 | 低 |
+| `Nexora_Report` | 12 | 低 |
+| `Nexora_Artifact` | 12 | 低 |
+| `Nexora_Tenant` | 8 | 最低 |
+
+下一站建议 **M22 AI**。
+
 ### 一百四十一、M17 数据库枚举守卫：密文前缀必须是正则（V1003 的本地对照）（2026-10-30）
 
 #### 改动

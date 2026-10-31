@@ -220,6 +220,93 @@
 
 ⚠️ **每条守卫都要验证「会红」**（`nexora-module-design` 纪律 4）：临时破坏一次，确认失败，再恢复。
 
+### 7.1 已落地：枚举 / 值对象与库层 `CHECK` 的一致性守卫（21 项）
+
+> `DeploymentEnumConsistencyTest`（`domain/model` 包内）。本模块 **22 条唯一命名 `CHECK`**
+> 逐条被引用（`grep` 反向核过）。首跑即绿 —— 守卫类测试的红只能由**变异**证明（见下表 34 条）。
+
+| # | 用例 | 覆盖的库层约束 / 交叉断言 |
+|---|---|---|
+| 1 | 环境名与目标名共用同一条形状规则 | `ck_deploy_env_name_shape` + `ck_deploy_target_name_shape`（**两张表逐字相同**）+ trim 归一 |
+| 2 | 保护级别：环境列与发布快照两处同源 | `ck_deploy_env_protection` + `ck_deploy_release_protection` + 列默认 `'NORMAL'` |
+| 3 | 部署目录：绝对路径 / 禁 `..` / 禁换行 / 限长 512 | `ck_deploy_target_path_shape`（**512 接受、513 拒绝**） |
+| 4 | 命令上限 4096；必填非空白、可选空则写 `NULL` | `ck_deploy_target_deploy_command` + `ck_deploy_target_optional_commands`（四个命令各一条上限）+ `DeployCommand.HARD_MAX_LENGTH` |
+| 5 | 健康检查参数：库层 1–10 / 1–60，领域层还要 ≤300 秒 | `ck_deploy_target_health_params` + 列默认 3 / 5 + **600 组穷举** |
+| 6 | 发布状态八态 + 三组判据自洽 | `ck_deploy_release_status` + `isActive`/`isTerminal`/`isExecutionTerminal` 互斥且并集为全体 |
+| 7 | 发布类型 | `ck_deploy_release_kind` + `mainStage()` |
+| 8 | 版本号正则**逐字同源**（探针等价） | `ck_deploy_release_version_label` + `VersionLabel.SHAPE` |
+| 9 | 制品引用：可空 / 非空白 / ≤512 / 无 ASCII 空白 | `ck_deploy_release_artifact_ref` + 全角空格方向 |
+| 10 | 回滚形状双向 | `ck_deploy_release_rollback_shape`（两个方向各一条 400） |
+| 11 | 审批形状三分支，`CANCELLED` 刻意不约束 | `ck_deploy_release_approval_shape`（放行组合数 1/1/**4**） |
+| 12 | 拒绝理由双向 | `ck_deploy_release_reject_shape` + `varchar(200)` 上限 |
+| 13 | 开始时间双向 | `ck_deploy_release_start_shape` |
+| 14 | 结束时间双向 | `ck_deploy_release_finish_shape` |
+| 15 | 失败阶段：`IS NOT NULL` 不能省 | `ck_deploy_release_failed_stage`（**NULL 三值逻辑**）+ 阶段集合同源 |
+| 16 | 八态状态机产出的每一行都被五条形状约束放行 | 五个状态 × 五条约束的交叉矩阵 |
+| 17 | 步骤阶段 / 状态 | `ck_deploy_step_stage` + `ck_deploy_step_status` |
+| 18 | 跳过形状双向 | `ck_deploy_step_skip_shape`（含 `truncated = FALSE`） |
+| 19 | 步骤时间单调 | `ck_deploy_step_time`（相等合法） |
+| 20 | 并发闸门谓词 == `isActive()` | `uk_deployment_release_active` |
+| 21 | 结构：跨模块软引用 / 环境不可删 / 目标软删释放名字 / append-only / 无占位符 | `server_id` 无外键；`uk_deploy_env_name` 无谓词；`uk_deploy_target_name` 带 `WHERE deleted_at IS NULL`；`deployment_step` 无 `deleted_at` / `version` |
+
+#### ⚠️ 三条「必须按这个姿势测」的判据
+
+1. **`ck_deploy_release_failed_stage` 的 `failed_stage IS NOT NULL` 是必测项。**
+   `CHECK` 只在表达式为 `FALSE` 时判违反；`failed_stage` 为 `NULL` 时 `failed_stage IN (...)` 求值是
+   `NULL`，`NULL OR false` 还是 `NULL` ⇒ **整条约束通过**。删掉这一句，「FAILED 但没写失败阶段」
+   就能落库，界面渲染成「失败了，但不知道在哪一步」。用例 15 直接断言这一句存在。
+2. **`ck_deploy_release_approval_shape` 的 `CANCELLED` 分支一个列都不能约束。**
+   取消可能来自 `PENDING_APPROVAL`（没批过）也可能来自 `APPROVED`（NORMAL 免审批后取消）。
+   写成「必须为空」会误拒 NORMAL 环境的取消。用例 11 断言这一支的子句是**空集对空集**，
+   并把两个来源的 `CANCELLED` 行都送进放行检查。
+3. **`uk_deployment_release_active` 的谓词必须 == `isActive()`。**
+   宽了 ⇒ 合法发布被误拒（409）；窄了 ⇒ 两条发布同时跑在同一台机器上。
+
+#### ⚠️ 解析器必须剥注释 —— 否则「注释里的同一段文字」会满足断言
+
+`ck_deploy_release_failed_stage` 上方的注释里就写着「`failed_stage IS NOT NULL` 这一句不能省」，
+而注释正好夹在 `finish_shape` 与 `failed_stage` 两个 `CONSTRAINT` 之间。按「截到下一个
+`CONSTRAINT`」取块时，`finish_shape` 的块会把这段注释吞进来 ⇒ 解析出
+「PENDING_APPROVAL 必填 failed_stage」这种不存在的规则，**5 条用例同时假红**。
+
+修法：`read()` 里先剥掉所有 `--` 行注释。**剥注释是通用纪律**——它同时堵住另一类假绿：
+「断言某段文字存在」被注释里的同段文字满足。
+
+#### 两处「库层单侧」，如实登记（不编假守卫）
+
+| 位置 | 现状 | 方向 |
+|---|---|---|
+| `markFailed(null)` / `markRolledBack(null)` | 领域层不校验阶段非空，库层会拒 | **不可达**：`DeployExecutionService` 三个调用点都保证非 `null`（看门狗还显式兜 `PRE_CHECK`）；库层是兜底 |
+| `requested_by` / `approved_by` | 两侧都不校验非空白，库层只有 `IS NOT NULL` | 无可比对象，不编假守卫 |
+
+#### 变异表（**34 次 34 红**，首轮即全红）
+
+| # | 变异 | 结果 |
+|---|---|---|
+| 1–4 | 名称形状：去掉 `btrim = name` / 去掉控制字符（环境、目标各一次） | 各 1 红 |
+| 5–7 | 部署目录：允许相对路径 / 允许 `..` / 限长 512→256 | 各 1 红 |
+| 8–9 | 命令上限：部署命令 4096→2048 / 健康检查命令 4096→8192 | 各 1 红 |
+| 10–11 | 健康检查：重试上界 10→12 / 间隔上界 60→120 | 各 1 红 |
+| 12–14 | 发布状态少 `CANCELLED` / 类型多 `PROMOTE` / 快照级别少 `PROTECTED` | 各 1 红 |
+| 15–16 | 版本号 `{1,64}`→`{1,65}` / 制品引用 `\s`→`\n` | 各 1 红 |
+| 17–20 | 回滚 / 审批 / 拒绝理由 / 开始时间：双向改单向 | 1 / **2** / 1 / 1 红 |
+| 21 | 结束时间反向（非终态也要求 `finished_at`） | **6 红** |
+| 22 | 失败阶段删掉 `IS NOT NULL`（三值逻辑事故复现） | 1 红 |
+| 23–26 | 步骤：阶段少 `ROLLBACK` / 状态多 `RUNNING` / 跳过不再要求「无输出」/ `>=`→`>` | 各 1 红 |
+| 27–28 | 并发闸门多放 `SUCCEEDED` / `isActive()` 加上 `SUCCEEDED` | 1 / **2** 红 |
+| 29–34 | 领域层：`VersionLabel` 64→65 / `TargetLimits` 300→900 / 跳过校验放过截断位 / `ArtifactRef` 只拦半角空格 / 路径 512→256 / 命令 4096→2048 | 各 1–2 红 |
+
+迁移文件的 27 次变异全部**字节级还原**，`git diff --stat -- src/main` 为空。
+
+#### 本轮踩到的三个坑
+
+1. **`stage IN (...)` 会命中 `failed_stage IN (...)`** —— 变异脚本的目标串第一次命中 2 次。
+   词边界不够，要带上缩进（`        stage IN`）才能唯一化。
+2. **枚举 `parseOrNull` 大小写敏感**：探针写成 `" running "`（小写）会抛 400 ——
+   那不是实现错，是探针错。**枚举名永远大写**。
+3. **循环变量不是 effectively final**：600 组穷举里 `() -> 目标(retries, interval)` 编译失败，
+   必须在循环体内复制到 `final int`。
+
 ---
 
 ## 八、前端（vitest + 真浏览器）
