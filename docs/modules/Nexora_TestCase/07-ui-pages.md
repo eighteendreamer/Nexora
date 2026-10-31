@@ -666,16 +666,32 @@ const ACTION_META: Record<string, { label: string; variant: string }> = {
 > 而那时刷新详情就会让按钮消失 —— **所以第 4 条的正确处理其实是「刷新详情」**，
 > Toast + 跳转只是「刷新前的一瞬间」的兜底。
 
-### 6.3 降级态（**4 个**）
+### 6.3 降级态（**6 个**，2026-10-31 按实现补全）
 
-| # | `dependency` | 前端表现 |
+| # | `dependency` / `impact` | 前端表现 |
 |---|---|---|
-| 1 | `project`（可见范围） | 池页显示**黄色提示条**「可见项目范围暂时不可用，列表可能不完整」（**不是空态**） |
-| 2 | `project`（角色） | 详情页 `myRole` 为空 → **不显示角色相关的提示**（`allowedActions` 已由后端算出） |
-| 3 | `project`（标签） | 标签区块显示「标签暂时不可用」 |
-| 4 | `requirement` / `task` | **关联区块**显示「需求 / 任务数据暂时不可用」，**但已关联的 id 仍显示**（见下） |
+| 1 | `project` / `VISIBLE_SCOPE_UNAVAILABLE`（可见范围） | **错误级**提示条「可见项目范围暂时不可用，当前列表可能不完整」（**不是空态**，两者并列） |
+| 2 | `project` / `PROJECT_ROLE_READ_FAILED`（角色） | **刻意不提示** —— `allowedActions` 已由后端算出，再提示只会让用户去查一个他无法处理的内部问题；真要写而被拒会给 403 |
+| 3 | `project` / `LINK_METADATA_UNRESOLVED`（标签） | 中性提示「标签名称暂时无法显示，当前显示的是标签标识」 |
+| 4 | `project` / `PROJECT_READ_FAILED`（项目名） | 中性提示「项目名称暂时无法显示」 |
+| 5 | `requirement` / `REQUIREMENT_READ_FAILED`、`task` / `TASK_READ_FAILED` | **关联区块**说明「关联…的标题暂时无法显示」，**但已关联的 id 仍显示**（见下） |
+| 6 | `organization` / `EMPLOYEE_READ_FAILED`、`system` / `PRIORITY_LABEL_READ_FAILED` | 中性提示「人员姓名 / 优先级名称暂时无法显示，当前显示的是用户标识 / 原始编码」 |
 
-> **★ 第 4 条与 M08 的处理不同，必须写清**：
+**实现位置**：`components/TestCaseDegradationNotice.tsx` —— 只有第 1 条自己画（错误级），
+其余交给 M06 的 `DegradationNotice` 做中性渲染，保证「中性降级提示长什么样」只有一份实现。
+文案在 `lib/testcase-format.ts#describeDegradations`，**按 `impact` 给专属句子**，
+不直接显示后端 `hint`（那是写给调用方开发者的）。
+
+> ⚠️ 第 6 条是**补上的**：原表只有 4 行，漏了 M02（姓名）与 M04（优先级）。
+> 漏掉的表现是「优先级显示成 `P1`、负责人显示成 `u-123` 而没有任何解释」——
+> 用户会以为是自己配错了。
+
+> **★ 第 1 条为什么是错误级而不是黄色中性条**：
+> 中性提示的语义是「少了一列」，而可见范围不可用意味着**可能整批用例没出现**。
+> 用中性提示会让用户以为只是显示问题，从而漏测。`TestCasePoolPage.test.tsx`
+> 同时断言「出现错误级提示」**且**「空态仍在」—— 降级与空态是并列关系，不是二选一。
+
+> **★ 第 5 条与 M08 的处理不同，必须写清**：
 > M08 的「关联需求」区块在降级时显示「需求数据暂时不可用」**并隐藏列表**。
 > **M09 的做法：保留已关联的 id，只是拿不到标题。**
 > 理由：M09 的关联是**单值**（`requirementId` / `taskId` 就在详情响应里），

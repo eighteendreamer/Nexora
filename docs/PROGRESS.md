@@ -8071,6 +8071,69 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百四十九、M09 降级通道打通到界面：后端修好了、前端把它丢了（2026-10-31）
+
+#### 改动
+
+- `frontend/src/modules/testcase/api.ts`：**9 个读方法** `api.get` → `api.getEnvelope`
+  （池视图 / 项目内 / 测试项目内 / 详情 / 版本列表 / 版本详情 / 变更记录 / 测试项目列表 / 测试项目详情）。
+  套件树、标签、链接、附件、`deletion-impact` **保持 `api.get`**（控制器没传 `degradations()`）。
+- 新增 `components/TestCaseDegradationNotice.tsx`（`VISIBLE_SCOPE_UNAVAILABLE` 走错误级，其余复用 M06 的中性渲染）。
+- `lib/testcase-format.ts` 新增 `describeDegradations`；`types.ts` 新增 `Degradation` 转发 + `DEGRADATION_IMPACTS` / `DEGRADATION_DEPENDENCIES`。
+- 接线 4 个页面：池视图 / 项目内列表 / 测试项目详情 / 用例详情。
+- 文档：`04-api-contract.md` 新增 §1.7.5 + **修正 §1.7 表的 `impact` 常量名**；`07-ui-pages.md` §6.3 从 4 行补到 6 行；`09-test-plan.md` 新增 §5.4。
+
+#### 缺口是怎么来的（两层各自都绿，合起来是断的）
+
+第 99 轮把 `degradations` 从适配器接到了 **9 个读端点的响应**（§1.7.4），后端测试也覆盖了。
+但前端 `api.ts` 一直用 `api.get` —— **它只返回 `data`**，`degradations` 在客户端这一层被丢掉。
+
+结果：**后端已修好、测试全绿、用户看到的仍然是「优先级显示成 `P1`」「负责人显示成 `u-123`」，且没有任何解释。**
+
+`api.ts` 的文件头甚至写着「⚠️ M09 的读接口一个都不带 `degradations`」——
+**那句话在第 99 轮之后就不成立了**，而它同时是「所以前端不渲染提示条」的理由。
+**一条过期注释可以替一个缺陷站岗很久。**
+
+#### 顺带发现的第二个错：契约表的 `impact` 常量名全是设计期拟的
+
+`04-api-contract.md` §1.7 原表写 `EMPLOYEE_NAME_UNAVAILABLE` / `LABEL_NAME_UNAVAILABLE` /
+`REQUIREMENT_TITLE_UNAVAILABLE` / `TASK_TITLE_UNAVAILABLE` —— **一个都没有实现**。
+第 95–98 轮按「用户可见影响」重命名成 `EMPLOYEE_READ_FAILED` / `LINK_METADATA_UNRESOLVED` /
+`REQUIREMENT_READ_FAILED` / `TASK_READ_FAILED`，落在 §1.7.2 / §1.7.3 的表里。
+
+两份表长期不一致的后果：前端照 §1.7 写 `switch` 会**全部走兜底分支**，
+**而且不会报错**（只表现为「提示条文案是通用的」）。
+本轮按**后端源码**取常量，并给 `DEGRADATION_IMPACTS` 写了「不要照文档写」的注释。
+
+原表还漏了 **M04 优先级**与 **M06 项目名 / 项目角色** 三项，一并补上。
+
+#### 验证（TDD：先红后绿）
+
+- 先写三类测试并**确认红**：`api.test.ts` 9 项 `expected undefined to deeply equal [...]`（降级被 `api.get` 丢掉）；
+  `describeDegradations` 5 项 `is not a function`；组件 5 项模块不存在。
+  **同时**有一条一开始就绿：套件树**不该**带降级 —— 它证明「不是所有端点都该切」。
+- 实现后：`testcase` 模块 **6 文件 / 59 项全绿**；前端全量 **107 文件 / 851 项全绿**（新增 **23 项**）。
+- `typecheck` / `lint`（0 错误、3 条既有 Fast Refresh 警告）/ `format:check` / `build` 全部通过。
+- **变异验证**：移除池页那行 `<TestCaseDegradationNotice />` → `TestCasePoolPage.test.tsx` **2 项转红**；
+  还原后转绿。这一步证明「页面级用例」不是摆设（组件测试与 api 测试都不会因此变红）。
+
+#### 一条按设计自我否定的实现
+
+`PROJECT_ROLE_READ_FAILED` 我最初给了文案「可操作范围可能偏保守」，与 `07` §6.3 第 2 条冲突。
+设计那条的理由更硬：**`allowedActions` 已由后端按状态机 + 角色算出**，
+前端再提示「角色读取失败」只会让用户去查一个他无法处理的内部问题；真要写而被拒会给 403。
+因此改为**刻意静默**（`sentenceOf` 返回 `null`），并补两条用例把这个「静默」钉住 ——
+否则下一个人会以为漏了文案而「顺手补上」。
+
+#### 未做
+
+- **同一缺口在其他模块仍存在**（本轮只做 M09）：`Nexora_Project` 后端 4 处转发 / 前端 `getEnvelope` **0 处**；
+  `Nexora_Requirement` 后端 17 / 前端 7。两者需各自一轮。
+- `Nexora_Task` 的**详情**端点也是同型：`TaskController#detail` 第 94 轮就带了 `degradations`，
+  而 `task/api.ts` 仍写「**不带 `degradations`**（控制器未传）」并用 `api.get` —— 注释与代码矛盾。
+- 前端页面只覆盖了 4 个主页面；版本 / 变更记录面板的降级**没有单独提示**（与详情同源，避免噪音）。
+- 未做浏览器联调；本轮未启动 Vite 开发服务器、Chrome/CDP 或后端服务。
+
 ### 一百四十八、M01 租户枚举守卫：「两种键形状互补」与 `COMMENT ON` 伪装成谓词（2026-10-31）
 
 #### 改动
