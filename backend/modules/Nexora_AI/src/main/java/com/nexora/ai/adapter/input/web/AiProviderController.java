@@ -23,6 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Provider 端点（{@code 04} §2.1 的 3 条）。
  *
+ * <h2>⚠️⚠️ 写端点是<b>平台级</b>权限（{@code ai:platform:manage}），租户角色没有</h2>
+ * <p>2026-10-31（O-58）实测：本控制器原用 {@code ai:manage}，而 {@code ai:manage} 被
+ * {@code TENANT_COMMON_CROSS} 的 {@code "ai:"} 前缀一起授给了租户所有者 ——
+ * 于是租户 1 的 {@code TENANT_OWNER} 调 {@code POST /ai/providers} 直接 <b>201</b>，
+ * 写进平台级表（{@code tenant_id = 0}）。
+ * <p>provider 是<b>平台资源</b>（{@code base_url} 决定全部租户的数据发给谁），
+ * 因此写端点只认 {@code ai:platform:manage}（只注册进 {@code PLATFORM_ADMIN}）；
+ * 读端点仍是 {@code ai:view}，租户可看（成本透明）。
+ *
  * <h2>⚠️⚠️ 响应里<b>没有</b> {@code apiKey}</h2>
  * <p>{@link AiViews.ProviderView} 的分量里根本没有它（不是「有但不填」）——
  * 连掩码都不给：掩码泄露长度与前缀，且会诱导「回显式编辑」（把掩码当值提交 → 覆盖真密钥）。
@@ -72,7 +81,7 @@ public class AiProviderController {
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @RequiresPermission("ai:manage")
+    @RequiresPermission("ai:platform:manage")
     @Operation(summary = "建模型配置（⚠️ 高危：baseUrl 决定数据发给谁）")
     public Result<AiViews.ProviderView> create(
             @RequestBody AiRequests.SaveProvider request) {
@@ -87,7 +96,7 @@ public class AiProviderController {
      * @return 视图
      */
     @PatchMapping("/{id}")
-    @RequiresPermission("ai:manage")
+    @RequiresPermission("ai:platform:manage")
     @Operation(summary = "改模型配置（⚠️ 密钥缺省=不改、空串=清空）")
     public Result<AiViews.ProviderView> update(
             @PathVariable long id, @RequestBody AiRequests.UpdateProvider request) {

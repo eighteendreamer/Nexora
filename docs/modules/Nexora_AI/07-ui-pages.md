@@ -125,7 +125,7 @@ M18 的 `DatasetsPage` 只 `import` 这一个组件 + 一个纯函数 `toDataset
 
 | 位置 | 权限 | 处置 |
 |---|---|---|
-| 建改 Provider | `ai:manage` | **不渲染** |
+| 建改 Provider | `ai:platform:manage` | **不渲染** |
 | 开始分析 / 生成 SQL / AI 起草 | `ai:invoke` | **不渲染** |
 | 执行 / 拒绝提案 | `ai:sql:execute` | **不渲染** |
 

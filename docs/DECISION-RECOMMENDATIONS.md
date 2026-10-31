@@ -37,6 +37,53 @@
 
 ---
 
+## 零之二、拍板与执行状态（2026-10-31）
+
+> 用户已**一次拍完整批**（12 条全部按推荐），执行按第一批 → 第二批 → 第三批推进。
+
+| 编号 | 状态 | 提交 / 证据 |
+|---|---|---|
+| **O-58** | ✅ **已交付** | 见下「O-58 落地记录」 |
+| **O-49** | ⏳ 待做 | — |
+| **O-47** | ⏳ 待做 | — |
+| O-60 / O-66 / O-62 / O-61 / O-5 / O-7 | ⏳ 待做（纯文档） | — |
+| O-59 / O-50 / O-67 / e2e | ⏳ 待做 | — |
+
+### O-58 落地记录（含一处**原建议漏掉**的必要改动）
+
+按推荐①执行，但**比原建议多两件事**，都来自实测：
+
+1. **不是「新增」而是「改名」**：原建议写「新增平台级权限点」，而真做的时候发现
+   若保留 `ai:manage` 不动，它会变成**没人持有的死点**（没有端点要它、没有角色有它），
+   `IamPermissionCatalogTest`《每个已注册的权限点至少被一个内置角色持有》直接红。
+   ⇒ 直接改名 `ai:manage` → `ai:platform:manage`，权限点总数仍是 4 个。
+2. **⚠️⚠️ 必须配一条迁移删旧行**：权限点注册是 **upsert-only**
+   （`PermissionRepositoryImpl.register` 只插/改，**从不删**），所以改名在
+   **已经跑过的库**里会留下一条 `ai:manage` 旧行 ⇒ 上述守卫**一直红**（实测 34 项里 3 项红），
+   且角色编辑页会列出一个「能勾但没用」的点。
+   ⇒ `V302__iam_drop_legacy_ai_manage_permission.sql`：先删 `iam_role_permission` 授权行（外键），
+   再删 `iam_permission` 那一行。**只删这一个编码**，不做「删所有不在目录里的点」的通用清理
+   （灰度期会把新版本刚注册的点删掉）。
+3. **租户不是「只剩只读」**：原建议写「`ai:view` 保留给租户角色」，
+   但把 `"ai:"` 整块摘掉会让 `ai:invoke` / `ai:sql:execute` 一起消失 ——
+   那等于把租户的 AI 功能砍掉（与 O-55 同型的「全 403 且不报错」）。
+   ⇒ 换成**三个精确编码**：`ai:view` / `ai:invoke` / `ai:sql:execute`。
+   判据是「这个动作改的是谁的资源」：provider 是平台资源，`invoke`/`sql:execute` 是
+   「用平台配好的模型处理自己的数据」。
+
+**验证**：
+- `TenantRolePlatformScopeTest`（`modules/Nexora_IAM`，5 项）：平台级点非空 / 租户角色 ∩ `ai:platform:*` = ∅ /
+  租户仍有 `ai:view` / 租户仍有 `ai:invoke`+`ai:sql:execute` / 旧码 `ai:manage` 已下线。
+  **变异成对**：①把 `ai:platform:manage` 加回租户清单 → 红；②摘掉租户的 `ai:view` → 红（反向对照）。
+- `AiApiIntegrationTest` 12/12（新增 2233：租户所有者建/改 provider → **403**，
+  换平台管理员同一请求 → **201**，租户仍可读列表）。⚠️ 夹具身份也一并改了：
+  原夹具用 `TENANT_OWNER` 建 provider（那正是漏洞本身），改权限后必须先换平台管理员。
+- `IamPermissionCatalogTest` 34/34；`AiArchitectureTest` 9/9；`Nexora_IAM` 全模块 83 项。
+- 前端：`AiOverviewPage.test.tsx` 3 项（管理员见按钮 / 租户见「由平台管理员维护，此处只读」/ 租户仍看得到列表）；
+  `permission-code-parity` 与 `ai` 模块 33 项；`tsc` 与 `eslint` 干净。
+
+---
+
 ## 一、第一批：安全 / 功能（建议立刻做）
 
 ### O-58　租户所有者能改全平台 AI 模型配置

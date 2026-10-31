@@ -85,7 +85,17 @@ export function AiOverviewPage() {
             ⚠️ 平台能力：AI 不是聊天窗口 —— 分析 / 生成 SQL / 起草报表都在各自页面里。
           </p>
         </div>
-        <Can permission={AI_PERMISSIONS.MANAGE}>
+        <Can
+          permission={AI_PERMISSIONS.MANAGE}
+          // ⚠️ 租户角色没有 ai:platform:manage（O-58）⇒ 这里从「隐藏按钮」变成「说清为什么」。
+          //    只隐藏会让人以为「这个功能不存在」；说「由平台管理员维护」是事实，
+          //    而且它不承诺任何动作（MEMORY：对用户说一件没发生的事，比没有提示更糟）。
+          fallback={
+            <span className="text-xs text-muted-foreground">
+              模型配置由平台管理员维护，此处只读
+            </span>
+          }
+        >
           <Button variant="outline" onClick={() => setCreating(true)}>
             <Plus className="mr-1 h-4 w-4" />
             建模型配置

@@ -48,7 +48,8 @@ describe("M22 路由装配", () => {
   it("权限点与后端 @RequiresPermission 逐字一致（4 个）", () => {
     expect(Object.values(AI_PERMISSIONS)).toEqual([
       "ai:view",
-      "ai:manage",
+      // ⚠️ 平台级（O-58）：改名后租户角色不再持有它 ⇒ 「新建/编辑模型配置」按钮对租户隐藏
+      "ai:platform:manage",
       "ai:invoke",
       "ai:sql:execute",
     ]);

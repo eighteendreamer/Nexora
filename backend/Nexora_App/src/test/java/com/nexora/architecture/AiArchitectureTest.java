@@ -131,8 +131,8 @@ class AiArchitectureTest {
     @DisplayName("⚠️ 2220 动数据/花钱的 6 条端点绑定<b>正确的</b>权限点（岗位分离）")
     void 关键端点绑定正确权限点() {
         Map<String, String> expected = Map.of(
-                "AiProviderController#create", "ai:manage",
-                "AiProviderController#update", "ai:manage",
+                "AiProviderController#create", "ai:platform:manage",
+                "AiProviderController#update", "ai:platform:manage",
                 "AiOpsController#analyze", "ai:invoke",
                 "AiSqlController#propose", "ai:invoke",
                 "AiSqlController#execute", "ai:sql:execute",

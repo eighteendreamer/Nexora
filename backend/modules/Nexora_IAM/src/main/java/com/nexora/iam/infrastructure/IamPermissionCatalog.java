@@ -294,9 +294,18 @@ public final class IamPermissionCatalog {
                     //   只读白名单挡得住写操作，挡不住 PII 被读出来。
                     new PermissionPoint(
                             "ai:view", "查看模型配置 / 分析历史 / SQL 提案 / 调用记录 / 用量", false),
+                    // ⚠️⚠️ 2026-10-31（O-58）：本点原名 `ai:manage`，改名并**只给平台管理员**。
+                    //   实测事故：租户 1 的 TENANT_OWNER 调 POST /ai/providers → **201**，
+                    //   真的写进平台级表（tenant_id = 0）。根因是 TENANT_COMMON_CROSS 里
+                    //   加了 `"ai:"` 前缀，它同时吞掉了 manage / invoke / sql:execute。
+                    //   `base_url` 决定**数据发给谁** —— 改它 = 把**全部租户**的数据
+                    //   持续导到另一个地址，且调用记录里看不出来（只存 provider_code）。
+                    //   ⇒ 「建改 provider」不是租户对自己数据的动作，是平台运营方的动作。
+                    //   守卫：`TenantRolePlatformScopeTest`（租户角色 ∩ `ai:platform:*` = ∅）。
                     new PermissionPoint(
-                            "ai:manage",
-                            "建改模型配置（含密钥）（⚠️ 改 baseUrl = 把全部租户的数据导到另一个地址）",
+                            "ai:platform:manage",
+                            "建改平台级模型配置（含密钥）—— 仅平台管理员；"
+                                    + "改 baseUrl = 把全部租户的数据导到另一个地址",
                             true),
                     new PermissionPoint(
                             "ai:invoke", "发起 AI 调用（分析 / 生成 SQL / 起草报表）—— 数据外发 + 按次花钱",
@@ -408,8 +417,17 @@ public final class IamPermissionCatalog {
                     // M22 Nexora_AI 交付时新增（Nexora_AI/05-permission-matrix.md §二 第 2 处）：
                     // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
                     //   只表现为「租户所有者/管理员进不去 AI 页、所有接口 403」，且无从排查。
-                    // ⚠️ 这是**第十一次**。AI 是**平台能力**（§32 第一句），与 report:（报表）并列而不重叠。
-                    "ai:",
+                    // ⚠️ 这是**第十一次**。
+                    // ⚠️⚠️ **2026-10-31 更正（O-58）：本处原为前缀 `"ai:"`，已改为三个精确编码。**
+                    //   给前缀的后果不是「进不去」，而是**反过来**——租户所有者静默获得
+                    //   `ai:manage`，能改平台级 provider 的 baseUrl（= 全部租户的数据外发）。
+                    //   `ai:view` / `ai:invoke` / `ai:sql:execute` 仍归租户：它们是
+                    //   「用平台配好的模型处理**自己的**数据」，与「配置发给谁」是两回事。
+                    //   平台级的那一个（`ai:platform:manage`）**故意不出现在本清单里**。
+                    //   守卫：`TenantRolePlatformScopeTest`（成对：不许有平台级 + 仍要有这三个）。
+                    "ai:view",
+                    "ai:invoke",
+                    "ai:sql:execute",
                     // M23 Nexora_Plugin_API 交付时新增（Nexora_Plugin/05-permission-matrix.md §二 第 2 处）：
                     // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
                     //   只表现为「租户所有者/管理员进不去插件页、所有接口 403」，且无从排查。

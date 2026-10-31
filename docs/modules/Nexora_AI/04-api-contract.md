@@ -24,8 +24,8 @@
 | # | 方法 | 路径 | 权限 | 确认 | 说明 |
 |---|---|---|---|---|---|
 | 1 | GET | `/ai/providers` | `ai:view` | | 平台级列表（⚠️ 不含密钥） |
-| 2 | POST | `/ai/providers` | `ai:manage` | **是** | 建 provider（201） |
-| 3 | PATCH | `/ai/providers/{id}` | `ai:manage` | **是** | 改 base_url / model / 超时 / 上限 / 启停 / **换密钥** |
+| 2 | POST | `/ai/providers` | `ai:platform:manage` | **是** | 建 provider（201） |
+| 3 | PATCH | `/ai/providers/{id}` | `ai:platform:manage` | **是** | 改 base_url / model / 超时 / 上限 / 启停 / **换密钥** |
 | 4 | GET | `/ai/limits` | `ai:view` | | `{maxContextChars, maxOutputTokens, dailyCallLimit, pageMaxSize}` |
 | 15 | GET | `/ai/usage` | `ai:view` | | 今日用量 `{todayCalls, dailyCallLimit, todayFailed}` |
 

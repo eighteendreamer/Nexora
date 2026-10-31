@@ -37,7 +37,7 @@
 | 2217 | 领域层不依赖 application / adapter / infrastructure；不依赖 Spring |
 | 2218 | ⚠️ **`ChatCompletionPort` 的实现恰好 1 个**（`OpenAiCompatibleClient`）—— 加 Anthropic 实现会红，逼人改 `00` §3.1 |
 | 2219 | ⚠️ **15 条端点每条都有 `@RequiresPermission`**，且**扫到的条数 == 15**（只断言「非空」时漏写整个控制器仍绿） |
-| 2220 | ⚠️ 动数据的 5 条端点绑定**正确**的权限点（`POST /ops/analyses`→`ai:invoke`、`POST /sql/proposals`→`ai:invoke`、`execute`/`reject`→`ai:sql:execute`、`PATCH /providers/{id}`→`ai:manage`） |
+| 2220 | ⚠️ 动数据的 5 条端点绑定**正确**的权限点（`POST /ops/analyses`→`ai:invoke`、`POST /sql/proposals`→`ai:invoke`、`execute`/`reject`→`ai:sql:execute`、`PATCH /providers/{id}`→`ai:platform:manage`） |
 | 2221 | ⚠️ 审计动作**恰好 6 个**（`AiWriteSupport` 的常量，`MEMORY.md` 1.6） |
 | 2222 | ⚠️ **没有 `api` 包 / 没有 `events` 包**（v1 零跨模块契约、0 事件） |
 

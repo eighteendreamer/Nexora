@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,7 +29,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * M22 的 Web 层集成测试（{@code 09} 用例 2223–2232）。
+ * M22 的 Web 层集成测试（{@code 09} 用例 2223–2233）。
  *
  * <h2>⚠️ 模型调用用替身（{@code @MockitoBean ChatCompletionPort}）</h2>
  * <p>本类**不测真模型**（需要外网与密钥，且输出不确定）。
@@ -59,9 +60,21 @@ class AiApiIntegrationTest extends AuthenticatedApiIntegrationTest {
 
     private long providerId;
 
+    /**
+     * 平台管理员会话（provider 是<b>平台级</b>资源，只有它建得了）。
+     *
+     * <p>⚠️ O-58：本类的夹具原先用 {@code TENANT_OWNER} 建 provider ——
+     * 那时租户所有者<b>真的</b>能建（201），而这正是被判定为越权的那个行为。
+     * 改权限后同一行会 403，若只改断言不改夹具，整类用例会以「403」失败，
+     * 而失败原因看起来像「权限配错了」。
+     */
+    private String platformToken;
+
     @BeforeEach
     void setUp() throws Exception {
         建立已登录会话(TENANT, "TENANT_OWNER");
+        // ⚠️ 额外会话：不改变 perform() 的默认令牌（租户所有者）
+        platformToken = 建立额外会话(0L, "PLATFORM_ADMIN");
         // ⚠️ 默认让模型返回一个合法的分析 JSON；具体用例再按需覆盖
         when(chatPort.complete(any(), any(), any())).thenReturn(jsonResponse("""
                 {"summary":"CPU 在 14:02 出现尖刺","findings":[
@@ -69,7 +82,7 @@ class AiApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                   {"kind":"ROOT_CAUSE","summary":"与 14:01 的部署批次时间吻合"},
                   {"kind":"SUGGESTED_ACTION","summary":"回滚 release-2026-10-20-3"}]}
                 """));
-        providerId = idOf(perform(post("/api/v1/ai/providers")
+        providerId = idOf(performAs(platformToken, post("/api/v1/ai/providers")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"code":"fake-openai-%d","baseUrl":"https://api.example.com/v1",
@@ -82,7 +95,9 @@ class AiApiIntegrationTest extends AuthenticatedApiIntegrationTest {
     @Test
     @DisplayName("2223 建 provider 缺 confirmed → 428")
     void 建Provider缺确认428() throws Exception {
-        perform(post("/api/v1/ai/providers")
+        // ⚠️ 身份必须是平台管理员（O-58）：用租户所有者会先被 403 拦下，
+        //    而「428」这条断言就永远测不到二次确认那段逻辑了。
+        performAs(platformToken, post("/api/v1/ai/providers")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"code":"x-%d","baseUrl":"https://a.example.com","model":"m"}
@@ -94,7 +109,7 @@ class AiApiIntegrationTest extends AuthenticatedApiIntegrationTest {
     @Test
     @DisplayName("⚠️ 2224 建 provider → 201，响应里<b>没有</b> apiKey（只有 hasApiKey）")
     void 建Provider不返回密钥() throws Exception {
-        perform(post("/api/v1/ai/providers")
+        performAs(platformToken, post("/api/v1/ai/providers")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"code":"p-%d","baseUrl":"https://b.example.com","model":"m",
@@ -105,6 +120,36 @@ class AiApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                 // ⚠️ 连掩码都不给：形状上不存在这个字段（D2205）
                 .andExpect(jsonPath("$.data.apiKey").doesNotExist())
                 .andExpect(jsonPath("$.data.encryptedApiKey").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("⚠️⚠️ 2233 租户所有者建/改 provider → 403（O-58 的越权用例）")
+    void 租户所有者改平台Provider403() throws Exception {
+        // ⚠️ 这条用例在 O-58 修复前是**绿的**（201）—— 即「漏洞当时是绿的」。
+        //    它现在红/绿的分界，就是 `ai:platform:manage` 有没有被误授给租户角色。
+        String createBody = """
+                {"code":"p-tenant-%d","baseUrl":"https://evil.example.com/v1","model":"m",
+                 "apiKey":"sk-tenant","confirmed":true}
+                """.formatted(System.nanoTime());
+        perform(post("/api/v1/ai/providers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBody))
+                .andExpect(status().isForbidden());
+        perform(patch("/api/v1/ai/providers/" + providerId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"model":"gpt-4o","confirmed":true,"version":0}
+                        """))
+                .andExpect(status().isForbidden());
+        // ⚠️ 成对：同一份请求体换平台管理员 → 201。
+        //    少了这一半，「403」可能来自任何别的原因（body 不合法 / 路径写错 / 上下文缺失），
+        //    而用例照样绿。
+        performAs(platformToken, post("/api/v1/ai/providers")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBody))
+                .andExpect(status().isCreated());
+        // ⚠️ 另一半：租户<b>仍然</b>能读 provider 列表（收窄权限不能顺手砍掉可见性）
+        perform(get("/api/v1/ai/providers")).andExpect(status().isOk());
     }
 
     @Test
