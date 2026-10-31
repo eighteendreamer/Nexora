@@ -55,7 +55,18 @@ M18 只 import 一个组件 + 一个纯函数（`modules/ai/lib/report-draft.ts`
 ✅ **前端 2 页已交付**（`/plugins`、`/plugins/extension-points`）+ lib 三件 + 4 个测试文件；O-33 守卫纳入 `PLUGIN_` 前缀 **11 条**差异。
 ⚠️ 真实 HTTP 冒烟**刻意不做**（理由见 `09` §七：写路径全在 MockMvc 里，无跨模块调用/外部系统）。
 ⚠️ §34 **没有插件段**（**第 5 次**同型缺口）→ ✅ 已新增 `## 插件`。⚠️ §34 **没有智能段**（**第 4 次**同型缺口）→ ✅ 已新增 `## 智能` |
-**进度：12 / 24 模块**（**P0 + P1 全部完成 12/12**）。
+**进度：24 / 24 模块**（P0 6 + P1 6 + P2 9 + P3 3，全部有设计 9 份 + 后端 + 前端）。
+
+> ⚠️ **2026-10-31 更正**：此行原写「**12 / 24** 模块（P0 + P1 全部完成 12/12）」——
+> 那是 M11 时期的快照。同页 P2 行已写「M19 与 M20 均已交付」、P3 行已写
+> M21/M22/M23 交付，**本行与它们自相矛盾**。
+> 本次按实际目录核对：`backend/modules/` 22 个 + `backend/plugins/Nexora_Plugin_API`
+> = 23 个业务模块，`backend/pom.xml` 23 个 `<module>` 全在，`frontend/src/modules/` 23 个，
+> `docs/modules/` 23 套设计文档 ⇒ M00 + M01–M23 共 **24 / 24**。
+>
+> ⚠️ **「全部交付」不等于「可上线」**：待拍板事项、联调深度（`HANDOFF.md` §二 只到 M08）、
+> 以及四项「核心能力未证明」（M15 真机 SSH / M21 真实支付 / M23 运行时装载 / M12 §42 两项采集）
+> 见 `PENDING-DECISIONS-COST.md` 与各模块 `09-test-plan` §九。
 
 > ⚠️ **状态类信息一律实测**（`OPEN-DECISIONS` / `CHECKLIST` / `ROADMAP` 三者会互相脱节）：
 > 上面两行是**按 `backend/modules/` 的实际目录 + `application.yml` 的模块注册**核过的，
