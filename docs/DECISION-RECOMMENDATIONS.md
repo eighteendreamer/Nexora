@@ -45,7 +45,7 @@
 |---|---|---|
 | **O-58** | ✅ **已交付** | 见下「O-58 落地记录」 |
 | **O-49** | ✅ **已交付** | 见下「O-49 落地记录」 |
-| **O-47** | ⏳ 待做 | — |
+| **O-47** | ✅ **已交付** | 见下「O-47 落地记录」 |
 | O-60 / O-66 / O-62 / O-61 / O-5 / O-7 | ⏳ 待做（纯文档） | — |
 | O-59 / O-50 / O-67 / e2e | ⏳ 待做 | — |
 
@@ -181,6 +181,25 @@
 但要多 3 个端点 + 3 份契约 + 3 组用例，**收益不抵代价**，可作为后续优化登记。
 
 **拍板后我会做**：加 2 个字段 → 前端接下载 → 2 条用例（红验证：删字段必须红）→ 统一契约措辞。
+
+### O-47 落地记录（一处**原建议没说**的接线细节）
+
+按推荐①执行：M08 `TaskAttachmentView`/`TaskAttachmentResponse`、M09
+`TestCaseAttachmentView`/`TestCaseAttachmentResponse` 各加 `storageKey`；
+前端 `TaskAttachmentList` / `TestCaseAttachmentList` 接
+`storageApi.downloadUrlByKey(key, fileName)` → `window.open(url, "_blank", "noopener,noreferrer")`。
+
+⚠️ **按钮的出现条件不是「有 key」，而是「`downloadable` / `READY` **且** key 非空」**：
+未核实/未上传时点它必然失败，而那个失败发生在存储层（404/403），排查方向完全错 ——
+决策 D85「不做一个假的下载按钮」仍然成立。
+
+**验证**：
+- 后端 `Nexora_Task` **231 项** / `Nexora_TestCase` **190 项**（新增 `TestCaseAttachmentResponseTest` 3 项）；
+  `TaskApiIntegrationTest` 里「登记 + 列表」两处都断言 `storageKey` 原样返回。
+- 前端 `task` + `testcase` **152 项**（新增 `TaskAttachmentList.test.tsx` 3 项：
+  点下载真的用 key 换地址 / 未核实不给按钮 / 失败有提示）。
+- 变异：删掉 `TaskAttachmentView.storageKey` → M08 集成断言红；
+  删掉 `handleDownload` 里那一行 → 前端「点下载」用例红（反向对照：去掉按钮条件 → 第二条红）。
 
 ---
 

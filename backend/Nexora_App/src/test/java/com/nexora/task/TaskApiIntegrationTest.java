@@ -350,6 +350,8 @@ class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.fileName").value("safari-blank.png"))
                 .andExpect(jsonPath("$.data.uploadStatus").value("READY"))
+                // ⚠️ O-47：三模块统一返回 storageKey —— 没有它前端换不到下载地址
+                .andExpect(jsonPath("$.data.storageKey").value(storageKey))
                 .andExpect(jsonPath("$.data.downloadable").value(true));
 
         perform(get("/api/v1/tasks/" + taskId + "/attachments")
@@ -357,6 +359,8 @@ class TaskApiIntegrationTest extends AuthenticatedApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].fileName").value("safari-blank.png"))
+                // ⚠️ 列表里也要有：详情页的附件区块读的就是这个接口
+                .andExpect(jsonPath("$.data[0].storageKey").value(storageKey))
                 .andExpect(jsonPath("$.data[0].fileSize").value(204800));
     }
 

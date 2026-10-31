@@ -12,7 +12,7 @@
  * | 2 | 状态流转响应是「完整详情」（§4.2） | `TaskTransitionController` 返回 **`TaskTransitionResponse`**（只有 `id`/`status`/`version`/四个时间戳/`allowedActions`） | 动作成功后**合并**进缓存详情，不是整体替换，见 {@link TaskTransitionResult} |
  * | 3 | 评论是分页结构（§6.1） | `TaskCommentListResponse` 是 **`{items, total}`**（不是 `PageResult`） | 返回 `TaskCommentListResult`，见 {@link TaskCommentListResult} |
  * | 4 | 附件是分页（§7.1） | `GET .../attachments` 返回 **`List<TaskAttachmentResponse>`**（数组） | 返回数组，见 {@link TaskAttachment} |
- * | 5 | 附件有 `storageKey` / `downloadable` 之外的上传流程 | 响应**不含 `storageKey`**（只在登记请求里传），含 **`downloadable`** | 界面**不提供下载**（M19 未交付），见 {@link TaskAttachment.downloadable} |
+ * | 5 | 附件有 `storageKey` / `downloadable` 之外的上传流程 | 2026-10-31（O-47）起响应**含 `storageKey`** 与 `downloadable` | 界面按 key 换临时地址下载，见 {@link TaskAttachment.storageKey} |
  * | 6 | 变更记录支持 `changeType` 筛选 | 参数存在但**非空即 400**（`queryService.changeLogs` 显式拒绝） | 不发该参数，界面也不提供，见 {@link TaskChangeLogParams} |
  * | 7 | 自定义字段 PUT 返回「取值」 | 返回 **`TaskCustomFieldListResponse`**（`{items, total}`，含定义与取值） | 返回 `TaskCustomFieldListResult` |
  * | 8 | 详情不含标签 / 关联需求（需各自请求） | `TaskDetailResponse` **已含 `labels` 与 `requirements`** | 详情页默认不调这两个独立接口，只在编辑时用，见 {@link TaskDetail} |
@@ -613,16 +613,15 @@ export const TASK_LIMITS = {
 export const TASK_TREE_DEPTH_HINT = `任务树最多 ${TASK_LIMITS.TREE_MAX_DEPTH + 1} 层`;
 
 /**
- * 附件区块的常驻说明（决策 D85：**不提供下载**）。
+ * 附件区块的常驻说明。
  *
- * ⚠️ **2026-10-09 更新**：原因**不再是「M19 未交付」**（它已交付），
- * 而是**接线缺口**：M19 的下载端点收的是**它自己的对象 id**，
- * 而本模块只存了 `storageKey`（没有 id）—— 见 `OPEN-DECISIONS` **O-46**。
- *
- * 决策 D85 不变：**不做一个假的下载按钮**（那会让人以为功能坏了）。
+ * ⚠️ **2026-10-31（O-47）已解除「不提供下载」**：M19 提供了按**对象键**
+ * 签发的 `GET /storage/download-url?key=...`，而 M08 的响应现在**返回 `storageKey`**
+ * ⇒ 下载链路完整。原决策 D85（「不做一个假的下载按钮」）仍然成立：
+ * 按钮只在 `downloadable === true` 且 `storageKey` 非空时出现。
  */
-export const TASK_ATTACHMENT_NO_DOWNLOAD_NOTE =
-  "附件目前不提供下载：下载地址需由对象存储模块按对象 id 签发，而本页只存了对象键（已知缺口 O-46）。";
+export const TASK_ATTACHMENT_UPLOAD_NOTE =
+  "附件上传走对象存储（M19）：服务端预分配键 → 浏览器直传 → 服务端核实；只有核实通过的附件才能下载。";
 
 /**
  * 评论分页的额外语义（契约与实现不一致的第 3 处）。
@@ -862,17 +861,22 @@ export interface TaskCommentListResult {
 /**
  * 附件（`TaskAttachmentResponse`）。
  *
- * ⚠️ **响应不含 `storageKey`**（只在登记请求里传），含 `downloadable`。
- * 但 M19 Storage 未交付 → `downloadable` 即使为真也**没有可用的下载链路**，
- * 因此界面**不提供下载按钮**（决策 D85）。
+ * ⚠️ **2026-10-31（O-47）起响应含 `storageKey`**：三模块（M07/M08/M09）统一口径。
+ * 下载 = 用它调 `storageApi.downloadUrlByKey(key, fileName)` 换一个短时效地址
+ * （M19 的 `GET /storage/download-url?key=...`）。
+ *
+ * ⚠️ 早先不返回它，理由是「对象键属敏感值」；那条理由的**前提**是
+ * 「服务端能代换临时地址」，而 M08 没有这个入口 ⇒ 附件**根本没有下载能力**。
  */
 export interface TaskAttachment {
   id: number;
   fileName: string;
   fileSize: number;
   contentType: string | null;
+  /** 对象存储键（`PENDING` 时可能为 `null`）。⚠️ 换下载地址要用它。 */
+  storageKey: string | null;
   uploadStatus: string;
-  /** 后端标记的「是否可下载」。**当前无下载链路**，因此界面不用它渲染按钮。 */
+  /** 后端标记的「是否可下载」（只有 `READY` 为真）。 */
   downloadable: boolean;
   createdAt: string;
   createdBy: string;

@@ -1,4 +1,4 @@
-import { Info, Paperclip, Trash2 } from "lucide-react";
+import { Download, Info, Paperclip, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { Can } from "@/app/permissions/Can";
@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
-import { FileDropzone, type StorageObjectView } from "@/modules/storage";
+import { FileDropzone, storageApi, type StorageObjectView } from "@/modules/storage";
 
 import {
   useDeleteTaskAttachment,
@@ -17,9 +17,9 @@ import {
 import { describeTaskError, formatDateTime, formatFileSize } from "../lib/task-format";
 import { TASK_PERMISSIONS } from "../permissions";
 import {
-  TASK_ATTACHMENT_NO_DOWNLOAD_NOTE,
   TASK_ATTACHMENT_STATUS_BADGE_CLASSES,
   TASK_ATTACHMENT_STATUS_LABELS,
+  TASK_ATTACHMENT_UPLOAD_NOTE,
   TASK_LIMITS,
   type TaskAttachment,
   type TaskAttachmentStatus,
@@ -28,14 +28,16 @@ import {
 /**
  * 附件区块（**上传走 M19，登记只写元数据**）。
  *
- * ## ★ 为什么没有下载按钮
+ * ## ★ 下载：按 `storageKey` 向 M19 换一个短时效地址（O-47）
  *
- * `TaskAttachmentResponse` 带 `downloadable` 字段，但**本模块只存了 `storageKey`**：
- * M19 的下载端点收的是**它自己的对象 id**，而 M08 没有那个 id
- * （见 {@link TASK_ATTACHMENT_NO_DOWNLOAD_NOTE} 与 `OPEN-DECISIONS` O-46）。
+ * 响应带 `storageKey` 与 `downloadable`（2026-10-31 起三模块统一口径）。
+ * 下载 = `storageApi.downloadUrlByKey(key, fileName)` → `window.open(url)`。
  *
- * 决策 D85：**不做一个假的下载按钮**——那会让人以为功能坏了。
- * 取而代之的是常驻说明。
+ * ⚠️ **按钮只在 `downloadable === true` 且 `storageKey` 非空时出现** ——
+ * 决策 D85 仍然成立：**不做一个假的下载按钮**（未核实/无字节时点它必然失败，
+ * 而那个失败发生在存储层，排查方向完全错）。
+ * ⚠️ **不自己 `fetch` 字节**：预签名 URL 指向对象存储的域名，
+ * 让浏览器直接下载才能用上它写死的 `Content-Disposition: attachment`。
  *
  * ## ★ 上传是三步，`storageKey` 由服务端预分配
  *
@@ -69,6 +71,7 @@ export interface TaskAttachmentListProps {
 
 export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps) {
   const [pendingDelete, setPendingDelete] = useState<TaskAttachment | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const query = useTaskAttachments(taskId, enabled);
   const register = useRegisterTaskAttachment(taskId);
@@ -96,13 +99,35 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
     });
   };
 
+  /**
+   * 下载：向 M19 换一个**短时效**的预签名地址，然后让浏览器去取。
+   *
+   * ⚠️ 按 `storageKey` 换（不是按对象 id）—— 本模块只存了 key。
+   *
+   * @param attachment 附件
+   */
+  const handleDownload = async (attachment: TaskAttachment) => {
+    if (attachment.storageKey === null) {
+      setDownloadError("这条附件没有对象键（文件尚未上传），无法下载。");
+      return;
+    }
+    setDownloadError(null);
+    try {
+      const signed = await storageApi.downloadUrlByKey(attachment.storageKey, attachment.fileName);
+      // ⚠️ noopener：不让对象存储那个页面拿到本页的 window 引用
+      window.open(signed.url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setDownloadError(describeTaskError(err));
+    }
+  };
+
   return (
     <div className="space-y-4">
       <Alert>
         <Info />
         <AlertTitle>附件上传后需要「核实」才会变成可用</AlertTitle>
         <AlertDescription className="space-y-1">
-          <p>{TASK_ATTACHMENT_NO_DOWNLOAD_NOTE}</p>
+          <p>{TASK_ATTACHMENT_UPLOAD_NOTE}</p>
           <p className="text-xs">
             上传走对象存储（M19）：服务端预分配键 → 浏览器直传 → <strong>服务端核实</strong>。 ⚠️
             「是否可用」由服务端的核实结果决定（客户端说了不算）， 因此上传完成后
@@ -169,8 +194,8 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
                 className={attachmentBadgeClass(attachment.uploadStatus)}
                 title={
                   attachment.downloadable
-                    ? "后端标记为可下载，但当前没有下载链路（M19 未交付），因此界面不提供下载按钮"
-                    : "文件本体未上传，也没有更新状态的端点，因此会一直停留在这个状态"
+                    ? "文件已核实，可以下载"
+                    : "文件本体未核实（或未上传），存储里还没有字节，因此不提供下载"
                 }
               >
                 {attachmentStatusLabel(attachment.uploadStatus)}
@@ -180,11 +205,29 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
                 {formatDateTime(attachment.createdAt)}
               </span>
 
+              {/* ⚠️ 只有「已核实 + 有对象键」才给下载入口 —— 假按钮比没有按钮更糟 */}
+              {attachment.downloadable && attachment.storageKey !== null ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto"
+                  title="向对象存储换一个短时效的下载地址"
+                  onClick={() => void handleDownload(attachment)}
+                >
+                  <Download />
+                  下载
+                </Button>
+              ) : null}
+
               <Can permission={TASK_PERMISSIONS.ATTACHMENT_DELETE}>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="ml-auto text-destructive"
+                  className={
+                    attachment.downloadable && attachment.storageKey !== null
+                      ? "text-destructive"
+                      : "ml-auto text-destructive"
+                  }
                   title="删除附件元数据（高危：物理删除，需二次确认）"
                   onClick={() => setPendingDelete(attachment)}
                 >
@@ -196,6 +239,10 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
           ))}
         </ul>
       </DataState>
+
+      {downloadError !== null ? (
+        <p className="text-sm text-destructive">下载失败：{downloadError}</p>
+      ) : null}
 
       {remove.error !== null && remove.error !== undefined ? (
         <p className="text-sm text-destructive">{describeTaskError(remove.error)}</p>

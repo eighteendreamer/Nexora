@@ -1629,10 +1629,16 @@ M19 的 `StorageObjectVerifiedEvent` 兜「先登记后核实」的顺序；
 }
 ```
 
-> ⚠️ **本阶段 `storageKey` 恒为 `null`、`uploadStatus` 恒为 `PENDING`** ——
-> **M19 Storage 未交付**（`01-module-design.md` §11.2）。
-> **契约里必须写明这一点**，否则调用方会以为「传了 `storageKey` 就能变成 READY」。
-> **`READY` 的转换由未来的 M19 集成实现，本阶段不存在这条路径。**
+> ⚠️ **登记时 `storageKey` 为 `null`、`uploadStatus` 为 `PENDING`** ——
+> 文件本体还没上传（本模块的登记流程**不上传字节**），`READY` 只能由
+> `PATCH .../attachments/{id}`（确认动作，§7.4.1）在 M19 复核通过后产生。
+>
+> ✅ **2026-10-31（O-47）：响应里的 `storageKey` <u>会返回</u>**（三模块统一口径）。
+> 早先它恒为 `null` 且**不下发**，理由是「它是敏感值」—— 而那条理由的**前提**是
+> 「服务端能代换临时地址」，M09 **没有**这个入口 ⇒ 附件**没有下载能力**。
+> 现在前端拿它调 M19 的 `GET /storage/download-url?key=...`
+> （`storageApi.downloadUrlByKey`）换短时效地址；防线在 M19（签发/下载都过租户校验）。
+> ⚠️ 界面只在 `uploadStatus === "READY"` 且 `storageKey` 非空时给下载按钮。
 >
 > ⚠️ **而库层的 `ck_test_case_attachment_ready_has_key` 仍然要有**
 >（`03-database-design.md` §6.3）—— 它是**为那一天准备的**，

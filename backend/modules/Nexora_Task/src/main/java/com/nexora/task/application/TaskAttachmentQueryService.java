@@ -14,9 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>对应 {@code 04-api-contract.md} §7 的 {@code GET .../attachments}。
  *
- * <p><strong>不返回 {@code storageKey}</strong>：它是内部对象标识，
- * 暴露它会让调用方开始依赖存储布局（且对象键可被用来直接访问对象存储）。
- * 下载地址由对象存储（M19）的协调产生，本模块<strong>不生成 URL</strong>。
+ * <p><strong>返回 {@code storageKey}</strong>（2026-10-31 O-47 统一三模块口径）：
+ * 下载地址由对象存储（M19）的协调产生，本模块<strong>不生成 URL</strong>；
+ * 前端拿 key 去 {@code storageApi.downloadUrlByKey} 换临时地址。
+ * ⚠️ 早先不返回它，理由是「对象键属敏感值」—— 而那条理由的前提是
+ * 「服务端能代换临时地址」，本模块没有这个入口 ⇒ 附件**没有下载能力**。
  *
  * <p><strong>不分页</strong>：单条任务的附件数由「附件是协作痕迹」这一事实
  * 自然收敛（且 {@code 03-database-design.md} 未给附件数配置项），
@@ -41,7 +43,7 @@ public class TaskAttachmentQueryService {
     }
 
     /**
-     * 附件列表（不含 {@code storageKey}）。
+     * 附件列表（含 {@code storageKey}，O-47）。
      *
      * @param taskId 任务标识
      * @return 附件视图列表
@@ -71,6 +73,9 @@ public class TaskAttachmentQueryService {
                 attachment.fileName().value(),
                 attachment.fileSize(),
                 attachment.contentType(),
+                // ⚠️ O-47：三模块统一返回 storageKey —— 没有它，M08 的附件
+                //    在前端**没有任何办法**换到下载地址（M07 有、M08/M09 都没有）
+                attachment.storageKey().value(),
                 attachment.uploadStatus().name(),
                 attachment.isDownloadable(),
                 attachment.createdAt(),

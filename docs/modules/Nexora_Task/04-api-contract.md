@@ -1342,6 +1342,35 @@ POST /api/v1/tasks/{taskId}/attachments
 >
 > ⚠️ **快照优先于客户端自述**：若 M19 说对象已核实，客户端报什么都不该覆盖那个事实。
 
+**响应**（`TaskAttachmentResponse`，列表与登记同形）：
+
+```json
+{
+  "id": 9001,
+  "fileName": "safari-blank.png",
+  "fileSize": 204800,
+  "contentType": "image/png",
+  "storageKey": "t1/2026/10/01J8Z9K2M4N6P8Q0R2S4T6V8W0",
+  "uploadStatus": "READY",
+  "downloadable": true,
+  "createdAt": "2026-10-10T04:00:00Z",
+  "createdBy": "u1"
+}
+```
+
+> ✅ **2026-10-31（O-47）：响应<u>新增</u> `storageKey`** —— 三模块（M07/M08/M09）统一口径。
+>
+> 早先这里刻意不返回它，理由是「对象键属敏感值，暴露它会让调用方依赖存储布局」。
+> 那条理由的**前提**是「服务端能代换临时地址」，而 M08 **没有**这个入口
+> ⇒ 结果是 M08 的附件**根本没有下载能力**（M07 有、M08/M09 都没有）。
+>
+> 现在的链路：前端拿 `storageKey` 调 M19 的
+> `GET /storage/download-url?key=...`（`storageApi.downloadUrlByKey`）换一个
+> **短时效**预签名地址，再让浏览器直接去取。
+> 真正的防线在 M19：签发与下载都过租户校验，**key 本身不含凭据**。
+> ⚠️ 按钮只在 `downloadable === true` 且 `storageKey` 非空时出现（决策 D85：
+> 不做假按钮 —— 未核实时点它必然失败，而失败发生在存储层，排查方向完全错）。
+
 ### 7.2 删除附件（**高危**）
 
 `DELETE` + `confirmed` 必填（**物理删除元数据**，且外部对象键会失效）。

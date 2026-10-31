@@ -189,12 +189,22 @@ export interface TestCaseChangeLog {
   createdByName: string | null;
 }
 
-/** 附件（**不含 storageKey**）。 */
+/**
+ * 附件。
+ *
+ * ⚠️ **2026-10-31（O-47）起含 `storageKey`**：三模块（M07/M08/M09）统一口径。
+ * 下载 = `storageApi.downloadUrlByKey(key, fileName)` 换一个短时效地址。
+ *
+ * ⚠️ 早先不返回它，理由是「对象键属敏感值」；那条理由的**前提**是
+ * 「服务端能代换临时地址」，而 M09 没有这个入口 ⇒ 附件**没有下载能力**。
+ */
 export interface TestCaseAttachment {
   id: number;
   fileName: string;
   fileSize: number;
   contentType: string | null;
+  /** 对象存储键（`PENDING` 时为 `null`）。⚠️ 换下载地址要用它。 */
+  storageKey: string | null;
   uploadStatus: UploadStatus;
   createdAt: string;
   createdByName: string | null;

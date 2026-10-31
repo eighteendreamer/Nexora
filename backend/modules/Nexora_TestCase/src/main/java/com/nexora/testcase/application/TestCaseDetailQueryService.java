@@ -244,8 +244,9 @@ public class TestCaseDetailQueryService {
     /**
      * 查用例的附件（走可见性校验）。
      *
-     * <p>⚠️ <strong>不含 {@code storageKey}</strong>：它是敏感值。
-     * 也不解析 {@code createdBy} 的姓名——列表场景下多一次跨模块调用
+     * <p>⚠️ <strong>返回 {@code storageKey}</strong>（2026-10-31 O-47 统一三模块口径）：
+     * 前端拿它去 {@code storageApi.downloadUrlByKey} 换临时地址；真正的防线在 M19。
+     * 不解析 {@code createdBy} 的姓名——列表场景下多一次跨模块调用
      * 换一个「登记人」显示值不划算（详情页才需要）。
      *
      * @param testCaseId 用例标识
@@ -261,6 +262,8 @@ public class TestCaseDetailQueryService {
                         attachment.fileName(),
                         attachment.fileSize(),
                         attachment.contentType(),
+                        // ⚠️ O-47：三模块统一返回 storageKey —— 没有它前端换不到下载地址
+                        attachment.storageKey(),
                         attachment.uploadStatus().name(),
                         attachment.createdAt(),
                         null))

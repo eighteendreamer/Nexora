@@ -64,9 +64,9 @@ public class TaskAttachmentController {
     /**
      * 附件列表。
      *
-     * <p>返回 {@code uploadStatus} 与 {@code downloadable}，<strong>不返回
-     * {@code storageKey} 也不返回下载 URL</strong>：下载地址由对象存储（M19）协调产生，
-     * M08 不生成 URL；{@code storageKey} 是可推断存储布局的内部标识。
+     * <p>返回 {@code uploadStatus}、{@code downloadable} 与 {@code storageKey}
+     * （2026-10-31 O-47：三模块统一口径），<strong>不返回下载 URL</strong>：
+     * 下载地址由对象存储（M19）协调产生，M08 不生成 URL。
      *
      * @param taskId 任务标识
      * @return 附件列表

@@ -10,10 +10,14 @@
  *
  * 本组件在列表上方常驻一条说明，把这件事**告诉用户**而不是藏起来。
  *
- * ## ⚠️ 响应**不含 `storageKey`**
+ * ## ⚠️ 下载：按 `storageKey` 向 M19 换短时效地址（O-47）
  *
- * 它是敏感值（拿到它就能直接访问对象），后端**不下发**。
- * 需要下载时应当由服务端换取临时地址——那件事依赖 M19，尚未交付。
+ * 2026-10-31 起响应**含 `storageKey`**（三模块统一口径）。
+ * 下载 = `storageApi.downloadUrlByKey(key, fileName)` → `window.open(url)`。
+ *
+ * ⚠️ **只有 `READY` 且 `storageKey` 非空时才给按钮** ——
+ * 本组件的登记流程**不上传字节**，所以刚登记的附件必然没有下载入口；
+ * 做一个假按钮会让人以为功能坏了（失败发生在存储层，排查方向完全错）。
  *
  * ## ⚠️ 删除是**高危 + 二次确认**
  *
@@ -21,6 +25,8 @@
  * 且把 `confirmed: true` **真的传给后端**——前端确认框不是安全边界。
  */
 import { useState } from "react";
+
+import { storageApi } from "@/modules/storage";
 
 import {
   AlertDialog,
@@ -78,6 +84,7 @@ export function TestCaseAttachmentList({
   const [fileSize, setFileSize] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TestCaseAttachment | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const register = useRegisterTestCaseAttachment(testCaseId);
   const remove = useDeleteTestCaseAttachment(testCaseId);
@@ -103,6 +110,27 @@ export function TestCaseAttachmentList({
       setFileSize("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "登记失败");
+    }
+  };
+
+  /**
+   * 下载：向 M19 换一个短时效的预签名地址，然后让浏览器去取。
+   *
+   * ⚠️ 按 `storageKey` 换（本模块只存了 key，没有 M19 的对象 id）。
+   *
+   * @param attachment 附件
+   */
+  const handleDownload = async (attachment: TestCaseAttachment) => {
+    if (attachment.storageKey === null) {
+      setDownloadError("这条附件没有对象键（文件尚未上传），无法下载。");
+      return;
+    }
+    setDownloadError(null);
+    try {
+      const signed = await storageApi.downloadUrlByKey(attachment.storageKey, attachment.fileName);
+      window.open(signed.url, "_blank", "noopener,noreferrer");
+    } catch (cause) {
+      setDownloadError(cause instanceof Error ? cause.message : "下载失败");
     }
   };
 
@@ -137,6 +165,7 @@ export function TestCaseAttachmentList({
               <TableHead className="w-28">大小</TableHead>
               <TableHead className="w-28">状态</TableHead>
               <TableHead className="w-40">登记时间</TableHead>
+              <TableHead className="w-16" />
               {!disabled && <TableHead className="w-16" />}
             </TableRow>
           </TableHeader>
@@ -153,6 +182,19 @@ export function TestCaseAttachmentList({
                 <TableCell className="text-xs text-muted-foreground">
                   {formatDateTime(attachment.createdAt)}
                 </TableCell>
+                <TableCell>
+                  {/* ⚠️ 只有「已核实 + 有对象键」才给下载入口 */}
+                  {attachment.uploadStatus === "READY" && attachment.storageKey !== null ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      title="向对象存储换一个短时效的下载地址"
+                      onClick={() => void handleDownload(attachment)}
+                    >
+                      下载
+                    </Button>
+                  ) : null}
+                </TableCell>
                 {!disabled && (
                   <TableCell>
                     <Button variant="ghost" size="sm" onClick={() => setDeleting(attachment)}>
@@ -164,6 +206,12 @@ export function TestCaseAttachmentList({
             ))}
           </TableBody>
         </Table>
+      )}
+
+      {downloadError !== null && (
+        <p className="text-sm text-destructive" role="alert">
+          下载失败：{downloadError}
+        </p>
       )}
 
       {error && (
