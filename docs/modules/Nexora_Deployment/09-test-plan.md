@@ -317,6 +317,14 @@
 | `routes.test.tsx` | 4 页可解析 / 每条带 `RequirePermission` / **每个 navItem 指向真实路由** |
 | `lib/deploy-display.test.ts` | 八态中文穷举 / 五段中文 / 活跃与终态判定 / 时长与相对时间（注入 `now`） |
 | `guard/error-message-parity.test.ts` | 加 `DEPLOY_` 前缀 + `DeploymentErrorCode.java` + 20 条差异登记 |
+| `lib/deploy-error-messages.test.ts` | `describeServerNameDegradation` 四态（命中用 hint / hint 为 null 的兜底句 / 不认识的 impact → null / 缺省输入 → null）+ `describeDeployError` 映射、回落、兜底 |
+| `api.test.ts` | **双向**：`targets()` 能读到 `degradations`（唯一带降级的读端点）；其余 6 个读端点必须保持裸数据（顺手统一成 `getEnvelope` 会让调用方读到 `undefined`） |
+| `pages/TargetsPage.test.tsx` | 页面级跨层：信封带 `DEPLOY_SERVER_NAME_UNAVAILABLE` → 提示条出现且列表行还在；无降级 → 不提示；别的 impact → 不提示；列表从 `data` 解包（3 行） |
+
+> **⚠️ 为什么 `api.test.ts` 不能省**：`TargetsPage.test.tsx` mock 的是 `useTargets` 这个 **hook**，
+> `api.ts` 根本不参与。实测：把 `deploymentApi.targets` 从 `getEnvelope` 退回 `api.get`，
+> 页面那 4 条用例**全部仍然通过**（退回后信封解包的类型断裂由 `tsc` 兜住，不是测试兜住）。
+> 「哪个端点带降级」只能在契约层单独钉。
 
 **e2e（真浏览器）的断言面**：
 1. 侧栏 3 项位置正确（150 → **160** → 170）；

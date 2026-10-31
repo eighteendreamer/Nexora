@@ -8071,6 +8071,68 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百五十七、M15 的降级链「接线全对、零测试」：改三处没有一处会红（2026-10-31）
+
+#### 起因
+
+上一轮修完 M14 后，把「impact 常量 → 文案函数 → 页面渲染」这条链在**全部 36 条**上做了一次机械核对：
+
+| 环节 | 判据 | 结果 |
+|---|---|---|
+| ① 后端发得出 | `degradation-impact-parity.test.ts` | 8 模块 / 36 条，双向一致 |
+| ② 前端有文案函数 | 引用 impact 常量的导出函数 | 5 条零散常量形态的都有（`describeRunners…` / `describeRunnerName…` / `describeServerName…` / `describeStorage…` / `describeCadvisor…`） |
+| ③ 函数有生产调用方 | 排除测试与注释后的引用 | 5 条全有（Runners / Pipelines / **Targets** / Search / Containers） |
+| ④ 有专属文案测试 | `*.test.*` 里的引用 | **4 条有，M15 没有** |
+
+④ 是唯一的缺口。接线本身是对的：`deploymentApi.targets` 用 `getEnvelope`、
+页面读 `targets.data?.degradations`、第 182 行渲染 `<Alert>`。但**三处删掉任何一处都不会有测试变红**——
+这正是第一百五十三轮的教训（零调用方/零测试的方法，实现再正确也不受保护）。
+
+#### 改动（三个新文件，22 项）
+
+| 文件 | 项 | 守什么 |
+|---|---|---|
+| `lib/deploy-error-messages.test.ts` | 10 | 命中用 `hint` / `hint` 为 null 的兜底句 / 不认识的 impact → null / 缺省输入 → null / 多条里只取本页那条；`describeDeployError` 的映射、回落、兜底 |
+| `api.test.ts` | 8 | **双向**：`targets()` 能读到 `degradations`；其余 6 个读端点必须保持裸数据 |
+| `pages/TargetsPage.test.tsx` | 4 | 页面级跨层：提示条出现且行数不变 / 无降级不提示 / 别的 impact 不提示 / 列表从 `data` 解包 |
+
+兜底句「**这不代表服务器不存在**」被单独断言：名称为空与「服务器被删了」在界面上长得一样，
+少了这半句，用户会去删目标或重建服务器。
+
+#### ★ 一个必须记下的判据错误（我自己犯的）
+
+变异 ② 是「把 `deploymentApi.targets` 从 `getEnvelope` 退回 `api.get`」，**期望红，结果全绿**。
+第一反应是「测试假绿」，但根因是**判据打错了地方**：`TargetsPage.test.tsx` mock 的是
+`useTargets` 这个 **hook**，`api.ts` 根本不参与。
+
+所以这不是假绿，而是**页面用例在结构上无法覆盖 api 层**。补了 `api.test.ts` 之后同一条变异
+立刻红（2 条失败）。这与第一百五十五轮记的判据是同一件事的两面：
+「`api.get` → `getEnvelope` 的类型断裂由 `typecheck` 兜住，不是测试兜住」——
+**要测试兜住，只能在契约层直接调 api 函数**。
+
+#### 变异（4 次，方向成对）
+
+| # | 变异 | 期望 | 结果 |
+|---|---|---|---|
+| ① | 删掉提示条 JSX | 红 | **红**（`getByRole("alert")` 找不到） |
+| ② | `targets` 退回 `api.get` | 红 | 页面用例**全绿**（见上，判据错位）→ 补 `api.test.ts` 后**红 2 项** |
+| ③ | 文案函数改成「有降级就提示」 | 红 | **红 2 项**（含「别的 impact 不提示」） |
+| ④ | 反向对照：改未被断言的列头「环境」→「运行环境」 | 绿 | **绿**（14 项全过） |
+| ⑤ | 顺手把环境列表统一成 `getEnvelope` | 红 | **红 1 项**（方向二） |
+
+#### 验证
+
+- `src/modules/deployment`：**6 文件 / 50 项**通过。
+- 前端全量：**121 文件 / 963 项**通过。
+- `typecheck` 通过（`api.test.ts` 首版把 `target(7)` 写成 `target({id:7})`，vitest 不报、`tsc` 报出 3 处——又一次印证「类型问题只有 tsc 会喊」）。
+- `lint` 0 错误 / 3 条既有警告；`format:check` 通过。
+- 未启动 Vite、浏览器/CDP 或后端服务。
+
+#### 文档
+
+- `Nexora_Deployment/09-test-plan.md` §八：补三行前端测试项 + 「为什么 `api.test.ts` 不能省」。
+- `Nexora_Deployment/07-ui-pages.md` §5.1.1：新增「列表空有三种」表，写明 M15 只有 1 处发降级。
+
 ### 一百五十六、104 个前端错误码常量从没被任何守卫看过：`error-message-parity` 只比映射表（2026-10-31）
 
 #### 起因
