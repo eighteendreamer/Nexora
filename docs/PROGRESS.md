@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-10-31
+**最后更新**：2026-11-01
 
 > **需要项目方拍板的事项集中在 [`OPEN-DECISIONS.md`](OPEN-DECISIONS.md)**：
 > 含阻塞性的租户解析契约、Flyway 乱序迁移，以及各模块的功能缺口。
@@ -8093,6 +8093,107 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
 - 处理：`docker start nexora-loki`（重启**既有**容器，未拉镜像、未起新容器），
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
+
+### 一百六十一、第三批第三条：O-59 告警预置（2026-11-01）
+
+#### 背景
+
+O-59 的原始形态是「M12 告警能触发、能落库、能在事件流里看到，但**没有任何通知工作流指向它**，
+于是 `sendByEvent` 找不到收件人，告警对用户不可见」。第三批三条里这条唯一跨模块（M01 → M20），
+也唯一需要**预置数据**（模板 + 工作流），所以按 TDD 拆成「红用例 → 实现 → 转绿 → 成对变异」。
+
+#### 落地内容
+
+| 模块 | 文件 | 内容 |
+|---|---|---|
+| M01 | `api/TenantQueryFacade.java` | 新增 `List<Long> listActiveOwnerUserIds(long tenantId)` |
+| M01 | `application/TenantQueryFacadeImpl.java` | 实现：`findActiveByTenant` → 过滤 `isOwner` → 转数值 → 去重；**非数值账号跳过** |
+| M01 | `application/TenantQueryFacadeImplTest.java`（新） | 4 项 |
+| M20 | `pom.xml` | 加 `Nexora_Tenant` 依赖（`ObjectProvider` 注入，M01 禁用时仍能启动） |
+| M20 | `infrastructure/NotificationBootstrapCatalog.java`（新） | 2 个模板 + 2 个工作流 + 常量（事件码与模板码） |
+| M20 | `infrastructure/NotificationBootstrapInitializer.java`（新） | `ApplicationReadyEvent` 遍历租户 + `ensureForTenant(tenantId, ownerUserIds)` |
+| M20 | `infrastructure/NotificationTenantCreatedListener.java`（新） | `TenantCreatedEvent` → **同一个** `ensureForTenant` |
+| M20 | 两个 `*Test.java`（新） | 7 项 + 2 项 |
+| App | `contract/NotificationBootstrapContractTest.java`（新） | 跨层守卫 3 项 |
+| App | `notification/NotificationBootstrapIntegrationTest.java`（新） | 真实 PG 集成 3 项 |
+| App | `architecture/NotificationArchitectureTest.java` | 白名单加 `com.nexora.tenant.domain.event..`（第二处已核实例外） |
+
+#### 七条判据（每条都对应一个具体缺陷）
+
+1. **「预置」≠「覆盖」**。`SystemBootstrapInitializer` 的类注释已把「每次启动按常量重写」登记为反模式：
+   运维改了文案，下次重启被静默抹掉，而**改的人不会想到去查初始化器**。因此 `ensureTemplates` /
+   `ensureWorkflows` 的第一句都是 `if (findByXxx().isPresent()) continue;`。
+2. **「已存在」就什么都不做，包括不重新启用**。用户停用是**决定**，重启后悄悄恢复等于「用户的操作被系统撤销，
+   且全程不报错」。
+3. **「可见的缺失」好过「不存在」**。没有所有者时**仍然建**工作流（收件人为空）+ WARN：
+   `sendByEvent` 对它返回 `RECIPIENTS_MISSING`，缺失**可观察**；不建的话用户界面上什么都没有，
+   连「这里该有什么」都不知道。
+4. **跨层的字符串契约必须有跨层的断言**。事件码与模板变量名分别写在 M12 与 M20，
+   M12 依赖 M20、反向成环 ⇒ 谁也引用不了谁，**任何一侧写错两边单测都不红**，所以守卫放 `Nexora_App`。
+5. **变量那一半没有常量可比**。M12 的 `variablesOf` 是 `private`，抄一份清单到常量只能证明「我抄得对」。
+   守卫**真的调一次** `NotificationAlertNotifier.notify(...)`，用 `ArgumentCaptor<Map<String,String>>`
+   抓 `sendByEvent` 的 keySet，再与模板里 `\$\{([a-zA-Z][a-zA-Z0-9]*)\}` 扫出的占位符比对（两侧都 `isNotEmpty()` 防空对空）。
+6. **不能写成 SQL 迁移**，两条理由：① `recipient_user_ids` 要账号 id，而「租户 → 所有者」是关联表且会变，
+   迁移写不出来；② 模板正文全是 `${...}`，而**迁移文件里不得出现「美元符紧跟左花括号」**——
+   `V2000` 文件头已写明 Flyway 会当自己的占位符，**解析阶段直接失败**。
+7. **模板没有条件分支（`01` D104）⇒ 必须是两个模板**。恢复通知唯一有价值的字段是 `durationMinutes`，
+   它只在恢复时有值（触发时是空串，刻意不是 `"0"`：**未知 ≠ 0**）。共用模板则恢复通知要么说「持续 0 分钟」（假的），
+   要么把 `RESOLVED` 这个英文枚举名给用户看。
+
+#### 两处与原建议的偏差
+
+- **原建议漏了「新租户」路径**。只有启动初始化的话，启动后新建的租户照旧「告警没人收到」，
+  而「下次重启」可能是几周后、且**没有任何信号**提示去重启。补 `NotificationTenantCreatedListener`，
+  且**两条路径共用 `ensureForTenant` 同一份实现**——否则「只在新建租户上出现」的缺陷在开发库上永远复现不了。
+  监听器用 `@ApplicationModuleListener`（提交后执行），并在 M01 不可用时直接返回：
+  **订阅方抛异常会回滚 M01 的事务**。
+- **原建议没限定渠道**。只预置 `IN_APP`：其它渠道都要先配 Provider，预置它们会让**每条**告警投递撞 409 ——
+  那不是「开箱可用」，是「开箱就报错」。`resolveProviderCode` 对 `IN_APP` 直接返回 `null`，正好闭环。
+
+#### 验证结果
+
+| 范围 | 结果 |
+|---|---|
+| `modules/Nexora_Tenant` | **50 项 / 0 失败**（基线 46，+4） |
+| `modules/Nexora_Notification`（`clean install`） | **343 项 / 0 失败**（基线 334，+9） |
+| `NotificationBootstrapContractTest`（App） | **3 项 / 0 失败** |
+| `NotificationBootstrapIntegrationTest`（App，真实 PG + Flyway） | **3 项 / 0 失败** |
+
+集成用例的租户号段取 `9_930_001L`（M01 里不存在），避开启动初始化器的遍历；
+`@AfterEach` 按**先子后父**删 `notification_delivery` → `notification` → `notification_workflow` → `notification_template`。
+
+#### 成对变异（4 次，3 红 1 绿）
+
+| 变异 | 打在哪个缺陷机制上 | 预期 | 实际 |
+|---|---|---|---|
+| M1 去掉模板「存在判断」 | 判据 1/2（覆盖 vs 预置） | 用例 221 红 | ✅ **3 项全 ERROR**（`ApplicationContext` 加载失败，`uk_notification_template_code` 重复键） |
+| M2 事件码 `fired` → `fire` | 判据 4（跨层契约） | 用例 223 红 | ✅ `expected: "monitor.alert.fired" but was: "monitor.alert.fire"` |
+| M3 模板加 `${unknownVariable}` | 判据 5（变量比对） | 用例 224 红 | ✅ 「could not find `unknownVariable`」 |
+| **M4（反向对照）只改文案** | 不该生效的改动 | **必须全绿** | ✅ 3 项全绿 |
+
+⚠️ **M1 的红是「应用起不来」而不是「断言失败」，这本身是一条判据**：唯一约束在第二次启动时撞车。
+若初始化器吞异常，缺陷会退化成「每次重启刷 ERROR 但应用照跑」——比启动失败**更难发现**。
+这是选择 fail-fast 的理由，已写进 `09-test-plan.md`。
+
+#### 本轮抓到的两个假信号（都是工具层，不是产品缺陷）
+
+1. **`install` 的增量编译会让 jar 与源码不一致**。源码与 `.class` 的 mtime 落在同一秒时，
+   Maven 判定不用重编译，jar 里还是**上一个变异**的字节码。实测 M3 只改正文，`事件码一致` 也红，
+   报 `but was: "monitor.alert.fire"`，而源码与 jar 里都是 `monitor.alert.fired`（`javap` 核过）。
+   **修法：每个变异前 `clean install`**。
+2. **`-Dtest=A,B` 是逗号分隔**。写成两次 `-Dtest` 只有最后一个生效，看起来「跑了一批、其实只跑了一个类」。
+
+另有一条环境陷阱：`@SpringBootTest(webEnvironment = MOCK)` 的 `ServletTestExecutionListener` 会挂一个假
+`RequestAttributes`，让 `CurrentOperatorResolver.inRequestThread()` 返回 true 转而去问 Sa-Token，
+抛 `SaTokenContextException`。**生产定时任务没有 request attributes**（走 `anonymous` 分支），
+所以用例开头 `RequestContextHolder.resetRequestAttributes()` 才是模拟真实调用方。
+
+#### 文档
+
+`docs/modules/Nexora_Notification/09-test-plan.md`（§3.5，用例 **211–225**）、`02-domain-model.md`
+（⭐ 2026-11-01 追加 A–F）、`04-api-contract.md`（§2.4 后「列表里会出现预置项」表）、
+`docs/modules/Nexora_Monitor/09-test-plan.md`（用例 436 的**前提变了** + 3 条跨模块守卫）、
+`OPEN-DECISIONS.md`、`DECISION-RECOMMENDATIONS.md`。
 
 ### 一百六十、第三批前两条：O-67 拆两个 `impact` + O-50 被拦渠道落 `SUPPRESSED` 行（2026-10-31）
 

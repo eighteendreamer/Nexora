@@ -48,7 +48,8 @@
 | **O-47** | ✅ **已交付** | 见下「O-47 落地记录」 |
 | O-60 / O-66 / O-62 / O-61 / O-5 / O-7 | ✅ **已交付（纯文档）** | 见下「第二批落地记录」 |
 | **O-67 / O-50** | ✅ **已交付（代码 + 文档）** | 见下「第三批（前两条）落地记录」 |
-| O-59 / e2e | ⏳ 待做 | — |
+| **O-59** | ✅ **已交付（代码 + 文档）** | 见下「O-59 落地记录」 |
+| e2e | ⏳ 待做 | — |
 
 ### 第二批落地记录（O-60 / O-66 / O-62 / O-61 / O-5 / O-7，纯文档）
 
@@ -388,6 +389,22 @@
 且 `monitor_alert_smoke` 已证明「配好就能用」，差的只是**默认没人配**。
 
 **拍板后我会做**：启动初始化器 → 2 组用例 → 回写 `Nexora_Monitor/09-test-plan` 与 M20 契约。
+✅ **已执行（2026-11-01）**：`NotificationBootstrapCatalog`（清单）+ `NotificationBootstrapInitializer`
+（启动补齐）+ `NotificationTenantCreatedListener`（新租户）+ M01 的
+`TenantQueryFacade#listActiveOwnerUserIds`；用例 **211–225**（15 条）落在
+`NotificationBootstrapInitializerTest` / `NotificationTenantCreatedListenerTest` /
+`NotificationBootstrapIntegrationTest` / `NotificationBootstrapContractTest`。
+⚠️ **与原建议的三处偏差**（都是「照建议抄会抄错」）：
+1. **不是随迁移预置**：`recipient_user_ids` 要账号 id，而「租户 → 所有者」是关联表且会变 ——
+   迁移写不出来；另外模板正文全是 `${...}`，而**迁移文件里不得出现「美元符紧跟左花括号」**
+   （Flyway 会当自己的占位符，解析阶段直接失败）。
+2. **是<u>两个</u>模板，不是一个**：模板没有条件分支，共用一个的话恢复通知要么说
+   「持续 0 分钟」（**假的** —— 未知 ≠ 0），要么把 `eventKind` 的英文枚举名 `RESOLVED` 给用户看。
+3. **多了一条「新租户」路径**：原建议只有启动初始化，按那样做完「存量修好了、新租户照旧坏」，
+   而两者症状完全一样（告警没人收到）—— 且在开发库上永远复现不了。
+⚠️ 另外两条实施时才想清楚的：渠道只用 `IN_APP`（其它渠道需要先配 Provider，
+预置它们等于「开箱就 409」）；收件人为空时**仍然建**工作流（`RECIPIENTS_MISSING`
+是**可见的缺失**，不建的话用户界面上什么都没有）。
 
 ---
 
