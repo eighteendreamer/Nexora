@@ -80,4 +80,36 @@ public interface TenantQueryFacade {
      * @return 租户标识（<strong>按标识升序</strong>，便于调用方做稳定分页）
      */
     List<Long> listActiveTenantIds(int pageNumber, int pageSize);
+
+    /**
+     * 列出某租户<strong>生效中的所有者</strong>账号标识（2026-11-01 新增，O-59）。
+     *
+     * <h2>⚠️ 为什么「所有者」的权威在<u>本模块</u>，不在 M03</h2>
+     * <p>{@code TenantCommandService} 建租户时先建 {@code OWNER} 成员、再把
+     * {@code ownerUserId} 回填进创建事件，<strong>M03 的 {@code TENANT_OWNER} 角色是
+     * 订阅那个事件之后的投影</strong>。因此「谁是所有者」的<strong>事实</strong>在
+     * {@code tenant_member}；从 M03 反查只能查到「谁被授过角色」——
+     * 那是另一件事，且会因为分配失败而与事实不一致。
+     *
+     * <h2>⚠️ 为什么需要它（M20 的告警预置）</h2>
+     * <p>{@code notification_workflow.recipient_user_ids} 要的是<strong>账号 id</strong>，
+     * 而 SQL 迁移<strong>拿不到</strong>它 —— 迁移跑在租户数据之前，且
+     * 「租户 → 所有者」是一张关联表，不是常量。因此 M20 只能<strong>在运行时</strong>
+     * 遍历租户来补齐预置工作流，本方法就是那条读路径。
+     *
+     * <h2>⚠️ 只返回 <u>OWNER</u></h2>
+     * <p>{@code ADMIN} 与 {@code MEMBER} <strong>不返回</strong>：平台告警的收件人是
+     * 「这个租户的负责人」，把管理员也塞进去会让<strong>告警范围随人员变动而漂移</strong>，
+     * 且「不想收」的人只能改工作流 —— 而工作流是租户级共享配置。
+     *
+     * <h2>⚠️ 非数值账号<u>跳过</u>，不抛</h2>
+     * <p>本模块的 {@code userId} 是<strong>字符串</strong>（历史原因，见
+     * {@code 02-domain-model} §3），而 M03 的账号 id 是数值。
+     * 一个转换不了的账号是<strong>别人的脏数据</strong> —— 不该让 M20 的启动初始化失败
+     * （{@code TenantProvisioningService} 对同一情形也是跳过 + WARN）。
+     *
+     * @param tenantId 租户标识
+     * @return 所有者账号 id（<strong>已去重</strong>，无所有者时为空列表）
+     */
+    List<Long> listActiveOwnerUserIds(long tenantId);
 }
