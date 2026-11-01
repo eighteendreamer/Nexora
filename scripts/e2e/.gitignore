@@ -1,0 +1,4 @@
+# 运行态文件与凭据一律不在这里 —— 它们在 .workbuddy-ai/e2e-state/（见 README §三）。
+# 本目录只放脚本，进版本控制。
+__pycache__/
+*.pyc

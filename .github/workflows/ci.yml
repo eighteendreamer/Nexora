@@ -5,8 +5,9 @@
 #
 # E2E Smoke 仍是占位（仅 workflow_dispatch 手动触发），不参与 needs 链：
 # ⚠️ 2026-10-21 更正：原理由「M03 IAM 尚未实现、操作人恒为 anonymous」**已不成立**（M03 早已交付）。
-# 真实缺口是「端到端需要 PG + 前端 dev server + 无头浏览器」，仓库已有整站巡检脚本
-# （.workbuddy-ai/e2e/app_sweep.mjs，57 个路由）但依赖本地三件套，尚未容器化进 CI。
+# 真实缺口是「端到端需要 PG + 前端 dev server + 无头浏览器」，整站巡检脚本已在仓库里
+# （scripts/e2e/app_sweep.mjs，57 个路由；2026-11-01 起随 scripts/e2e/ 一起纳入版本控制），
+# 但它依赖本地三件套，尚未容器化进 CI。
 
 name: CI
 
@@ -336,6 +337,6 @@ jobs:
           echo "E2E Smoke 仍为占位，但**理由已变**（2026-10-21 更正）："
           echo "  M03 IAM 早已交付，登录与会话可用 —— 原来的「操作人恒为 anonymous」不再成立。"
           echo "  真实缺口是：端到端需要 PG + 前端 dev server + 无头浏览器，"
-          echo "  而仓库现有的整站巡检脚本（.workbuddy-ai/e2e/app_sweep.mjs，57 个路由）"
+          echo "  而仓库现有的整站巡检脚本（scripts/e2e/app_sweep.mjs，57 个路由）"
           echo "  依赖本地已起的三件套，尚未容器化到 CI。"
           echo "  → 要接进 CI，先得把「后端 + 前端 + 浏览器」做成 docker compose 或 service 组合。"

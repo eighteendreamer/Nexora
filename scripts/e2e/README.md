@@ -1,0 +1,157 @@
+# scripts/e2e —— 真实前后端联调脚本
+
+这些脚本**不是单测**。它们打真实 HTTP、真库（`nexora_e2e`）、真 Flyway 迁移、真对象存储，
+有的还开真浏览器。单测证明不了「前后端真的接上了」，这里能。
+
+> 迁入日期 2026-11-01。此前它们住在 `.workbuddy-ai/e2e/`，而 `.workbuddy-ai/` 被
+> `.gitignore` 忽略 ⇒ **一个文件都没进过版本控制**，换台机器就全丢。
+> 迁入前先删掉了 13 处明文口令回退值（见下「口令」）。
+
+## 一、前置（三条，缺一条脚本就会以「连不上」失败）
+
+| # | 前置 | 说明 |
+|---|---|---|
+| 1 | 后端在 **8086**，连 `nexora_e2e` 库 | `BASE = http://127.0.0.1:8086/api/v1`。**不是** `nexora`（那是开发库，脚本会往里写测试数据） |
+| 2 | 环境变量 `NEXORA_E2E_PASSWORD` | 见下节。**没有默认值**，缺了直接退出 |
+| 3 | 从**仓库根目录**运行 | 脚本用相对路径（`.workbuddy-ai/e2e-state/`），换目录跑会找不到文件 |
+
+浏览器类脚本（`*.mjs`）另需：前端在 **5173**、本机 Chrome 可被 CDP 驱动。
+
+## 二、口令：只从环境变量读，**没有默认值**
+
+```bash
+export NEXORA_E2E_PASSWORD='...'      # 本机夹具口令见 .workbuddy-ai/e2e-credentials.md
+python scripts/e2e/full_chain_smoke.py
+```
+
+缺了会**明确报错退出**，而不是回退到某个内置默认值：
+
+```
+缺少环境变量 NEXORA_E2E_PASSWORD —— 口令不再内置。
+```
+
+⚠️ 为什么这么严：本目录已纳入版本控制，任何回退默认值都等于把口令硬编码进仓库。
+迁入前那 13 处 `os.environ.get("NEXORA_E2E_PASSWORD", "<明文>")` 就是这个问题 ——
+`.gitignore` 曾把它们挡住了，而**移进版本控制的那一天，挡板就没了**。
+
+例外：`--list` 不需要口令（它只打印段名、不连后端）。
+
+### 另一处「口令」：本地 PG 超级用户 `postgres/postgres`
+
+`concurrency_smoke.py` / `cross_tenant_smoke.py` / `full_chain_smoke.py` 里各有 1 处
+`"password": "postgres"` —— 那是建 M17 数据库连接时用的**本地容器超级用户**，
+与 `application.yml` 的 `${NEXORA_DB_PASSWORD:postgres}` 默认值、`scripts/m17-demo-fixture.sh`
+的 `PGPASSWORD=postgres` 是同一个东西，**不是**上面那个应用口令。
+若你本地 `bigdata-major` 改过 PG 口令，这 3 处要一起改。
+
+## 三、运行态文件不在本目录
+
+`token.txt`、`login.json`（登录响应里有**活 token**）、`fixtures.json`、`runners.json`、
+`routes.txt`、`ui-nav-*.log` 都在 **`.workbuddy-ai/e2e-state/`**，不在 `scripts/e2e/`。
+
+理由：`.gitignore` 是**能被 `git add -f` 绕过**的守卫；目录在版本控制树之外则绕不过。
+所以 `scripts/e2e/` 里永远不会有凭据或运行态文件。
+
+`token.txt` 由登录步骤写入（M15/M16/M18 与 `cicd_*.py` 读它）：
+
+```bash
+curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
+  -H 'Content-Type: application/json' -H 'X-Tenant-Id: 1' \
+  -d "{\"username\":\"notify\",\"password\":\"$NEXORA_E2E_PASSWORD\"}" \
+  | python -c "import json,sys;print(json.load(sys.stdin)['data']['token'])" \
+  > .workbuddy-ai/e2e-state/token.txt
+```
+
+## 四、脚本清单
+
+### 跨模块 / 全链路
+
+| 文件 | 覆盖 |
+|---|---|
+| `full_chain_smoke.py` | 一条业务链走完 **24 个模块**的接缝（24 段 / 154 项断言，约 10–20 秒） |
+| `concurrency_smoke.py` | **同时**发两个相同意图的请求，验证「只有一个能成功」这类防线（7 段 / 32 项） |
+| `cross_tenant_smoke.py` | 别的租户的 id 必须一律 **404**，而不是 200 / 403 / 500（11 段 / 50 项） |
+| `pagination_and_size_smoke.py` | 大数据量与分页边界（8 段 / 29 项） |
+
+### 单模块深链路
+
+| 文件 | 覆盖 |
+|---|---|
+| `organization_deep_smoke.py` | M02/M03：部门移动 → 子树重建 → 数据范围（5 段 / 18 项） |
+| `organization_event_smoke.py` | M02 事件链：停用企业 → 其下项目应当不可用（挖出过 O-60） |
+| `iam_role_deep_smoke.py` | M03：角色写链（权限绑定 / 菜单绑定 / 继承）（6 段 / 28 项） |
+| `audit_deep_smoke.py` | M05：归档生命周期 + 平台级审计 + 统计（6 段 / 19 项） |
+| `task_deep_smoke.py` | M08：评论 / 附件 / 树 / 字段 / 看板 / 变更（8 段 / 39 项） |
+| `monitor_alert_smoke.py` | M12 → M20：规则 → 评估 → 告警实例 → 确认/静默 → 恢复（7 段 / 17 项，**要等两轮调度**，约 90–200 秒） |
+| `notification_smoke.py` | 三个生产者（M12/M14/M15）→ M20 `sendByEvent`（7 段 / 28 项） |
+| `m15_smoke.py` | M15 部署（重点：异步执行链） |
+| `m16_smoke.py` | M16 制品（真 Flyway 实跑 `V1600`） |
+| `m18_smoke.py` | M18 报表（M17 门面真连 `nexora_m17_demo`） |
+| `m21_smoke.py` | M21 计费：商品→套餐→订阅→出账→用券→开单→支付→退款累计→用量→取消（31 项） |
+| `m22_smoke.py` | M22 AI（**本地假上游**按 JSON Schema 属性名分辨三种用途，24 项） |
+
+### M14 CI/CD 三段（有顺序）
+
+| 文件 | 覆盖 |
+|---|---|
+| `cicd_fixtures.py` | 准备夹具（仓库 + 流水线 + 一次运行），**不清理** |
+| `cicd_chain.py` | 真实调用主流程并断言可观察结果 |
+| `cicd_cleanup.py` | 清理夹具（仓库 / 流水线 / 变量 / 秘密） |
+
+### 浏览器（`*.mjs`，需前端 5173 + Chrome）
+
+| 文件 | 覆盖 |
+|---|---|
+| `app_sweep.mjs` | 整站巡检：逐个导航路由打开页面，记录白屏与控制台 error |
+| `m08_task_write.mjs` | 真实浏览器点「新建任务」并确认真的落库 |
+| `m09_testcase_write.mjs` | 真实浏览器新建用例并确认真的落库 |
+| `m22_ui_ai_draft.mjs` | M18「AI 起草」按钮 → 生成 → 表单被预填 |
+| `m23_ui_chain.mjs` | M23 插件页：登记 → 校验 → 登记为可用 → 扩展点 +1 |
+| `ui-repo-token.mjs` | M14 新建仓库 → webhook token 一次性回显 → 关闭后不再可见 |
+
+### 库层探针（`*.sql`，不经后端）
+
+用 `psql` 直接跑：把迁移里的 DDL 复制到**临时 schema**（`m15probe` / `plgprobe` / …），
+逐条验「合法插入必须成功 / 非法插入必须被拒」，最后断言 `mismatches = 0`。
+
+```bash
+docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m22_probe.sql
+```
+
+| 文件 | 覆盖 |
+|---|---|
+| `m15_probe.sql` + `m15_probe_body.sql` | M15 核心表闸门（body 是被 `\i` 引入的片段） |
+| `m16_probe.sql` | M16 核心表 |
+| `m18_probe.sql` | M18 核心表 |
+| `m21_probe.sql` | M21 核心表 |
+| `m22_probe.sql` | M22 的 5 条库层闸门 + 反向用例 |
+| `m23_probe.sql` | M23 的 8 条库层闸门 + 反向用例 |
+| `m21_grant.sql` | M21 冒烟的**前置诊断 / 补授权**（先跑诊断，按提示决定要不要补） |
+
+## 五、通用参数
+
+| 参数 | 说明 | 哪些脚本支持 |
+|---|---|---|
+| `--list` | 列出所有段名与一句话说明，**不连后端、不需要口令** | 11 个：`full_chain` / `concurrency` / `cross_tenant` / `pagination_and_size` / `organization_deep` / `organization_event` / `iam_role_deep` / `audit_deep` / `task_deep` / `monitor_alert` / `notification` |
+| `--only S4,S5` | 只跑指定段（逗号分隔） | 同上 11 个 |
+
+`m15` / `m16` / `m18` / `m21` / `m22` 与 `cicd_*` **不支持** `--list` / `--only`（整条链一次跑完）。
+
+## 六、新增脚本的约定
+
+1. 口令只从 `NEXORA_E2E_PASSWORD` 读，**不写默认值**；缺失即 `raise SystemExit(...)`，
+   `--list` 走例外分支。
+2. 支持 `--list`（段名 + 一句话），否则「跑一半才发现段名写错」。
+3. 自己建 `urllib.request.build_opener(ProxyHandler({}))` —— 本机有 HTTP 代理时，
+   不加这个会把 `127.0.0.1` 也送进代理，症状是莫名其妙的 502。
+4. 数据带时间戳后缀，**不删共享数据**（平台级商品/套餐删了会影响别的手工验证）。
+5. 脚本写清楚**前置**与**它证明什么**：本目录的脚本是「唯一能证明前后端接上了」的资产，
+   读者拿到它时没有上下文。
+
+## 七、遗留缺口（已登记，未解决）
+
+- **浏览器脚本里还有 6 个留在 `.workbuddy-ai/` 下**（`e2e-all.mjs`、`e2e-m11.mjs`、
+  `e2e-m12.mjs`、`e2e-m13.mjs`、`e2e-m17.mjs`、`e2e-m20.mjs`）。它们依赖
+  `.workbuddy-ai/chrome-profile-*` 目录，可移植性差，本轮没动；docs 里仍有引用指向它们。
+- **本轮只验证了「可执行性」，没做全量实跑**：后端 8086 未启动，24+ 段全跑还需要
+  夹具与授权（`m21_grant.sql`）就位。语法、`--list`、缺口令报错、运行态路径已逐项验过。
