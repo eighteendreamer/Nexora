@@ -52,10 +52,12 @@
 **24 / 24 模块全部交付**（M00 + M01–M23）。后续顺序见 AGENTS.md「开发顺序」。
 
 > ⚠️ **「完成」指的是「设计 9 份 + 后端 + 前端 + 三层测试」**，不等于「可上线」。
-> 未闭合的三类见 `OPEN-DECISIONS.md` / `PENDING-DECISIONS-COST.md` / `HANDOFF.md`：
-> ① **待拍板**（O-58~O-63 等，逐条代价见 `PENDING-DECISIONS-COST.md`）；
+> 未闭合的两类见 `OPEN-DECISIONS.md` / `PENDING-DECISIONS-COST.md` / `HANDOFF.md`：
+> ① ~~**待拍板**（O-58~O-63 等）~~ → **2026-11-01 已全部结案**：12 条待决（O-5 / O-7 / O-47 / O-49 /
+>    O-50 / O-58~O-62 / O-66 / O-67 + e2e 资产归属）按 `DECISION-RECOMMENDATIONS.md` 的推荐全部落地，
+>    每条都记录了「与原建议的偏差」；
 > ② **联调深度**（`HANDOFF.md` §二 的深度表只到 M08，M09–M18 **不在表里**；
->    真实链路脚本见 `.workbuddy-ai/e2e/`，覆盖 M02/M03/M05/M08/M09/M12/M14/M15/M16/M18/M20/M21/M22/M23，
+>    真实链路脚本见 `scripts/e2e/`，覆盖 M02/M03/M05/M08/M09/M12/M14/M15/M16/M18/M20/M21/M22/M23，
 >    但**脚本存在 ≠ 结果已回写** —— 例如 M02 的「部门移动 / 事件订阅」缺口后来补了
 >    `organization_deep_smoke.py` / `organization_event_smoke.py`，`HANDOFF` 里仍标「未走」）；
 > ③ **核心能力未证明**（M15 真机 SSH、M21 真实支付渠道、M23 运行时装载插件、M12 §42 两项采集）。
@@ -2503,16 +2505,16 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 | 后端单元 + 架构 | **2315**（26 模块，含 5 跳过） | `mvn clean install`，0 失败；checkstyle 0 violation |
 | 集成（含真库 / 真 HTTP） | 另跑，需 PG + Loki | `-Dnexora.test.excludedGroups= -Dgroups=integration -Dnexora.test.datasource=local` |
 | 前端 | **716**（84 文件） | typecheck 0 error / lint 0 error / format 干净；含**路径一致性**守卫（见本节之十） |
-| 跨模块全链路冒烟 | **156 项断言 / 24 段** | `.workbuddy-ai/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
-| 并发冒烟 | **32 项断言 / 7 段** | `.workbuddy-ai/e2e/concurrency_smoke.py`，连跑三遍全绿（见本节之七） |
-| 跨租户隔离冒烟 | **50 项断言 / 11 段** | `.workbuddy-ai/e2e/cross_tenant_smoke.py`，含**跨模块矩阵**，连跑三遍全绿（见本节之八/九） |
-| 告警流水线冒烟 | **22 项断言 / 8 段** | `.workbuddy-ai/e2e/monitor_alert_smoke.py`，**等两轮调度**，含**通知链路**（模板→工作流→收件人→站内信），见本节之十一/十二 |
-| 跨模块通知冒烟 | **28 项断言 / 7 段** | `.workbuddy-ai/e2e/notification_smoke.py`，**三个生产者**（M12/M14/M15）→ M20，含**收件箱按用户隔离**，见本节之十三 |
-| M08 深链路冒烟 | **39 项断言 / 8 段** | `.workbuddy-ai/e2e/task_deep_smoke.py`，补齐交接文档登记的**六项空白**（评论/附件/树/字段/看板/变更），见本节之十九 |
-| M02/M03 深链路冒烟 | **18 项断言 / 5 段** | `.workbuddy-ai/e2e/organization_deep_smoke.py`，部门移动 + 子树重建 + 数据范围实时性，**挖出跨 5 模块 16 处的裸 update**，见本节之二十 |
-| M05 审计深链路冒烟 | **19 项断言 / 6 段** | `.workbuddy-ai/e2e/audit_deep_smoke.py`，归档五步生命周期 + 平台级审计 + 统计，**挖出 `target_uri` 语义漂移与 detach 非幂等**，见本节之二十一 |
-| M03 IAM 角色深链路 | **28 项断言 / 6 段** | `.workbuddy-ai/e2e/iam_role_deep_smoke.py`，权限绑定 / 菜单绑定 / 继承，**本轮无真缺陷**（4 个安全点确认生效），见本节之二十二 |
-| M02 事件订阅冒烟 | **12 项通过 + 1 项已登记缺口** | `.workbuddy-ai/e2e/organization_event_smoke.py`，**挖出 O-60（停用企业不影响其下项目）**，见本节之二十四 |
+| 跨模块全链路冒烟 | **156 项断言 / 24 段** | `scripts/e2e/full_chain_smoke.py`，**24 个模块全覆盖**，连跑三遍全绿（见本节之五） |
+| 并发冒烟 | **32 项断言 / 7 段** | `scripts/e2e/concurrency_smoke.py`，连跑三遍全绿（见本节之七） |
+| 跨租户隔离冒烟 | **50 项断言 / 11 段** | `scripts/e2e/cross_tenant_smoke.py`，含**跨模块矩阵**，连跑三遍全绿（见本节之八/九） |
+| 告警流水线冒烟 | **22 项断言 / 8 段** | `scripts/e2e/monitor_alert_smoke.py`，**等两轮调度**，含**通知链路**（模板→工作流→收件人→站内信），见本节之十一/十二 |
+| 跨模块通知冒烟 | **28 项断言 / 7 段** | `scripts/e2e/notification_smoke.py`，**三个生产者**（M12/M14/M15）→ M20，含**收件箱按用户隔离**，见本节之十三 |
+| M08 深链路冒烟 | **39 项断言 / 8 段** | `scripts/e2e/task_deep_smoke.py`，补齐交接文档登记的**六项空白**（评论/附件/树/字段/看板/变更），见本节之十九 |
+| M02/M03 深链路冒烟 | **18 项断言 / 5 段** | `scripts/e2e/organization_deep_smoke.py`，部门移动 + 子树重建 + 数据范围实时性，**挖出跨 5 模块 16 处的裸 update**，见本节之二十 |
+| M05 审计深链路冒烟 | **19 项断言 / 6 段** | `scripts/e2e/audit_deep_smoke.py`，归档五步生命周期 + 平台级审计 + 统计，**挖出 `target_uri` 语义漂移与 detach 非幂等**，见本节之二十一 |
+| M03 IAM 角色深链路 | **28 项断言 / 6 段** | `scripts/e2e/iam_role_deep_smoke.py`，权限绑定 / 菜单绑定 / 继承，**本轮无真缺陷**（4 个安全点确认生效），见本节之二十二 |
+| M02 事件订阅冒烟 | **12 项通过 + 1 项已登记缺口** | `scripts/e2e/organization_event_smoke.py`，**挖出 O-60（停用企业不影响其下项目）**，见本节之二十四 |
 
 ⚠️ **构建命令有两条**（2026-10-21 起），见 `ROADMAP.md` §5.6 —— `mvn install` **不再依赖 Loki**。
 
@@ -2554,7 +2556,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 > 但那些脚本**结构上只碰一个模块**，而 `ROADMAP.md` §三 的结论是
 > 「39 个问题里没有一个在接口内部，全部在接缝上」。本节补的就是这一段。
 
-**脚本**：`.workbuddy-ai/e2e/full_chain_smoke.py`（真实 HTTP + 真库 `nexora_e2e` + 真 Flyway + 真对象存储）
+**脚本**：`scripts/e2e/full_chain_smoke.py`（真实 HTTP + 真库 `nexora_e2e` + 真 Flyway + 真对象存储）
 **结果**：**24 段 / 154 项断言 / 连跑三遍全绿 / 单轮 9–20 秒**（异步段会等终态）
 **覆盖面**：**24 个模块全部串进同一条链**（M00 无业务端点、M03 只走登录与权限面）
 
@@ -2666,7 +2668,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 > 但证明不了「两次请求同时来，只有一个生效」。而本项目的历史缺陷里，
 > **累计类校验与状态机闸门恰恰是只在并发下才出问题的**（`MEMORY.md` 4.15：M21 两笔在途退款各自都能过校验）。
 
-**脚本**：`.workbuddy-ai/e2e/concurrency_smoke.py`（**7 段 / 32 项断言**，连跑三遍全绿）
+**脚本**：`scripts/e2e/concurrency_smoke.py`（**7 段 / 32 项断言**，连跑三遍全绿）
 **手法**：`threading.Barrier(2)` 让两个请求**同一瞬间**出发 —— 顺序发两次也能触发乐观锁，
 但**触发不了**「两个都在读到旧状态之后才写」的窗口，而那正是要测的东西。
 
@@ -2720,7 +2722,7 @@ P0（M00–M05）/ P1（M06–M11）/ P2（M12–M20）/ P3（M21 Billing、M22 
 > 也就是说，这个 SaaS 最重要的那条不变量 ——「A 看不到也动不了 B 的数据」——
 > 从来没有被端到端验证过。而它坏掉时的表现是**最坏的一种**：不报错、不告警，只是悄悄生效。
 
-**脚本**：`.workbuddy-ai/e2e/cross_tenant_smoke.py`（**10 段 / 33 项断言**，连跑三遍全绿）
+**脚本**：`scripts/e2e/cross_tenant_smoke.py`（**10 段 / 33 项断言**，连跑三遍全绿）
 **前置**：需要一个能登录的平台管理员（租户 0）。⚠️ 引导只在「系统里一个用户都没有」时创建它，
 而 e2e 库里早有用户 → 引导被跳过、密码未知，因此**一次性重置**（只对 e2e 库）：
 
@@ -2781,7 +2783,7 @@ UPDATE core.iam_user
 > 只测一处会给人「隔离已验证」的错觉。这一节把它做成矩阵：**每个模块抽一个资源，
 > 用 B 的 token 造，用 A 的 token 去碰**。
 
-**脚本**：`.workbuddy-ai/e2e/cross_tenant_smoke.py` 的 `T4b` / `T4c`（整条脚本 **11 段 / 50 项断言**）
+**脚本**：`scripts/e2e/cross_tenant_smoke.py` 的 `T4b` / `T4c`（整条脚本 **11 段 / 50 项断言**）
 
 | 模块 | B 造的资源 | A 的探针 | 结果 |
 |---|---|---|---|
@@ -2870,7 +2872,7 @@ UPDATE core.iam_user
 > ⚠️ 这条链断掉的典型形态：求值器全绿、探测结果也在库里，但**告警永远不出现** ——
 > 因为调度器没注册、事务边界不对、或规则查询漏了 `enabled`。
 
-**脚本**：`.workbuddy-ai/e2e/monitor_alert_smoke.py`（**7 段 / 17 项断言**，约 90–200 秒）
+**脚本**：`scripts/e2e/monitor_alert_smoke.py`（**7 段 / 17 项断言**，约 90–200 秒）
 **慢是刻意的**：把等待换成直调 `evaluateAll()` 就测不到「调度器有没有接上」。
 
 | 段 | 断言 |
@@ -2983,7 +2985,7 @@ cn.dev33.satoken.exception.SaTokenContextException: SaTokenContext 上下文尚�
 > M12 告警、M14 CI 失败、M15 发布失败。第十二节修好了它背后的两个实现缺陷，
 > 本节把**另外两个生产者**也验到底 —— 它们与 M12 的差别是「调用方在**异步执行线程**里」。
 
-**脚本**：`.workbuddy-ai/e2e/notification_smoke.py`（**7 段 / 28 项断言**）
+**脚本**：`scripts/e2e/notification_smoke.py`（**7 段 / 28 项断言**）
 
 | 段 | 断言 |
 |---|---|
@@ -3303,7 +3305,7 @@ jobs: lint → compile → unit-test → architecture-test
 > 而 `full_chain_smoke.py` 的 S6 只走了「建任务 → 关联需求 → 状态机 → 工时」。
 > 这一轮把它补全。
 
-**脚本**：`.workbuddy-ai/e2e/task_deep_smoke.py`（**8 段 / 39 项断言**，连跑三遍全绿）
+**脚本**：`scripts/e2e/task_deep_smoke.py`（**8 段 / 39 项断言**，连跑三遍全绿）
 
 | 段 | 覆盖的空白 | 结果 |
 |---|---|---|
@@ -3362,7 +3364,7 @@ T1 首跑时「挂父任务」返回 **200**，但库里 `parent_id` 与 `path` 
 
 #### 现场：接口 200、审计 SUCCEEDED、`updated_at` 变了 —— 但数据没变
 
-新建 `.workbuddy-ai/e2e/organization_deep_smoke.py`（**5 段 / 18 项断言**）验证
+新建 `scripts/e2e/organization_deep_smoke.py`（**5 段 / 18 项断言**）验证
 「部门移动 → 子树重建」。D2 首跑失败：
 
 ```
@@ -3443,7 +3445,7 @@ public abstract int update(T, boolean ignoreNulls);
 > —— 未在真实环境复验」。而完成度表里 M05 是「**浅**」。
 > **归档是审计系统里唯一会动历史数据的动作，却从没在真实环境走过。**
 
-**脚本**：`.workbuddy-ai/e2e/audit_deep_smoke.py`（**6 段 / 19 项断言**，连跑三遍全绿）
+**脚本**：`scripts/e2e/audit_deep_smoke.py`（**6 段 / 19 项断言**，连跑三遍全绿）
 
 #### ⚠️ 抓到的两个真缺陷
 
@@ -3509,7 +3511,7 @@ batch.exported(file.rowCount(), file.checksum(), file.uri(), operator)  // ← �
 > **角色与菜单只读了列表**）」—— 角色的创建 / 改名 / 删除 / 权限绑定 / 菜单绑定 /
 > 继承，**全都没走过**。
 
-**脚本**：`.workbuddy-ai/e2e/iam_role_deep_smoke.py`（**6 段 / 28 项断言**，连跑两遍全绿）
+**脚本**：`scripts/e2e/iam_role_deep_smoke.py`（**6 段 / 28 项断言**，连跑两遍全绿）
 
 #### 结论：**这一轮没有真缺陷** —— 但确认了 4 个安全点确实生效
 
@@ -3592,7 +3594,7 @@ batch.exported(file.rowCount(), file.checksum(), file.uri(), operator)  // ← �
 > `docs/HANDOFF.md` 登记：「**M02 的部门移动 / 部门事件订阅 —— 已知未接线，未验**」。
 > 这一轮先分辨「未接线」到底指什么。
 
-**脚本**：`.workbuddy-ai/e2e/organization_event_smoke.py`
+**脚本**：`scripts/e2e/organization_event_smoke.py`
 （**12 项通过 / 0 失败 / 1 项已登记缺口**，连跑两遍稳定）
 
 #### 先纠正一处「文档比现实窄」
@@ -3832,7 +3834,7 @@ out-of-order: true
 > `docs/HANDOFF.md` 登记：「**M08 前端的写操作** | 只验证了**页面渲染**，
 > **没在浏览器里点过「新建任务」**」。
 
-**脚本**：`.workbuddy-ai/e2e/m08_task_write.mjs`（**7 段 / 8 项断言**，连跑两遍全绿）
+**脚本**：`scripts/e2e/m08_task_write.mjs`（**7 段 / 8 项断言**，连跑两遍全绿）
 
 #### 结果：**可用** —— 且是按「能证伪」的方式验的
 
@@ -3930,7 +3932,7 @@ out-of-order: true
 > ⚠️ 先分辨：「并发正确性」已有 `concurrency_smoke.py`（**32/32 绿**，覆盖状态机与累计校验）；
 > **仍空白的是「分页边界 + 大数据量」**。
 
-**脚本**：`.workbuddy-ai/e2e/pagination_and_size_smoke.py`（**8 段 / 29 项**，全绿）
+**脚本**：`scripts/e2e/pagination_and_size_smoke.py`（**8 段 / 29 项**，全绿）
 
 #### 设计：用**真实已有数据**测，不造数据
 
@@ -8093,6 +8095,98 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
 - 处理：`docker start nexora-loki`（重启**既有**容器，未拉镜像、未起新容器），
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
+
+### 一百六十二、第三批第四条：e2e 资产归属——33 个脚本迁入版本控制（2026-11-01）
+
+#### 背景
+
+第三批的最后一条。这些脚本是**唯一**能证明「前后端真的接上了」的资产
+（`HANDOFF` 逐字写着「O-17/18/20/21/23/24/25 **全部是联调发现的**」），
+但它们住在 `.workbuddy-ai/e2e/`，而 `.workbuddy-ai/` 被 `.gitignore` 第 25 行忽略 ⇒
+**一个文件都没进过版本控制**，换台机器就全丢。
+
+#### 做了什么（四步）
+
+| # | 动作 | 结果 |
+|---|---|---|
+| 1 | 删明文口令回退值 | **13 个文件 13 处** → 改成「缺失即报错退出」，`--list` 走例外 |
+| 2 | 脚本迁到 `scripts/e2e/` | **33 个**（19 `.py` + 6 `.mjs` + 8 `.sql`） |
+| 3 | 运行态与凭据迁到 `.workbuddy-ai/e2e-state/` | **7 个**（`token.txt` / `login.json` / `fixtures.json` / `runners.json` / `routes.txt` / `ui-nav-*.log`） |
+| 4 | 改 `docs` 引用 + 写 `scripts/e2e/README.md` | **54 行**引用；README 写前置、口令、清单、约定、遗留 |
+
+#### 三个数字：估算 vs 实测（都要按实测改）
+
+| 项 | 原估 | 实测 | 差在哪 |
+|---|---|---|---|
+| 脚本数 | 24 | **33** | 估算只数了 `.py` / `.mjs`，**漏了 8 个库层探针 `.sql`** |
+| 明文口令回退值 | 16 处 | **13 处** | 13 个文件各 1 处；`grep -rln` 与 `grep -rc` 双向核过 |
+| `docs` 引用 | 61 处 | **65 行** | 54 行指向目录内脚本（已改），**11 行指向没搬的文件，不能改** |
+
+⚠️ **批量替换必须先看清「带不带斜杠」**。`.workbuddy-ai/e2e/`（带斜杠）只命中目录内脚本；
+`.workbuddy-ai/e2e-m11.mjs` 与 `.workbuddy-ai/e2e-credentials.md`（不带斜杠）天然被排除。
+若按 `.workbuddy-ai/e2e` 前缀替换，会把 11 处指向**仍在原地**的文件的引用改坏 ——
+症状是「替换完看起来都对了，其实一半指向不存在的文件」。
+
+#### 两处原建议没写、但必须做的
+
+1. **运行态与凭据不进 `scripts/e2e/`**，单独放 `.workbuddy-ai/e2e-state/`。
+   `.gitignore` 是**能被 `git add -f` 绕过**的守卫；目录在版本控制树之外则绕不过。
+   这与「删明文口令」是同一个动机 —— 那 13 处口令之所以安全，靠的正是「文件没进仓库」，
+   而**移进仓库的那一天，挡板就没了**。脚本自己的注释早就写着这句（
+   「若这些脚本将来要纳入版本控制，必须先把默认值删掉」），本轮就是执行它。
+2. **8 个脚本补上绕代理**（`m15` / `m16` / `m18` / `m21` / `m22` + `cicd_*`）。
+   它们原来直接调 `urllib.request.urlopen`，而本机 `HTTP_PROXY=127.0.0.1:58812` ⇒
+   `127.0.0.1:8086` 也被送进代理，症状是**莫名的 502**（`upstream connect failed`）。
+   其余 11 个脚本早就有 `build_opener(ProxyHandler({}))`，这 8 个是漏的。
+   ⚠️ 这不是迁移引入的问题，是**迁移时才被验证暴露出来**的既有缺陷。
+
+#### 验证：三组 + 成对变异 2 次
+
+后端 8086 本轮**没有启动**，所以验的是「可执行性」而不是「跑通」：
+
+| 组 | 对象 | 判据 | 结果 |
+|---|---|---|---|
+| A | 11 个支持 `--list` 的脚本 | 缺口令 + `--list` 必须成功、且输出 ≥2 行 | **11/11 通过** |
+| B | 13 个带口令守卫的脚本 | 缺口令必须 `rc=1` + 明确提示 + **不能是 Traceback** | **13/13 通过** |
+| C | 6 个读运行态文件的脚本 | 给口令后必须走到 HTTP 阶段（`URLError` 连不上），**不能是 `FileNotFoundError`**（路径没改对），**也不能是代理 502** | **6/6 通过** |
+
+C 组的判据是**收紧过的**：第一版只判「`rc != 0` 或 有 Traceback」，而 6 个脚本当时
+**全部以代理 502 失败也照样算过** —— 那是假绿。改成「必须是连不上 8086」之后，
+才暴露出上面第 2 条缺陷。
+
+成对变异（2 次，全部按预期）：
+
+| 变异 | 打在哪个缺陷机制上 | 预期 | 实际 |
+|---|---|---|---|
+| M1 把默认口令塞回 `task_deep_smoke.py` | 口令可回退 | B 组该文件红 | ✅ `FAIL task_deep_smoke.py rc=1` |
+| M2 把 `m15` 的 `_OPENER.open` 退回 `urllib.request.urlopen` | 127.0.0.1 被送进代理 | C 组该文件红 | ✅ `FAIL m15_smoke.py 连不上=False 代理=True` |
+
+还原后重跑：**三组全过**，`grep` 无任何口令字面量残留。
+
+#### 遗留（已登记，未解决）
+
+1. **6 个浏览器脚本仍留在 `.workbuddy-ai/`**：`e2e-all.mjs`、`e2e-m11/12/13/17/20.mjs`。
+   它们依赖 `.workbuddy-ai/chrome-profile-*` 目录，可移植性差，本轮没动；
+   `docs` 里指向它们的 11 行引用**保持原样**（改了才是错的）。
+2. **没做全量实跑**：需要后端 8086 + `nexora_e2e` 库 + 夹具 + `m21_grant.sql` 的授权就位。
+   这属于「联调实测」，与「资产归属」是两件事，单独排。
+
+#### 文档
+
+新增 `scripts/e2e/README.md`（前置三条 / 口令 / 运行态目录 / 33 个脚本清单 / 通用参数 /
+新增脚本的 5 条约定 / 遗留）；新增 `scripts/e2e/.gitignore`（只挡 `__pycache__`）；
+`DECISION-RECOMMENDATIONS.md` 的 e2e 节改成「已执行 + 三个数字的估算 vs 实测」；
+`PENDING-DECISIONS-COST.md` 同节加执行结论；`docs` 内 54 行路径改指 `scripts/e2e/`。
+
+⚠️ **顺带修掉一处「文档说仓库里有、其实仓库里没有」**：`.github/workflows/ci.yml` 两处写着
+「仓库已有整站巡检脚本（`.workbuddy-ai/e2e/app_sweep.mjs`）」—— 而那个路径**从未被 git 跟踪**，
+所以「仓库已有」这句话在 2026-11-01 之前是**假的**。本轮迁入后才成立，两处路径一并改成
+`scripts/e2e/app_sweep.mjs`。CI 仍未接入 e2e（缺 PG + 前端 dev server + 无头浏览器的容器化组合），
+这一点没变。
+
+
+⚠️ **历史章节的路径也一起改了**（`PROGRESS` 24 行、`ROADMAP` 17 行）。脚本内容没变、
+只是位置变了；不改的话读者会以为文件丢了。这是**唯一一处**有意改动历史记录的地方，特此写明。
 
 ### 一百六十一、第三批第三条：O-59 告警预置（2026-11-01）
 

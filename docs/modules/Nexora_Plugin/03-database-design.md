@@ -53,7 +53,7 @@ CONSTRAINT fk_plugin_registration_ext
 
 ## 四、DDL 探针（**17/17**，2026-10-20 实测）
 
-`.workbuddy-ai/e2e/m23_probe.sql` —— 把 `V2300` 复制到临时 schema `plgprobe`，逐条跑正反用例。
+`scripts/e2e/m23_probe.sql` —— 把 `V2300` 复制到临时 schema `plgprobe`，逐条跑正反用例。
 
 ```
 === 断言：不匹配数必须为 0 ===

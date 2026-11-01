@@ -35,9 +35,9 @@ P1（M06–M11）、P2（M12–M20）、P3（M21–M23）。
 | **P1** | **M10 Server** | ✅ **已完成（2026-10-03）** —— 设计 9/9 + 后端（32 端点）+ 前端 4 页 |
 | **P1** | **M11 Resource** | ✅ **已完成（2026-10-05）** —— 设计 9/9 + 后端（17 端点）+ 前端 6 页 + **集成测试 15 例 + 架构测试 8 条** |
 | P2 | M12 Monitor ～ M20 Notification | 🟡 **已开工：M19 与 M20 均已交付**（M19 2026-10-06 设计、2026-10-09 后端全链；**M20 2026-10-09 设计 + 2026-10-10 后端/前端/联调全部完成**，见 §4.2 与 `INTEGRATION-CHECK-M20.md`） |
-| P3 | M21 Billing / M22 AI / M23 Plugin | ✅ **M21 设计 9 份已定稿**（2026-10-20）：`00`–`09`（7 聚合 / 9 表 / 22 错误码 / 4 状态机 / `V2100` **真插一条 29/29**）；✅ **§34 已回写**（新增 `## 计费`）+ **M03 第 10 次注册**（member 15 → **16**）+ **领域层已开工**（`Money`/`PercentBp`/`MoneyMath` + `SubscriptionStatus`/`InvoiceStatus`/`PaymentStatus`/`RefundStatus` 四个转移表 + `BillingPeriod` + `Subscription`/`Invoice`/`InvoiceLine`/`Payment`/`Refund`/`Product`/`Plan`/`Coupon`/`UsageRecord` **九个聚合 + 全部值对象**；单测 **59** 全绿）。✅ **领域层已完成**；✅ **持久化已开工**（9 实体 + 9 Mapper + 4 仓储：订阅/账单/支付/退款，含 5 条库层闸门的 409 翻译与 jsonb 明细）。✅ 商品/套餐仓储 + ✅ **持久化集成 8 例**（真库：部分唯一索引「只挡活跃态」/ 外部流水号唯一 /同周期唯一 / 乐观锁 / 跨租户 / 退款累计只算成功）。✅ **`PaymentProvider` 端口 + `MANUAL` 实现 + 注册表**（缺渠道 502 / 重复 code 启动期炸）；✅ **架构守卫 4 例**（⚠️ 含「渠道实现恰好 1 个」—— **红验证已做**：临时加 Stripe 实现 → 精确变红 → 复原）。✅ **应用层（命令侧）**：订阅 / 账单（出账幂等）/ 支付（确认连带改账单+激活订阅）/ 退款（累计校验）；✅ 券仓储 + 配置读取（3 键）。⚠️ **实现期补第 23 个错误码 `VERSION_CONFLICT`**（原 22 个漏了乐观锁冲突，最初误借 `AMOUNT_INVALID` 400）。✅ **M21 后端 + 前端已交付**（2026-10-20）：查询服务 / **23 端点**（⚠️ 契约原写 19 条，实现期补了 4 条：`GET /usage` 用量读、`GET /payments/{id}/refunds` 已退/可退、`GET /limits` 让 `maxGraceDays` 有读者、`POST /coupons` —— **没有它「用券」永远没有券可用**，`createCoupon` 是零调用方）/ 6 控制器 + `BillingWebConfiguration`；前端 3 页 + 3 菜单项 + lib 三件（`formatMoney` **按币种小数位**，不硬编码 ÷100）。✅ **测试**：单测 63 + 架构守卫 **6**（含端点条数 == 23 + 动钱 6 条端点的权限点精确映射，红验证已做）+ MockMvc **11**（2159–2169）+ 持久化集成 **8**；前端 **649** 全绿（含 O-33 守卫新增 `BILLING_` 前缀 23 条差异）。✅ **真实 HTTP 冒烟 31/31**（`.workbuddy-ai/e2e/m21_smoke.py`：商品→套餐→订阅→出账幂等→建券→用券→开单→支付→确认→退款累计→用量→取消→重新订阅）。⚠️ **实现期抓到一个真缺陷**：退款累计原先只算 `SUCCEEDED`，两笔在途全额退款各自都能过校验 → 都确认后**退款额 > 收款额**；已改为「已占用 = `PENDING` + `SUCCEEDED`」（`sumReservedByPayment`）。⚠️ **v1 不接真实支付渠道**（只有 `MANUAL`）；**没有自动续费/定时出账**（无调度器）；**用量只记不扣**。⚠️ §34 **没有计费段**（第三次同型缺口）→ ✅ 已新增 `## 计费`；✅ **M22 AI 设计与后端骨架已交付**（2026-10-20）：9 份文档 + `V2200`（4 表 / 5 条库层闸门，**真插一条 24/24**）+ 领域层（5 聚合 / 3 值对象组 / 3 个裁判：`PromptBudget`/`ReadOnlySqlGuard`/`JsonContract`）+ 持久化（4 实体 + 4 仓储）+ `OpenAiCompatibleClient`（**唯一实现**，JDK HttpClient，不引 SDK）+ 应用层（5 服务 + `AiInvoker`）+ **15 端点**（⚠️ 契约原写 14，实现期补 `GET /ai/usage` —— 概览页要今日调用数，而调用记录是分页的）+ `AiWebConfiguration`；**M03 第 11 次注册**（member 16 → **17**）。✅ 测试：领域单测 **54** + 架构守卫 **9**（⚠️ 含「端口实现恰好 1 个」「`ProviderView` 没有 apiKey」「草稿枚举与 M18 相等」—— **前两条红验证已做**）；checkstyle 0 violation。⚠️ **v1 边界**：只做 **OpenAI 兼容**协议、**无流式**、**无工具调用**、**无 RAG/会话**、**无调度器**、AI Report 只产出草稿（不落库）；✅ **MockMvc 11 例**（2223–2232，含「桩返回坏 JSON → 502 且不产生结论」「重复执行 → 409」「成员 403」）；
+| P3 | M21 Billing / M22 AI / M23 Plugin | ✅ **M21 设计 9 份已定稿**（2026-10-20）：`00`–`09`（7 聚合 / 9 表 / 22 错误码 / 4 状态机 / `V2100` **真插一条 29/29**）；✅ **§34 已回写**（新增 `## 计费`）+ **M03 第 10 次注册**（member 15 → **16**）+ **领域层已开工**（`Money`/`PercentBp`/`MoneyMath` + `SubscriptionStatus`/`InvoiceStatus`/`PaymentStatus`/`RefundStatus` 四个转移表 + `BillingPeriod` + `Subscription`/`Invoice`/`InvoiceLine`/`Payment`/`Refund`/`Product`/`Plan`/`Coupon`/`UsageRecord` **九个聚合 + 全部值对象**；单测 **59** 全绿）。✅ **领域层已完成**；✅ **持久化已开工**（9 实体 + 9 Mapper + 4 仓储：订阅/账单/支付/退款，含 5 条库层闸门的 409 翻译与 jsonb 明细）。✅ 商品/套餐仓储 + ✅ **持久化集成 8 例**（真库：部分唯一索引「只挡活跃态」/ 外部流水号唯一 /同周期唯一 / 乐观锁 / 跨租户 / 退款累计只算成功）。✅ **`PaymentProvider` 端口 + `MANUAL` 实现 + 注册表**（缺渠道 502 / 重复 code 启动期炸）；✅ **架构守卫 4 例**（⚠️ 含「渠道实现恰好 1 个」—— **红验证已做**：临时加 Stripe 实现 → 精确变红 → 复原）。✅ **应用层（命令侧）**：订阅 / 账单（出账幂等）/ 支付（确认连带改账单+激活订阅）/ 退款（累计校验）；✅ 券仓储 + 配置读取（3 键）。⚠️ **实现期补第 23 个错误码 `VERSION_CONFLICT`**（原 22 个漏了乐观锁冲突，最初误借 `AMOUNT_INVALID` 400）。✅ **M21 后端 + 前端已交付**（2026-10-20）：查询服务 / **23 端点**（⚠️ 契约原写 19 条，实现期补了 4 条：`GET /usage` 用量读、`GET /payments/{id}/refunds` 已退/可退、`GET /limits` 让 `maxGraceDays` 有读者、`POST /coupons` —— **没有它「用券」永远没有券可用**，`createCoupon` 是零调用方）/ 6 控制器 + `BillingWebConfiguration`；前端 3 页 + 3 菜单项 + lib 三件（`formatMoney` **按币种小数位**，不硬编码 ÷100）。✅ **测试**：单测 63 + 架构守卫 **6**（含端点条数 == 23 + 动钱 6 条端点的权限点精确映射，红验证已做）+ MockMvc **11**（2159–2169）+ 持久化集成 **8**；前端 **649** 全绿（含 O-33 守卫新增 `BILLING_` 前缀 23 条差异）。✅ **真实 HTTP 冒烟 31/31**（`scripts/e2e/m21_smoke.py`：商品→套餐→订阅→出账幂等→建券→用券→开单→支付→确认→退款累计→用量→取消→重新订阅）。⚠️ **实现期抓到一个真缺陷**：退款累计原先只算 `SUCCEEDED`，两笔在途全额退款各自都能过校验 → 都确认后**退款额 > 收款额**；已改为「已占用 = `PENDING` + `SUCCEEDED`」（`sumReservedByPayment`）。⚠️ **v1 不接真实支付渠道**（只有 `MANUAL`）；**没有自动续费/定时出账**（无调度器）；**用量只记不扣**。⚠️ §34 **没有计费段**（第三次同型缺口）→ ✅ 已新增 `## 计费`；✅ **M22 AI 设计与后端骨架已交付**（2026-10-20）：9 份文档 + `V2200`（4 表 / 5 条库层闸门，**真插一条 24/24**）+ 领域层（5 聚合 / 3 值对象组 / 3 个裁判：`PromptBudget`/`ReadOnlySqlGuard`/`JsonContract`）+ 持久化（4 实体 + 4 仓储）+ `OpenAiCompatibleClient`（**唯一实现**，JDK HttpClient，不引 SDK）+ 应用层（5 服务 + `AiInvoker`）+ **15 端点**（⚠️ 契约原写 14，实现期补 `GET /ai/usage` —— 概览页要今日调用数，而调用记录是分页的）+ `AiWebConfiguration`；**M03 第 11 次注册**（member 16 → **17**）。✅ 测试：领域单测 **54** + 架构守卫 **9**（⚠️ 含「端口实现恰好 1 个」「`ProviderView` 没有 apiKey」「草稿枚举与 M18 相等」—— **前两条红验证已做**）；checkstyle 0 violation。⚠️ **v1 边界**：只做 **OpenAI 兼容**协议、**无流式**、**无工具调用**、**无 RAG/会话**、**无调度器**、AI Report 只产出草稿（不落库）；✅ **MockMvc 11 例**（2223–2232，含「桩返回坏 JSON → 502 且不产生结论」「重复执行 → 409」「成员 403」）；
 ✅ **前端 3 页**（`/ai`、`/ai/ops`、`/ai/sql`）+ 3 菜单项 + `NAV_PERMISSIONS` 三条 + lib 三件（含 16 条错误文案与 O-33 守卫的 `AI_` 前缀）；
-✅ **真实 HTTP 冒烟 24/24**（`.workbuddy-ai/e2e/m22_smoke.py`，**本地假上游**按 JSON Schema 属性名分辨三种用途：
+✅ **真实 HTTP 冒烟 24/24**（`scripts/e2e/m22_smoke.py`，**本地假上游**按 JSON Schema 属性名分辨三种用途：
 分析 → 坏 JSON(502 且不产生结论) → 生成提案 → **真 M17 执行读到 demo_user 3 行** → 重复执行 409 → DROP TABLE 被 400 拦 → 报表草稿 → 调用记录含失败）。
 ⚠️ **实现期抓到一个真缺陷**：`execute` 原先**先判版本、后判状态** → 用户在自己那次「执行失败」之后重试会拿到
 「数据已被他人修改」（而没人改过它）→ 已改为**状态先判**（`04` 已回写）。
@@ -574,11 +574,11 @@ MinIO 自 2025-10 已停止分发（Docker Hub 404 / Quay 401 / dl.min.io 410）
 
 #### 告警流水线冒烟（2026-10-22 新增）
 
-`./.workbuddy-ai/e2e/monitor_alert_smoke.py` —— **7 段 / 17 项断言**，约 90–200 秒。
+`./scripts/e2e/monitor_alert_smoke.py` —— **7 段 / 17 项断言**，约 90–200 秒。
 
 ```bash
-python .workbuddy-ai/e2e/monitor_alert_smoke.py
-python .workbuddy-ai/e2e/monitor_alert_smoke.py --only S1,S2
+python scripts/e2e/monitor_alert_smoke.py
+python scripts/e2e/monitor_alert_smoke.py --only S1,S2
 ```
 
 ⚠️ **慢是刻意的**：M12 的告警**只有定时任务**（60 秒一轮、`initialDelay` 90 秒），
@@ -611,13 +611,13 @@ Sa-Token 在没有请求的线程里**抛异常**（不是返回 null）。
 
 #### 跨租户隔离冒烟（2026-10-22 新增）
 
-`./.workbuddy-ai/e2e/cross_tenant_smoke.py` —— **11 段 / 50 项断言**：
+`./scripts/e2e/cross_tenant_smoke.py` —— **11 段 / 50 项断言**：
 开一个新租户 → 建第一个账号 → 两边各建数据 → 双向验证「别人的 id 一律 404」→
 **跨模块矩阵**（8 个模块各抽一个资源，B 造 A 碰）→ **错误方法必须 405 而不是 500**。
 
 ```bash
-python .workbuddy-ai/e2e/cross_tenant_smoke.py
-python .workbuddy-ai/e2e/cross_tenant_smoke.py --only T3,T6
+python scripts/e2e/cross_tenant_smoke.py
+python scripts/e2e/cross_tenant_smoke.py --only T3,T6
 ```
 
 ⚠️ **前置**：需要一个能登录的平台管理员（租户 0）。引导只在「一个用户都没有」时创建它，
@@ -642,11 +642,11 @@ UPDATE core.iam_user
 
 #### 并发冒烟（2026-10-21 新增）
 
-`./.workbuddy-ai/e2e/concurrency_smoke.py` —— **7 段 / 32 项断言**，验证「两个请求同时到」时防线还在。
+`./scripts/e2e/concurrency_smoke.py` —— **7 段 / 32 项断言**，验证「两个请求同时到」时防线还在。
 
 ```bash
-python .workbuddy-ai/e2e/concurrency_smoke.py          # 全跑
-python .workbuddy-ai/e2e/concurrency_smoke.py --only C4,C5
+python scripts/e2e/concurrency_smoke.py          # 全跑
+python scripts/e2e/concurrency_smoke.py --only C4,C5
 ```
 
 手法是 `threading.Barrier(2)`：**同一瞬间**发出两个相同意图的请求。顺序发两次也能触发乐观锁，
@@ -679,14 +679,14 @@ check-then-act 的「已占用」是读出来的，不加锁两个请求都读�
 #### 整站 UI 巡检（2026-10-21 新增）
 
 单元/集成测试证明不了「整个系统在浏览器里能用」——这是本文件反复强调的「全绿 ≠ 能用」。
-`./.workbuddy-ai/e2e/app_sweep.mjs` 逐个打开**全部 57 个导航路由**，记录：页面是否渲染、
+`./scripts/e2e/app_sweep.mjs` 逐个打开**全部 57 个导航路由**，记录：页面是否渲染、
 console error、HTTP ≥ 400、以及是否卡在「加载中」。
 
 ```bash
 # 前置：后端 8086 + 前端 5173 + headless Chrome 开 CDP 9333，先登录建立会话
 node C:/Users/32734/.workbuddy-ai/skills/web-app-integration-check/scripts/ui-check.mjs \
      http://localhost:5173 1 <username> <password>
-MSYS_NO_PATHCONV=1 node .workbuddy-ai/e2e/app_sweep.mjs http://localhost:5173
+MSYS_NO_PATHCONV=1 node scripts/e2e/app_sweep.mjs http://localhost:5173
 ```
 
 **2026-10-21 实测**：57 个路由**全部渲染正常、无 4xx/5xx、无 console error**；
@@ -696,7 +696,7 @@ MSYS_NO_PATHCONV=1 node .workbuddy-ai/e2e/app_sweep.mjs http://localhost:5173
 
 #### 跨模块全链路冒烟（2026-10-21 新增）
 
-`./.workbuddy-ai/e2e/full_chain_smoke.py` —— **一条业务链走完 24 个模块的接缝**。
+`./scripts/e2e/full_chain_smoke.py` —— **一条业务链走完 24 个模块的接缝**。
 
 单模块冒烟（`m15/m16/m18/m21/m22_smoke.py`）**结构上只碰一个模块**，而本文件 §三 的结论是
 「问题全部在接缝上」。这条脚本补的就是这一段：每一步都**从下游模块读回来**验证上游真的生效了。
@@ -704,9 +704,9 @@ MSYS_NO_PATHCONV=1 node .workbuddy-ai/e2e/app_sweep.mjs http://localhost:5173
 ```bash
 # 前置：后端 8086（nexora_e2e 库）+ 对象存储（9000，bucket 需已存在）
 #       + 固定主密钥（AI provider 的密钥是加密存的，换主密钥会让上一轮的 provider 解不开）
-python .workbuddy-ai/e2e/full_chain_smoke.py            # 全跑（24 段 / 154 项断言，约 10–20 秒）
-python .workbuddy-ai/e2e/full_chain_smoke.py --list     # 列出 24 段
-python .workbuddy-ai/e2e/full_chain_smoke.py --only S4,S5
+python scripts/e2e/full_chain_smoke.py            # 全跑（24 段 / 154 项断言，约 10–20 秒）
+python scripts/e2e/full_chain_smoke.py --list     # 列出 24 段
+python scripts/e2e/full_chain_smoke.py --only S4,S5
 ```
 
 **它证明的是「机制」不是「接口能返回 200」**：附件的**两种顺序**都要成立（先核实后登记走快照、

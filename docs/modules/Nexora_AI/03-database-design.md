@@ -59,7 +59,7 @@
 
 ## 四、DDL 探针（**24/24**，2026-10-20 实测）
 
-`.workbuddy-ai/e2e/m22_probe.sql` —— 把 `V2200` 的 DDL 复制到临时 schema `aiprobe`，
+`scripts/e2e/m22_probe.sql` —— 把 `V2200` 的 DDL 复制到临时 schema `aiprobe`，
 逐条跑「合法插入 / 非法插入」，把结果写进 `aiprobe.result` 再断言。
 
 ```

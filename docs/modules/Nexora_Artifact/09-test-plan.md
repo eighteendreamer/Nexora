@@ -262,7 +262,7 @@
 
 ### 10.1 真实 HTTP 冒烟（`nexora_e2e` 真库 + Flyway 实跑 `V1600`）—— **47/47**
 
-脚本 `.workbuddy-ai/e2e/m16_smoke.py`。覆盖并实测通过：
+脚本 `scripts/e2e/m16_smoke.py`。覆盖并实测通过：
 
 - **限额**：三个字段齐全、`maxFileSizeBytes == 2048 × 1024 × 1024`（⚠️ 验证 MiB 换算真的对）；
 - **仓库**：428（缺 `confirmed`）/ 201（`version=0`、计数为 0）/ 409 重名 / 409 过期 `version` /

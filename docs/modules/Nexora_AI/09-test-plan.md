@@ -95,7 +95,7 @@
 
 ---
 
-## 六、真实 HTTP 冒烟（2249–2258，`.workbuddy-ai/e2e/m22_smoke.py`）
+## 六、真实 HTTP 冒烟（2249–2258，`scripts/e2e/m22_smoke.py`）
 
 ⚠️ **外部依赖从哪来**（`skill` §四 #1）：**一个本地 OpenAI 兼容的假上游**。
 → 用 Python 起一个 20 行的 `http.server`，`POST /chat/completions` 返回固定 JSON。
@@ -118,7 +118,7 @@
 
 ## 七、DDL 探针（**24/24 已跑**，`03` §四）
 
-`.workbuddy-ai/e2e/m22_probe.sql` —— 5 条闸门正反各验 + 断言 `mismatches = 0` / `total = 24`。
+`scripts/e2e/m22_probe.sql` —— 5 条闸门正反各验 + 断言 `mismatches = 0` / `total = 24`。
 
 ### 7.1 已落地：枚举 / 值对象与库层 `CHECK` 的一致性守卫（19 项）
 
@@ -197,7 +197,7 @@
 | 2 | **流式** | v1 不做（D2202） | —— |
 | 3 | **Anthropic / Gemini 协议** | v1 不做（D2201）；由 2218 守卫挡着 | 加了实现会红 |
 | 4 | **多租户并发打日上限的精确性** | 有意的竞态（D2207），不写分布式锁 | 可能多 1–2 次；「绝不超」不是目标 |
-| 5 | **M18 的「AI 起草」按钮** | ✅ **已实现 + 视觉 e2e 已做**（2026-10-20）：组件在 `modules/ai/components/AiReportDraftButton.tsx`，M18 只 import 一个组件（**不 import `aiApi`**）。浏览器验证 **11/11**（`.workbuddy-ai/e2e/m22_ui_ai_draft.mjs`）：点开 → 填自然语言 → 生成 → **表单被预填**（名称/SQL/描述）→ 取消后**列表里没有这条**（草稿未落库） | ⚠️ 「预填后**保存**」这一段未验（它走 M18 自己的端点，且需要校验） |
+| 5 | **M18 的「AI 起草」按钮** | ✅ **已实现 + 视觉 e2e 已做**（2026-10-20）：组件在 `modules/ai/components/AiReportDraftButton.tsx`，M18 只 import 一个组件（**不 import `aiApi`**）。浏览器验证 **11/11**（`scripts/e2e/m22_ui_ai_draft.mjs`）：点开 → 填自然语言 → 生成 → **表单被预填**（名称/SQL/描述）→ 取消后**列表里没有这条**（草稿未落库） | ⚠️ 「预填后**保存**」这一段未验（它走 M18 自己的端点，且需要校验） |
 | 6 | **`O-55`（老租户拿不到 `ai:*`）** | 那是 M03 的问题，不在本模块修 | 真实升级时**必须**手工授权，已在冒烟前置里写明 |
 
 ---

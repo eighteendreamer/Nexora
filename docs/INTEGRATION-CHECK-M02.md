@@ -278,7 +278,7 @@ M06 把部门物化路径**存成快照**，M02 移动部门后**没有任何订
 
 > **为什么复验**：本报告写于 2026-09-25，之后 **P1 / P2 都已结案**（O-37 / O-38），
 > 且 `HANDOFF.md` §二 的深度表仍把 M02 标成「部门移动与事件订阅**未走**」——
-> 而 `.workbuddy-ai/e2e/` 下已有两支专门的脚本。**脚本存在 ≠ 结果已回写**，本次补上结果。
+> 而 `scripts/e2e/` 下已有两支专门的脚本。**脚本存在 ≠ 结果已回写**，本次补上结果。
 
 ### 8.1 环境与方式
 
@@ -288,7 +288,7 @@ M06 把部门物化路径**存成快照**，M02 移动部门后**没有任何订
 | 库 | **`nexora_e2e`**（bigdata-major 的 PG 5432）—— **未拉镜像、未起新容器**，复用既有环境 |
 | 端口 | 8086；就绪判据 `GET /api/v1/actuator/health` → **401**（认证生效即说明端口通了，`/actuator` 不在白名单） |
 | 密钥 | `NEXORA_SECRET_MASTER_KEY` 运行时随机生成，**不落盘、不写日志** |
-| 方式 | `python .workbuddy-ai/e2e/organization_deep_smoke.py` 与 `organization_event_smoke.py`（脚本自带 `ProxyHandler({})`，绕开本机 HTTP 代理） |
+| 方式 | `python scripts/e2e/organization_deep_smoke.py` 与 `organization_event_smoke.py`（脚本自带 `ProxyHandler({})`，绕开本机 HTTP 代理） |
 
 ⚠️ **踩到一个环境坑（与项目代码无关）**：本机 shell 里被注入了 **`SERVER__PORT=57409`**，
 Spring 的宽松绑定把它当成 `server.port` ⇒ 首次启动绑 57409 并因端口占用失败。
