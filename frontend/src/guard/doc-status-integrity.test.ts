@@ -63,13 +63,14 @@ const ROOT = findRepoRoot();
 const CHECKLIST = path.join(ROOT, "docs", "CHECKLIST.md");
 const DECISIONS_NEEDED = path.join(ROOT, "docs", "DECISIONS-NEEDED.md");
 const OPEN_DECISIONS = path.join(ROOT, "docs", "OPEN-DECISIONS.md");
+const PENDING_COST = path.join(ROOT, "docs", "PENDING-DECISIONS-COST.md");
 
 function read(file: string): string {
   return readFileSync(file, "utf8");
 }
 
 /** `OPEN-DECISIONS.md` 首表里**已标完成**的编号集合。 */
-function completedCodes(): Set<string> {
+function completedInHeaderTable(): Set<string> {
   const text = read(OPEN_DECISIONS);
   // ⚠️ 权威表在「## 零、已拍板」章节内 —— 用章节边界取，
   //    不能「取第一个二级标题之前」（那是文档标题区，一条数据都没有）。
@@ -94,6 +95,123 @@ function completedCodes(): Set<string> {
   return done;
 }
 
+/**
+ * 主表里**处置列写了结案记录**的编号 —— 形如 `✅ **2026-10-31 已结案（采纳②）**`。
+ *
+ * ## ⚠️⚠️ 为什么必须补这一半（2026-11-01）
+ *
+ * O-58 ~ O-62 那批（以及 O-47/O-49/O-50/O-59/O-66/O-67）的结案记录**只写在主表**，
+ * 首表（「## 零、已拍板」）里没有它们 —— 那是 2026-09-25 那一批的历史快照。
+ * 于是本守卫此前**完全看不见**这批的结案状态，`PENDING-DECISIONS-COST.md`
+ * 就一路把 O-58/O-59/O-60/O-61/O-62 报成「仍待拍板」，直到 2026-11-01 才被发现。
+ *
+ * ## ⚠️ 判据刻意收紧到「带日期的结案记录」
+ *
+ * 只认 `✅ **YYYY-MM-DD 已结案`，不认裸的「已结案」二字 —— 否则某条**仍未结案**的行
+ * 只要提一句「（与 O-58 已结案同一手法）」，就会被判成自己也结案了，
+ * 进而逼着下游清单写一句**假的**结案。**判据写宽会把守卫变成造假的推手。**
+ */
+function closedInDecisionTable(): Set<string> {
+  const text = read(OPEN_DECISIONS);
+  const done = new Set<string>();
+  for (const line of text.split("\n")) {
+    const trimmed = line.trimStart();
+    if (!trimmed.startsWith("|")) {
+      continue;
+    }
+    // 只认「第一格是 O 编号」的行 —— 这样拿到的就是**这一行自己的**编号
+    const codeMatch = (trimmed.split("|")[1] ?? "").match(/O-\d+/);
+    if (!codeMatch) {
+      continue;
+    }
+    // ⚠️ 两个条件同时成立才算结案：出现「已结案」**且**出现日期。
+    //    只认「已结案」二字的话，某条**仍未结案**的行只要提一句
+    //    「（与 O-58 已结案同一手法）」，就会被判成自己也结案了，
+    //    进而逼着下游清单写一句**假的**结案。**判据写宽会把守卫变成造假的推手。**
+    //    ⚠️ 两种书写形态都存在于本仓库，都要认：
+    //      `✅ **2026-10-31 已结案（采纳①）**` / `✅ **已结案（2026-11-01）**`
+    if (trimmed.includes("已结案") && /\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+      done.add(codeMatch[0]);
+    }
+  }
+  return done;
+}
+
+/** 全部「已完成」编号 —— 首表 + 主表两处来源的并集。 */
+function completedCodes(): Set<string> {
+  return new Set([...completedInHeaderTable(), ...closedInDecisionTable()]);
+}
+
+/** 从一段文本里抓出提到的 O 编号（去重，保持出现顺序）。 */
+function codesIn(text: string): string[] {
+  return [...new Set([...text.matchAll(/\bO-\d+\b/g)].map((m) => m[0]))];
+}
+
+/**
+ * 找出「声称还有待拍板、但点名的编号**全部**已结案」的行。
+ *
+ * ⚠️ 抽成纯函数是为了**成对验证它自己**：真实文档修好之后这类行会变成 0 条，
+ * 「0 条坏行」对空输入**恒真** —— 必须另有用例喂一段合成的坏样本，证明它真能报红。
+ *
+ * ## ⚠️ 代码块内的行**不参与**判定
+ *
+ * 文档里「引用旧原文」是正当行为（例如「本文件此前就停在这句话上：」后面贴旧文），
+ * 而引用里**必然**含「仍待拍板」四个字。若不排除，写历史说明就会被判红 ——
+ * 那会逼着人**删掉历史**（最坏的结果：下一个人又踩同一个坑）。
+ *
+ * 机械边界是「**引用原文一律放 fenced code block**」：块内是引文，块外是陈述。
+ * 这不是启发式（不猜「此前 / 原文」这类词），而是**可判定的语法边界** ——
+ * 第一版没做这件事，实测被自己写的引用行判红。
+ */
+function stalePendingLines(text: string, done: Set<string>): string[] {
+  const bad: string[] = [];
+  let inFence = false;
+  for (const line of text.split("\n")) {
+    // ⚠️ 先剥掉引用前缀（`>`）再判 —— 引用块里的代码块是 `> ```text`，
+    //    第一版没剥，于是「blockquote 里的 fence」完全没被识别，
+    //    引文照样被判红（症状：报的就是那句引文，且看起来像没修）。
+    const bare = line.replace(/^\s*(?:>\s*)+/, "");
+    if (bare.startsWith("```")) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) {
+      continue;
+    }
+    if (!/仍待拍板|等待拍板|仍待决/.test(bare)) {
+      continue;
+    }
+    const codes = codesIn(bare);
+    if (codes.length > 0 && codes.every((code) => done.has(code))) {
+      bad.push(bare.trim().slice(0, 120));
+    }
+  }
+  return bad;
+}
+
+/** `PENDING-DECISIONS-COST.md` 的「一句话总览」表格行（`| 编号 | 推荐方案 | 代价 | 风险 |`）。 */
+function pendingCostOverviewRows(): { code: string; line: string }[] {
+  const text = read(PENDING_COST);
+  const start = text.indexOf("## 一句话总览");
+  const rows: { code: string; line: string }[] = [];
+  if (start < 0) {
+    return rows;
+  }
+  for (const line of text.slice(start).split("\n")) {
+    const trimmed = line.trimStart();
+    if (!trimmed.startsWith("|")) {
+      continue;
+    }
+    // 只认「第一格是 O 编号」的行 —— 表头 `| 编号 |` 与分隔行自然被排除
+    const cell = trimmed.split("|")[1] ?? "";
+    const codeMatch = cell.match(/O-\d+/);
+    if (codeMatch) {
+      rows.push({ code: codeMatch[0], line: trimmed });
+    }
+  }
+  return rows;
+}
+
 describe("文档一致性守卫（待办清单不得过期）", () => {
   it("防假绿：能解析到权威表的已完成条目", () => {
     const done = completedCodes();
@@ -102,6 +220,70 @@ describe("文档一致性守卫（待办清单不得过期）", () => {
       5,
     );
     expect(done.has("O-21"), "O-21 应被解析为已完成").toBe(true);
+  });
+
+  it("防假绿：主表里的「✅ **日期 已结案」也能解析到（O-58~O-62 只在这里）", () => {
+    const closed = closedInDecisionTable();
+    expect(
+      closed.size,
+      "主表解析到 0 条已结案 —— O-58~O-62 的结案记录只在主表，漏了它们下游清单就永远拦不住",
+    ).toBeGreaterThan(5);
+    // 成对锚点 ①：首表**没有** O-58（它是 2026-10-31 才结案的）—— 这正是补这一半的理由
+    expect(completedInHeaderTable().has("O-58"), "首表不该有 O-58（那是 9-25 的历史快照）").toBe(
+      false,
+    );
+    expect(closed.has("O-58"), "O-58 应被主表解析为已结案").toBe(true);
+    // 成对锚点 ②：另一条同批结案的，防止只匹配到某一个
+    expect(closed.has("O-62"), "O-62 应被主表解析为已结案").toBe(true);
+  });
+
+  it("⚠️ 判据自检：stalePendingLines 真的会报红（不是恒返回空数组）", () => {
+    const done = new Set(["O-58", "O-59"]);
+    // 正向：点名的**全部**已结案 ⇒ 这条「仍待拍板」是过期陈述
+    expect(
+      stalePendingLines("> 剩余 **O-58 / O-59** 仍待拍板。", done),
+      "把已结案的编号说成「仍待拍板」却判成没问题 —— 判据失效",
+    ).toHaveLength(1);
+    // 反向 ①：只要有一条**真的**还没结案，这行就没错
+    expect(
+      stalePendingLines("> 剩余 O-58 / O-70 仍待拍板。", done),
+      "还有 O-70 待决时把这行判成过期 —— 会逼人删掉一条真实待办",
+    ).toEqual([]);
+    // 反向 ②：没提任何编号的行不该被这条规则误伤
+    expect(stalePendingLines("> 仍待拍板的事项见下表。", done)).toEqual([]);
+    // 反向 ③：**代码块里**的引文不算「现在的陈述」—— 否则写历史说明就会被判红，
+    //          而正确反应会是删掉历史（下一个人又踩同一个坑）
+    expect(
+      stalePendingLines(
+        "此前就停在这句话上：\n\n```text\n剩余 O-58 / O-59 仍待拍板。\n```\n",
+        done,
+      ),
+      "把代码块里的**引文**当成现在的陈述 —— 会逼人删掉历史说明",
+    ).toEqual([]);
+  });
+
+  it("⚠️ PENDING-DECISIONS-COST：总览表里已结案的编号必须划掉或标 ✅", () => {
+    const rows = pendingCostOverviewRows();
+    // ⚠️ 防假绿锚点：解析到 0 行时下面「没有坏行」恒真
+    expect(rows.length, "总览表一行都没解析到 —— 章节标题或表格形态变了？").toBeGreaterThan(8);
+
+    const done = completedCodes();
+    const stale = rows
+      .filter(({ code, line }) => done.has(code) && !/~~|✅|已结案|已完成/.test(line))
+      .map(({ code }) => code);
+    expect(
+      stale,
+      `⚠️ 这些编号在 OPEN-DECISIONS.md 里已结案，但总览表仍当待拍板列着：${stale.join("、")}` +
+        "\n⇒ 照着这张表决策会去拍**已经解决**的事（这正是 2026-11-01 发现的问题）。",
+    ).toEqual([]);
+  });
+
+  it("⚠️ PENDING-DECISIONS-COST：头部不得把已结案的编号说成「仍待拍板」", () => {
+    const stale = stalePendingLines(read(PENDING_COST), completedCodes());
+    expect(
+      stale,
+      `⚠️ 这些行声称还有待拍板项，但点名的编号全部已结案：\n${stale.join("\n")}`,
+    ).toEqual([]);
   });
 
   it("⚠️ CHECKLIST：未勾选的条目不许自称「已修/已完成/已实现/已解决」", () => {
