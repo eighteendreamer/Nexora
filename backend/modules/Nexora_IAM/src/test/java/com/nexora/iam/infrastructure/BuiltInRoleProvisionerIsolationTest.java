@@ -71,6 +71,27 @@ class BuiltInRoleProvisionerIsolationTest {
                 .toList();
     }
 
+    /**
+     * <strong>租户侧</strong>应当拥有副本的内置角色编码 —— 即作用域<b>不是</b>
+     * {@code PLATFORM} 的那些。
+     *
+     * <h2>⚠️⚠️ 为什么必须减掉平台作用域角色</h2>
+     * <p>{@code PLATFORM_ADMIN} 的 {@code crossModulePrefixes} 覆盖了
+     * {@code tenant:} / {@code iam:} / {@code audit:} 等，而
+     * {@code resolvePermissions} 对平台作用域角色<b>不做</b>平台级过滤
+     * （它本来就该持有全部点）⇒ 它的租户副本会带 <b>188 个权限点，含 4 个平台级</b>。
+     *
+     * <p>而 {@code TENANT_OWNER} 持有 {@code iam:role:assign} ——
+     * 租户所有者只要在角色管理页看到「平台管理员」并绑给自己，就<b>重新拿到跨租户能力</b>。
+     * 那等于把 O-68 换了一条路走回来。
+     */
+    private static List<String> tenantScopedRoleCodes() {
+        return IamPermissionCatalog.BUILT_IN_ROLES.stream()
+                .filter(definition -> definition.scope() != RoleScope.PLATFORM)
+                .map(IamPermissionCatalog.BuiltInRoleDefinition::code)
+                .toList();
+    }
+
     /** 取「本租户自己拥有的」某内置角色，不存在即失败（错误信息带上是哪个角色）。 */
     private Role owned(long tenantId, String code) {
         return roleRepository
@@ -107,7 +128,7 @@ class BuiltInRoleProvisionerIsolationTest {
         provisioner.ensureForTenant(TENANT);
 
         List<String> missing = new ArrayList<>();
-        for (String code : builtInRoleCodes()) {
+        for (String code : tenantScopedRoleCodes()) {
             if (roleRepository.findOwnedByCode(TENANT, RoleCode.of(code)).isEmpty()) {
                 missing.add(code);
             }
@@ -120,11 +141,30 @@ class BuiltInRoleProvisionerIsolationTest {
     }
 
     @Test
+    @DisplayName("⚠️⚠️ 平台作用域角色<b>不</b>建租户副本（否则租户所有者能把自己绑成平台管理员）")
+    void 平台作用域角色不建租户副本() {
+        provisioner.ensureForTenant(TENANT);
+
+        // ⚠️⚠️ 这条守的是 O-68 修复的**副作用**：修复前 `ensure` 因 `findByCode` 命中模板
+        //    而整批跳过，所以连 PLATFORM_ADMIN 副本都不会建；修好之后它会把 7 个全建出来。
+        //    而 PLATFORM_ADMIN 的 crossModulePrefixes 覆盖 tenant:/iam:/audit:，且
+        //    `resolvePermissions` 对平台作用域角色**不做**平台级过滤（它本来就该持有全部点）
+        //    ⇒ 副本带 188 个权限点、含 4 个平台级。
+        //    TENANT_OWNER 持有 `iam:role:assign` ⇒ 租户所有者把它绑给自己 = 跨租户。
+        //    **那等于把 O-68 换一条路走回来。**
+        assertThat(roleRepository.findOwnedByCode(TENANT, RoleCode.of("PLATFORM_ADMIN")))
+                .as("租户 %s 出现了 PLATFORM_ADMIN 副本 —— 它带全部平台级权限点，"
+                        + "而 TENANT_OWNER 持有 iam:role:assign ⇒ 绑给自己就重新拿到跨租户能力",
+                        TENANT)
+                .isEmpty();
+    }
+
+    @Test
     @DisplayName("⚠️ 复制出来的角色属于本租户，不是平台模板（{@code tenant_id} 必须是 42）")
     void 复制出来的角色归属本租户() {
         provisioner.ensureForTenant(TENANT);
 
-        for (String code : builtInRoleCodes()) {
+        for (String code : tenantScopedRoleCodes()) {
             Role copy = owned(TENANT, code);
             // ⚠️ 这一条比「存在」更严：即便有人「建了一行」但写成 tenant_id = 0，
             //    用户仍会被绑到模板角色上 —— 越权面一模一样。
@@ -139,7 +179,7 @@ class BuiltInRoleProvisionerIsolationTest {
     void 平台模板不被租户副本顶替() {
         provisioner.ensureForTenant(TENANT);
 
-        for (String code : builtInRoleCodes()) {
+        for (String code : tenantScopedRoleCodes()) {
             Role template =
                     roleRepository
                             .findOwnedByCode(Role.PLATFORM_TENANT_ID, RoleCode.of(code))
@@ -159,20 +199,20 @@ class BuiltInRoleProvisionerIsolationTest {
     void 重复调用幂等() {
         provisioner.ensureForTenant(TENANT);
         Map<String, Long> firstIds = new LinkedHashMap<>();
-        for (String code : builtInRoleCodes()) {
+        for (String code : tenantScopedRoleCodes()) {
             firstIds.put(code, ownedId(TENANT, code));
         }
 
         provisioner.ensureForTenant(TENANT);
 
-        for (String code : builtInRoleCodes()) {
+        for (String code : tenantScopedRoleCodes()) {
             assertThat(ownedId(TENANT, code))
                     .as("%s 在第二次调用时被重建了 —— 幂等性靠「已存在则跳过」", code)
                     .isEqualTo(firstIds.get(code));
         }
         assertThat(roleRepository.ownedCount(TENANT))
                 .as("租户 %s 的角色行数不该翻倍", TENANT)
-                .isEqualTo(builtInRoleCodes().size());
+                .isEqualTo(tenantScopedRoleCodes().size());
     }
 
     @Test
@@ -198,7 +238,7 @@ class BuiltInRoleProvisionerIsolationTest {
                 .extracting(Role::getId)
                 .isEqualTo(existingId);
         // 成对：其它角色仍要补齐（「不覆盖」不等于「整批跳过」）
-        assertThat(roleRepository.ownedCount(TENANT)).isEqualTo(builtInRoleCodes().size());
+        assertThat(roleRepository.ownedCount(TENANT)).isEqualTo(tenantScopedRoleCodes().size());
     }
 
     @Test
@@ -209,7 +249,7 @@ class BuiltInRoleProvisionerIsolationTest {
         assertThat(roleRepository.ownedCount(OTHER_TENANT))
                 .as("给租户 %s 建角色时把行写到了别的租户名下", TENANT)
                 .isZero();
-        assertThat(roleRepository.ownedCount(TENANT)).isEqualTo(builtInRoleCodes().size());
+        assertThat(roleRepository.ownedCount(TENANT)).isEqualTo(tenantScopedRoleCodes().size());
     }
 
     // ── 桩 ──────────────────────────────────────────────────────────────

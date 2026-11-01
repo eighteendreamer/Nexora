@@ -132,6 +132,24 @@ public class BuiltInRoleProvisioner {
         for (IamPermissionCatalog.BuiltInRoleDefinition definition :
                 IamPermissionCatalog.BUILT_IN_ROLES) {
             RoleCode code = RoleCode.of(definition.code());
+
+            // ⚠️⚠️ 平台作用域角色**不建租户副本**（2026-11-01，O-68 修复的副作用）。
+            //
+            //    修好 O-68 之前，本方法因 findByCode 命中模板而**整批跳过**，所以连
+            //    PLATFORM_ADMIN 副本都不会建；修好之后它会把 7 个全建出来 —— 而
+            //    PLATFORM_ADMIN 的 crossModulePrefixes 覆盖 tenant:/iam:/audit:，
+            //    且 `resolvePermissions` 对平台作用域角色**不做**平台级过滤
+            //    （它本来就该持有全部点）⇒ 副本带 188 个权限点、其中 4 个是平台级。
+            //    而 TENANT_OWNER 持有 `iam:role:assign` —— 租户所有者只要在角色管理页
+            //    看到「平台管理员」并绑给自己，就重新拿到跨租户能力。
+            //    **那等于把 O-68 换一条路走回来。**
+            //
+            //    守卫：`BuiltInRoleProvisionerIsolationTest#平台作用域角色不建租户副本`。
+            if (tenantId != Role.PLATFORM_TENANT_ID
+                    && definition.scope() == RoleScope.PLATFORM) {
+                continue;
+            }
+
             // ⚠️⚠️ 必须是 findOwnedByCode（**只查本租户**），不能是 findByCode（O-68）。
             //
             //    findByCode 的语义是「本租户优先，其次平台模板（tenant_id = 0）」——
