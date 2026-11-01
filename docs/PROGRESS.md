@@ -8096,6 +8096,119 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百六十五、O-68 家族收尾：`tenant:` 下三个跨租户动作改名到平台级（2026-11-01）
+
+#### 背景
+
+一百六十四轮的「未做」里登记了一条：
+
+> `tenant:create` / `tenant:disable` / `tenant:archive` 仍在 `TENANT_COMMON_CROSS`
+> 的 `"tenant:"` 前缀覆盖下（它们是**跨租户**动作，但不含 `platform` 段，
+> 故不在本轮判据内）。**这是另一个待决问题，本轮不动**。
+
+本轮处理它。先核实「是不是真的越权」，而不是只按命名判断 —— 结果比预期严重。
+
+#### 判据：看**宾语**，不看「有没有 platform 段」
+
+| 编码 | 宾语 | 归属 |
+|---|---|---|
+| `tenant:view` / `tenant:update` | 本租户自己 | 租户级 |
+| `tenant:setting:*` / `tenant:feature:*` / `tenant:member:*` | 本租户的子资源 | 租户级 |
+| `tenant:create` | **一个租户整体**（新建一个） | 应为平台级 |
+| `tenant:disable` | **一个租户整体**（停用某个） | 应为平台级 |
+| `tenant:archive` | **一个租户整体**（归档某个，终态） | 应为平台级 |
+
+租户自己不可能对自己做这三件事。「我自己停用我自己」是订阅取消（M21），
+不是租户生命周期。
+
+#### ⚠️⚠️ 核心发现：文档一直是对的，实现是错的，而**没有守卫比对两者**
+
+`Nexora_Tenant/05-permission-matrix.md` §4 的矩阵从交付起就写着：
+
+```
+| `tenant:create`  | ✅ | ❌ | ❌ | ❌ |
+| `tenant:disable` | ✅ | ❌ | ❌ | ❌ |
+| `tenant:archive` | ✅ | ❌ | ❌ | ❌ |
+```
+
+而实现里 `TENANT_COMMON_CROSS` 的第一项是前缀 `"tenant:"` —— 前缀是**整模块语义**，
+它把这三个点一并放进了 `TENANT_OWNER` / `TENANT_ADMIN`。
+**两侧各自都没有任何测试去比对「文档说 ❌」与「前缀放行了」。**
+
+⚠️ 更要紧的是 `POST /tenants` **一次 `TenantScopeGuard` 都没调**：
+
+```java
+// 改前：create() 里只有 commandService.createTenant(...)
+// disable()/archive() 走 changeStatus → 第 166 行有 requireAccessible(id)
+```
+
+创建端点**没有路径 `tenantId`**，守卫无从比对 —— 它需要有一个「目标租户」才能判断
+「这是不是别人的」。⇒ 这类端点只能靠**编码归属**来挡，不能靠运行期作用域检查。
+实测：持有 `tenant:create` 的租户所有者能真的建出新租户。
+
+#### 改了什么
+
+1. `TenantController` 四处注解改名：
+   `tenant:create` → `tenant:platform:create`；`tenant:disable` → `tenant:platform:disable`（`enable` 与 `disable` 两个端点）；`tenant:archive` → `tenant:platform:archive`。
+2. **新增迁移** `V303__iam_rename_tenant_lifecycle_permissions.sql`：
+   先删 `core.iam_role_permission` 再删 `core.iam_permission`（FK 顺序不能反）。
+   ⚠️ 必须有这条 —— 注册是 **upsert-only**，改名后旧行会留在库里，
+   `IamPermissionCatalogTest`《每个已注册权限点至少被一个内置角色持有》会一直红，
+   角色编辑页也会列出「能勾选但勾了没用」的点（与 V302 / O-58 同一机制）。
+3. 前端 `modules/tenant/permissions.ts` 三个常量同步（`typecheck` 通过）。
+4. 文档：`05-permission-matrix.md` 新增 **§2.3**（判据 + 改名前发生了什么 + 教训）、
+   `04-api-contract.md` §8 对照表、`07-ui-pages.md` 常量示例、`ROADMAP.md` 事故叙述补注。
+
+⚠️ **不需要**改 `TENANT_COMMON_CROSS`：改名后 `tenant:platform:*` 会被
+一百六十四轮那条「租户作用域角色的前缀放大不得带出 `*:platform:*`」自动过滤。
+**判据已经存在，改名即生效** —— 这是选「改名」而不是「再加一条特判」的核心理由。
+
+#### 守卫：`EndpointPermissionCoverageTest#租户生命周期动作必须是平台级`
+
+放在**跨模块**架构测试里（不是在 M03 或 M01 各写一份），因为判据是
+「端点声明的编码归属」——它天然跨模块，而且既有三条守卫都不覆盖它：
+
+| 既有守卫 | 它查什么 | 为什么不够 |
+|---|---|---|
+| `每个端点都有权限点` | 有没有挂注解 | 不查挂的对不对 |
+| `端点的权限点必须可达` | 有没有角色持有 | `tenant:create` 被 `"tenant:"` 前缀覆盖 ⇒ 绿 |
+| `权限点命名有模块前缀` | 前缀是不是模块名 | `tenant` 是合法模块名 ⇒ 绿 |
+
+新守卫用**白名单**表达「哪些 `tenant:` 编码允许是租户级」，
+白名单里的每条宾语都是「本租户自己」。**不在白名单且不是平台级的 ⇒ 红**。
+这样新增 `tenant:delete` 之类会被自动抓到，而不是靠人记得补一条。
+
+⚠️ 白名单也有过期断言（与 `EXEMPT` 同一纪律）：白名单里的编码必须在端点注解里
+**真实存在**，否则改名后白名单会静默失效、掩盖住真实越权。
+
+#### 验证
+
+- `EndpointPermissionCoverageTest`：**5 项全绿**（原 4 + 新 1）。
+- `modules/Nexora_Tenant clean test`：**50 项全绿**。
+- `modules/Nexora_IAM clean test`：**96 项全绿**。
+- 前端 `npm run typecheck`：通过。
+
+**成对变异 3 次**：
+
+| 变异 | 预期 | 结果 |
+|---|---|---|
+| M1 `tenant:platform:create` 改回 `tenant:create` | 红 | ✅ 红 1，且精确指向 `["tenant:create"]`；其余 4 条守卫绿 |
+| M2 只改 `@Operation(summary)` 文案 | 绿 | ✅ 5 项全绿 |
+| M3 白名单塞入 `tenant:legacy:removed` | 红 | ✅ 红在白名单过期断言上，报 `["tenant:legacy:removed"]` |
+
+⚠️ 踩到一个**旧坑复发**：第一次跑 `-Dtest=EndpointPermissionCoverageTest -Dgroups=integration`
+得到 `Tests run: 0` 且 `EXIT=0` —— 这个类标的是 `@Tag("architecture")`，
+被 `groups` 过滤掉了，而 `failIfNoSpecifiedTests=false` 让「一条都没跑」也成功。
+判据必须是「跑了 N 项」，不是退出码。
+
+#### 未做（仍然是同一件事）
+
+- ⚠️⚠️ **数据补齐仍未做**：库里 36 个存量租户仍然没有角色副本、用户仍然绑在
+  `tenant_id = 0` 的模板角色上 ⇒ **存量租户的跨租户越权依然存在**。
+  本轮只改了「编码归属」与「新租户的 provision 行为」，**没有动一行库数据**。
+- 前端界面未验证「租户角色看不到建/停用按钮」的真实渲染（本轮只过 `typecheck`，
+  未启动 Vite）。
+
 ### 一百六十四、O-68 修复（代码 + 守卫）：前缀放大不得带出平台级权限点（2026-11-01）
 
 #### 背景

@@ -39,10 +39,10 @@ tenant:member:invite
 | 权限点 | 说明 | 风险等级 |
 |---|---|---|
 | `tenant:view` | 查看租户列表与详情 | 低 |
-| `tenant:create` | 创建租户 | 中 |
+| `tenant:platform:create` | 创建租户（**平台级**） | 中 |
 | `tenant:update` | 修改租户名称与到期时间 | 中 |
-| `tenant:disable` | 禁用 / 启用租户 | **高** |
-| `tenant:archive` | 归档租户（不可逆） | **高** |
+| `tenant:platform:disable` | 禁用 / 启用租户（**平台级**） | **高** |
+| `tenant:platform:archive` | 归档租户（不可逆，**平台级**） | **高** |
 | `tenant:setting:view` | 查看租户配置 | 低 |
 | `tenant:setting:update` | 修改租户配置 | 中 |
 | `tenant:feature:view` | 查看租户功能开关 | 低 |
@@ -54,6 +54,43 @@ tenant:member:invite
 **高危权限说明**：`tenant:feature:update` 被列为高危，
 因为开关直接决定该租户能否使用终端、命令执行、AI SQL 等敏感能力——
 误开等于放开一条高危通道（§58）。
+
+### 2.3 三个「租户生命周期」权限点为什么是平台级
+
+`tenant:platform:create` / `tenant:platform:disable` / `tenant:platform:archive`
+在 2026-11-01 从 `tenant:create` / `tenant:disable` / `tenant:archive` **改名**而来。
+
+**判据：看宾语，不看「有没有 platform 段」。**
+
+| 编码 | 宾语 | 归属 |
+|---|---|---|
+| `tenant:view` / `tenant:update` | 本租户自己 | 租户级 |
+| `tenant:setting:*` / `tenant:feature:*` / `tenant:member:*` | 本租户的子资源 | 租户级 |
+| `tenant:platform:create` | **一个租户整体**（新建一个） | **平台级** |
+| `tenant:platform:disable` | **一个租户整体**（停用某个） | **平台级** |
+| `tenant:platform:archive` | **一个租户整体**（归档某个，终态） | **平台级** |
+
+租户自己不可能对自己做这三件事。「我自己停用我自己」是订阅取消（M21），
+不是租户生命周期。
+
+#### ⚠️⚠️ 改名前发生了什么（O-68 家族）
+
+§4 的矩阵**一直写着**这三个点租户角色 ❌ —— 但实现没有遵守它：
+
+`IamPermissionCatalog.TENANT_COMMON_CROSS` 的第一项是前缀 `"tenant:"`，
+而前缀是**整模块语义**，它把 `tenant:create` / `tenant:disable` / `tenant:archive`
+一并放进了 `TENANT_OWNER` 与 `TENANT_ADMIN` 的权限集。实测（2026-11-01）
+持有 `tenant:create` 的租户所有者能真的建出新租户，而
+`TenantController#create` **一次 `TenantScopeGuard` 都没调** ——
+创建端点没有路径 `tenantId`，守卫无从比对，只能靠编码归属来挡。
+
+> **教训**：矩阵文档写对了不等于实现对了。两侧各自都没有守卫去比对
+> 「文档说 ❌」与「前缀放行了」——这类缺口只能靠**编码归属**的静态守卫发现，
+> 不能靠运行期作用域检查（它需要有一个「目标租户」可比）。
+
+守卫：`EndpointPermissionCoverageTest#租户生命周期动作必须是平台级`
+（扫全部端点注解，`tenant:` 下凡不在「本租户自己」白名单里的，必须是平台级）。
+旧编码的删除见迁移 `V303__iam_rename_tenant_lifecycle_permissions.sql`。
 
 ---
 
@@ -85,10 +122,10 @@ tenant:member:invite
 | 权限点 | PLATFORM_ADMIN | TENANT_OWNER | TENANT_ADMIN | TENANT_MEMBER |
 |---|:---:|:---:|:---:|:---:|
 | `tenant:view` | ✅ | ✅（仅本租户） | ✅（仅本租户） | ✅（仅本租户） |
-| `tenant:create` | ✅ | ❌ | ❌ | ❌ |
+| `tenant:platform:create` | ✅ | ❌ | ❌ | ❌ |
 | `tenant:update` | ✅ | ✅ | ✅ | ❌ |
-| `tenant:disable` | ✅ | ❌ | ❌ | ❌ |
-| `tenant:archive` | ✅ | ❌ | ❌ | ❌ |
+| `tenant:platform:disable` | ✅ | ❌ | ❌ | ❌ |
+| `tenant:platform:archive` | ✅ | ❌ | ❌ | ❌ |
 | `tenant:setting:view` | ✅ | ✅ | ✅ | ✅ |
 | `tenant:setting:update` | ✅ | ✅ | ✅ | ❌ |
 | `tenant:feature:view` | ✅ | ✅ | ✅ | ❌ |

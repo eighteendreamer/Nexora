@@ -635,6 +635,9 @@ UPDATE core.iam_user
 根因不是缺权限点，而是**缺作用域判定**（`tenant:disable` 没回答「管理哪个租户」）。
 已修：`TenantScopeGuard`（平台级 = 会话租户 0 可跨租户；租户级只能碰自己，跨租户 **404**）。
 **任何形如 `/xxx/{tenantId}/...` 的新端点，都必须过这道守卫。**
+⚠️ 2026-11-01 补：`tenant:disable` 已改名为 `tenant:platform:disable`（同理 `create` / `archive`）——
+守卫需要「路径里有 tenantId 才能比对」，而 `POST /tenants` 没有，所以
+**编码归属**这一半必须自己站住。见 `Nexora_Tenant/05-permission-matrix.md` §2.3。
 ⚠️ 矩阵还抓到 **HTTP 方法写错 → 500**（应为 405）：`HttpRequestMethodNotSupportedException`
 不是 `NexoraException`，落进兜底变 500，污染 5xx 告警。已补 405/415 两条处理器。
 ⚠️ **500 不等于越权** —— 探针拿 500 时先确认「我调对了没有」，再谈「系统有没有洞」。

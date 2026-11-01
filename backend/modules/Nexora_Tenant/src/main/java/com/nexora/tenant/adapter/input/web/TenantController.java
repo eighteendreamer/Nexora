@@ -75,7 +75,8 @@ public class TenantController {
      * @return 新建或既有的租户
      */
     @Operation(summary = "创建租户")
-    @RequiresPermission("tenant:create")
+    // ⚠️ 平台级：宾语是「一个租户整体」，且本端点无路径 tenantId 可供守卫比对。
+    @RequiresPermission("tenant:platform:create")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Result<TenantResponse> create(@Valid @RequestBody CreateTenantRequest request) {
@@ -179,7 +180,7 @@ public class TenantController {
      * @return 变更后的租户
      */
     @Operation(summary = "启用租户")
-    @RequiresPermission("tenant:disable")
+    @RequiresPermission("tenant:platform:disable")
     @PostMapping("/{id}/enable")
     public Result<TenantResponse> enable(
             @PathVariable long id, @Valid @RequestBody ChangeTenantStatusRequest request) {
@@ -195,7 +196,7 @@ public class TenantController {
      * @return 变更后的租户
      */
     @Operation(summary = "禁用租户")
-    @RequiresPermission("tenant:disable")
+    @RequiresPermission("tenant:platform:disable")
     @PostMapping("/{id}/disable")
     public Result<TenantResponse> disable(
             @PathVariable long id, @Valid @RequestBody ChangeTenantStatusRequest request) {
@@ -211,7 +212,8 @@ public class TenantController {
      * @return 变更后的租户
      */
     @Operation(summary = "归档租户")
-    @RequiresPermission("tenant:archive")
+    // ⚠️ 平台级（O-68 家族）：归档是**终态**，不可逆。
+    @RequiresPermission("tenant:platform:archive")
     @PostMapping("/{id}/archive")
     public Result<TenantResponse> archive(
             @PathVariable long id, @Valid @RequestBody ChangeTenantStatusRequest request) {

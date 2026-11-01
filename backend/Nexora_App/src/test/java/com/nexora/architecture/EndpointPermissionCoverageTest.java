@@ -112,6 +112,35 @@ class EndpointPermissionCoverageTest {
                 "切换自己的会话租户；越权防线在控制器内逐行校验「只能切到自己所属的租户」");
     }
 
+    /**
+     * {@code tenant:} 命名空间下<strong>允许</strong>是租户级（非平台级）的编码。
+     *
+     * <h2>⚠️⚠️ 判据：看<u>宾语</u>，不看「有没有 platform 段」</h2>
+     * <p>白名单里每一条的宾语都是「<strong>本租户自己</strong>」：
+     * 看/改自己的资料、自己的设置、自己的功能开关、自己的成员。
+     *
+     * <p>反过来，宾语是「<strong>一个租户整体</strong>」的动作 —— 新建一个租户、
+     * 停用某个租户、归档某个租户 —— <strong>租户自己不可能做</strong>。
+     * 「我自己停用我自己」是订阅取消（M21），不是租户生命周期。
+     *
+     * <h2>⚠️ 为什么不能靠 {@code TenantScopeGuard} 兜</h2>
+     * <p>守卫在<u>运行期</u>比对「路径里的 tenantId 是不是自己的」，它救不了
+     * {@code POST /tenants} —— <strong>创建端点没有 tenantId 可比</strong>。
+     * 实测（2026-11-01，O-68）：持有 {@code tenant:create} 的租户所有者
+     * 能真的建出新租户，而 {@code TenantController#create} 一次守卫都没调。
+     * 判据必须落在<strong>编码归属</strong>上，不能落在「调用时再检查」上。
+     */
+    private static final Set<String> TENANT_SELF_SCOPED = Set.of(
+            "tenant:view",
+            "tenant:update",
+            "tenant:setting:view",
+            "tenant:setting:update",
+            "tenant:feature:view",
+            "tenant:feature:update",
+            "tenant:member:view",
+            "tenant:member:invite",
+            "tenant:member:manage");
+
     private static List<JavaMethod> allEndpoints() {
         var classes = new ClassFileImporter()
                 .withImportOption(new ImportOption.DoNotIncludeTests())
@@ -271,6 +300,42 @@ class EndpointPermissionCoverageTest {
         assertThat(EXEMPT)
                 .as("豁免条数必须恰好是这 16 条：新增例外要显式改这里（并写理由），评审才看得见")
                 .hasSize(16);
+    }
+
+    @Test
+    @Tag("architecture")
+    @DisplayName("⚠️⚠️ `tenant:` 下凡宾语是「一个租户整体」的动作，必须是平台级")
+    void 租户生命周期动作必须是平台级() {
+        Set<String> tenantCodes = declaredCodes().stream()
+                .filter(code -> code.startsWith("tenant:"))
+                .collect(java.util.stream.Collectors.toCollection(TreeSet::new));
+
+        // ⚠️ 先断言「扫到了东西」：过滤写错时 0 条，而「没有一条越权」对空集合**恒真**
+        assertThat(tenantCodes)
+                .as("一条 tenant: 编码都没扫到 —— 扫描写错了，这道守卫会静默变绿")
+                .hasSizeGreaterThan(8);
+
+        // ⚠️ 白名单纪律与 EXEMPT 相同：改名后白名单不得静默失效，
+        //    否则它掩盖的那条真实权限点可能正越权。
+        List<String> stale = TENANT_SELF_SCOPED.stream()
+                .filter(code -> !tenantCodes.contains(code))
+                .sorted()
+                .toList();
+        assertThat(stale)
+                .as("白名单里的编码在端点注解里已不存在 —— 它掩盖的那条真实权限点可能正越权")
+                .isEmpty();
+
+        List<String> bad = tenantCodes.stream()
+                .filter(code -> !TENANT_SELF_SCOPED.contains(code))
+                .filter(code -> !IamPermissionCatalog.isPlatformScoped(code))
+                .sorted()
+                .toList();
+
+        assertThat(bad)
+                .as("⚠️ 这些 tenant 权限点的宾语是「一个租户整体」，却写成了租户级编码 ⇒ "
+                        + "每个租户所有者都持有它们。修法：改名到 `tenant:platform:<动作>`"
+                        + "（并配删除旧编码的迁移，注册是 upsert-only 不会自动清理）")
+                .isEmpty();
     }
 
     @Test

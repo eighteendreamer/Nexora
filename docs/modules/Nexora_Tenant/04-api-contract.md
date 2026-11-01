@@ -391,11 +391,11 @@ public interface TenantContextResolver {
 
 | 接口 | 权限 |
 |---|---|
-| `POST /tenants` | `tenant:create` |
+| `POST /tenants` | `tenant:platform:create` |
 | `GET /tenants`、`GET /tenants/{id}` | `tenant:view` |
 | `PATCH /tenants/{id}` | `tenant:update` |
-| `POST /tenants/{id}/disable`、`/enable` | `tenant:disable` |
-| `POST /tenants/{id}/archive` | `tenant:archive` |
+| `POST /tenants/{id}/disable`、`/enable` | `tenant:platform:disable` |
+| `POST /tenants/{id}/archive` | `tenant:platform:archive` |
 | `GET /tenants/{id}/settings` | `tenant:setting:view` |
 | `PUT/DELETE /tenants/{id}/settings/{key}` | `tenant:setting:update` |
 | `GET /tenants/{id}/features` | `tenant:feature:view` |

@@ -190,10 +190,10 @@ frontend/src/modules/tenant/
 ```ts
 export const TENANT_PERMISSIONS = {
   VIEW: 'tenant:view',
-  CREATE: 'tenant:create',
+  CREATE: 'tenant:platform:create',
   UPDATE: 'tenant:update',
-  DISABLE: 'tenant:disable',
-  ARCHIVE: 'tenant:archive',
+  DISABLE: 'tenant:platform:disable',
+  ARCHIVE: 'tenant:platform:archive',
   SETTING_VIEW: 'tenant:setting:view',
   SETTING_UPDATE: 'tenant:setting:update',
   FEATURE_VIEW: 'tenant:feature:view',

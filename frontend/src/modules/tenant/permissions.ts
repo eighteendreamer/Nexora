@@ -7,10 +7,14 @@
  */
 export const TENANT_PERMISSIONS = {
   VIEW: "tenant:view",
-  CREATE: "tenant:create",
+  // ⚠️ 这三个是**平台级**（O-68 家族，2026-11-01 改名）：宾语是「一个租户整体」，
+  // 租户自己不可能对自己做。旧编码 `tenant:create` / `tenant:disable` / `tenant:archive`
+  // 落在后端 TENANT_COMMON_CROSS 的 `"tenant:"` 前缀下 ⇒ 每个租户所有者都持有 ⇒ 能建/停用租户。
+  // 改成 `tenant:platform:*` 后，租户角色的按钮自然隐藏（后端判据同时生效）。
+  CREATE: "tenant:platform:create",
   UPDATE: "tenant:update",
-  DISABLE: "tenant:disable",
-  ARCHIVE: "tenant:archive",
+  DISABLE: "tenant:platform:disable",
+  ARCHIVE: "tenant:platform:archive",
   SETTING_VIEW: "tenant:setting:view",
   SETTING_UPDATE: "tenant:setting:update",
   FEATURE_VIEW: "tenant:feature:view",

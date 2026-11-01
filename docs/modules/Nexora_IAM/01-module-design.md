@@ -85,7 +85,7 @@ Tenant → Organization → Role → Permission → Resource → Action → Data
 | 企业、部门、团队、员工档案 | M02 | 组织结构权威来源 |
 | 菜单目录（结构、编码、路由、图标、排序） | M04 System | 菜单是**平台元数据**而非权限数据（决策 D1）。本模块只保留「谁能看见」，经 `com.nexora.system.api.MenuCatalogFacade` 读取目录 |
 | 审计落库 | M05 Audit | 本模块只发事件 |
-| 业务权限点定义 | 各业务模块 | 每个模块声明自己需要的权限点（如 `tenant:create`） |
+| 业务权限点定义 | 各业务模块 | 每个模块声明自己需要的权限点（如 `tenant:view`） |
 
 ### 3.3 权限点的定义权与判定权分离
 
