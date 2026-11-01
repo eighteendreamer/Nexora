@@ -8096,6 +8096,74 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百六十三、e2e 全量实跑：探针 6/6 全绿，挖出 O-68（跨租户越权）（2026-11-01）
+
+#### 背景
+
+上一轮把脚本迁进 `scripts/e2e/` 时只验了「可执行性」（语法 / `--list` / 缺口令报错 / 路径），
+并登记了「没做全量实跑」。本轮补上：起后端（8086 + `nexora_e2e` + 真实主密钥），
+把能跑的都跑一遍。
+
+#### 结果
+
+**库层探针 6/6 全绿**：`m15` 52 / `m16` 25 / `m18` 26 / `m21` 29 / `m22` 24 / `m23` 17
+—— **合计 173 条闸门判定，0 不匹配**。这是「库层约束真的在生效」的直接证据，
+不需要后端、可反复跑（每个探针开头 `DROP SCHEMA IF EXISTS`）。
+
+**HTTP 脚本**：9 个全绿（`organization_deep` 18 / `organization_event` 12 / `pagination` 29 /
+`notification` 31 / `iam_role_deep` 28 / `m15` 36 / `m16` 47 / `m18` 26 / `monitor_alert` 22），
+其余 6 个的失败**全部可归因于环境**（对象存储未配、主密钥轮换、无足够老的审计记录、
+已有活跃订阅、`ai:platform:manage` 属平台级）—— **只有 2 条指向真缺陷**，见下。
+
+#### ⚠️ 挖出 O-68：新租户从来没有自己的内置角色 ⇒ 每个租户所有者都能跨租户
+
+`cross_tenant_smoke.py` 报「A 读 B 的功能开关 → 200」。追下去的证据链：
+
+| # | 证据 |
+|---|---|
+| 1 | 租户 1 的 `notify` 登录返回 **181 个权限，含 `tenant:platform:manage`** |
+| 2 | `GET /tenants/2/features` → **200**；`PUT /tenants/2/settings/probe.key` → **200 且真写进 `core.tenant_setting` 的 `tenant_id = 2`**（取证后已删该行） |
+| 3 | `GET /tenants/999999/features` 也 **200** —— 连不存在的租户都放行 ⇒ `TenantScopeGuard.isPlatform()` 判成了平台级 |
+| 4 | `core.iam_role`：**37 个租户只有 1 个有角色行**，其余 36 个是 0 |
+| 5 | `notify` 绑的是 **`tenant_id = 0` 的 `TENANT_OWNER`**（平台模板） |
+
+**根因**：`RoleRepositoryImpl#findByCode(tenantId, code)` 的语义是「**本租户优先，其次平台模板**」
+（为 D16 的裁剪语义服务，**读路径正确**）。但有两处把它当成「本租户是否已有这个角色」来用 ——
+`BuiltInRoleProvisioner#ensure` 与 `TenantProvisioningService` 取所有者角色。
+⇒ 新租户永远命中「模板已存在」⇒ **永不复制**；取角色也命中模板 ⇒ **用户绑到模板角色**
+⇒ 拿到模板里的平台级权限点。
+
+⚠️ `IamPermissionCatalog` 里 `tenant:platform:manage` 的注释**逐字写着**「只有 PLATFORM_ADMIN 持有……
+租户所有者不会拿到 —— 否则等于把跨租户能力发给了每个租户」，**而实现恰好犯了它警告的事**。
+
+⚠️ **为什么现有测试全绿**（这是本轮最值得记的一条）：`TenantScopeGuardTest` 用 mock 的
+`PermissionChecker`（恒 false），测的是守卫逻辑本身；`TenantRolePlatformScopeTest` 的判据是
+`PLATFORM_ONLY_PREFIX = "ai:platform:"`，**只覆盖 AI 一个模块**；没有任何用例断言
+「新租户建完就有自己的角色」。⇒ **两层各自都绿、合起来是断的**。
+
+已登记为 **O-68**（`OPEN-DECISIONS.md`），含两个方案与「数据补齐是不可逆变更，动前先备份」。
+**本轮不动代码**：修它要改「存在判断」的语义、扩守卫、并为 36 个租户补角色 + 把用户从模板角色改绑
+—— 最后一步是不可逆的数据变更，属需要拍板的范围。
+
+#### 三个坑（都写进 `scripts/e2e/README.md` §七）
+
+1. **`token.txt` 会被踢**：Sa-Token 单端登录，`m21` / `m22` 内部自己登录 ⇒ `token.txt` 立刻失效
+   ⇒ 之后 `m15` / `m16` / `m18` 全 401。**单独跑 m15 是 36/36 全绿**，批量跑才红。
+2. **`ai:platform:manage` 不是租户权限**：`cross_tenant` / `concurrency` / `m22` 用 `TENANT_OWNER`
+   建 provider ⇒ 403。按「权限归属判据」它本就只该给平台管理员，是**脚本断言过期**。
+3. **主密钥要固定**：一换，库里已有的 provider 密钥就解不开（`502 AI_PROVIDER_UNAVAILABLE`）。
+
+#### 环境怎么起的（供复现）
+
+```bash
+cd backend && source ../.workbuddy-ai/tmp/e2e_env.sh   # 从本地凭据文件取口令与主密钥，不打印
+/e/Jdk/jdk21/bin/java -jar Nexora_App/target/Nexora_App-0.0.1-SNAPSHOT.jar   # NEXORA_DB_NAME=nexora_e2e
+```
+
+`GET /api/v1/actuator/health` 返 **401** 即就绪（8 秒）。
+⚠️ 起之前要 `-pl Nexora_App -am clean package -DskipTests` 重建 jar，否则跑的是旧字节码
+（与「变异前必须 `clean install`」同一条理由）。
+
 ### 一百六十二、第三批第四条：e2e 资产归属——33 个脚本迁入版本控制（2026-11-01）
 
 #### 背景
@@ -8168,8 +8236,8 @@ C 组的判据是**收紧过的**：第一版只判「`rc != 0` 或 有 Tracebac
 1. **6 个浏览器脚本仍留在 `.workbuddy-ai/`**：`e2e-all.mjs`、`e2e-m11/12/13/17/20.mjs`。
    它们依赖 `.workbuddy-ai/chrome-profile-*` 目录，可移植性差，本轮没动；
    `docs` 里指向它们的 11 行引用**保持原样**（改了才是错的）。
-2. **没做全量实跑**：需要后端 8086 + `nexora_e2e` 库 + 夹具 + `m21_grant.sql` 的授权就位。
-   这属于「联调实测」，与「资产归属」是两件事，单独排。
+2. ~~**没做全量实跑**~~ → **已在一百六十三轮补做**：库层探针 6/6 全绿（173 条判定），
+   HTTP 脚本 9 个全绿，并挖出真缺陷 **O-68**。当时缺的是「后端 8086 + `nexora_e2e` + 主密钥」。
 
 #### 文档
 

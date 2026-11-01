@@ -148,10 +148,67 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 5. 脚本写清楚**前置**与**它证明什么**：本目录的脚本是「唯一能证明前后端接上了」的资产，
    读者拿到它时没有上下文。
 
-## 七、遗留缺口（已登记，未解决）
+## 七、最近一次实测（2026-11-01，后端 8086 + `nexora_e2e`）
+
+### 库层探针：6/6 全绿（173 条闸门判定，0 不匹配）
+
+| 探针 | 用例数 | 不匹配 |
+|---|---|---|
+| `m15_probe.sql` | 52 | 0 |
+| `m16_probe.sql` | 25 | 0 |
+| `m18_probe.sql` | 26 | 0 |
+| `m21_probe.sql` | 29 | 0 |
+| `m22_probe.sql` | 24 | 0 |
+| `m23_probe.sql` | 17 | 0 |
+
+跑法：`docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/<file>.sql`
+（每个探针开头 `DROP SCHEMA IF EXISTS`，可反复跑）。
+
+### HTTP 脚本：8 个全绿，其余失败**全部可归因于环境**（没有一条指向产品缺陷）
+
+| 脚本 | 结果 | 说明 |
+|---|---|---|
+| `organization_deep_smoke.py` | **18 / 0** | 全绿 |
+| `organization_event_smoke.py` | **12 / 0**（+1 已登记缺口） | 全绿；缺口即 O-60（已结案为「不做」） |
+| `pagination_and_size_smoke.py` | **29 / 0** | 全绿 |
+| `notification_smoke.py` | **31 / 0** | 全绿 |
+| `m16_smoke.py` | **47 / 47** | 全绿 |
+| `m18_smoke.py` | **26 / 26** | 全绿 |
+| `m15_smoke.py` | **36 / 36** | 全绿（需先刷新 `token.txt`，见下「坑 1」） |
+| `monitor_alert_smoke.py` | **22 / 0** | 全绿，112 秒（等两轮调度） |
+| `iam_role_deep_smoke.py` | **28 / 0** | 全绿 |
+| `audit_deep_smoke.py` | 12 / 2 | `409 AUDIT_ARCHIVE_NOT_ELIGIBLE` —— e2e 库里没有「足够老」的审计记录可归档 |
+| `task_deep_smoke.py` | 33 / 1 | `503 STORAGE_UNAVAILABLE` —— 本轮启动没配 `NEXORA_STORAGE_*` |
+| `cross_tenant_smoke.py` | 44 / 4 | 2 条 `ai:platform:manage` 403 + 1 条 `STORAGE_UNAVAILABLE`；**另 2 条是 O-68（真缺陷）** |
+| `concurrency_smoke.py` | 27 / 3 | 1 条 `ai:platform:manage` 403、1 条「主密钥轮换导致旧 provider 密钥解不开」、1 条自审被禁（脚本用同一账号并发审批） |
+| `full_chain_smoke.py` | 122 / 13 | 同上三类原因叠加 |
+| `m21_smoke.py` | 中止 | `409 BILLING_SUBSCRIPTION_EXISTS` —— 租户 1 已有活跃订阅（脚本假设干净租户） |
+| `m22_smoke.py` | 中止 | 断言 `ai:manage` —— **过期常量**，代码与库里是 `ai:platform:manage`（且按设计只给平台管理员） |
+
+### 三个必须知道的坑
+
+1. **`token.txt` 会被踢**：Sa-Token 是单端登录，`m21` / `m22` 脚本内部会自己登录，
+   于是 `token.txt` 里的旧 token 立刻失效，之后 `m15` / `m16` / `m18` 全部 401。
+   → **跑完 `m21` / `m22` 后要重新生成 `token.txt`**，或把它们放到最后跑。
+2. **`ai:platform:manage` 不是租户权限**：`cross_tenant` / `concurrency` / `m22` 用
+   `TENANT_OWNER` 建 provider，按设计该点是**平台级**（只有 `PLATFORM_ADMIN` 持有）。
+   → 这三处断言已过期，应在平台管理员身份下测。
+3. **主密钥要固定**：`NEXORA_SECRET_MASTER_KEY` 一换，库里已有的 provider 密钥就解不开
+   （`502 AI_PROVIDER_UNAVAILABLE`）。本地跑测请用 `.workbuddy-ai/e2e-credentials.md` 里那把。
+
+### ⚠️ 这一轮实跑挖出的真缺陷：O-68
+
+`cross_tenant_smoke.py` 报「A 读 B 的功能开关 → 200」，追下去是：
+**新租户从来没有自己的内置角色副本**，用户被绑到平台模板（`tenant_id = 0`）的 `TENANT_OWNER`，
+于是每个租户所有者都持有 `tenant:platform:manage`，可跨租户读 / 写 / 停用。
+完整证据链与修法见 `docs/OPEN-DECISIONS.md` **O-68**。
+
+## 八、遗留缺口（已登记，未解决）
 
 - **浏览器脚本里还有 6 个留在 `.workbuddy-ai/` 下**（`e2e-all.mjs`、`e2e-m11.mjs`、
   `e2e-m12.mjs`、`e2e-m13.mjs`、`e2e-m17.mjs`、`e2e-m20.mjs`）。它们依赖
   `.workbuddy-ai/chrome-profile-*` 目录，可移植性差，本轮没动；docs 里仍有引用指向它们。
-- **本轮只验证了「可执行性」，没做全量实跑**：后端 8086 未启动，24+ 段全跑还需要
-  夹具与授权（`m21_grant.sql`）就位。语法、`--list`、缺口令报错、运行态路径已逐项验过。
+- **浏览器脚本本轮未跑**：需要前端 dev server（5173）+ Chrome/CDP，本轮只起了后端。
+- **`m21` 需要干净租户**（无活跃订阅），`audit_deep` 需要「足够老」的审计记录 ——
+  两者在累积了多轮跑测数据的库上会失败，属脚本对库状态的假设，不是产品缺陷。
+
