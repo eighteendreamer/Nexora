@@ -68,7 +68,11 @@ class NotificationArchitectureTest {
                                             "com.nexora.system.api..",
                                             "com.nexora.iam.api..",
                                             "com.nexora.audit.api..",
-                                            "com.nexora.tenant.api..")));
+                                            "com.nexora.tenant.api..",
+                                            // ⚠️ O-59：M01 通过 @NamedInterface("events") 暴露的
+                                            //    集成事件契约。M20 订阅 TenantCreatedEvent 给新租户
+                                            //    补告警预置 —— 与 M03 的 TenantCreatedListener 同一形态。
+                                            "com.nexora.tenant.domain.event..")));
 
     /**
      * ⚠️⚠️ <strong>非空守卫</strong>：分析范围里必须真的有本模块的类。
@@ -178,9 +182,15 @@ class NotificationArchitectureTest {
     /**
      * 用例 141：本模块不得依赖其它模块的<strong>非 {@code api}</strong> 包。
      *
-     * <p>⚠️ <strong>一处已核实的例外</strong>：本模块依赖 M03 的
-     * {@code com.nexora.iam.api.IamQueryFacade}（投递那一刻解析收件人地址）——
-     * 那是 {@code api} 包，**不在**本规则的禁止范围内。
+     * <p>⚠️ <strong>两处已核实的例外</strong>（都是命名接口，不是「内部实现」）：
+     * <ul>
+     *   <li>M03 的 {@code com.nexora.iam.api.IamQueryFacade} —— 投递那一刻解析收件人地址；</li>
+     *   <li>M01 的 {@code com.nexora.tenant.api..} 与
+     *       {@code com.nexora.tenant.domain.event..}（O-59）—— 启动时遍历租户补齐告警预置、
+     *       以及订阅 {@code TenantCreatedEvent} 给新租户补一份。</li>
+     * </ul>
+     * <p>⚠️ 两者都在 {@code package-info} 的 {@code @NamedInterface} 声明里 ——
+     * <strong>允许清单只加命名接口，不加「恰好是 public 的包」</strong>。
      */
     @ArchTest
     static final ArchRule 不得依赖其它模块的非api包 =

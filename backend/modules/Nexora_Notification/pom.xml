@@ -38,6 +38,30 @@
     </dependency>
 
     <!--
+      M01 Nexora_Tenant 的 Public API（TenantQueryFacade）：**只用于启动时补齐告警预置**
+      （O-59：告警响了但开箱不通知任何人）。
+
+      要它的两个方法：
+      - `listActiveTenantIds(page, size)` —— 平台级后台任务没有 tenantId，
+        只能靠它遍历租户；
+      - `listActiveOwnerUserIds(tenantId)` —— 预置工作流的收件人 = 租户所有者。
+
+      ⚠️ **为什么不能写在迁移里**：`notification_workflow.recipient_user_ids` 要的是
+      **账号 id**，而「租户 → 所有者」是一张关联表、且所有者会变。迁移跑在租户数据之前，
+      写不出来；写死的 id 会在换库后指向不存在的人（而**发送时才发现**）。
+
+      ⚠️ **依赖方向**：M01 只依赖 Nexora_Core，**不反向依赖** M20，无循环。
+
+      ⚠️ 注入用 `ObjectProvider<TenantQueryFacade>`（与上面的 IamQueryFacade 同一约定）——
+      M01 被禁用时本模块**仍能启动**，只是预置会**跳过**并记 WARN，
+      而不是让整个应用起不来。
+    -->
+    <dependency>
+      <groupId>com.nexora</groupId>
+      <artifactId>Nexora_Tenant</artifactId>
+    </dependency>
+
+    <!--
       Email 渠道的发送栈（Apache-2.0，由 Spring Boot 的 BOM 托管）。
       ⚠️ 它封装的是 Jakarta Mail，而 Jakarta Mail 本身是 **EPL-2.0 / GPL-2.0+CE 双许可** ——
       EPL-2.0 是弱 copyleft，本项目可用；**已记录进 08-reference-projects**（§53 要求记 License）。
