@@ -142,6 +142,84 @@ function completedCodes(): Set<string> {
   return new Set([...completedInHeaderTable(), ...closedInDecisionTable()]);
 }
 
+/** 主表（`| 编号 | 事项 | 现状 | 建议 |`）的一行。 */
+interface DecisionRow {
+  /** 文件内行号（1 起），报错时能直接跳过去。 */
+  line: number;
+  code: string;
+  text: string;
+}
+
+/**
+ * `OPEN-DECISIONS.md` 的**主表**（`## 二、功能性缺口` 下那张
+ * `| 编号 | 事项 | 现状 | 建议 |`）的全部行。
+ *
+ * ⚠️ 必须**按表头定位**，不能「扫所有含 O 编号的表格行」：本文件里有 5 张不同的表
+ * （首表 `| 编号 | 决定 | 备注 |`、索引表 `| 编号 | 两份来源 |`、
+ * `| 编号 | 事项 | 已实现的选择 |`、`| 编号 | 事项 | 决策 | 日期 |`），
+ * 它们的语义各不相同，混在一起判会把索引行误判成「状态不明」。
+ */
+function decisionTableRows(): DecisionRow[] {
+  const lines = read(OPEN_DECISIONS).split("\n");
+  const rows: DecisionRow[] = [];
+  let inTable = false;
+  lines.forEach((line, index) => {
+    const trimmed = line.trimStart();
+    if (!inTable) {
+      if (/^\|\s*编号\s*\|\s*事项\s*\|\s*现状\s*\|/.test(trimmed)) {
+        inTable = true;
+      }
+      return;
+    }
+    if (!trimmed.startsWith("|")) {
+      inTable = false;
+      return;
+    }
+    // 跳过分隔行 `|---|---|---|`
+    if (/^\|[\s:|-]+\|$/.test(trimmed)) {
+      return;
+    }
+    const codeMatch = (trimmed.split("|")[1] ?? "").match(/O-\d+/);
+    if (codeMatch) {
+      rows.push({ line: index + 1, code: codeMatch[0], text: trimmed });
+    }
+  });
+  return rows;
+}
+
+/** 一行主表的收尾状态：已收尾 / 仍待定 / **判不出来**。 */
+type RowState = "done" | "open" | "unknown" | "contradictory";
+
+/**
+ * 判定主表某一行的收尾状态。
+ *
+ * ## ⚠️⚠️ 为什么需要它（2026-11-01）
+ *
+ * 主表里有 **17 行同时**写着 `✅ 已结案` 和「**需要你定**」—— 因为结案记录是**追加在
+ * 原描述后面**的，而原描述里的「需要你定」没人删。后果是：用 `grep "需要你定"` 找待办
+ * （这是最自然的做法）会把**已经结案**的 12 条全部捞出来，本轮就是这么误判的。
+ *
+ * ⇒ 判据是「**两种状态不许同时成立**」：结案了就把「需要你定」改成「原待定（已结案）」。
+ *
+ * ## 判据刻意保守
+ *
+ * `done` 只认**行内出现 ✅** 或**第一格被划掉**（`~~`）；`open` 只认三个固定短语。
+ * 都不认 ⇒ `unknown`（**这才是要报红的**：一条待决项既没说结了、也没说要你定，
+ * 下一个人只能靠读整段代码去猜）。
+ */
+function rowState(row: DecisionRow): RowState {
+  const firstCell = row.text.split("|")[1] ?? "";
+  const done = row.text.includes("✅") || firstCell.includes("~~");
+  const open = /需要你定|需要你选|需要你回/.test(row.text);
+  if (done && open) {
+    return "contradictory";
+  }
+  if (done) {
+    return "done";
+  }
+  return open ? "open" : "unknown";
+}
+
 /** 从一段文本里抓出提到的 O 编号（去重，保持出现顺序）。 */
 function codesIn(text: string): string[] {
   return [...new Set([...text.matchAll(/\bO-\d+\b/g)].map((m) => m[0]))];
@@ -284,6 +362,51 @@ describe("文档一致性守卫（待办清单不得过期）", () => {
       stale,
       `⚠️ 这些行声称还有待拍板项，但点名的编号全部已结案：\n${stale.join("\n")}`,
     ).toEqual([]);
+  });
+
+  it("⚠️ 主表每行必须能判定「已收尾 / 仍待定」，不许两种状态同时成立", () => {
+    const rows = decisionTableRows();
+    // ⚠️ 防假绿：按表头定位失败时 rows 为空，「没有坏行」恒真
+    expect(rows.length, "主表一行都没解析到 —— 表头形态变了？这条守卫会静默变绿").toBeGreaterThan(
+      25,
+    );
+
+    const contradictory = rows
+      .filter((row) => rowState(row) === "contradictory")
+      .map((row) => `第 ${row.line} 行 ${row.code}`);
+    expect(
+      contradictory,
+      "⚠️ 这些行**同时**写着「✅ 已结案」和「需要你定」 —— 结案记录是追加在原描述后面的，" +
+        "而原描述里的「需要你定」没人删。\n" +
+        "⇒ 用 `grep 需要你定` 找待办会把**已经结案**的条目全部捞出来（本轮就是这么误判的）。\n" +
+        "修法：把「需要你定」改成「原待定（已结案）」，保留历史但不误导：\n" +
+        contradictory.join("\n"),
+    ).toEqual([]);
+
+    const unknown = rows
+      .filter((row) => rowState(row) === "unknown")
+      .map((row) => `第 ${row.line} 行 ${row.code}`);
+    expect(
+      unknown,
+      "⚠️ 这些行既没说结案、也没说要你定 —— 下一个人只能读整段代码去猜它到底还卡不卡事：\n" +
+        unknown.join("\n"),
+    ).toEqual([]);
+  });
+
+  it("⚠️ 判据自检：rowState 三个方向都要判对（不是恒返回 done）", () => {
+    const mk = (text: string): DecisionRow => ({ line: 1, code: "O-99", text });
+    // 已收尾：✅ 或第一格划掉
+    expect(rowState(mk("| **O-99** | 事 | ✅ 已修（2026-10-01） | 说明 |"))).toBe("done");
+    expect(rowState(mk("| ~~**O-99**~~ | 事 | 已修 | 说明 |"))).toBe("done");
+    // 仍待定
+    expect(rowState(mk("| **O-99** | 事 | 现状 | 需要你定：① / ② |"))).toBe("open");
+    // ⚠️ 两种同时出现 —— 这才是最危险的形态（看着结案了，grep 却是待办）
+    expect(
+      rowState(mk("| **O-99** | 事 | 现状 | ✅ 已结案（2026-10-01）。需要你定：① / ② |")),
+      "同时有结案与待定时判成了 done —— 正是本轮误判的形态，判据必须抓住它",
+    ).toBe("contradictory");
+    // 都没有 ⇒ 状态不明
+    expect(rowState(mk("| **O-99** | 事 | 现状 | 建议做点什么 |"))).toBe("unknown");
   });
 
   it("⚠️ CHECKLIST：未勾选的条目不许自称「已修/已完成/已实现/已解决」", () => {
