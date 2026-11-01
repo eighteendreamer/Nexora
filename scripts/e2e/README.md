@@ -79,7 +79,7 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 | 文件 | 覆盖 |
 |---|---|
 | `organization_deep_smoke.py` | M02/M03：部门移动 → 子树重建 → 数据范围（5 段 / 18 项） |
-| `organization_event_smoke.py` | M02 事件链：停用企业 → 其下项目应当不可用（挖出过 O-60） |
+| `organization_event_smoke.py` | M02 事件链：停用企业 → 其下项目**仍然**可用（**O-60 结案口径**，5 段 / 12 项） |
 | `iam_role_deep_smoke.py` | M03：角色写链（权限绑定 / 菜单绑定 / 继承）（6 段 / 28 项） |
 | `audit_deep_smoke.py` | M05：归档生命周期 + 平台级审计 + 统计（6 段 / 19 项） |
 | `task_deep_smoke.py` | M08：评论 / 附件 / 树 / 字段 / 看板 / 变更（8 段 / 39 项） |
@@ -142,7 +142,10 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 
 1. 口令只从 `NEXORA_E2E_PASSWORD` 读，**不写默认值**；缺失即 `raise SystemExit(...)`，
    `--list` 走例外分支。
-2. 支持 `--list`（段名 + 一句话），否则「跑一半才发现段名写错」。
+2. 支持 `--list`（段名 + **一句话**），否则「跑一半才发现段名写错」。
+   ⚠️ 实现上必须写成 `{f.__doc__.splitlines()[0] if f.__doc__ else ''}` ——
+   段函数的多行 docstring 会把列表撑开（2026-11-01 实测：5 个段打出 8 行）。
+   判据：**`--list` 的输出行数 == 该文件 `@section` 的数量**。
 3. 自己建 `urllib.request.build_opener(ProxyHandler({}))` —— 本机有 HTTP 代理时，
    不加这个会把 `127.0.0.1` 也送进代理，症状是莫名其妙的 502。
 4. 数据带时间戳后缀，**不删共享数据**（平台级商品/套餐删了会影响别的手工验证）。
@@ -170,7 +173,7 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 | 脚本 | 结果 | 说明 |
 |---|---|---|
 | `organization_deep_smoke.py` | **18 / 0** | 全绿 |
-| `organization_event_smoke.py` | **12 / 0**（+1 已登记缺口） | 全绿；缺口即 O-60（已结案为「不做」） |
+| `organization_event_smoke.py` | **12 / 0** | 全绿（**口径已于 2026-11-01 翻转**：O-60 结案为「停用只挡新开通、不冻结存量」⇒ E2 从「应当不可用」的 GAP 改为「仍然可用」的硬断言，`known_gap()` 通道已删） |
 | `pagination_and_size_smoke.py` | **29 / 0** | 全绿 |
 | `notification_smoke.py` | **31 / 0** | 全绿 |
 | `m16_smoke.py` | **47 / 47** | 全绿 |

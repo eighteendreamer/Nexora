@@ -299,7 +299,7 @@ def main():
     args = sys.argv[1:]
     if "--list" in args:
         for func in SECTIONS:
-            print(f"{func.__name__:34} {func.__doc__ or ''}")
+            print(f"{func.__name__:34} {func.__doc__.splitlines()[0] if func.__doc__ else ''}")
         return 0
     if "--only" in args:
         only = {x.strip().upper() for x in args[args.index("--only") + 1].split(",") if x.strip()}

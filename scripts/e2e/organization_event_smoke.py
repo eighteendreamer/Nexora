@@ -1,38 +1,35 @@
-"""M02 Organization 事件链路冒烟：**停用企业 → 其下项目应当不可用**。
+"""M02 Organization 事件链路冒烟：**停用企业只挡新开通，不冻结存量项目**。
 
-## 为什么单开这一条
+## 这条脚本验什么（口径已于 2026-11-01 翻转）
 
-`docs/HANDOFF.md` 登记：「**M02 的部门移动 / 部门事件订阅 —— 已知未接线，未验**」。
+`Nexora_Organization/06-event-contract.md` §3 的订阅总览原本写着
+「`Nexora_Project` (M06) 订阅员工离职、**企业停用** → 标记该企业下项目不可用」，
+但全仓 `@ApplicationModuleListener` 扫描显示 `OrganizationDisabledEvent`
+**被发布、却没有任何订阅方**。
 
-而 `Nexora_Organization/06-event-contract.md` §3 的订阅总览写明：
+**这件事已于 2026-10-31 拍板结案（`O-60`，采纳②改契约）**：口径固定为
+> **停用 = 不再允许新开通，存量项目可见性/可写性<u>不因企业停用而翻转</u>。**
 
-> | `Nexora_Project` (M06) | 员工离职、**企业停用** | **回收项目成员身份** |
+理由：冻结存量会让「查历史」变成「查不到」，而企业停用的业务含义是
+「不再新增」，不是「抹掉过去」。详见 `docs/OPEN-DECISIONS.md` O-60。
 
-⚠️ 但全仓 `@ApplicationModuleListener` 扫描显示：`OrganizationDisabledEvent`
-**被发布、却没有任何订阅方** —— M06 的 `OrganizationEventListener` 只处理
-员工离职/禁用与部门移动/归属变更。
+## ⚠️⚠️ 所以 E2 现在断言的是「**仍然**可用」
 
-**这个缺口的具体后果**（本脚本要验的就是它）：
-> 企业被停用后，它下面的项目**还能不能正常访问**？
-> 契约说应当「标记不可用」，若没做，则**停用企业变成一个纯标记**、
-> 项目照常可用 —— 这正是「看起来生效、实际没生效」的形态。
+翻转前的 E2 把「停用后项目仍可读写」记为 **GAP**（已登记缺口，不计失败）。
+结案后这是**期望行为** ⇒ 改为**硬断言**。**谁把「停用」实现成冻结，这条会红** ——
+那意味着推翻了 O-60 的决策，必须重新拍板，而不是悄悄改行为。
 
-## ⚠️ 已登记缺口（`O-60`）
-
-E2 有一条**当前必然报 GAP** 的断言：停用企业后其下项目仍可读写
-（`OrganizationDisabledEvent` 零订阅方）。这条已登记为 **O-60 待项目方拍板**
-（接线 or 改契约）—— 所以本脚本把它归为 **GAP** 而不是 FAIL，
-以免「一条已登记的缺口」让其余 11 条健康断言失去门禁作用。
-⚠️ 缺口一旦落地（接线或改契约），该断言会自动转为 **OK** 并提示可销掉 O-60。
+⚠️ 同时删掉了 `known_gap()` 这个「登记缺口不算失败」的通道 ——
+它唯一的使用者就是 E2。留着它会让人以为这里还有一条豁免中的缺口。
 
 ## 它验证的段
 
 | 段 | 断言 |
 |---|---|
-| E1 | 建企业 → 建员工/项目（项目归属该企业） |
-| E2 | ⚠️⚠️ **停用企业** → 其下项目**应当不可用**（读/写被拒或标不可用） |
-| E3 | ⚠️ 停用企业后排期检查：重新启用企业 → 项目**恢复可用** |
-| E4 | ⚠️ 停用**部门**（不是企业）→ 部门下员工/项目不受影响（对照） |
+| E1 | 停用前的基线：项目可读、且**同一条写请求是成功的**（否则后面的结果无法归因） |
+| E2 | ⚠️⚠️ **停用企业后，存量项目<u>仍然</u>可读、可写**（O-60 结案口径，有意行为） |
+| E3 | 重新启用企业 → 项目仍可用（成对：可用性从不因企业状态翻转） |
+| E4 | ⚠️ 停用**部门**（不是企业）→ 项目不受影响（对照：影响面应限于该部门） |
 
 ## 前置
 
@@ -69,7 +66,7 @@ TODAY = time.strftime("%Y-%m-%d")
 NEXT_MONTH = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 30 * 86400))
 
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-passed, failed, gaps, ctx, SECTIONS = [], [], [], {}, []
+passed, failed, ctx, SECTIONS = [], [], {}, []
 token = None
 
 
@@ -118,26 +115,6 @@ def check(name, cond, detail=""):
 
 def info(msg):
     print(f"  info {msg}")
-
-
-def known_gap(name, gap_present, detail, ref):
-    """**已登记的缺口**：传「缺口是否仍然存在」；存在则记 GAP（不计入失败）。
-
-    ⚠️ 为什么单独一类：这条缺口已登记为 **O-60 待项目方拍板**
-    （接线 or 改契约）。若让它常驻「失败」，这个脚本就再也无法作为门禁 ——
-    而其它断言是健康的、需要继续被守卫。
-    ⚠️ 但它**不能被静默吞掉**：GAP 会在结尾单独列出并指向 O-60；
-    缺口消除后自动转 OK，并提示可销掉编号。
-
-    ⚠️⚠️ 参数语义容易写反（我第一次就写反了）：传的是
-    「**缺口仍在**」而不是「**断言已满足**」。
-    """
-    if gap_present:
-        gaps.append(f"{name}（{ref}）—— {detail}")
-        print(f"  GAP  {name} —— 已登记 {ref}")
-    else:
-        passed.append(name)
-        print(f"  OK   {name}（缺口已消除，可销掉 {ref}）")
 
 
 def data_of(p):
@@ -196,7 +173,8 @@ def E1_project_ok_before():
     check("停用前读项目 → 200（基线，证明后面变的不是别的原因）",
           status == 200, f"{status} {code_of(body)}")
 
-    # ⚠️ 更强的基线：**停用前这条写请求是成功的** —— 这样「停用后被拒」才是对照
+    # ⚠️ 更强的基线：**停用前这条写请求是成功的** —— 这样「停用后仍然成功」
+    #    才是可归因的（若基线本身就 400，后面的 200 说明不了任何事）
     version = data_of(body).get("version")
     w_status, w_body = call(
         "PATCH", f"/projects/{ctx['projectId']}",
@@ -247,21 +225,29 @@ def E2_disable_org_affects_project():
           org_status == 200 and str(data_of(org_body).get("status")) == "DISABLED",
           f"{org_status} status={data_of(org_body).get('status')}")
 
-    # ⚠️ 传的是「**缺口仍然存在**」：项目**读得到、也写得动**（两者都 2xx）
+    # ⚠️⚠️ O-60 结案后（2026-10-31，采纳②），这条**从「GAP」翻成「硬断言」**：
+    #    口径是「停用只挡新开通、不冻结存量数据」⇒ 项目**仍然可读写**才是对的。
+    #    谁把它实现成冻结，这条就会红 —— 那等于推翻 O-60 的决策，必须重新拍板。
+    #
+    #    ⚠️ 判据是「读和写**都** 2xx」而不是只看读：只读能用、写被拒也算冻结了一半，
+    #       而「能不能写」才是「项目是否真的可用」的分水岭。
     project_still_usable = read_status < 400 and write_status < 400
-    known_gap(
-        "⚠️⚠️ **停用企业后，其下项目应当不可读或不可写**"
-        "（契约：M06 订阅 `OrganizationDisabledEvent` 标记项目不可用）",
+    check(
+        "⚠️⚠️ 停用企业后，存量项目**仍然**可读可写（O-60 结案口径：停用只挡新开通）",
         project_still_usable,
-        f"读={read_status} 写={write_status} —— 两者都 2xx，说明「停用企业」"
-        f"对项目完全没有影响",
-        "O-60",
+        f"读={read_status} 写={write_status} —— 只要有一个被拒，就说明有人把「停用」"
+        f"实现成了「冻结存量」，与 O-60 的拍板相反",
     )
 
 
 @section
 def E3_reenable_restores():
-    """重新启用企业 → 项目恢复可用（对照 E2，证明影响来自企业状态）。"""
+    """成对：重新启用企业 → 项目**仍然**可用（可用性从不因企业状态翻转）。
+
+    ⚠️ 旧口径下这条是「恢复可用」的对照；O-60 结案后**没有「恢复」这回事**
+    （因为从来没被冻结过）。保留它是**成对不变式**：E2 说「停用不影响」，
+    这里说「启用也不影响」—— 两条一起才能钉住「企业状态与项目可用性无关」。
+    """
     print("=== E3 重新启用 → 项目恢复 ===")
     org_id = ctx.get("orgId")
     if not org_id:
@@ -304,7 +290,7 @@ def main():
     args = sys.argv[1:]
     if "--list" in args:
         for f in SECTIONS:
-            print(f"{f.__name__:36} {f.__doc__ or ''}")
+            print(f"{f.__name__:36} {f.__doc__.splitlines()[0] if f.__doc__ else ''}")
         return
     if "--only" in args:
         raw = args[args.index("--only") + 1]
@@ -321,11 +307,9 @@ def main():
             failed.append(f"{f.__name__} 异常：{e!r}")
             print(f"  ERROR {f.__name__}：{e!r}")
     print("\n" + "=" * 66)
-    print(f"通过 {len(passed)} 项 / 失败 {len(failed)} 项 / 已登记缺口 {len(gaps)} 项")
+    print(f"通过 {len(passed)} 项 / 失败 {len(failed)} 项")
     for item in failed:
         print(f"  ✗ {item}")
-    for item in gaps:
-        print(f"  ○ {item}")
     print("=" * 66)
     return 1 if failed else 0
 

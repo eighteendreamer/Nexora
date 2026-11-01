@@ -751,7 +751,7 @@ def main():
     args = sys.argv[1:]
     if "--list" in args:
         for func in SECTIONS:
-            print(f"{func.__name__:20} {func.__doc__ or ''}")
+            print(f"{func.__name__:20} {func.__doc__.splitlines()[0] if func.__doc__ else ''}")
         return
     if "--only" in args:
         raw = args[args.index("--only") + 1]
