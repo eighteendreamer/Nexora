@@ -8145,6 +8145,16 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
 - `modules/Nexora_IAM clean install`：**96 项 / 0 失败**（原 83，−5 旧判据 +9 扩写 +6 +3）。
 - `Nexora_App -Dtest=IamPermissionCatalogTest`（集成）：**34 项全绿** ——
   「平台管理员持有全部已注册权限点」没被过滤误伤。
+- `Nexora_App -Dtest="com.nexora.iam.*Test"`（整个 IAM 集成包）：**115 项全绿**。
+- ⚠️ **修复顺带打红了一条既有集成用例，且它的夹具把缺陷当成了前提**：
+  `BuiltInRoleSyncIntegrationTest#造出老租户副本并裁到两个点` 原先自己
+  `roleRepository.save(...)` 插一行 `TENANT_OWNER` 副本，注释写着
+  「新建租户没有租户级角色副本 —— `ensureForTenant` 用 `findByCode` 判『已存在』，于是跳过」。
+  **那段注释描述的就是 O-68 本身。** 修好后副本真的被建出来 ⇒ 再插入撞
+  `uk_iam_role_code (tenant_id, code)`。
+  → 夹具改为「取已有副本 → 裁权限」，并把「副本必须存在」变成一条回归锚点
+  （`ensure` 若退回 `findByCode`，这里立刻报「租户没有自己的 TENANT_OWNER 副本」）。
+  ⚠️ 教训：**当一条测试的夹具需要「先造出缺陷造成的状态」时，它就同时在为那个缺陷背书。**
 - 成对变异 **5 次**（每次 `clean` 后跑，避免增量编译留下上一次的字节码）：
 
 | 变异 | 结果 |

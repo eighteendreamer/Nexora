@@ -11,8 +11,6 @@ import com.nexora.iam.application.BuiltInRoleSyncService;
 import com.nexora.iam.application.command.SyncBuiltInRolesCommand;
 import com.nexora.iam.domain.model.PermissionCode;
 import com.nexora.iam.domain.model.Role;
-import com.nexora.iam.domain.model.RoleName;
-import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.model.RoleCode;
 import com.nexora.iam.domain.repository.RolePermissionRepository;
 import com.nexora.iam.domain.repository.RoleRepository;
@@ -146,26 +144,30 @@ class BuiltInRoleSyncIntegrationTest extends AuthenticatedApiIntegrationTest {
     }
 
     /**
-     * 造出「本租户的 TENANT_OWNER 副本」，并把权限裁到只剩 2 个 —— 模拟**老租户**。
+     * 把「本租户的 TENANT_OWNER 副本」的权限裁到只剩 2 个 —— 模拟**老租户**。
      *
-     * <h2>⚠️ 为什么必须显式造副本</h2>
-     * <p>实测（2026-10-20）：<b>新建租户没有租户级角色副本</b> ——
-     * {@code ensureForTenant} 用 {@code findByCode}（含平台模板 0）判「已存在」，
-     * 而模板永远可见 → 于是它<b>跳过</b>，副本根本没建。
-     * → 新租户直接吃「模板 + 启动刷新」（新模块权限自动到达）；
-     * 而<b>有副本的老租户</b>（{@code nexora_test} 里 tenant 7/8/41… 就是）会**冻在旧权限集**上 ——
-     * 那才是 O-55 真正命中的对象。
+     * <h2>⚠️ 副本是 provision 建的，本方法<b>不</b>插入</h2>
+     * <p>本方法原先是自己 {@code roleRepository.save(...)} 插一行副本，并在注释里写着
+     * 「新建租户没有租户级角色副本 —— {@code ensureForTenant} 用 {@code findByCode}
+     * （含平台模板 0）判『已存在』，于是跳过」。⚠️ <b>那段注释描述的就是缺陷本身</b>
+     * （{@code OPEN-DECISIONS.md} O-68），已于 2026-11-01 修掉：{@code ensure} 改用
+     * {@code findOwnedByCode}，新租户<b>真的</b>会有自己的副本。
+     *
+     * <p>因此这里改成「取已有的副本 → 裁权限」：再插入会撞 {@code uk_iam_role_code}
+     * （{@code (tenant_id, code)} 唯一）。而且这顺带成了一条<b>回归锚点</b>：
+     * 若 {@code ensure} 又退回 {@code findByCode}，这里会立刻报
+     * 「租户没有自己的 TENANT_OWNER 副本」。
+     *
+     * <p>O-55 真正命中的对象是「<b>副本在，但权限集冻在旧版本</b>」——
+     * 裁到 2 个点正是这个形态。
      *
      * @return 角色标识
      */
     private long 造出老租户副本并裁到两个点() {
-        Role copy = roleRepository.save(Role.createBuiltInForTenant(
-                TENANT,
-                RoleCode.of("TENANT_OWNER"),
-                RoleName.of("租户所有者"),
-                RoleScope.TENANT,
-                "集成测试：模拟老租户的副本",
-                "integration-test"));
+        Role copy = roleRepository.findOwnedByCode(TENANT, RoleCode.of("TENANT_OWNER"))
+                .orElseThrow(() -> new AssertionError(
+                        "租户 " + TENANT + " 没有自己的 TENANT_OWNER 副本"
+                                + " —— 建会话时的 provision 没生效（O-68 回归）"));
         rolePermissionRepository.replace(
                 TENANT,
                 copy.getId(),
