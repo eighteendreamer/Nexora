@@ -168,12 +168,12 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 跑法：`docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/<file>.sql`
 （每个探针开头 `DROP SCHEMA IF EXISTS`，可反复跑）。
 
-### HTTP 脚本：8 个全绿，其余失败**全部可归因于环境**（没有一条指向产品缺陷）
+### HTTP 脚本：10 个全绿，其余失败**全部可归因于环境**（没有一条指向产品缺陷）
 
 | 脚本 | 结果 | 说明 |
 |---|---|---|
 | `organization_deep_smoke.py` | **18 / 0** | 全绿 |
-| `organization_event_smoke.py` | **12 / 0** | 全绿（**口径已于 2026-11-01 翻转**：O-60 结案为「停用只挡新开通、不冻结存量」⇒ E2 从「应当不可用」的 GAP 改为「仍然可用」的硬断言，`known_gap()` 通道已删） |
+| `organization_event_smoke.py` | **13 / 0** | 全绿（**口径已于 2026-11-01 翻转**：O-60 结案为「停用只挡新开通、不冻结存量」⇒ E2 从「应当不可用」的 GAP 改为「仍然可用」的硬断言，`known_gap()` 通道已删。**13 = 原 12 + 原 GAP 那一条**） |
 | `pagination_and_size_smoke.py` | **29 / 0** | 全绿 |
 | `notification_smoke.py` | **31 / 0** | 全绿 |
 | `m16_smoke.py` | **47 / 47** | 全绿 |
@@ -182,10 +182,10 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 | `monitor_alert_smoke.py` | **22 / 0** | 全绿，112 秒（等两轮调度） |
 | `iam_role_deep_smoke.py` | **28 / 0** | 全绿 |
 | `o68_owner_scope_regression.py` | **17 / 0** | 全绿（2026-11-01 数据补齐后复跑）。**反向验证过**：给模板塞一个 `tenant:platform:manage` → 红 2，权限数 177→178 |
+| `cross_tenant_smoke.py` | **48 / 1** | **O-68 那 2 条真缺陷已消失**（2026-11-01 复跑，原 44/4）。剩下 1 条是 `503 STORAGE_UNAVAILABLE` —— 本轮启动没配 `NEXORA_STORAGE_*`，**环境原因**。⚠️ 其中「B 建 AI provider」已按 O-58 结案翻成 **403** 断言 + 一条「仍可读」的成对断言 |
 | `audit_deep_smoke.py` | 12 / 2 | `409 AUDIT_ARCHIVE_NOT_ELIGIBLE` —— e2e 库里没有「足够老」的审计记录可归档 |
 | `task_deep_smoke.py` | 33 / 1 | `503 STORAGE_UNAVAILABLE` —— 本轮启动没配 `NEXORA_STORAGE_*` |
-| `cross_tenant_smoke.py` | 44 / 4 | 2 条 `ai:platform:manage` 403 + 1 条 `STORAGE_UNAVAILABLE`；**另 2 条是 O-68（真缺陷）** |
-| `concurrency_smoke.py` | 27 / 3 | 1 条 `ai:platform:manage` 403、1 条「主密钥轮换导致旧 provider 密钥解不开」、1 条自审被禁（脚本用同一账号并发审批） |
+| `concurrency_smoke.py` | 27 / 3 | 1 条「主密钥轮换导致旧 provider 密钥解不开」、1 条自审被禁（脚本用同一账号并发审批）；⚠️ 原第 3 条 `ai:platform:manage` 403 **已过期**（O-58 结案后那正是期望行为），**尚未改** |
 | `full_chain_smoke.py` | 122 / 13 | 同上三类原因叠加 |
 | `m21_smoke.py` | 中止 | `409 BILLING_SUBSCRIPTION_EXISTS` —— 租户 1 已有活跃订阅（脚本假设干净租户） |
 | `m22_smoke.py` | 中止 | 断言 `ai:manage` —— **过期常量**，代码与库里是 `ai:platform:manage`（且按设计只给平台管理员） |
@@ -195,18 +195,33 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 1. **`token.txt` 会被踢**：Sa-Token 是单端登录，`m21` / `m22` 脚本内部会自己登录，
    于是 `token.txt` 里的旧 token 立刻失效，之后 `m15` / `m16` / `m18` 全部 401。
    → **跑完 `m21` / `m22` 后要重新生成 `token.txt`**，或把它们放到最后跑。
-2. **`ai:platform:manage` 不是租户权限**：`cross_tenant` / `concurrency` / `m22` 用
-   `TENANT_OWNER` 建 provider，按设计该点是**平台级**（只有 `PLATFORM_ADMIN` 持有）。
-   → 这三处断言已过期，应在平台管理员身份下测。
+2. **`ai:platform:manage` 不是租户权限**（⚠️ **本坑已于 2026-11-01 处置，描述更新**）：
+   `cross_tenant` / `concurrency` / `m22` 用 `TENANT_OWNER` 建 provider，而该点按设计是
+   **平台级**（只有 `PLATFORM_ADMIN` 持有）。
+   → **`cross_tenant` 已改**：断言翻成「租户所有者建 provider → **403**」+ 一条「仍可读 → 200」的成对断言
+   （O-58 结案口径，2026-11-01 实跑 **48/1** 确认）。
+   → **`concurrency` / `m22` 尚未改**，具体过期点（下次一次改完，别只改一半）：
+   - `m22_smoke.py:194` 断言 `TENANT_OWNER` 持有 `["ai:invoke","ai:manage","ai:sql:execute","ai:view"]`
+     —— `ai:manage` 已改名 `ai:platform:manage` 且**不再给租户**，应为 **3 个**；
+     且它用 `notify`（`TENANT_OWNER`）建 provider，**整体需要切到 `PLATFORM_ADMIN` 身份**；
+   - `concurrency_smoke.py:497` 同样用租户身份 `POST /ai/providers`，会得到 403。
+   ⚠️ **只改常量不改身份**会让脚本在下一处继续 403 —— 这两处必须一起改。
 3. **主密钥要固定**：`NEXORA_SECRET_MASTER_KEY` 一换，库里已有的 provider 密钥就解不开
    （`502 AI_PROVIDER_UNAVAILABLE`）。本地跑测请用 `.workbuddy-ai/e2e-credentials.md` 里那把。
+   ⚠️ **它必须是合法 Base64**（`AesGcmSecretCipher` 直接 `Base64.decode`）——
+   随手写一句 `local-dev-master-key-...` 会在**启动期**就抛
+   「主密钥不是合法的 Base64」并退出（2026-11-01 实测踩到）。
+   ⚠️ 另：Git Bash 会把以 `/` 开头的 env 值当**路径**转换，需 `MSYS_NO_PATHCONV=1` 或加引号。
 
-### ⚠️ 这一轮实跑挖出的真缺陷：O-68
+### ⚠️ 这一轮实跑挖出的真缺陷：O-68（✅ **已修复，实跑确认**）
 
 `cross_tenant_smoke.py` 报「A 读 B 的功能开关 → 200」，追下去是：
 **新租户从来没有自己的内置角色副本**，用户被绑到平台模板（`tenant_id = 0`）的 `TENANT_OWNER`，
 于是每个租户所有者都持有 `tenant:platform:manage`，可跨租户读 / 写 / 停用。
 完整证据链与修法见 `docs/OPEN-DECISIONS.md` **O-68**。
+
+**修复后的实测（2026-11-01）**：`cross_tenant_smoke.py` 从 **44/4 → 48/1**，
+O-68 的那 2 条跨租户断言已转绿；唯一剩下的 1 条是对象存储未配置（环境）。
 
 ## 八、遗留缺口（已登记，未解决）
 

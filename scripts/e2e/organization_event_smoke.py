@@ -188,7 +188,7 @@ def E1_project_ok_before():
 
 @section
 def E2_disable_org_affects_project():
-    """⚠️⚠️ 停用企业 → 其下项目应当不可用（契约：M06 订阅 OrganizationDisabledEvent）。"""
+    """⚠️⚠️ 停用企业 → 存量项目**仍然**可读可写（O-60 结案口径，有意行为）。"""
     print("=== E2 停用企业 → 项目应当不可用 ===")
     org_id = ctx.get("orgId")
     if not org_id:

@@ -559,7 +559,12 @@ def T4b_matrix():
             {"connectionId": connection_id, "sql": "select 1"},
         )
 
-    # ⑥ M22 AI provider
+    # ⑥ M22 AI provider —— **O-58 结案后（2026-10-31，采纳①）写端点是平台级**
+    #
+    #    ⚠️⚠️ 本段此前断言「B 建 provider → 201」，并注释「这是设计取舍，已登记 O-58」。
+    #    O-58 结案后那条断言**反过来**了：`ai:manage` 改名 `ai:platform:manage`，
+    #    只注册进 `PLATFORM_ADMIN` ⇒ **租户所有者写 provider 必须 403**。
+    #    留着旧断言会让脚本持续报一条「假失败」，而它的红因恰好是**修复生效**。
     status, body = call(
         token_b, "POST", "/ai/providers",
         {
@@ -568,24 +573,23 @@ def T4b_matrix():
             "supportsJsonSchema": True, "timeoutSeconds": 20, "confirmed": True,
         },
     )
-    provider_id = data_of(body).get("id")
-    if check("B 建 AI provider → 201", status == 201 and provider_id is not None,
-             f"{status} {body}"):
-        # ⚠️⚠️ 这里**不是** 404，而是**故意**共享：`platform.ai_provider` 是
-        #    平台级资产（`03-database-design` §1：`tenant_id = 0`，库里有 CHECK 钉住），
-        #    设计原话是「租户看到的是『平台配了哪些模型』」。
-        #    所以断言反过来写：**两边看到同一份** —— 把设计口径钉在脚本里。
-        status, body = call(token_a, "GET", "/ai/providers", expect=200)
-        listed = data_of(body)
-        listed = listed if isinstance(listed, list) else listed.get("records") or []
-        check(
-            "⚠️ AI provider 是**平台级**资产：A 也能看到 B 刚建的那条（设计如此）",
-            any(str(item.get("id")) == str(provider_id) for item in listed),
-            f"ids={[item.get('id') for item in listed][:8]}",
-        )
-        # ⚠️ 但这意味着：任何持有 `ai:manage` 的**租户所有者**都能改**平台**的模型端点
-        #    （设计文档自己也写了「换 base_url = 把所有租户的数据导到另一个地址」）。
-        #    这不是实现 bug，是权限点归属的设计取舍 → 已登记 O-58，本轮不改。
+    check(
+        "⚠️ B（租户所有者）建 AI provider → **403**"
+        "（O-58：provider 是平台级资产，租户角色没有 `ai:platform:manage`）",
+        status == 403,
+        f"{status} {code_of(body)} —— 若 200/201，说明平台级权限点又漏回租户角色了"
+        f"（`IamPermissionCatalog.TENANT_COMMON_CROSS` 里是不是又出现了 `ai:` 前缀？）",
+    )
+
+    # ⚠️ **成对**：只摘掉平台级那一个点，**不是**把整个 `ai:` 摘掉 ——
+    #    租户所有者仍应能**读** provider 列表（`ai:view` 保留），
+    #    否则租户的 AI 页会全 403 且不报错（与 O-55 同型）。
+    status, body = call(token_a, "GET", "/ai/providers")
+    check(
+        "⚠️ 成对：A（租户所有者）仍**可读** provider 列表 → 200（`ai:view` 保留）",
+        status == 200,
+        f"{status} {code_of(body)} —— 403 说明收紧过头，租户 AI 页会全打不开",
+    )
 
     # ⑦ M13 日志源
     status, body = call(
