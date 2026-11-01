@@ -8096,6 +8096,141 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百六十六、O-68 数据补齐：37 + 4 个存量租户补上自己的角色副本（2026-11-01）
+
+#### 背景
+
+一百六十四 / 一百六十五两轮只修了**代码**，存量数据没动 —— 也就是说
+「新租户有副本」而「老租户仍然绑模板」。本轮补齐数据。用户已授权，
+且上一轮明确要求「动库前先给备份方案」。
+
+#### ⚠️⚠️ 动手前先发现了一个**更严重**的问题（已单独提交 `f151324`）
+
+一百六十四轮修好 `findByCode → findOwnedByCode` 之后，`ensure` 不再整批跳过，
+于是它会把**全部 7 个**内置角色都建出副本 —— **包括 `PLATFORM_ADMIN`**
+（`scope = PLATFORM`）。
+
+而 `PLATFORM_ADMIN` 的 `crossModulePrefixes` 覆盖 `tenant:` / `iam:` / `audit:`，
+且 `resolvePermissions` 对平台作用域角色**不做**平台级过滤（它本来就该持有全部点）
+⇒ 它的租户副本带 **188 个权限点、其中 4 个是平台级**。而 `TENANT_OWNER` 持有
+`iam:role:assign` —— 租户所有者只要在角色管理页看到「平台管理员」并绑给自己，
+就**重新拿到跨租户能力**。
+
+> 修一个缺陷时，必须先问「它顺带打开了什么」。这条路径在修复前不存在
+> （修复前一个副本都不建），所以任何「修复前就有的测试」都不可能覆盖它。
+
+修法：`ensure` 在 `tenantId != PLATFORM_TENANT_ID` 时跳过 `scope == PLATFORM`。
+⚠️ `tenantId` 这个判断**不能省**（平台租户 0 自己仍要建模板）——
+变异 M2 把它去掉，`setUp` 的前置断言立刻红（模板 7 → 6）。
+
+#### 库的现状（补齐前，两个库都中招）
+
+| 库 | 租户 | 有角色副本的租户 | 绑在模板上的用户 |
+|---|---|---|---|
+| `nexora_e2e` | 37 | 1（且那 23 个角色**全是 e2e 测试造的**，无一个是内置角色） | 18 |
+| `nexora` | 4 | **0** | 3 |
+
+⚠️ `nexora_e2e` 那「1 个有角色的租户」是个陷阱：`E2E_PARENT_*` / `E2E_ROLE_*` / `E2E_TMP_*`
+共 23 行，全是历次 e2e 脚本留下的测试角色。**「库里有一个租户有角色」不等于
+「内置角色被 provision 过」** —— 判据要看 `code`，不能只看 `tenant_id > 0` 的行数。
+
+#### 备份（先做，且验证可读）
+
+```bash
+MSYS_NO_PATHCONV=1 docker exec -e PGPASSWORD=postgres bigdata-major \
+  pg_dump -U postgres -Fc -d nexora_e2e -f /tmp/o68_nexora_e2e.dump
+MSYS_NO_PATHCONV=1 docker cp bigdata-major:/tmp/o68_nexora_e2e.dump \
+  .workbuddy-ai/e2e-state/backup/o68_pre_nexora_e2e_20261101.dump
+```
+
+⚠️ **`MSYS_NO_PATHCONV=1` 不能省**：Git Bash 会把 `-f /tmp/x` 的 `/tmp` 转成
+`C:/Users/.../AppData/Local/Temp/`，而那是**宿主机**路径 —— `pg_dump` 在容器里
+找不到它，报 `could not open output file`。症状很像「容器没有 /tmp 权限」。
+
+两份 dump（`nexora_e2e` 1.4 MB / `nexora` 504 KB）都用
+`pg_restore --list | grep -c "TABLE DATA"` 验过（167 / 101 张表有数据），不是空壳。
+
+#### 补齐脚本（单事务，任何一步失败全回滚）
+
+三步，全部幂等（`NOT EXISTS` 守卫）：
+
+1. **建副本**：`core.tenant × 模板角色（scope <> 'PLATFORM'）`，跳过已存在的
+2. **复制权限点**：模板权限集 **减去** `split_part(code, ':', 2) = 'platform'` 的点
+3. **改绑用户**：`iam_user_role.role_id` 从模板换成本租户同名副本
+   —— ⚠️ `iam_user_role.tenant_id` **本来就是用户所属租户**，改绑不动它，
+   所以「该绑到哪个租户」不需要推断
+
+结果：
+
+| 库 | 新建角色 | 新复制权限点 | 改绑 |
+|---|---|---|---|
+| `nexora_e2e` | 222（37 × 6） | 15170（37 × 410） | 17 |
+| `nexora` | 24（4 × 6） | 1344（4 × 336） | 2 |
+
+⚠️ 两个库「每租户权限点数」不同（410 vs 336）是**正常的**：复制的是**本库**模板的
+权限集，而 `nexora` 库没跑过全部模块的权限点注册。
+
+⚠️ `nexora_test`（233 个租户）**刻意不补** —— 集成测试库每次跑测试自己造数据，
+补了也会被覆盖；而且它的夹具本来就该自己 provision。
+
+#### 复核（六项，全部为 0 才算过）
+
+| # | 判据 | `nexora_e2e` | `nexora` |
+|---|---|---|---|
+| 1 | 缺角色的租户个数（应恰好 6 个） | 0 | 0 |
+| 2 | 副本里的平台级点 | 0 | 0 |
+| 3 | 绑在模板上的租户用户 | 0 | 0 |
+| 4 | `PLATFORM_ADMIN` 的租户副本 | 0 | 0 |
+| 5 | 副本权限点总数 | 15170 | 1344 |
+| 6 | **副本相对「模板减平台级点」缺失的权限点** | **0** | **0** |
+
+第 6 项是「不丢权限」的判据 —— 只数总数发现不了「少了一个多了一个」，
+必须逐点做差集（与 `MEMORY.md` 的「计数断言只能发现数量变了」同型）。
+
+#### 端到端验证：`scripts/e2e/o68_owner_scope_regression.py`（17 项，全绿）
+
+起后端（8086 + `nexora_e2e`）后登录 `notify`（租户 1 的 TENANT_OWNER）：
+
+- 权限点 **181 → 177**，且**不含任何** `模块:platform:动作`
+- 成对：仍然持有 `tenant:view` / `iam:role:assign` / `project:view`
+- `GET /tenants/2/features` → **404**（改前 200）
+- `GET /tenants/999999/features` → **404**（改前 200）
+- `POST /tenants` → **403**（改前 201 且真的建出租户）
+- `POST /tenants/2/disable` → **403**（改前 200 且真的停用）
+  —— ⚠️ 403 比 404 **更好**：改名后连权限都没有了，拦截发生在作用域守卫之前
+- `GET /tenants` → `records=1 total=1 ids=['1']`（改前列出全部 37 个）
+
+**反向验证**（证明脚本不是空转）：给模板 `TENANT_OWNER` 临时插一行
+`tenant:platform:manage` → 脚本红 2 条、权限数 177 → **178**、精确报出
+`['tenant:platform:manage']`；删掉探针后恢复全绿（探针行已核 `count = 0`）。
+
+#### 两个踩到的坑
+
+1. **`nexora-token` 不是 `Authorization: Bearer`**：项目用 Sa-Token，tokenName 是
+   `nexora-token`（登录响应的 `tokenName` 字段）。第一版用 Bearer，**每个请求都 401**
+   —— 而「403 才算拦住」这类断言会因此**假绿**（401 也不是 200，但不是同一个原因）。
+2. **`GET /tenants` 的字段是 `records` 不是 `items`**：第一版按 `items` 取到空列表，
+   于是「不含租户 2」**对空集合恒真** → 假绿通过。改成钉住
+   `ids == ['1'] and total == 1` 才是真判据（`MEMORY.md`：空集是任何集合的子集）。
+
+#### 一个意外的好消息：模板自己也被洗干净了
+
+补齐时复制的是「模板权限集减平台级点」（410/租户）。但**启动后**再查，
+模板 `TENANT_OWNER` 已经是 **177 个点、0 个平台级** —— 与副本完全一致。
+
+原因是 `refreshPlatformTemplatePermissions()` 在启动时用 `resolvePermissions` 重算模板，
+而 `TENANT_OWNER` 是 **TENANT 作用域** ⇒ 一百六十四轮那条
+「租户作用域角色的前缀放大不得带出 `*:platform:*`」对**模板**同样生效。
+
+⇒ 原计划的「Step 4：手工删模板里的平台级点」**不需要做**，代码已经做了。
+⚠️ 但这也意味着：**模板的权限集在每次启动时会被重算** —— 谁若手工给模板加一个
+平台级点，下次重启就没了（这是好事，但它是个「静默修复」，值得知道）。
+
+#### 未做
+
+- `nexora_test`（233 个租户）未补，理由见上。
+- 前端未做「租户角色看不到建/停用按钮」的真实渲染验证（只过 `typecheck`）。
+
 ### 一百六十五、O-68 家族收尾：`tenant:` 下三个跨租户动作改名到平台级（2026-11-01）
 
 #### 背景

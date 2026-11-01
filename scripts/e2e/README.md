@@ -71,6 +71,7 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 | `full_chain_smoke.py` | 一条业务链走完 **24 个模块**的接缝（24 段 / 154 项断言，约 10–20 秒） |
 | `concurrency_smoke.py` | **同时**发两个相同意图的请求，验证「只有一个能成功」这类防线（7 段 / 32 项） |
 | `cross_tenant_smoke.py` | 别的租户的 id 必须一律 **404**，而不是 200 / 403 / 500（11 段 / 50 项） |
+| `o68_owner_scope_regression.py` | O-68 回归：租户所有者的权限集里**不含任何** `模块:platform:动作`，且碰不到别的租户（6 段 / 17 项）。⚠️ 与 `cross_tenant_smoke` 的分工：后者验**运行期** 404，本脚本验**编码归属** —— O-68 的守卫逻辑本身没错，错的是「它判成了平台级」 |
 | `pagination_and_size_smoke.py` | 大数据量与分页边界（8 段 / 29 项） |
 
 ### 单模块深链路
@@ -177,6 +178,7 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 | `m15_smoke.py` | **36 / 36** | 全绿（需先刷新 `token.txt`，见下「坑 1」） |
 | `monitor_alert_smoke.py` | **22 / 0** | 全绿，112 秒（等两轮调度） |
 | `iam_role_deep_smoke.py` | **28 / 0** | 全绿 |
+| `o68_owner_scope_regression.py` | **17 / 0** | 全绿（2026-11-01 数据补齐后复跑）。**反向验证过**：给模板塞一个 `tenant:platform:manage` → 红 2，权限数 177→178 |
 | `audit_deep_smoke.py` | 12 / 2 | `409 AUDIT_ARCHIVE_NOT_ELIGIBLE` —— e2e 库里没有「足够老」的审计记录可归档 |
 | `task_deep_smoke.py` | 33 / 1 | `503 STORAGE_UNAVAILABLE` —— 本轮启动没配 `NEXORA_STORAGE_*` |
 | `cross_tenant_smoke.py` | 44 / 4 | 2 条 `ai:platform:manage` 403 + 1 条 `STORAGE_UNAVAILABLE`；**另 2 条是 O-68（真缺陷）** |
