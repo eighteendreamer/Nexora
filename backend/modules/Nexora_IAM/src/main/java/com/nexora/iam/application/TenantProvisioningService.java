@@ -88,11 +88,22 @@ public class TenantProvisioningService {
                     tenantId, userId);
             return Optional.empty();
         }
-        Role ownerRole = roleRepository.findByCode(tenantId, RoleCode.of(TENANT_OWNER_CODE))
+        // ⚠️⚠️ 必须取「**本租户自己的**副本」，不能用 findByCode（O-68）。
+        //
+        //    findByCode 会回落到平台模板（tenant_id = 0），于是：
+        //    ① 新租户若没复制角色（旧 BuiltInRoleProvisioner 的缺陷），这里会拿到模板行；
+        //    ② 分配写的是「用户 → 角色 id」，而这个 id 属于 tenant_id = 0 ——
+        //       用户实际持有的是**平台管理员的角色**，其中包含 tenant:platform:manage。
+        //    2026-11-01 实测：租户 2 的所有者 GET /tenants/2/features 与
+        //    PUT /tenants/2/settings/... 均 200，且真的写进了 core.tenant_setting。
+        //
+        //    取不到自己的副本时**不建**（本类不负责建角色，那是 BuiltInRoleProvisioner 的事），
+        //    只记 WARN —— 「可见的缺失」好过「静默绑到模板上」。
+        Role ownerRole = roleRepository.findOwnedByCode(tenantId, RoleCode.of(TENANT_OWNER_CODE))
                 .orElse(null);
         if (ownerRole == null) {
-            log.warn("内置角色 {} 未初始化，无法为租户 {} 建立所有者分配",
-                    TENANT_OWNER_CODE, tenantId);
+            log.warn("租户 {} 没有自己的内置角色 {}（副本缺失），无法建立所有者分配",
+                    tenantId, TENANT_OWNER_CODE);
             return Optional.empty();
         }
         if (userRoleRepository.existsByUserAndRole(

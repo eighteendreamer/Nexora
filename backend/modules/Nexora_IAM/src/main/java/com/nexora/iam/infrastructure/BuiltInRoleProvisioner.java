@@ -5,6 +5,7 @@ import com.nexora.iam.domain.model.PermissionCode;
 import com.nexora.iam.domain.model.Role;
 import com.nexora.iam.domain.model.RoleCode;
 import com.nexora.iam.domain.model.RoleName;
+import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.repository.PermissionRepository;
 import com.nexora.iam.domain.repository.RolePermissionRepository;
 import com.nexora.iam.domain.repository.RoleRepository;
@@ -26,9 +27,14 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>新租户创建时把模板<strong>复制</strong>一份到该租户名下。</li>
  * </ol>
  *
- * <p><strong>幂等且不覆盖</strong>：角色已存在时只跳过，不改动其权限点——
+ * <p><strong>幂等且不覆盖</strong>：<b>本租户自己的副本</b>已存在时只跳过，不改动其权限点——
  * 内置角色的权限点允许被租户裁剪（决策 D16），若每次启动都按模板覆盖，
  * 租户的裁剪会在下次重启时被静默抹掉。
+ *
+ * <p>⚠️ 「已存在」的判据是 {@code findOwnedByCode}（<b>只查本租户</b>），
+ * 不是 {@code findByCode}（本租户 + 平台模板）。用后者时，<b>平台模板的存在</b>
+ * 会让每个新租户都判定为「已存在」⇒ 永不复制（{@code OPEN-DECISIONS.md} O-68）。
+ * 守卫：{@code BuiltInRoleProvisionerIsolationTest}。
  *
  * <p><strong>唯一的例外是平台模板</strong>（{@code tenant_id = 0}）：它没有「租户裁剪」语义，
  * 若也「已存在则跳过」，新增的权限点将永远进不去 {@code PLATFORM_ADMIN}
@@ -126,7 +132,18 @@ public class BuiltInRoleProvisioner {
         for (IamPermissionCatalog.BuiltInRoleDefinition definition :
                 IamPermissionCatalog.BUILT_IN_ROLES) {
             RoleCode code = RoleCode.of(definition.code());
-            if (roleRepository.findByCode(tenantId, code).isPresent()) {
+            // ⚠️⚠️ 必须是 findOwnedByCode（**只查本租户**），不能是 findByCode（O-68）。
+            //
+            //    findByCode 的语义是「本租户优先，其次平台模板（tenant_id = 0）」——
+            //    对「读」没问题（两者对租户都可见），但用它判「本租户是否已有这个角色」，
+            //    对**任何**新租户都会命中「模板已存在」⇒ 一个角色都不复制 ⇒
+            //    租户永远没有自己的副本，随后建用户时被绑到 tenant_id = 0 的模板角色上
+            //    ⇒ 拿到模板里的 tenant:platform:manage ⇒ 每个租户所有者都能跨租户操作。
+            //    2026-11-01 实测已越权成功（OPEN-DECISIONS.md O-68）。
+            //
+            //    「可见的」与「自己拥有的」是两个不同的问题，仓储接口早已把两者分开
+            //    （RoleRepository#findOwnedByCode 的注释逐字写过这一点）—— 本处是漏用。
+            if (roleRepository.findOwnedByCode(tenantId, code).isPresent()) {
                 continue;
             }
 
@@ -172,6 +189,23 @@ public class BuiltInRoleProvisioner {
      * <p>= 显式列出的 {@code iam:*} + 命中跨模块前缀的权限点；并只保留**已注册**的权限点，
      * 否则外键约束会拒绝写入。
      *
+     * <h2>⚠️⚠️ 前缀放大<b>不得</b>带出平台级权限点（O-68）</h2>
+     * <p>前缀语义是「该模块的全部权限点」，于是<b>平台级点也会被一起吞进来</b>。
+     * 真实事故：{@code TENANT_COMMON_CROSS} 的第一项是 {@code "tenant:"}，它把
+     * {@code tenant:platform:manage}（跨租户读/改/启停/归档任意租户）发给了
+     * {@code TENANT_OWNER} / {@code TENANT_ADMIN} —— 每个租户所有者都成了平台管理员，
+     * 而<b>没有任何测试会红</b>（{@code TenantRolePlatformScopeTest} 当时只认
+     * {@code ai:platform:}，恰好覆盖不到这一个）。
+     *
+     * <p>因此：<b>租户作用域的角色，前缀只能放大出租户级点</b>。
+     * 平台级点要发给谁，必须<b>逐字写进</b> {@code iamPermissions}（或给平台作用域角色用前缀）——
+     * 这样「谁持有平台级点」在目录里一眼可见，而不是藏在某个前缀的副作用里。
+     *
+     * <p>⚠️ 只拦「前缀放大」这一条路径，<b>不拦显式编码</b>：若有人把
+     * {@code ai:platform:manage} 直接写进 {@code TENANT_OWNER} 的 {@code iamPermissions}，
+     * 本方法<b>不</b>悄悄过滤掉它 —— 那会让
+     * {@code TenantRolePlatformScopeTest} 变成假绿。显式写错就该红。
+     *
      * <p>{@code public static} 而非私有实例方法：`IamPermissionCatalogTest` 要用同一套
      * 匹配逻辑校验「每个已注册权限点至少被一个内置角色持有」。测试里另写一份匹配规则
      * 就等于两套实现，而这条测试的意义正是守住「角色默认值与权限点注册同步」，
@@ -184,7 +218,13 @@ public class BuiltInRoleProvisioner {
     public static List<PermissionCode> resolvePermissions(
             IamPermissionCatalog.BuiltInRoleDefinition definition, Set<String> registeredCodes) {
         Set<String> selected = new LinkedHashSet<>(definition.iamPermissions());
+        boolean platformRole = definition.scope() == RoleScope.PLATFORM;
         for (String candidate : registeredCodes) {
+            // ⚠️ 平台级点不走前缀放大（见上方 O-68 说明）。平台作用域角色不受此限：
+            //    PLATFORM_ADMIN 本来就该持有全部点，且它的前缀列表里就有 iam:/tenant:/audit:。
+            if (!platformRole && IamPermissionCatalog.isPlatformScoped(candidate)) {
+                continue;
+            }
             for (String prefix : definition.crossModulePrefixes()) {
                 if (candidate.startsWith(prefix)) {
                     selected.add(candidate);

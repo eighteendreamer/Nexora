@@ -8096,6 +8096,88 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百六十四、O-68 修复（代码 + 守卫）：前缀放大不得带出平台级权限点（2026-11-01）
+
+#### 背景
+
+一百六十三轮挖出 O-68：新租户**从来没有**自己的内置角色副本，用户被绑到
+`tenant_id = 0` 的模板角色上，于是每个租户所有者都持有 `tenant:platform:manage`，
+可跨租户读 / 写 / 停用。本轮按方案①只做**代码 + 守卫**两半，**库数据一律不动**
+（数据补齐单独一步，等确认）。
+
+#### 改了什么（三处，不是两处）
+
+1. `BuiltInRoleProvisioner#ensure`：`findByCode` → **`findOwnedByCode`**。
+   `findByCode` 的语义是「本租户优先，其次平台模板」，用它判「本租户是否已有这个角色」，
+   对**任何**新租户都会命中「模板已存在」⇒ 一个角色都不复制。
+2. `TenantProvisioningService#provisionTenantOwner`：同样改为 `findOwnedByCode`。
+   取不到自己的副本时**不建**（建角色是 provisioner 的事），只记 WARN ——
+   「可见的缺失」好过「静默绑到模板上」。
+3. ⚠️⚠️ **只改前两处不够**：`TENANT_COMMON_CROSS` 的第一项就是 `"tenant:"`，
+   它会把 `tenant:platform:manage` 一并吞给 `TENANT_OWNER` / `TENANT_ADMIN` ——
+   即便租户拿到的是**自己的**副本，仍然越权。因此 `resolvePermissions` 增加一条规则：
+   **租户作用域角色的前缀放大不得带出 `*:platform:*` 点**。
+   ⚠️ 只拦前缀放大，**不拦显式编码**：若有人把平台级点直接写进租户角色的
+   `iamPermissions`，悄悄过滤会让守卫变假绿 —— 显式写错就该红。
+4. 判据单点化：新增 `IamPermissionCatalog.isPlatformScoped(code)`，判「**第二段**是
+   `platform`」（不是「编码里含 platform」，后者会连 `foo:bar:platform:baz` 一起算进来）。
+   实现与守卫**共用**这一个方法 —— 两边各写一份匹配规则，守卫就成了「用错逻辑的测试」。
+
+#### 守卫（新增 2 个类，改 1 个）
+
+- **新增** `BuiltInRoleProvisionerIsolationTest`（**6 项**）：有状态 fake 把
+  「可见的」与「自己拥有的」**分开实现**（`findByCode` 回退模板、`findOwnedByCode` 只查本租户）。
+  断言：新租户建完 7 个角色都能在本租户名下查到、`tenant_id` 必须是本租户、
+  平台模板仍是**另一行**（复制 ≠ 迁移）、重复调用幂等、不覆盖已裁剪副本、租户之间互不干扰。
+- **新增** `TenantProvisioningServiceOwnerBindingTest`（**3 项**）：
+  「无副本时不绑模板角色」+ 成对「有副本时绑的是副本而非模板」+ 幂等。
+  第一项同时断言**不写分配、不发事件、不写审计** —— 漏任何一处都会留下
+  「权限已生效但没有任何记录」的状态。
+- 改 `TenantRolePlatformScopeTest`（5 → **9 项**）：判据从 `ai:platform:` 扩到 `*:platform:*`；
+  「不持有平台级点」改为遍历**全部**租户作用域角色（不再写死 OWNER/ADMIN）；
+  新增判据自检（正反两方向钉在具体编码上）、前缀仍能放大出租户级点、
+  平台角色不受过滤影响、显式声明不被静默过滤。
+- 抽出 `testsupport/FallbackRoleRepository`：桩的语义只有**一处**定义，
+  避免「A 用例的桩写对了、B 用例的桩把两者写成同义」。
+
+#### 验证
+
+- `modules/Nexora_IAM clean install`：**96 项 / 0 失败**（原 83，−5 旧判据 +9 扩写 +6 +3）。
+- `Nexora_App -Dtest=IamPermissionCatalogTest`（集成）：**34 项全绿** ——
+  「平台管理员持有全部已注册权限点」没被过滤误伤。
+- 成对变异 **5 次**（每次 `clean` 后跑，避免增量编译留下上一次的字节码）：
+
+| 变异 | 结果 |
+| --- | --- |
+| M1 `ensure` 改回 `findByCode` | 红 **6**（隔离用例全红），其余两类绿 —— 精准命中、零连带 |
+| M2 `provisionTenantOwner` 改回 | 红 **1**，红因打印 `roleId=1`（模板 id） |
+| M3 撤掉平台级过滤 | 红 **2**（不持有 + 前缀放大） |
+| M4 过滤连平台角色也砍 | 红 **1** **且**跨模块 `IamPermissionCatalogTest` 红 **2** |
+| M5 只改日志文案 | **全绿** |
+
+#### ⚠️ 变异暴露的两个假绿（都已修掉，判据记在这里）
+
+1. **M2 第一版红在「桩没打」的 NPE 上**：`save` 未打桩 → 返回 null → `Optional.of(null)`。
+   用例确实红了，但看报告的人得不到任何关于缺陷的信息（**为错误的理由变红**）。
+   → 改用 `lenient()` 桩（正确实现下用不到，所以不能是严格桩），让断言自己说话。
+2. **M4 第一版 M03 全绿**，只有跨模块那条红。根因：`ALL_IAM` 实际等于**全部**已注册权限点
+   （名字骗人，不止 `iam:*`），于是 PLATFORM_ADMIN 对目录里每个编码都是「显式声明」，
+   用真编码去验「前缀对平台角色仍生效」**根本走不到前缀那条路径**。
+   → 改用**目录里没有的**合成编码（`tenant:platform:synthetic`）后才红得起来。
+   ⚠️ 教训：**验「某条分支是否生效」时，输入必须落在只有那条分支能命中的地方。**
+
+#### 未做（必须记清楚）
+
+- ⚠️⚠️ **本次修复只对「新租户」生效**。库里 36 个存量租户仍然没有角色副本、
+  用户仍然绑在 `tenant_id = 0` 的模板角色上 ⇒ **存量租户的跨租户越权依然存在**。
+  数据补齐是独立一步：备份 `nexora_e2e` / `nexora` → 为 36 个租户建副本 →
+  把用户从模板角色改绑到本租户角色 → 复核 `core.iam_role` 与 `iam_user_role`。
+- `TenantScopeGuard` 的两个条件（会话租户 = 0 或持有 `tenant:platform:manage`）
+  本轮**未改**：修复后租户角色不再持有该点，判据即恢复原意。
+- `tenant:create` / `tenant:disable` / `tenant:archive` 仍在 `TENANT_COMMON_CROSS`
+  的 `"tenant:"` 前缀覆盖下（它们是**跨租户**动作，但不含 `platform` 段，
+  故不在本轮判据内）。**这是另一个待决问题，本轮不动**。
+
 ### 一百六十三、e2e 全量实跑：探针 6/6 全绿，挖出 O-68（跨租户越权）（2026-11-01）
 
 #### 背景

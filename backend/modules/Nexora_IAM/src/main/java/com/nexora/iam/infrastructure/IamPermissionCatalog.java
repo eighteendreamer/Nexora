@@ -51,6 +51,42 @@ public final class IamPermissionCatalog {
             List<String> crossModulePrefixes) {
     }
 
+    /**
+     * 权限编码里「平台级」的那一段。
+     *
+     * <p>命名契约是 {@code 模块:platform:动作}（{@code audit:platform:view} 起，
+     * {@code iam:platform:manage} / {@code tenant:platform:manage} /
+     * {@code ai:platform:manage} 沿用）—— 因此判据是「<b>第二段</b>等于 {@code platform}」，
+     * 而不是「编码里含 platform」。
+     */
+    private static final String PLATFORM_SEGMENT = "platform";
+
+    /**
+     * 该权限点是否平台级（只有平台运营方该持有）。
+     *
+     * <h2>⚠️ 为什么这是一个共享方法而不是各处的私有判断</h2>
+     * <p>「哪些点算平台级」在两处要用：① {@link BuiltInRoleProvisioner#resolvePermissions}
+     * 拒绝把平台级点通过<b>前缀放大</b>发给租户角色；②
+     * {@code TenantRolePlatformScopeTest} 断言租户角色一个都没有。
+     * 若两边各写一份匹配规则，守卫就变成了「用错逻辑的测试」—— 给出虚假的安心
+     * （与 {@code resolvePermissions} 公开为 {@code static} 的理由完全相同）。
+     *
+     * <h2>⚠️ 为什么判「第二段」而不是 {@code contains(":platform:")}</h2>
+     * <p>后者会连 {@code foo:bar:platform:baz} 一起算进来；而命名契约里
+     * {@code platform} 恰好是<b>第二段</b>。多段编码（{@code database:connection:manage}）
+     * 的第二段是 {@code connection}，不该被算成平台级。
+     *
+     * @param code 权限编码
+     * @return 平台级返回 {@code true}
+     */
+    public static boolean isPlatformScoped(String code) {
+        if (code == null) {
+            return false;
+        }
+        String[] segments = code.split(":");
+        return segments.length >= 3 && PLATFORM_SEGMENT.equals(segments[1]);
+    }
+
     /** 本模块的权限点（{@code 05-permission-matrix.md} §2）。 */
     public static final List<PermissionPoint> PERMISSION_POINTS =
             List.of(
