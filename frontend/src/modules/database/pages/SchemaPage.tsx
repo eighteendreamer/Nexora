@@ -33,7 +33,7 @@ import {
 
 import {
   useColumns,
-  useDatabaseConnections,
+  useConnectionOptions,
   useDatabases,
   useSchemas,
   useTables,
@@ -45,7 +45,10 @@ export function SchemaPage() {
   const [connectionId, setConnectionId] = useState<number | null>(null);
   // ⚠️ 连接选择器的数据源是「连接列表」（不是派生 —— 这里没有鸡生蛋问题：
   //    浏览的前提本来就是「已有一条连接」）
-  const connections = useDatabaseConnections(1);
+  // ⚠️ 2026-11-02 修：原来复用 `useDatabaseConnections(1)`（**只取 20 条**）——
+  //    而列表按 id 升序 ⇒ **新建的连接在最后一页**，下拉里根本看不到，
+  //    用户会以为「建失败了」。改成「选择器专用的大页查询」（与 M13 规则页同一手法）。
+  const connections = useConnectionOptions();
   const records = connections.data?.records ?? [];
   const selected = records.find((connection) => connection.id === connectionId) ?? null;
 

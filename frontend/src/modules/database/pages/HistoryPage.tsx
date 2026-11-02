@@ -37,7 +37,7 @@ import {
 import { presetRange, type TimeRange } from "@/components/time-range/time-range";
 import { TimeRangePicker } from "@/components/time-range/time-range-picker";
 
-import { useDatabaseConnections, useDatabaseLimits, useQueryHistory } from "../hooks/use-database";
+import { useConnectionOptions, useDatabaseLimits, useQueryHistory } from "../hooks/use-database";
 import {
   DATABASE_TIME_PRESETS,
   describeHistoryStatus,
@@ -81,7 +81,9 @@ export function HistoryPage() {
     return raw === null ? null : Number(raw);
   }, [searchParams]);
 
-  const connections = useDatabaseConnections(1);
+  // ⚠️ 2026-11-02 修：下拉不该复用列表页查询（只取 20 条）——
+  //    列表按 id 升序 ⇒ 新建的连接在最后一页，下拉里看不到。
+  const connections = useConnectionOptions();
   const records = connections.data?.records ?? [];
   const limits = useDatabaseLimits();
   // ⚠️ 保留期上限从服务端读（不硬编码）——未就绪时给 30 天的安全兜底（与代码缺省一致）

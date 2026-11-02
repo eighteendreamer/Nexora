@@ -60,7 +60,14 @@ export function ProjectCodeInput({
     <div className="space-y-2">
       <Input
         id={id}
-        value={value}
+        // ⚠️ 2026-11-02 修：`value` 兜底成 `""` ——
+        //    调用方传的是 `form.watch("code")`，而 react-hook-form 在**首次渲染**
+        //    （以及 `reset()` 之后）可能给 `undefined`。
+        //    原生 `<input>` 从 `undefined` 变成 `""` 会让 React 报
+        //    「A component is changing an uncontrolled input to be controlled」
+        //    （反向则是 controlled → uncontrolled）—— 功能不受影响，但
+        //    浏览器 console 有 error，`ui-write2` 这类脚本会把它算成问题。
+        value={value ?? ""}
         disabled={disabled}
         placeholder="PRJ"
         autoComplete="off"

@@ -30,11 +30,45 @@ import type {
 /** 列表页的统一页大小。 */
 export const DATABASE_PAGE_SIZE = 20;
 
+/**
+ * 「选择器」用的取数上限 —— **不是列表页的大小**。
+ *
+ * ## ⚠️⚠️ 为什么必须比列表页大（2026-11-02 实测）
+ *
+ * Schema 浏览页的连接下拉原先复用 `useDatabaseConnections(1)`（**只取 20 条**）。
+ * 而各模块列表按 **id 升序** ⇒ **新建的连接在最后一页**：
+ * e2e 库里有 40+ 条连接时，刚建的连接**根本不出现在下拉里**，
+ * 用户会以为「建失败了」（实测 e2e 报「下拉里没有 e2e-db-885960，共 20 个」）。
+ *
+ * ⚠️ 与 M13 规则页的「源下拉取 `pageSize: 100`」**同一手法** ——
+ * 下拉是「从已有项里挑一个」，不是「浏览列表」，不该受列表分页约束。
+ *
+ * ⚠️ **局限（如实）**：100 仍是上限。连接数超过 100 时应改成**搜索式选择器**
+ * （或后端提供不分页的轻量端点）。这里先对齐既有手法，不新造机制。
+ */
+export const CONNECTION_OPTION_PAGE_SIZE = 100;
+
 /** 连接列表。 */
 export function useDatabaseConnections(page: number) {
   return useQuery({
     queryKey: databaseKeys.connections(page, DATABASE_PAGE_SIZE),
     queryFn: () => databaseApi.connections({ page, pageSize: DATABASE_PAGE_SIZE }),
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * 连接**下拉选项**（比列表页大一页）。
+ *
+ * ⚠️ 与 {@link useDatabaseConnections} 的 key **必须不同**（页大小不同）——
+ * 否则两者共用缓存，下拉会拿到列表页那 20 条（正是本函数要修的问题）。
+ *
+ * @returns 连接列表查询（{@link CONNECTION_OPTION_PAGE_SIZE} 条）
+ */
+export function useConnectionOptions() {
+  return useQuery({
+    queryKey: databaseKeys.connections(1, CONNECTION_OPTION_PAGE_SIZE),
+    queryFn: () => databaseApi.connections({ page: 1, pageSize: CONNECTION_OPTION_PAGE_SIZE }),
     staleTime: 30_000,
   });
 }

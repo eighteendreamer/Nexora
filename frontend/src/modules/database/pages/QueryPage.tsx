@@ -35,7 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { useDatabaseConnections, useDatabaseLimits, useExecuteQuery } from "../hooks/use-database";
+import { useConnectionOptions, useDatabaseLimits, useExecuteQuery } from "../hooks/use-database";
 import {
   DATABASE_RULE_MESSAGES,
   describeDatabaseError,
@@ -57,7 +57,9 @@ export function QueryPage() {
   const [result, setResult] = useState<Executed | null>(null);
   const executeQuery = useExecuteQuery();
   const limits = useDatabaseLimits();
-  const connections = useDatabaseConnections(1);
+  // ⚠️ 2026-11-02 修：下拉不该复用列表页查询（只取 20 条）——
+  //    列表按 id 升序 ⇒ 新建的连接在最后一页，下拉里看不到。
+  const connections = useConnectionOptions();
   const records = connections.data?.records ?? [];
 
   /** 快捷键执行（Ctrl/⌘ + Enter）。 */
