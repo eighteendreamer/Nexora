@@ -8096,6 +8096,96 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百七十、full_chain 从 122/13 到 159/0：13 条红逐条归因，并挖出两条过期断言（2026-11-02）
+
+#### 起因
+
+上一轮盘点遗留时，`full_chain_smoke.py`（24 段串起 M01–M23）记的是 **122/13**，
+README 把 13 条红笼统归成「三类原因叠加」。本轮逐条查红因。
+
+#### 一、13 条红分四类（不是「三类叠加」）
+
+| 类 | 条数 | 具体 |
+|---|---|---|
+| **过期断言** | 1 | `建 provider → 201` 得 403 —— O-58 后建/改 provider 是**平台级**动作 |
+| **夹具缺失** | 1 | `approve` 得 403 `REQUIREMENT_SELF_REVIEW_FORBIDDEN` —— 创建者不能审批自己 |
+| **断言把环境写死** | 1 | `Loki 不可达 → 必须带 degradations` —— 而 Loki **已经 Up 2 days**，`degradations=[]` 是正确行为 |
+| **环境 + 级联** | 10 | `S5` 的 `503 STORAGE_UNAVAILABLE` → `S11` 拿不到 `storageKey` → `S12` 拿不到 `artifactRef` → `S23` 的 `storage/artifact/deployment` 审计必然缺失 |
+
+⚠️ **「级联」那 10 条最值得记**：第一版 S5 用 `expect=200`，503 时抛异常**中断整段**，
+后面 18 个模块的断言**全部消失**，汇总里只看得到一条红 ——
+**一条环境缺失掩盖了整条链**。改成「503 时明确 FAIL + 设 `ctx["storageAvailable"]=False`，
+后续段据此给出『前置缺失』的红因」，红因才指向**同一个根因**。
+
+#### 二、把对象存储真配上了（此前一直没配，等于 10 条断言从没跑过）
+
+bigdata-major 里有 S3 兼容服务（`:9000`），凭据是 `minioadmin`，且**桶 `nexora-e2e` 已存在**
+（说明之前配过，只是本轮启动漏了环境变量）。带上 5 个变量重启后：
+
+```
+NEXORA_STORAGE_ENABLED / ENDPOINT / BUCKET / ACCESS_KEY / SECRET_KEY
+```
+
+⇒ `full_chain` **122/13 → 159/0**；`cross_tenant` **48/1 → 50/0**；`task_deep` **33/1 → 39/0**。
+
+⚠️ 凭据只走环境变量，**不进仓库**。
+
+#### 三、⚠️⚠️ 配好存储后**露出一个一直红着的断言**（本轮最重要的发现）
+
+`task_deep` 原本红在 `503 STORAGE_UNAVAILABLE`。修好之后，**后面 5 条断言才第一次被执行**，
+其中一条是：
+
+```
+✗ ⚠️ 响应里**不含** storageKey（设计如此：对象键不向前端暴露）
+   实际：{'storageKey': 't1/2026/11/01M6E200A49W0GDH6YY6N72QAA', ...}
+```
+
+查契约后判定**断言是错的**，而且错得很有教育意义：
+
+| 证据 | 结论 |
+|---|---|
+| `Nexora_Task/04-api-contract.md:1361`「✅ **2026-10-31（O-47）：响应<u>新增</u> `storageKey`** —— 三模块（M07/M08/M09）统一口径」 | 响应**该带** |
+| `Nexora_Requirement/04-api-contract.md:1261` 的「响应 201」示例里有 `storageKey` | 同上 |
+| `Nexora_Task/02-domain-model.md` §12.3 / §7.3 的「不携带 `storageKey`」 | **是事件载荷 / 变更日志的禁令，不是 HTTP 响应** |
+
+那条断言的注释还写着「我第一版断言『读回 storageKey』是**错的**：它把正确的设计判成了缺陷」——
+**那句在当时是对的**（`TaskAttachmentResponse` 只有 8 个字段）。**O-47 改了设计，断言没跟着改。**
+
+⇒ **设计变更必须回写所有下游断言**；而「修复生效」与「断言过期」在输出上长得一样（都是红）。
+
+⚠️ 同文件里 `full_chain` 的 S5 断言恰好**相反**（「响应带回 storageKey」）——
+两个脚本对同一件事断言相反，**谁都没红到对方**（因为一个被 503 挡在前面）。
+
+#### 四、`audit_deep` 的两条红：一条是 O-68 的后果，一条是数据
+
+1. **`建租户产生审计` 得 403** —— O-68（2026-10-31）把**租户生命周期**动作改成平台级
+   （`V303__iam_rename_tenant_lifecycle_permissions.sql`）。这是**修复生效**。
+   ⇒ 断言分两步：租户身份建 → **403**（正向守卫）+ 平台管理员建 → 2xx（验审计留痕）。
+2. **`创建归档批次` 得 409 `AUDIT_ARCHIVE_NOT_ELIGIBLE`** —— `isArchivable` 要求
+   `rangeEnd < now - 180天`，而库里最早的分区 `audit_log_2026_09`（rangeEnd 2026-10-01）
+   距现在只有 **32 天** ⇒ 当前数据集下**不存在**可归档分区。这是**合规要求**，不是缺陷。
+   ⇒ 顺带修掉一个隐性错误：上一版写死「上个月」分区，**等到 2027 年 4 月它仍不够老**
+   （会永远红）；改成按保留期**真算**，并交叉 `pg_tables` 确认分区**真的存在**
+   （否则会 404 `PARTITION_MISSING` —— 实测踩到）。
+
+#### 验证
+
+- `full_chain_smoke.py`：**159 / 0**（原 122/13）
+- `task_deep_smoke.py`：**39 / 0**（原 33/1）
+- `cross_tenant_smoke.py`：**50 / 0**（原 48/1）
+- `audit_deep_smoke.py`：**13 / 2**（两条红因均为数据/配置，且都写了「怎么才能验到」）
+- 未配对象存储时复验 `full_chain`：**137 / 6**，6 条红因**全部指向同一个根因**，无 `KeyError` 崩溃
+- 成对变异 **3 / 3**：approve 改回自审 → 红 2；provider 改回租户身份 → 红 5；
+  Loki 判据改回「必须有 degradations」→ 红 1
+- ⚠️ 变异过程中**抓到自己一个 bug**：Loki 不可达分支的 `check(..., True, "")` 把条件写死了，
+  于是把分支条件改坏也照样绿 ⇒ 改成显式再断 `status == 200 and log_down`
+
+#### 未做
+
+- `audit_deep` 那 2 条要真绿，需要调小 `retention-online-days` 或造更早的分区 —— 属环境准备，本轮只把红因写清。
+- 12 个浏览器脚本仍在 `.workbuddy-ai/`（依赖 chrome-profile，未纳管）。
+- M12 用例 514、M09 用例 43/45 仍待产品口径。
+
 ### 一百六十九、HANDOFF 结案回写 + 抓到「守卫在 CRLF 上恒绿」+ 两个 e2e 脚本收口（2026-11-02）
 
 #### 起因
