@@ -8096,6 +8096,115 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百七十一、三项遗留同时收口：M09 用例 43/45 落地 + M12 用例 514 落地 + 12 个浏览器脚本纳管（2026-11-02）
+
+#### 起因
+
+上一轮盘点的三项遗留，本轮同时推进：
+① `audit_deep` 的 2 条红（环境准备）；② 12 个浏览器脚本未纳管；
+③ M12 用例 514 / M09 用例 43-45（原以为是「待产品口径」）。
+
+#### 一、`audit_deep` 12/2 → 20/0：脚本侧**两处都猜错了**
+
+两条红是环境，但**脚本自己也有错**，只是错法不同：
+
+| 变量 | 后端默认 | 脚本原写法 | 症状 |
+|---|---|---|---|
+| `NEXORA_AUDIT_RETENTION_ONLINE_DAYS` | **180** | **写死 180** | 后端调成 20 天，脚本仍按 180 算 ⇒ 永远返回 `None` |
+| `NEXORA_AUDIT_ARCHIVE_ROOT` | `data/audit-archive`（**相对 cwd**） | **系统 temp** | 两边不是同一目录 ⇒ `400 AUDIT_ARCHIVE_TARGET_INVALID` |
+
+⇒ 两处都改为读**后端同一个变量**。**同一事实不能有两份来源** ——
+这是本仓反复踩的同一条（O-24/O-25/O-33 都是）。
+
+另修掉两个隐性错误：
+- **「写死上个月分区」**：等到 2027 年 4 月它仍不够老，**会永远红**；改成按保留期真算
+- **只按保留期算会 404**：算出 `audit_log_2026_04`，而 Flyway 只预建到 `2026_09`
+  ⇒ 交叉 `pg_tables` 确认分区**真的存在**（实测踩到 `PARTITION_MISSING`）
+
+#### 二、12 个浏览器脚本纳管：真正的原因是**三行明文口令**
+
+它们一直留在 `.workbuddy-ai/`（gitignore）——**换台机器就全丢**。
+不能迁的原因只有一个：`e2e-m12` / `e2e-m13` / `e2e-m17` 里
+`const PASS = "E2eMonitor2026x"`。本目录已纳入版本控制，那三行就是提交凭据。
+
+⇒ 改为读 `NEXORA_E2E_PASSWORD`（**与 Python 脚本同一个变量**），缺失即 `exit 2`。
+12 个 mjs + 夹具 `cadvisor-stub.mjs` 迁入，注释里的用法路径同步。
+
+⚠️ **只做静态验证**（`node --check` 19/19 + 缺口令 `exit 2`），**未实跑**（要 Vite + Chrome）。
+⚠️ `ui-main` / `ui-write2` 硬编码 `127.0.0.1:5199`（且 `127.0.0.1` 对 Vite 不通）——
+已在 README 标注为**已知限制**，本轮不改造。
+
+#### 三、M09 用例 43/45：原以为是「待产品口径」，其实**设计稿早已判定**
+
+`09-test-plan` 一直标 ❌ 并注明「不是测试缺口，是设计意向未落地；属契约变更，
+留待决策」。但**设计稿本身就写了判定**：
+
+- 43：「移动到当前父」→ **本稿判定：拒绝** `TEST_SUITE_MOVE_NO_CHANGE`
+- 45：「子树规模超上限」→ **本稿判定：拒绝** `TEST_SUITE_TOO_LARGE`
+
+卡的是**流程**（属契约变更），不是口径不明。⇒ 按设计稿判定落地：
+
+| 用例 | 改动 | 判据要点（都不能用便宜的近似替代） |
+|---|---|---|
+| 43 | 错误码 + `checkMove` 的 ①' 条 + **前端候选排除当前父** | 不能只判 `newParentId != null` —— 根套件「移到根」时两边**都是 null**，漏判会当成合法移动 |
+| 45 | 错误码 + 仓储 `subtreeSize`（**节点数含自己**）+ `checkMove` 加参数 + 上限默认 1000 | 不能拿 `subtreeHeight` 当规模 —— 扁平子树高度是 0，用高度判会让「999 个节点的扁平子树」全部通过 |
+
+⚠️ **43 的前端配套是设计稿明确要求的**：「用户看到移动对话框时，当前父是默认选中的
+→ 直接提交就会得到这个错误 —— 因此前端应当禁用『当前父』选项」。
+⇒ `TestSuiteMoveDialog` 候选里排除当前父 + 根套件时「提升为根」禁用 + 提交按钮禁用。
+
+⚠️ `maxSubtreeSize` 与 `maxDepth` **性质不同**：`maxDepth` 被库层 CHECK 钉死
+（改它要先改库层），而 `maxSubtreeSize` 是**纯应用层参数**、库层无约束
+⇒ 后续接 M04 两级配置时**优先接它**。
+
+#### 四、M12 用例 514：原以为是「间隔写死」，其实**一处轮询都没有**
+
+`grep refetchInterval` 在 monitor 模块**零命中** ⇒ 不是「间隔写死」，是「根本没有轮询」。
+
+照 M20 的 `pollIntervalMs()` 手法做（`VITE_MONITOR_POLL_MS`，非法值回落、不抛错，
+默认 30s、下限 5000ms），`useAlerts` 加 `refetchInterval`。
+⚠️ **只给告警加** —— 轮询每一张表等于把「看页面」变成压测。
+
+⚠️ **判据分两半，缺一就是「函数存在但没接线」**：
+① 取值（4 项单测）；② **接线** —— 不用「函数被调用过」这种弱判据，
+而是**假时钟推进看请求真的发生第二次**（12345ms → 调用 1→2；60s 配置下推进 12s 仍 1 次）。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TestSuiteHierarchyPolicyTest` | 15 → **21 项** |
+| `Nexora_TestCase` 全模块 | **196 项**（原 190） |
+| M09 集成（Persistence + Api） | **27 项** |
+| 前端 | **126 文件 / 993 项**（原 124/980） |
+| 后端全仓 `clean install` | **26 项目 SUCCESS / 315 份 XML / 3347 项 / 0 失败 / 5 跳过**（原 3341，+6 = M09 新增） |
+| e2e（配齐环境） | **16 个全绿**（`audit_deep` **20/0**、`full_chain` 159/0、`task_deep` 39/0、`cross_tenant` 50/0、`concurrency` 36/0…） |
+| 成对变异 | M09 **2/2**（`likeLeft→likeRight` → 集成红；`!= null` → 根套件用例红）<br>前端 **2/2**（去掉排除当前父 → 红；`rootIsCurrentParent` 恒 false → 红） |
+
+#### ⚠️ 构建踩到一个新坑：`TaskStop` 只杀 shell，**java 子进程存活**
+
+第一次全仓 `clean install` 在 `Nexora_App` 的 **clean 阶段**失败：
+`Failed to delete ...Nexora_App-0.0.1-SNAPSHOT.jar`。
+查下去是**我自己之前起的后端还在跑**（`java.exe -jar backend/Nexora_App/target/...jar`）——
+`TaskStop` 杀掉的是那个后台 **shell**，`java` 是它的子进程，**没有跟着退出**。
+⇒ 杀掉进程后 `-pl Nexora_App clean install` 补跑，260 项全绿。
+**教训：起过 jar 之后要 `clean` 前，先确认没有 `java.exe -jar .../Nexora_App-*.jar` 存活。**
+
+#### 顺手修的两处
+
+- `concurrency` / `full_chain` 的**幂等分支只 `print info` 不计数** ⇒ 首次 36 项、第二次 35 项。
+  改成 `check`，且断的是**幂等的实质**（同一角色**恰好一条**分配）——
+  ⚠️ 不用 `check(name, True)`，那等于这条断言不存在。
+- `.gitignore` 加 `/data/`：后端归档默认落在 `<repo>/data/audit-archive`，
+  那是**运维数据**，提交它等于把审计数据带进仓库。
+
+#### 未做
+
+- 12 个浏览器脚本**未实跑**（需 Vite 5173 + Chrome CDP 9333）
+- `ui-main` / `ui-write2` 的硬编码 baseUrl 未改造
+- `maxSubtreeSize` 仍用默认 1000，**没有**接 M04 两级配置
+- `m21_smoke.py` 仍中止于 `409 BILLING_SUBSCRIPTION_EXISTS`（脚本假设干净租户）
+
 ### 一百七十、full_chain 从 122/13 到 159/0：13 条红逐条归因，并挖出两条过期断言（2026-11-02）
 
 #### 起因
