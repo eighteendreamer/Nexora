@@ -1,8 +1,21 @@
 // 逐条加载前端路由，报告渲染状态 / 异常 / 4xx-5xx / 页面签名。
-// 用法: node scripts/e2e/ui-sweep.mjs <baseUrl> [routesFile]
+// 用法: node scripts/e2e/ui-sweep.mjs <baseUrl> <routesFile>
+//
+// ⚠️ 2026-11-02 修：`routesFile` 原先有默认值 `/tmp/routes.txt` —— **在 Windows 上是坏的**：
+//    Git Bash 会把以 `/` 开头的参数值当路径转换，`/tmp/routes.txt` 变成
+//    `G:\tmp\routes.txt`（**当前盘符**下的路径），于是 `ENOENT: G:\tmp\routes.txt`。
+//    ⇒ 不给默认值（与「口令无默认值」同一纪律：**坏默认值比没有默认值更糟**，
+//      它会让人以为「脚本坏了」而不是「我少传了参数」）。
 import { readFileSync } from 'node:fs';
 
-const [, , BASE, ROUTES_FILE = '/tmp/routes.txt'] = process.argv;
+const [, , BASE, ROUTES_FILE] = process.argv;
+if (!BASE || !ROUTES_FILE) {
+  console.error("用法：node scripts/e2e/ui-sweep.mjs <baseUrl> <routesFile>");
+  console.error("  例：node scripts/e2e/ui-sweep.mjs http://localhost:5173 routes.txt");
+  console.error("  ⚠️ routesFile 必须是**本机真实存在**的文件：一行一个路由（如 /projects）。");
+  console.error("     Windows 下不要写 `/tmp/xxx` —— Git Bash 会把它转成 `G:\\tmp\\xxx`。");
+  process.exit(2);
+}
 const PORT = 9333;
 const PATHS = readFileSync(ROUTES_FILE, 'utf8')
   .split('\n')

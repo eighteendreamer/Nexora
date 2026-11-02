@@ -180,7 +180,34 @@ async function selectRadix(triggerSelector, optionText) {
 }
 
 const mainText = () =>
-  evaluate(`document.body.innerText.replace(/\\n{2,}/g, "\\n").slice(0, 8000)`);
+  // ⚠️ 2026-11-02 修：原来截断到 8000 字符 —— 数据库连接列表变长后，
+  //    新建的行可能落在截断之外 ⇒「列表未出现新连接」判红，而库里其实已建成。
+  evaluate(`document.body.innerText.replace(/\\n{2,}/g, "\\n").slice(0, 20000)`);
+
+/**
+ * 翻到列表**最后一页**，返回实际翻了几页。
+ *
+ * ⚠️ 为什么需要：各模块列表普遍按 **id 升序**（`ID.asc()` 是项目的一致选择，
+ * 不是某个模块的疏漏）⇒ **新建的行在最后一页**，第一页里看不到。
+ * 原脚本假设「新建的在第一页」，于是「列表未出现新连接」判红 ——
+ * **看起来像创建失败，其实是分页位置**。
+ */
+async function gotoLastPage() {
+  for (let i = 0; i < 30; i += 1) {
+    const moved = await evaluate(`(() => {
+      const b = [...document.querySelectorAll("button")]
+        .find((el) => (el.textContent || "").trim() === "下一页");
+      if (!b || b.disabled) return false;
+      b.click();
+      return true;
+    })()`);
+    if (!moved) {
+      return i;
+    }
+    await sleep(500);
+  }
+  return -1;
+}
 
 async function waitForText(needle, timeoutMs = 20000) {
   const started = Date.now();
@@ -288,11 +315,15 @@ await fill("#db-password", RO_PASS);
 await clickInLastDialog("创建");
 await sleep(800);
 await clickInLastDialog("确认创建");
+// ⚠️ 列表按 id 升序 ⇒ 新建的在**最后一页**，先翻过去再判「落行」
+const flipped = await gotoLastPage();
 text = await waitForText(CONNECTION_NAME);
 results.push({
   name: "② 新建连接（含二次确认）",
   ok: text.includes(CONNECTION_NAME) && text.includes(`${PG_HOST}:5432/${PG_DB}`),
-  detail: text.includes(CONNECTION_NAME) ? `列表出现 ${CONNECTION_NAME}（目标一体显示）` : "列表未出现新连接",
+  detail: text.includes(CONNECTION_NAME)
+    ? `列表出现 ${CONNECTION_NAME}（目标一体显示，翻了 ${flipped} 页）`
+    : `列表未出现新连接（翻了 ${flipped} 页仍没有）`,
 });
 
 // ②a 凭据只显示账号名（无任何「查看凭据」入口）

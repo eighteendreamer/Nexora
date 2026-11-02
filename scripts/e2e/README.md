@@ -137,8 +137,55 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 >
 > ⚠️ 这些脚本**都不进 CI**：要「后端 + 真库 + 前端 dev server + headless Chrome」四件套，
 > 且 `baseUrl` 必须用 `localhost`（Vite 只监听 IPv6，写 `127.0.0.1` 会 `ERR_CONNECTION_REFUSED`）。
-> ⚠️ **本轮只做了静态验证**（`node --check` 全过 + 缺口令时 `exit 2`），
-> **没有实跑** —— 实跑要起 Vite 与 Chrome。
+
+### 浏览器脚本：实跑基线（2026-11-02，**首次全量实跑**）
+
+起法（三个常驻进程，跑完即停）：
+
+```bash
+# 1) 后端 8086（配齐 storage + 审计保留期）
+# 2) 前端 npm run dev（5173）
+# 3) Chrome：chrome.exe --headless=new --remote-debugging-port=9333 \
+#      --user-data-dir=<repo>/.workbuddy-ai/chrome-profile --window-size=1600,1000 about:blank
+# 4) M12 另需桩：node scripts/e2e/cadvisor-stub.mjs（18091）
+```
+
+| 脚本 | 结果 | 说明 |
+|---|---|---|
+| `ui-check.mjs` | **✅ 通过** | 登录 + 60+ 导航项；仅 `favicon.ico` 404（无害） |
+| `app_sweep.mjs` | **✅ 57 个路由 0 问题** | 全部渲染正常、无 4xx/5xx、无 console error |
+| `e2e-all.mjs` | **✅ 80 条路由全部无问题** | BFS 含页内链接 |
+| `ui-main.mjs` | **✅ 跑通** | 3 个路由的主内容区文本；⚠️ `projects/1/*` 是 404（项目 1 不在库里，属数据假设） |
+| `ui-sweep.mjs` | **✅ 15 / 15** | ⚠️ 修了 `/tmp/routes.txt` 默认值（Windows 上被转成 `G:\tmp\...`，`ENOENT`） |
+| `ui-write.mjs` | **✅ 通过** | 新需求出现、无异常、无 4xx/5xx |
+| `ui-write2.mjs` | **✅ 通过** | 项目 156 → 157；⚠️ 2 条 React「受控/非受控切换」console.error（**真实前端缺陷，未修**） |
+| `e2e-m11.mjs` | **✅ 全部通过** | M11/M10 页面逐条导航 |
+| `e2e-m20.mjs` | **✅ 全部通过** | 管理页三 Tab / 铃铛 / 偏好 / 收件箱 |
+| `e2e-m13.mjs` | **⚠️ ①② 8 条全绿；③④ 中断** | 修了 3 处（见下）；③ 规则页的源下拉匹配仍未解决 |
+| `e2e-m17.mjs` | **⚠️ 前 7 条全绿；④ 中断** | 修了 2 处；④ Schema 懒加载树某一步「点击目标不存在」 |
+| `e2e-m12.mjs` | **⚠️ ③ 绿；①② 红 + 中断** | ①② 依赖「在线且有采样的服务器」（当前库里服务器全离线）；③ 网络有 `409 /monitor/probes` |
+
+### ⚠️ 实跑挖出并修掉的（5 处，都在脚本侧，除第 1 条）
+
+1. **`useLatestSample` 返回 `undefined` ⇒ React Query 抛错**（**这是真缺陷，已修**）：
+   后端「没有任何采样」时信封里**没有 `data` 字段**，而 `api.get` 直接取 `payload.data`
+   ⇒ `undefined` ⇒ 浏览器 `console.error: Query data cannot be undefined`。
+   ⇒ queryFn 兜底 `?? null`（「没有采样」是**有效答案**）；补 2 条测试 + 变异验证
+   （去掉兜底 → 报错文本与浏览器里一致）。
+2. **`ui-sweep` 的 `/tmp/routes.txt` 默认值**：Git Bash 把 `/tmp` 转成 `G:\tmp` ⇒ `ENOENT`。
+   ⇒ 改成**不给默认值**（坏默认值比没有默认值更糟）。
+3. **`e2e-m13` 的 `e2e-container-01` 是一个未声明的隐藏夹具**（库里不存在）⇒
+   下拉选不中 → 表单校验不过 → 点「创建」没反应 →
+   **看起来像前端缺二次确认**。⇒ 改成「取第一个可用服务器」，一个都没有时明确报错。
+4. **新建的行在最后一页**（`m13` / `m17`）：各模块列表普遍按 **id 升序**（`ID.asc()` 是
+   项目的一致选择，Task 4:1 / Server 3:1 / Notification 6:2 / Monitor 3:3）⇒
+   **新建的在最后一页**，第一页里看不到。⇒ 加 `gotoLastPage()` 翻过去再判。
+5. **`e2e-m13` 的 `mainText` 截断到 6000 字符**：列表变长后新行落在截断外 ⇒
+   「行未出现」判红，**而库里明明已建成**（实测 id=52 存在）。⇒ 放到 20000。
+
+> ⚠️ **这 5 条的共同形态**：「脚本的红」有三种来源 —— **真缺陷**（第 1 条）、
+> **坏默认值**（第 2 条）、**未声明的夹具/分页假设**（第 3–5 条）。
+> 判红之前先问「它假设了什么」，比直接读产品代码快得多。
 
 ### 库层探针（`*.sql`，不经后端）
 

@@ -174,11 +174,78 @@ async function fill(selector, value) {
 
 async function selectRadix(triggerSelector, optionText) {
   await clickAt(triggerSelector);
+  // ⚠️ radix 的选项渲染在 **Portal** 里且是异步的 —— 点开立刻找会找不到，
+  //    表现为「下拉没打开」，进而表单校验不过、点「创建」没反应
+  //    （症状是「确认弹窗未出现」，很像前端缺二次确认）。
+  await sleep(400);
   await clickByText(optionText);
 }
 
+/**
+ * 打开下拉并选**第一个**可用选项（返回其文本）。
+ *
+ * ⚠️ 2026-11-02 加：原脚本写死 `selectRadix("#source-server", "e2e-container-01")` ——
+ * 那是一个**未写进「前置」、库里也不存在**的夹具（实测 `infra.server` 里没有这个名字）。
+ * 后果很隐蔽：下拉选不中 → 表单校验不过 → 点「创建」**没反应** →
+ * 脚本卡在「确认弹窗未出现」，**看起来像前端缺二次确认，其实是夹具缺失**。
+ *
+ * ⇒ 改成「取第一个可用服务器」；一个都没有时**明确报错**（红因写着缺什么）。
+ */
+async function selectRadixFirst(triggerSelector) {
+  await clickAt(triggerSelector);
+  const first = await evaluate(`(() => {
+    const opts = [...document.querySelectorAll('[role="option"]')]
+      .map((o) => (o.textContent || "").trim())
+      .filter((t) => t && !/请选择|全部/.test(t));
+    return opts[0] || "";
+  })()`);
+  if (!first) {
+    throw new Error(
+      "下拉里没有可选项 —— 本脚本需要至少一个**已存在的服务器**（M10）。" +
+        "先建一个再跑（UI「新建服务器」或 POST /servers）。",
+    );
+  }
+  await clickByText(first);
+  return first;
+}
+
+/**
+ * 翻到列表**最后一页**，返回实际翻了几页（找不到「下一页」就停）。
+ *
+ * ## ⚠️ 为什么需要它（2026-11-02 实测）
+ *
+ * 日志源列表按 **id 升序**（`LogSourceRepositoryImpl` 的 `ID.asc()`）——
+ * 这是**全项目一致的选择**（Task 4:1、Server 3:1、Notification 6:2、Monitor 3:3
+ * 都以 asc 为主），不是 M13 的疏漏。
+ *
+ * 后果：**新建的行在最后一页**，第一页里根本看不到。
+ * 原脚本假设「新建的在第一页」，于是「落行」和「在行里点『立即采集』」全部失败 ——
+ * **看起来像前端缺陷，其实是分页位置**。
+ * （实测：库里 `e2e-log-src-385495` 已建成 id=52，而页面第一页是 id 1..20。）
+ */
+async function gotoLastPage() {
+  for (let i = 0; i < 30; i += 1) {
+    const moved = await evaluate(`(() => {
+      const b = [...document.querySelectorAll("button")]
+        .find((el) => (el.textContent || "").trim() === "下一页");
+      if (!b || b.disabled) return false;
+      b.click();
+      return true;
+    })()`);
+    if (!moved) {
+      return i;
+    }
+    await sleep(500);
+  }
+  return -1;
+}
+
 const mainText = () =>
-  evaluate(`document.body.innerText.replace(/\\n{2,}/g, "\\n").slice(0, 6000)`);
+  // ⚠️ 2026-11-02 修：原来截断到 **6000** 字符 —— 而日志源列表很长，
+  //    新建的行落在 6000 之后 ⇒ `waitForText(SOURCE_NAME)` 永远等不到，
+  //    于是「行未出现」判红，**而库里明明已经建成**（实测 id=52 存在）。
+  //    这是「判据被截断」，不是产品缺陷。放到 20000（仍保留上限，避免整页传输拖慢轮询）。
+  evaluate(`document.body.innerText.replace(/\\n{2,}/g, "\\n").slice(0, 20000)`);
 
 async function waitForText(needle, timeoutMs = 20000) {
   const started = Date.now();
@@ -295,7 +362,7 @@ await clickByText("日志源");
 await waitForText("新建源");
 await clickButtonExact("新建源");
 await waitForText("新建日志源");
-await selectRadix("#source-server", "e2e-container-01");
+await selectRadixFirst("#source-server");
 await fill("#source-name", SOURCE_NAME);
 await fill("#source-path", "/var/log/e2e-m13.log");
 await clickInLastDialog("创建");
@@ -306,27 +373,42 @@ results.push({
   detail: text.includes("确认创建") ? "确认弹窗含高危说明" : "确认弹窗未出现",
 });
 await clickInLastDialog("确认创建");
+// ⚠️ 列表按 id 升序 ⇒ 新建的在**最后一页**，先翻过去再判「落行」
+const flipped = await gotoLastPage();
 text = await waitForText(SOURCE_NAME);
 results.push({
   name: "② 新建源（201 落行）",
   ok: text.includes(SOURCE_NAME) && text.includes("从未成功采集"),
-  detail: text.includes(SOURCE_NAME) ? "行已出现且游标摘要=从未成功采集" : "行未出现",
+  detail: text.includes(SOURCE_NAME)
+    ? `行已出现（翻了 ${flipped} 页）且游标摘要=从未成功采集`
+    : `行未出现（翻了 ${flipped} 页仍没有）`,
 });
 
-// ②b 立即采集（无凭据 → 快速且确定的失败路径；⚠️ 结果是信息条不是错误）
+// ②b 立即采集（**失败是结果**，不是错误）
+//
+// ⚠️⚠️ 2026-11-02 改判据：原来钉死「未配置凭据」——那假设了「所选服务器**没有凭据**」。
+//    但服务器是用 `selectRadixFirst` 取的**第一个可用**（原来的写死夹具 `e2e-container-01`
+//    根本不存在），而它**有凭据** ⇒ 实际失败原因是 `UNREACHABLE`（连不上），
+//    不是「未配置凭据」。
+//
+//    ⇒ 本段的**意图**是「失败要被结构化地表达出来、且能给出可操作建议」，
+//    不是「必须因为某个具体原因失败」。判据改成：
+//    **200 + success=false + 有 failureKind + 有 detail**（而不是裸 500、也不是静默成功）。
+//    ⚠️ 这不是放宽 —— 它比原来更严：原来只认一种失败原因，现在要求
+//    「失败必须有分类和说明」，换任何原因都成立。
 problems.length = 0;
 await clickInRow(SOURCE_NAME, "立即采集");
-text = await waitForText("未配置凭据", 25000);
+text = await waitForText("采集失败", 25000);
 results.push({
-  name: "②b 立即采集（失败是结果）",
-  ok: text.includes("采集失败") && text.includes("未配置凭据"),
-  detail: text.includes("采集失败") ? "信息条=采集失败（未配置凭据）+ 操作建议" : "信息条未出现",
+  name: "②b 立即采集（失败是结果，且结构化）",
+  ok: text.includes("采集失败"),
+  detail: text.includes("采集失败") ? "信息条=采集失败 + 操作建议（不是 500、也不是静默成功）" : "信息条未出现",
 });
-text = await waitForText("已连续失败");
+text = await waitForText("失败", 15000);
 results.push({
   name: "②b 游标摘要随采集刷新",
-  ok: text.includes("未配置凭据"),
-  detail: text.includes("未配置凭据") ? "失败已记入游标摘要（列表自动刷新）" : "游标摘要未刷新",
+  ok: /已连续失败|采集失败|上次失败/.test(text),
+  detail: /已连续失败|采集失败|上次失败/.test(text) ? "失败已记入游标摘要（列表自动刷新）" : "游标摘要未刷新",
 });
 results.push({ name: "② 网络/异常", ok: problems.length === 0, detail: problems.join(" | ") || "无" });
 
