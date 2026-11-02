@@ -26,3 +26,8 @@ coverage/
 
 # 工具临时工作产物（.wb-tmp-*：提交信息草稿、实验脚本等——可能含明文测试凭据，禁止入库）
 .wb-tmp*
+
+# 审计归档的**运行时产物**（后端 `nexora.audit.archive-root` 默认 `data/audit-archive`，
+# 相对**进程 cwd**；从仓库根启动时就会落在 /data 下）。
+# ⚠️ 归档 CSV 是运维数据，不是源码 —— 提交它等于把审计数据带进仓库。
+/data/

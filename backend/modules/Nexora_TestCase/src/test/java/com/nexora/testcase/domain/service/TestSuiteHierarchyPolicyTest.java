@@ -48,7 +48,7 @@ class TestSuiteHierarchyPolicyTest {
         TestSuite moving = suite(45L, null, "/45/", 0);
         TestSuite newParent = suite(12L, null, "/12/", 0);
         SuiteHierarchyCheckResult result =
-                policy.checkMove(moving, 12L, newParent, 0, false);
+                policy.checkMove(moving, 12L, newParent, 0, 1, false);
         assertThat(result.ok()).isTrue();
         assertThat(result.newDepth()).isEqualTo(1);
     }
@@ -57,7 +57,7 @@ class TestSuiteHierarchyPolicyTest {
     @DisplayName("① 不能成为自己的父")
     void 自父被拒() {
         TestSuite moving = suite(45L, null, "/45/", 0);
-        SuiteHierarchyCheckResult result = policy.checkMove(moving, 45L, moving, 0, false);
+        SuiteHierarchyCheckResult result = policy.checkMove(moving, 45L, moving, 0, 1, false);
         assertThat(result.ok()).isFalse();
         assertThat(result.errorCode()).isEqualTo(TestCaseErrorCode.TEST_SUITE_PARENT_SELF);
     }
@@ -68,7 +68,7 @@ class TestSuiteHierarchyPolicyTest {
         TestSuite moving = suite(12L, null, "/12/", 0);
         TestSuite descendant = suite(45L, 12L, "/12/45/", 1);
         SuiteHierarchyCheckResult result =
-                policy.checkMove(moving, 45L, descendant, 0, false);
+                policy.checkMove(moving, 45L, descendant, 0, 1, false);
         assertThat(result.ok()).isFalse();
         assertThat(result.errorCode())
                 .isEqualTo(TestCaseErrorCode.TEST_SUITE_MOVE_INTO_DESCENDANT);
@@ -82,7 +82,7 @@ class TestSuiteHierarchyPolicyTest {
         TestSuite moving = suite(12L, null, "/12/", 0);
         TestSuite sibling = suite(120L, null, "/120/", 0);
         SuiteHierarchyCheckResult result =
-                policy.checkMove(moving, 120L, sibling, 0, false);
+                policy.checkMove(moving, 120L, sibling, 0, 1, false);
         assertThat(result.ok())
                 .as("把 12 移到 120 下是**合法**的——120 不是 12 的后代")
                 .isTrue();
@@ -96,7 +96,7 @@ class TestSuiteHierarchyPolicyTest {
                 12L, TENANT, PROJECT + 1, TEST_PROJECT, null, new SuitePath("/12/"), 0,
                 "根", 10, 0L, Instant.now(), "t", Instant.now(), "t");
         SuiteHierarchyCheckResult result =
-                policy.checkMove(moving, 12L, otherProject, 0, false);
+                policy.checkMove(moving, 12L, otherProject, 0, 1, false);
         assertThat(result.ok()).isFalse();
         assertThat(result.errorCode())
                 .isEqualTo(TestCaseErrorCode.TEST_SUITE_NOT_IN_SAME_PROJECT);
@@ -110,7 +110,7 @@ class TestSuiteHierarchyPolicyTest {
                 12L, TENANT, PROJECT, TEST_PROJECT + 1, null, new SuitePath("/12/"), 0,
                 "根", 10, 0L, Instant.now(), "t", Instant.now(), "t");
         SuiteHierarchyCheckResult result =
-                policy.checkMove(moving, 12L, otherTestProject, 0, false);
+                policy.checkMove(moving, 12L, otherTestProject, 0, 1, false);
         assertThat(result.ok()).isFalse();
         assertThat(result.errorCode())
                 .isEqualTo(TestCaseErrorCode.TEST_SUITE_NOT_IN_SAME_PROJECT);
@@ -122,7 +122,7 @@ class TestSuiteHierarchyPolicyTest {
         TestSuite moving = suite(45L, null, "/45/", 0);
         TestSuite deepParent = suite(12L, null, "/12/34/56/", 3);
         SuiteHierarchyCheckResult result =
-                policy.checkMove(moving, 12L, deepParent, 0, false);
+                policy.checkMove(moving, 12L, deepParent, 0, 1, false);
         assertThat(result.ok()).isFalse();
         assertThat(result.errorCode())
                 .isEqualTo(TestCaseErrorCode.TEST_SUITE_DEPTH_EXCEEDED);
@@ -145,7 +145,7 @@ class TestSuiteHierarchyPolicyTest {
         TestSuite parent = suite(34L, 12L, "/12/34/", 1);
         int subtreeHeight = 2;
         SuiteHierarchyCheckResult result =
-                policy.checkMove(moving, 34L, parent, subtreeHeight, false);
+                policy.checkMove(moving, 34L, parent, subtreeHeight, 1, false);
         assertThat(result.ok())
                 .as("只校验被移动节点自己会让最深的代超出上限，**静默突破树深约束**")
                 .isFalse();
@@ -161,7 +161,7 @@ class TestSuiteHierarchyPolicyTest {
         TestSuite moving = suite(100L, null, "/100/", 0);
         TestSuite parent = suite(34L, 12L, "/12/34/", 1);
         SuiteHierarchyCheckResult result =
-                policy.checkMove(moving, 34L, parent, 1, false);
+                policy.checkMove(moving, 34L, parent, 1, 1, false);
         assertThat(result.ok()).isTrue();
         assertThat(result.newDepth()).isEqualTo(2);
     }
@@ -172,7 +172,7 @@ class TestSuiteHierarchyPolicyTest {
         TestSuite moving = suite(45L, null, "/45/", 0);
         TestSuite parent = suite(12L, null, "/12/", 0);
         SuiteHierarchyCheckResult result =
-                policy.checkMove(moving, 12L, parent, 0, true);
+                policy.checkMove(moving, 12L, parent, 0, 1, true);
         assertThat(result.ok()).isFalse();
         assertThat(result.errorCode())
                 .isEqualTo(TestCaseErrorCode.TEST_SUITE_NAME_DUPLICATED);
@@ -182,9 +182,84 @@ class TestSuiteHierarchyPolicyTest {
     @DisplayName("提升为根：newParent 为 null 时深度为 0，且跳过父子校验")
     void 提升为根() {
         TestSuite moving = suite(45L, 12L, "/12/45/", 1);
-        SuiteHierarchyCheckResult result = policy.checkMove(moving, null, null, 1, false);
+        SuiteHierarchyCheckResult result = policy.checkMove(moving, null, null, 1, 1, false);
         assertThat(result.ok()).isTrue();
         assertThat(result.newDepth()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("⚠️ 用例 43：移动到**当前父**（无变化）→ 拒绝 TEST_SUITE_MOVE_NO_CHANGE")
+    void 移动到当前父被拒() {
+        // ⚠️ **不是幂等成功**：允许它就会发一个「什么都没变」的域事件
+        //    （`06-event-contract.md` §5.1「内容不变不发事件」）。
+        //    配套要求：前端「移动」对话框里**当前父应当禁用** —— 它是默认选中项，
+        //    不禁用的话用户直接提交就会撞上这个错误。
+        TestSuite moving = suite(45L, 12L, "/12/45/", 1);
+        TestSuite parent = suite(12L, null, "/12/", 0);
+        SuiteHierarchyCheckResult result =
+                policy.checkMove(moving, 12L, parent, 0, 1, false);
+        assertThat(result.ok()).isFalse();
+        assertThat(result.errorCode())
+                .isEqualTo(TestCaseErrorCode.TEST_SUITE_MOVE_NO_CHANGE);
+    }
+
+    @Test
+    @DisplayName("⚠️ 用例 43 的成对一半：根套件「移到根」（两边都是 null）同样拒绝")
+    void 根套件提升为根被拒() {
+        // ⚠️ 这条防的是「只判 `newParentId != null`」那种写法 ——
+        //    根套件 parentId 与 newParentId **都是 null**，漏判会把它当成合法移动。
+        TestSuite root = suite(45L, null, "/45/", 0);
+        SuiteHierarchyCheckResult result = policy.checkMove(root, null, null, 0, 1, false);
+        assertThat(result.ok()).isFalse();
+        assertThat(result.errorCode())
+                .isEqualTo(TestCaseErrorCode.TEST_SUITE_MOVE_NO_CHANGE);
+    }
+
+    @Test
+    @DisplayName("⚠️ 用例 45：子树节点数超上限 → 拒绝 TEST_SUITE_TOO_LARGE")
+    void 子树过大被拒() {
+        // ⚠️ 库层表达不了这条：SQL 约束限制不了「一次操作影响多少行」。
+        //    目的是防止一次移动锁住整张表（`03-database-design.md` §11.1）。
+        TestSuiteHierarchyPolicy strict = new TestSuiteHierarchyPolicy(3, 100);
+        TestSuite moving = suite(45L, null, "/45/", 0);
+        TestSuite parent = suite(12L, null, "/12/", 0);
+        SuiteHierarchyCheckResult result =
+                strict.checkMove(moving, 12L, parent, 0, 101, false);
+        assertThat(result.ok()).isFalse();
+        assertThat(result.errorCode()).isEqualTo(TestCaseErrorCode.TEST_SUITE_TOO_LARGE);
+    }
+
+    @Test
+    @DisplayName("⚠️ 用例 45 的边界：恰好等于上限通过（防把 > 写成 >=）")
+    void 子树恰好等于上限() {
+        TestSuiteHierarchyPolicy strict = new TestSuiteHierarchyPolicy(3, 100);
+        TestSuite moving = suite(45L, null, "/45/", 0);
+        TestSuite parent = suite(12L, null, "/12/", 0);
+        SuiteHierarchyCheckResult result =
+                strict.checkMove(moving, 12L, parent, 0, 100, false);
+        assertThat(result.ok())
+                .as("恰好 100 个节点应当通过 —— 写成 >= 会让合法的移动被拒")
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("⚠️ 用例 45 的判据不是「高度」：999 个节点的扁平子树（高度 0）也要被拒")
+    void 规模判据不能用高度代替() {
+        // ⚠️ 这条防的是「拿 subtreeHeight 当规模」那种偷懒实现：
+        //    扁平子树高度是 0，用它判规模会让 999 个节点**全部通过**。
+        TestSuiteHierarchyPolicy strict = new TestSuiteHierarchyPolicy(3, 100);
+        TestSuite moving = suite(45L, null, "/45/", 0);
+        TestSuite parent = suite(12L, null, "/12/", 0);
+        SuiteHierarchyCheckResult result =
+                strict.checkMove(moving, 12L, parent, 0, 999, false);
+        assertThat(result.ok()).isFalse();
+        assertThat(result.errorCode()).isEqualTo(TestCaseErrorCode.TEST_SUITE_TOO_LARGE);
+    }
+
+    @Test
+    @DisplayName("子树规模上限默认 1000（用例 45 的口径）")
+    void 规模上限默认值() {
+        assertThat(policy.maxSubtreeSize()).isEqualTo(1000);
     }
 
     @Test

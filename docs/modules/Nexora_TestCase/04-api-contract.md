@@ -533,6 +533,9 @@ guard 不需要 M04 做任何判定。而用例摘要的 `priorityLabel` 来自 
 | `TEST_SUITE_NAME_DUPLICATED` | 409 | 「同一层级下已存在同名套件」 |
 | `TEST_SUITE_DEPTH_EXCEEDED` | 400 | 「测试套件的层级不能超过 {max} 层」 |
 | `TEST_SUITE_MOVE_INTO_DESCENDANT` | 409 | 「不能把套件移动到它自己的子套件下」 |
+| `TEST_SUITE_PARENT_SELF` | 400 | 「不能把套件的父级设为它自己」 |
+| `TEST_SUITE_MOVE_NO_CHANGE` | 400 | 「套件已经在该父级下，无需移动」——⚠️ **不是幂等成功**，见下 |
+| `TEST_SUITE_TOO_LARGE` | 400 | 「移动的子树过大，请分批调整」——⚠️ 默认上限 **1000 个节点**，见下 |
 | `TEST_SUITE_NOT_IN_SAME_PROJECT` | 400 | 「套件必须属于同一个测试项目」 |
 | `TEST_PROJECT_NAME_DUPLICATED` | 409 | 「同一项目下已存在同名测试项目」 |
 | `TEST_CASE_TAG_TOO_MANY` | 400 | 「单个用例的标签不能超过 20 个」 |
@@ -540,6 +543,24 @@ guard 不需要 M04 做任何判定。而用例摘要的 `priorityLabel` 来自 
 | `TEST_CASE_LINK_URL_INVALID` | 400 | 「链接必须以 http:// 或 https:// 开头」 |
 | `TEST_CASE_VERSION_SNAPSHOT_TOO_LARGE` | 400 | 「用例内容过大，无法生成版本快照」 |
 | `TEST_CASE_SUITE_REQUIRED` | 400 | 「该测试项目下还没有套件，请先创建套件」 |
+
+> ⚠️ **`TEST_SUITE_MOVE_NO_CHANGE`（2026-11-02 新增）为什么是「拒绝」而不是「幂等成功」**：
+> 移动到**当前父**既不是错误也不是有效操作。但允许它就会发一个**什么都没变**的域事件
+> （`06-event-contract.md` §5.1「内容不变不发事件」），下游通知 / 审计 / 索引
+> 会收到一次没有信息量的变更。⇒ 用专门的错误码拒绝。
+> ⚠️ **配套要求**：前端「移动」对话框里**当前父必须不出现在候选里**
+> （它是默认选中项，摆出来就是让用户选中一个必然失败的值）。
+> ⚠️ 判据**不能**写成 `newParentId != null && equals(...)` —— 根套件「移到根」时
+> 两边**都是 null**，漏判会把它当成合法移动。
+>
+> ⚠️ **`TEST_SUITE_TOO_LARGE`（2026-11-02 新增）的上限是应用层参数**：
+> 默认 **1000 个节点（含被移动节点自己）**，对应
+> `TestSuiteHierarchyPolicy.DEFAULT_MAX_SUBTREE_SIZE`。
+> **库层表达不了这条** —— SQL 约束限制不了「一次操作影响多少行」。
+> 目的是防止一次移动**锁住整张表**：移动要批量重写子树 `path` / `depth`，
+> 上万节点时那条 UPDATE 会长时间持锁（`03-database-design.md` §11.1）。
+> ⚠️ 计数口径是**节点数**，**不是高度**：扁平子树高度是 0，用高度判会让
+> 「999 个节点的扁平子树」全部通过。
 
 > ⚠️ **最后一条 `TEST_CASE_SUITE_REQUIRED` 为什么存在**：
 > 「新建用例时指定了一个**不属于本测试项目**的套件」有两种原因：

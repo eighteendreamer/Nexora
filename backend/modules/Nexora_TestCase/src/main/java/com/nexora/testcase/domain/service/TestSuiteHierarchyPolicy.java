@@ -57,7 +57,22 @@ public class TestSuiteHierarchyPolicy {
      */
     public static final int DEFAULT_MAX_DEPTH = 3;
 
+    /**
+     * 一次移动允许影响的**节点数**上限（配置项 {@code testcase.suite.max-subtree-size}）。
+     *
+     * <p>⚠️ <strong>这条约束库层表达不了</strong>：SQL 约束限制不了「一次操作影响多少行」。
+     * 目的是防止一次移动<strong>锁住整张表</strong> —— 移动要批量重写子树的
+     * {@code path} / {@code depth}，上万节点时那条 UPDATE 会长时间持锁
+     * （{@code 03-database-design.md} §11.1）。
+     *
+     * <p>⚠️ 计数口径是「**子树节点数，含被移动节点自己**」——
+     * 不含自己的话，「移动一个 999 节点的叶子」与「移动一个 999 节点的根」会被当成同一件事。
+     */
+    public static final int DEFAULT_MAX_SUBTREE_SIZE = 1000;
+
     private final int maxDepth;
+
+    private final int maxSubtreeSize;
 
     /**
      * 用配置值构造策略。
@@ -69,10 +84,24 @@ public class TestSuiteHierarchyPolicy {
      * @param maxDepth 树深上限（{@code depth} 的最大值）
      */
     public TestSuiteHierarchyPolicy(int maxDepth) {
+        this(maxDepth, DEFAULT_MAX_SUBTREE_SIZE);
+    }
+
+    /**
+     * 用完整配置构造策略。
+     *
+     * @param maxDepth       树深上限（{@code depth} 的最大值）
+     * @param maxSubtreeSize 一次移动允许影响的节点数上限（含被移动节点自己）
+     */
+    public TestSuiteHierarchyPolicy(int maxDepth, int maxSubtreeSize) {
         if (maxDepth < 0) {
             throw new IllegalArgumentException("树深上限不能为负数：" + maxDepth);
         }
+        if (maxSubtreeSize <= 0) {
+            throw new IllegalArgumentException("子树规模上限必须为正数：" + maxSubtreeSize);
+        }
         this.maxDepth = maxDepth;
+        this.maxSubtreeSize = maxSubtreeSize;
     }
 
     /**
@@ -95,6 +124,8 @@ public class TestSuiteHierarchyPolicy {
      * @param newParentId         新父 id；{@code null} 表示提升为根
      * @param newParent           新父套件；{@code newParentId} 为 {@code null} 时忽略
      * @param movingSubtreeHeight 被移动套件的子树高度（自己到最远后代的边数；无后代为 0）
+     * @param movingSubtreeSize   被移动套件的子树**节点数，含自己**
+     *                            （{@code 09-test-plan} 用例 45 的规模上限用）
      * @param sameNameSiblingExists 新父下（或根层级）是否已有同名套件（**排除自身**）
      * @return 校验结果
      */
@@ -103,6 +134,7 @@ public class TestSuiteHierarchyPolicy {
             Long newParentId,
             TestSuite newParent,
             int movingSubtreeHeight,
+            int movingSubtreeSize,
             boolean sameNameSiblingExists) {
         Objects.requireNonNull(moving, "被移动的套件不能为空");
 
@@ -110,6 +142,28 @@ public class TestSuiteHierarchyPolicy {
         if (newParentId != null && newParentId.equals(moving.id())) {
             return SuiteHierarchyCheckResult.fail(
                     TestCaseErrorCode.TEST_SUITE_PARENT_SELF, "不能把套件移到它自己下面");
+        }
+
+        // ①' **移动到当前父 = 无变化 → 拒绝**（`09-test-plan` 用例 43）。
+        //     ⚠️ 不是幂等成功：允许它就会发一个「什么都没变」的域事件
+        //     （`06-event-contract.md` §5.1「内容不变不发事件」），
+        //     下游通知 / 审计 / 索引会收到一次没有信息量的变更。
+        //     ⚠️ 根套件「移到根」同样是 no-change（两边都是 null），一并拒绝。
+        if (Objects.equals(newParentId, moving.parentId())) {
+            return SuiteHierarchyCheckResult.fail(
+                    TestCaseErrorCode.TEST_SUITE_MOVE_NO_CHANGE,
+                    "套件已经在该父级下，无需移动");
+        }
+
+        // ①'' **子树规模上限**（`09-test-plan` 用例 45）—— 资源保护，早于其余校验。
+        //      ⚠️ 库层表达不了这条：SQL 约束限制不了「一次操作影响多少行」。
+        //      移动要批量重写子树 path/depth，上万节点时那条 UPDATE 会长时间持锁
+        //      （`03-database-design.md` §11.1）。
+        if (movingSubtreeSize > maxSubtreeSize) {
+            return SuiteHierarchyCheckResult.fail(
+                    TestCaseErrorCode.TEST_SUITE_TOO_LARGE,
+                    "移动的子树含 " + movingSubtreeSize + " 个套件，超过上限 "
+                            + maxSubtreeSize + "，请分批调整");
         }
 
         // ② 新父不能在自己的子树内（环检测）。
@@ -226,5 +280,14 @@ public class TestSuiteHierarchyPolicy {
      */
     public int maxDepth() {
         return maxDepth;
+    }
+
+    /**
+     * 一次移动允许影响的节点数上限（供一致性断言与前端提示使用）。
+     *
+     * @return 子树规模上限
+     */
+    public int maxSubtreeSize() {
+        return maxSubtreeSize;
     }
 }

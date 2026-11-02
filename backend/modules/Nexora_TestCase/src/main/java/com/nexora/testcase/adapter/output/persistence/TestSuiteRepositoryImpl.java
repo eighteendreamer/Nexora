@@ -212,6 +212,21 @@ public class TestSuiteRepositoryImpl implements TestSuiteRepository {
     }
 
     @Override
+    public int subtreeSize(long tenantId, SuitePath rootPath) {
+        // ⚠️ 与 `subtreeHeight` 同一前缀语义：子树**包含自身**
+        //    （'/1/2/' LIKE '/1/2/%' 成立，% 可匹配空串）。
+        //    但这里数的是**行数**，不是 max(depth) —— 「高度」回答「会不会超树深」，
+        //    「节点数」回答「这条批量 UPDATE 要改多少行」，两个问题不能互相替代。
+        QueryWrapper wrapper = QueryWrapper.create()
+                .select(QueryMethods.count())
+                .from(TEST_SUITE_ENTITY)
+                .where(TEST_SUITE_ENTITY.TENANT_ID.eq(tenantId))
+                .and(TEST_SUITE_ENTITY.PATH.likeLeft(rootPath.descendantPrefix()));
+        Long count = testSuiteMapper.selectObjectByQueryAs(wrapper, Long.class);
+        return count == null ? 0 : count.intValue();
+    }
+
+    @Override
     public int maxSortOrder(long tenantId, Long parentId) {
         // ★ 只建一个**不带 ORDER BY** 的 wrapper（M05 的 O-26）
         QueryWrapper wrapper = QueryWrapper.create()

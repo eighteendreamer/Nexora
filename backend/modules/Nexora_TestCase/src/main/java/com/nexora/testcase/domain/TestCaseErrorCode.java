@@ -306,6 +306,31 @@ public enum TestCaseErrorCode implements NexoraError {
     TEST_SUITE_PARENT_SELF("TEST_SUITE_PARENT_SELF", "不能把套件的父级设为它自己",
             HttpStatus.BAD_REQUEST),
 
+    /**
+     * 移动到「当前父」—— 无变化的移动。
+     *
+     * <p>⚠️ <strong>不是幂等成功，是拒绝</strong>（{@code 09-test-plan} 用例 43）。
+     * 理由见 {@code 06-event-contract.md} §5.1「内容不变不发事件」：
+     * 允许它就会发一个<strong>什么都没变</strong>的域事件，
+     * 下游（通知 / 审计 / 索引）会收到一次没有信息量的变更。
+     *
+     * <p>⚠️ 配套：前端「移动」对话框里**当前父应当禁用**（它是默认选中项），
+     * 否则用户直接提交就会撞上这个错误。
+     */
+    TEST_SUITE_MOVE_NO_CHANGE("TEST_SUITE_MOVE_NO_CHANGE",
+            "套件已经在该父级下，无需移动", HttpStatus.BAD_REQUEST),
+
+    /**
+     * 一次移动影响的节点数超过上限（{@code 09-test-plan} 用例 45）。
+     *
+     * <p>⚠️ <strong>这个上限库层表达不了</strong> —— SQL 约束无法限制「一次操作影响的行数」。
+     * 目的是防止一次移动<strong>锁住整张表</strong>
+     * （{@code 03-database-design.md} §11.1）：移动要批量重写子树
+     * {@code path} / {@code depth}，子树上万节点时那条 UPDATE 会长时间持锁。
+     */
+    TEST_SUITE_TOO_LARGE("TEST_SUITE_TOO_LARGE",
+            "移动的子树过大，请分批调整", HttpStatus.BAD_REQUEST),
+
     // ── 变更记录 ─────────────────────────────────────────────────
 
     /**

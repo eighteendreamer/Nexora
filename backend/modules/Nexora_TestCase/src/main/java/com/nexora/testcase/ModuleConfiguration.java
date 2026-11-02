@@ -113,6 +113,11 @@ public class ModuleConfiguration {
      */
     @Bean
     public TestSuiteHierarchyPolicy testSuiteHierarchyPolicy() {
+        // ⚠️ 两个默认值性质**不同**，不要一起改：
+        //    - `maxDepth = 3`：库层 CHECK 钉死（见上），读配置必须先改库层。
+        //    - `maxSubtreeSize = 1000`（`09-test-plan` 用例 45）：**纯应用层参数**，
+        //      库层没有任何约束，因此「改成从 M04 读」不会有上面那种一致性问题 ——
+        //      它是后续接 M04 时**优先该接的那一个**。
         return new TestSuiteHierarchyPolicy();
     }
 

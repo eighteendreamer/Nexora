@@ -204,11 +204,15 @@ public class TestSuiteCommandService {
         Long newParentId = command.newParentId();
         TestSuite newParent = newParentId == null ? null : requireSuite(tenantId, newParentId);
         int subtreeHeight = suiteRepository.subtreeHeight(tenantId, suite.path());
+        // ⚠️ 节点数与高度**是两个问题**：「高度」答「会不会超树深」，
+        //    「节点数」答「这条批量 UPDATE 要改多少行」（`09-test-plan` 用例 45）。
+        //    用高度代替节点数会让「999 个节点的扁平子树」通过规模校验。
+        int subtreeSize = suiteRepository.subtreeSize(tenantId, suite.path());
         boolean sameName = suiteRepository.existsSiblingName(
                 tenantId, newParentId, suite.name(), suiteId);
 
         SuiteHierarchyCheckResult result = hierarchyPolicy.checkMove(
-                suite, newParentId, newParent, subtreeHeight, sameName);
+                suite, newParentId, newParent, subtreeHeight, subtreeSize, sameName);
         requirePassed(result);
 
         SuitePath newPath = hierarchyPolicy.pathFor(

@@ -180,16 +180,23 @@
 | 用例 | 状态 |
 |---|---|
 | 41、42、44、46、47、51 | ✅ 已有：`TestSuiteHierarchyPolicyTest`（注意**类名与本节标题不同** —— 实现叫 `TestSuiteHierarchyPolicy`，不是 `SuiteTreePolicy`；本节标题是设计期命名） |
-| 43（移到当前父 → `TEST_SUITE_MOVE_NO_CHANGE`） | ❌ **未实现**：该错误码**只存在于本测试计划**，`TestCaseErrorCode` 与 `04-api-contract.md` 里都没有 |
-| 45（子树规模上限 → `TEST_SUITE_TOO_LARGE`） | ❌ **未实现**：同上 |
+| 43（移到当前父 → `TEST_SUITE_MOVE_NO_CHANGE`） | ✅ **2026-11-02 已落地**：错误码进 `TestCaseErrorCode`、`checkMove` 的 ①' 条、`04-api-contract.md` §3.5 的 `move` 错误表；单测 `TestSuiteHierarchyPolicyTest#移动到当前父被拒` + 成对锚点 `#根套件提升为根被拒`（防「只判 `newParentId != null`」漏掉根套件）；前端 `TestSuiteMoveDialog` **候选里排除当前父** + 根套件时「提升为根」禁用 |
+| 45（子树规模上限 → `TEST_SUITE_TOO_LARGE`） | ✅ **2026-11-02 已落地**：新增仓储方法 `subtreeSize(tenantId, rootPath)`（**节点数，含自己**，与 `subtreeHeight` 是两个口径）；`checkMove` 的 ①'' 条；上限默认 **1000**（`TestSuiteHierarchyPolicy.DEFAULT_MAX_SUBTREE_SIZE`，**纯应用层参数**，库层无约束）；集成测试 `TestCasePersistenceIntegrationTest#批量重写子树路径与深度` 里补了「A 子树=2」与「叶子 height=0 但 size=1」的成对锚点 |
 | 48、49、50（子树 path/depth 重写、affectedCount） | ✅ 2026-10-30 补：`TestCasePersistenceIntegrationTest#批量重写子树路径与深度`（直击那段批量 SQL） |
 | 52（移动后撞名） | ✅ 已实现，但**错误码是 `TEST_SUITE_NAME_DUPLICATED`**（本行写的 `TEST_SUITE_NAME_CONFLICT` 不存在） |
 | 53、54（根套件 `parent_id` 为 null、根层重名） | ✅ 已实现：`checkRoot` + `uk_test_suite_root_name` |
 
-⚠️ **43/45 不是测试缺口，是「设计意向未落地」**。补它们要新增两个错误码 + 改
-`04-api-contract.md` + 改命令服务行为（拒绝一次本该幂等的移动、加一次子树计数查询），
-属于**契约变更**，不是补测试。**本轮不动**，留待产品/契约决策；
-`09-test-plan.md` 与实现的分歧已在此如实登记，避免下次有人照着本表去写一个永远红的用例。
+> ✅ **2026-11-02 更新：43/45 已落地**（原写「不是测试缺口，是设计意向未落地……本轮不动」）。
+>
+> 落地的实际改动：新增两个错误码 + `checkMove` 加 `movingSubtreeSize` 参数 +
+> 仓储加 `subtreeSize` + 前端移动对话框排除当前父 + 两个成对锚点。
+>
+> **两处判据的要点**（都是「不能用便宜的近似替代」）：
+> - **43**：不能只判 `newParentId != null` —— 根套件「移到根」时两边**都是 null**，
+>   漏判会把它当成合法移动（变异验证：加上 `!= null` 后 `根套件提升为根被拒` 立刻红）。
+> - **45**：不能拿 `subtreeHeight` 当规模 —— 扁平子树高度是 0，
+>   用它判会让「999 个节点的扁平子树」全部通过
+>   （集成测试里那条「叶子 height=0 但 size=1」就是钉这个的）。
 
 #### 48/49/50 的落点（2026-10-30 补）
 

@@ -280,6 +280,21 @@ class TestCasePersistenceIntegrationTest extends AbstractIntegrationTest {
                 .as("A 有一层后代 → 高度 1（策略据此判断移动后是否超深）")
                 .isEqualTo(1);
 
+        // ⚠️ `subtreeSize` 是**另一个问题**（`09-test-plan` 用例 45 的规模上限）：
+        //    高度答「会不会超树深」，节点数答「这条批量 UPDATE 要改多少行」。
+        assertThat(testSuiteRepository.subtreeSize(TENANT, a.path()))
+                .as("A 的子树 = A 自己 + A1 = 2（**含自己**）")
+                .isEqualTo(2);
+        // ⚠️ 成对锚点（这条防的是「拿 height 当 size」那种偷懒实现）：
+        //    叶子的 height = 0 而 size = 1 —— 用 height 代替 size 会把
+        //    「999 个节点的扁平子树」算成 0，规模上限形同虚设。
+        assertThat(testSuiteRepository.subtreeHeight(TENANT, a1.path()))
+                .as("叶子没有后代 ⇒ 高度 0")
+                .isZero();
+        assertThat(testSuiteRepository.subtreeSize(TENANT, a1.path()))
+                .as("叶子仍是 1 个节点 —— 与高度 0 是**两个口径**")
+                .isEqualTo(1);
+
         // 把 A 移到 B 下：newDepth = B.depth + 1 = 2 → delta = +1
         SuitePath newPath = SuitePath.childOf(b.path(), a.id());
         int affected = testSuiteRepository.updatePathPrefix(

@@ -12,6 +12,17 @@
  * ⚠️ 这只是体验优化：**真正的判定在后端**（还有树深上限、
  * 同级同名两条本组件不知道的规则）。
  *
+ * ## ⚠️ 必须同时排除「**当前父**」（2026-11-02 补）
+ *
+ * 后端对「移动到当前父」是**拒绝**（`TEST_SUITE_MOVE_NO_CHANGE`，
+ * `09-test-plan` 用例 43）：允许它就会发一个「什么都没变」的域事件
+ * （`06-event-contract.md` §5.1）。而当前父是**下拉里的一个正常选项** ——
+ * 用户很容易选中它然后收到一个看不懂的错误。
+ *
+ * 因此：
+ * - 候选里**排除当前父**（它不是「无意义的选项」，是「必然失败」的选项）；
+ * - 已经是根套件时，「提升为根」也是无变化 ⇒ 该选项禁用、提交按钮禁用。
+ *
  * ## 树深上限无法在客户端判
  *
  * 后端的上限来自配置（`nexora.testcase.suite.max-depth`），
@@ -75,7 +86,15 @@ export function TestSuiteMoveDialog({
   }
 
   const forbidden = collectSubtreeIds(suite);
-  const candidates = flatten(tree.data?.items ?? []).filter((node) => !forbidden.has(node.id));
+  // ⚠️ 当前父**不能**出现在候选里：后端对「移动到当前父」是拒绝
+  //    （`TEST_SUITE_MOVE_NO_CHANGE`，用例 43），选中它必然失败。
+  const currentParentId = suite.parentId ?? null;
+  const candidates = flatten(tree.data?.items ?? []).filter(
+    (node) => !forbidden.has(node.id) && node.id !== currentParentId,
+  );
+  // ⚠️ 已经是根套件时，「提升为根」（`target === null`）也是无变化
+  const rootIsCurrentParent = currentParentId === null;
+  const noChange = target === currentParentId;
 
   const submit = async () => {
     setBusy(true);
@@ -119,7 +138,9 @@ export function TestSuiteMoveDialog({
               setTarget(event.target.value === "" ? null : Number(event.target.value))
             }
           >
-            <option value="">（提升为根套件）</option>
+            <option value="" disabled={rootIsCurrentParent}>
+              （提升为根套件{rootIsCurrentParent ? " —— 它已经是根套件" : ""}）
+            </option>
             {candidates.map((node) => (
               <option key={node.id} value={node.id}>
                 {"　".repeat(node.level)}
@@ -128,10 +149,17 @@ export function TestSuiteMoveDialog({
             ))}
           </select>
           <p className="text-xs text-muted-foreground">
-            候选里<strong>不包含</strong>它自己与它的后代——那会造成环，
-            后端一定会拒绝。树深上限与同级重名由后端判定，本列表不做过滤。
+            候选里<strong>不包含</strong>它自己、它的后代、以及它的<strong>当前父</strong>——
+            前两者会造成环，最后一项等于没移动，后端都会拒绝。
+            树深上限与同级重名由后端判定，本列表不做过滤。
           </p>
         </div>
+
+        {noChange && (
+          <p className="text-xs text-muted-foreground" role="status">
+            请选择一个新的父级（当前选中的就是它现在的位置）。
+          </p>
+        )}
 
         {error && (
           <p className="text-sm text-destructive" role="alert">
@@ -141,7 +169,7 @@ export function TestSuiteMoveDialog({
 
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction disabled={busy} onClick={() => void submit()}>
+          <AlertDialogAction disabled={busy || noChange} onClick={() => void submit()}>
             确认移动
           </AlertDialogAction>
         </AlertDialogFooter>

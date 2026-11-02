@@ -138,6 +138,23 @@ public interface TestSuiteRepository {
     int subtreeHeight(long tenantId, SuitePath rootPath);
 
     /**
+     * 子树**节点数，含子树根自己**。
+     *
+     * <p>供 {@code TestSuiteHierarchyPolicy.checkMove} 的「子树规模上限」判定使用
+     * （{@code 09-test-plan} 用例 45）：移动要批量重写整棵子树的 {@code path} / {@code depth}，
+     * 上万节点时那条 UPDATE 会长时间持锁（{@code 03-database-design.md} §11.1）。
+     *
+     * <p>⚠️ <strong>口径是「含自己」</strong> —— 与 {@link #subtreeHeight} 不同
+     * （那个是「自己到最远后代的边数」，无后代为 0）。两者答的是不同问题：
+     * 高度回答「会不会超树深」，节点数回答「这条 UPDATE 要改多少行」。
+     *
+     * @param tenantId 租户标识
+     * @param rootPath 子树根路径（必须带尾斜杠）
+     * @return 子树节点数（至少 1 —— 根自己）
+     */
+    int subtreeSize(long tenantId, SuitePath rootPath);
+
+    /**
      * 同级最大 {@code sort_order}（同级为空时返回 0）。
      *
      * <p>供「新套件的排序值 = 同级最大 + 10」使用
