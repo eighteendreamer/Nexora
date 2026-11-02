@@ -16,6 +16,7 @@ import com.nexora.testcase.domain.model.TestSuite;
 import com.nexora.testcase.domain.repository.TestCaseAttachmentRepository;
 import com.nexora.testcase.domain.repository.TestCaseRepository;
 import com.nexora.testcase.domain.repository.TestSuiteRepository;
+import com.nexora.testcase.infrastructure.TestCaseSettings;
 import com.nexora.testcase.domain.service.SuiteHierarchyCheckResult;
 import com.nexora.testcase.domain.service.TestSuiteHierarchyPolicy;
 import java.time.Instant;
@@ -55,6 +56,7 @@ public class TestSuiteCommandService {
     private final TestCaseRepository testCaseRepository;
     private final TestCaseAttachmentRepository attachmentRepository;
     private final TestSuiteHierarchyPolicy hierarchyPolicy;
+    private final TestCaseSettings settings;
 
     /**
      * 构造服务。
@@ -65,6 +67,7 @@ public class TestSuiteCommandService {
      * @param testCaseRepository   用例仓储（删除前把用例退回未分组）
      * @param attachmentRepository 附件仓储（影响预览需要计数）
      * @param hierarchyPolicy      层级策略（**六项校验的唯一实现**）
+     * @param settings             本模块配置（**按租户**读移动的规模上限）
      */
     @SuppressWarnings("checkstyle:ParameterNumber")
     public TestSuiteCommandService(
@@ -73,13 +76,15 @@ public class TestSuiteCommandService {
             TestSuiteRepository suiteRepository,
             TestCaseRepository testCaseRepository,
             TestCaseAttachmentRepository attachmentRepository,
-            TestSuiteHierarchyPolicy hierarchyPolicy) {
+            TestSuiteHierarchyPolicy hierarchyPolicy,
+            TestCaseSettings settings) {
         this.guard = guard;
         this.writeSupport = writeSupport;
         this.suiteRepository = suiteRepository;
         this.testCaseRepository = testCaseRepository;
         this.attachmentRepository = attachmentRepository;
         this.hierarchyPolicy = hierarchyPolicy;
+        this.settings = settings;
     }
 
     /**
@@ -211,8 +216,13 @@ public class TestSuiteCommandService {
         boolean sameName = suiteRepository.existsSiblingName(
                 tenantId, newParentId, suite.name(), suiteId);
 
+        // ⚠️ 规模上限**按租户读**（配置项 `nexora.testcase.suite.max-subtree-size`）——
+        //    它是纯应用层参数（库层表达不了「一次操作影响多少行」），
+        //    所以不能像 `maxDepth` 那样由策略对象持有。
+        int maxSubtreeSize = settings.suiteMaxSubtreeSize(tenantId);
         SuiteHierarchyCheckResult result = hierarchyPolicy.checkMove(
-                suite, newParentId, newParent, subtreeHeight, subtreeSize, sameName);
+                suite, newParentId, newParent, subtreeHeight, subtreeSize,
+                maxSubtreeSize, sameName);
         requirePassed(result);
 
         SuitePath newPath = hierarchyPolicy.pathFor(

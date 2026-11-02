@@ -35,6 +35,21 @@ public final class TestCaseConfigKeys {
     /** 套件树的最大深度（与 {@code ck_test_suite_depth_range} 的 {@code 0..3} 一致）。 */
     public static final String SUITE_MAX_DEPTH = "nexora.testcase.suite.max-depth";
 
+    /**
+     * 一次**移动**允许影响的套件节点数上限（含被移动节点自己）。
+     *
+     * <p>对应 {@code 09-test-plan} 用例 45 的 `TEST_SUITE_TOO_LARGE`。
+     *
+     * <p>⚠️ <strong>与 {@link #SUITE_MAX_DEPTH} 性质不同</strong>：
+     * 树深被库层 CHECK 钉死（改它必须先改迁移），而本项是<strong>纯应用层参数</strong>、
+     * 库层没有任何约束 —— 因为「一次操作影响多少行」SQL 表达不了。
+     *
+     * <p>目的是防止一次移动<strong>锁住整张表</strong>：移动要批量重写子树的
+     * {@code path} / {@code depth}，上万节点时那条 UPDATE 会长时间持锁
+     * （{@code 03-database-design.md} §11.1）。
+     */
+    public static final String SUITE_MAX_SUBTREE_SIZE = "nexora.testcase.suite.max-subtree-size";
+
     /** 单用例步骤数上限。 */
     public static final String STEPS_MAX_COUNT = "nexora.testcase.steps.max-count";
 
@@ -72,6 +87,14 @@ public final class TestCaseConfigKeys {
 
     /** 套件树深默认值（与库层 {@code ck_test_suite_depth_range} 的 0..3 一致）。 */
     public static final int DEFAULT_SUITE_MAX_DEPTH = 3;
+
+    /**
+     * 一次移动的子树节点数默认上限。
+     *
+     * <p>1000 是**工程取舍**，不是业务规则：它远大于正常测试项目的套件数
+     * （一个人维护的测试树通常几十到几百个节点），又远小于「会让 UPDATE 长时间持锁」的量级。
+     */
+    public static final int DEFAULT_SUITE_MAX_SUBTREE_SIZE = 1000;
 
     /** 步骤数默认上限（与 {@code TestCaseStepList.MAX_STEPS} 一致）。 */
     public static final int DEFAULT_STEPS_MAX_COUNT = 200;

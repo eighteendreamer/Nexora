@@ -85,6 +85,33 @@ public class TestCaseSettings {
     }
 
     /**
+     * 一次移动允许影响的套件节点数上限（含被移动节点自己）。
+     *
+     * <p>⚠️ 与 {@link #suiteMaxDepth} 的差别不只是「值不同」：树深被库层 CHECK 钉死，
+     * 而本项是<strong>纯应用层参数</strong>（库层表达不了「一次操作影响多少行」）——
+     * 因此租户可以放心调大它，不会撞上数据库约束。
+     *
+     * @param tenantId 租户标识
+     * @return 上限（节点数）
+     */
+    public int suiteMaxSubtreeSize(long tenantId) {
+        int value = readInt(tenantId, TestCaseConfigKeys.SUITE_MAX_SUBTREE_SIZE,
+                TestCaseConfigKeys.DEFAULT_SUITE_MAX_SUBTREE_SIZE);
+        // ⚠️ `readInt` **不校验值**（它只处理「Facade 不存在」与「键未定义」两种缺失）。
+        //    配成 0 / 负数会让**所有移动都被拒**（0 个节点也超限）——
+        //    那是「配置写错」变成「业务全挂」，必须在读取处兜住。
+        //    （同类风险在 `suiteMaxDepth` / `stepsMaxCount` 上也存在，但那是既有行为，
+        //      本轮不擅自改动它们的语义。）
+        if (value < 1) {
+            log.warn("配置 {} 非法（{}，必须 ≥1），已回落默认值 {}（租户 {}）",
+                    TestCaseConfigKeys.SUITE_MAX_SUBTREE_SIZE, value,
+                    TestCaseConfigKeys.DEFAULT_SUITE_MAX_SUBTREE_SIZE, tenantId);
+            return TestCaseConfigKeys.DEFAULT_SUITE_MAX_SUBTREE_SIZE;
+        }
+        return value;
+    }
+
+    /**
      * 单用例步骤数上限。
      *
      * @param tenantId 租户标识
