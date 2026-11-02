@@ -87,9 +87,28 @@ NEXT_MONTH = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 30 * 86400))
 # 本地端口一律不走代理（沙箱里存在 http_proxy，会把本地请求拦成 502）
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
+# ── 两个额外身份（⚠️ 2026-11-02 新增，两个不同的原因）───────────────────
+#
+# ① **平台管理员**：O-58 把 `ai:manage` 拆成**平台级** `ai:platform:manage`
+#    （只有 `PLATFORM_ADMIN` 持有）与三个**租户级**点。
+#    ⇒ 「建 / 改 AI provider」是**平台动作**，`TENANT_OWNER` 做会被 403 拦住。
+#    实测（2026-11-02）：admin@0 → 201；notify@1 → 403 FORBIDDEN；两者 GET 列表都 200。
+#
+# ② **第二审批人**：`REQUIREMENT_SELF_REVIEW_FORBIDDEN` 禁止评审自己创建的需求。
+#    于是 S4 若用同一账号 approve，会在**业务规则**层被 403 ——
+#    后面 `start` 因为拿不到新 version 再 400，**一条真红会拖出两条假红**。
+#
+# ⚠️ 口令都复用同一把 `NEXORA_E2E_PASSWORD`（实测 admin 与 notify 同口令）。
+# ⚠️ 脚本**不建账号**：建账号要设口令，而本目录纳入版本控制。
+PLATFORM_USER = os.environ.get("NEXORA_E2E_PLATFORM_USER", "admin")
+PLATFORM_TENANT = os.environ.get("NEXORA_E2E_PLATFORM_TENANT", "0")
+REVIEWER_USER = os.environ.get("NEXORA_E2E_REVIEWER_USER", "notify223034")
+
 passed = []
 failed = []
 token = None
+platform_token = None
+reviewer_token = None
 ctx = {}
 SECTIONS = []
 
@@ -149,11 +168,41 @@ def code_of(payload):
     return (payload or {}).get("code")
 
 
+def platform_call(method, path, body=None, expect=None):
+    """以**平台管理员**身份发请求（`X-Tenant-Id: 0`）。
+
+    ⚠️ 只有「改平台级资产」的步骤才该用它（建 / 改 AI provider）。
+    拿它做租户级动作会**掩盖**租户侧的问题 —— 那正是本脚本要测的东西。
+    """
+    status, payload = raw_call(
+        method, path, body,
+        {"nexora-token": platform_token, "X-Tenant-Id": PLATFORM_TENANT},
+    )
+    if expect is not None and status != expect:
+        raise AssertionError(
+            f"[平台] {method} {path} 期望 {expect} 实际 {status}：{payload}"
+        )
+    return status, payload
+
+
+def reviewer_call(method, path, body=None, expect=None):
+    """以**第二审批人**身份发请求（同租户、同口令）。
+
+    ⚠️ 只用于「不能由创建者自己做」的动作（`REQUIREMENT_SELF_REVIEW_FORBIDDEN`）。
+    """
+    status, payload = raw_call(method, path, body, {"nexora-token": reviewer_token})
+    if expect is not None and status != expect:
+        raise AssertionError(
+            f"[审批人] {method} {path} 期望 {expect} 实际 {status}：{payload}"
+        )
+    return status, payload
+
+
 # ── S0 登录 ─────────────────────────────────────────────────────────────
 @section
 def S0_login():
     """登录并建立会话（后面所有段的前置）。"""
-    global token
+    global token, platform_token, reviewer_token
     print("=== S0 登录 ===")
     status, body = raw_call(
         "POST",
@@ -172,6 +221,79 @@ def S0_login():
     #    （pageSize 上限 100，翻 4 页也只有 400 行 —— 而库里累计已上千行）
     ctx["startedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 5))
     print(f"  info 权限点 {len(perms)} 个，用户 {ctx['userId']}")
+
+    # ── 平台管理员（S22 建 provider 要用，见文件头注释 ①）────────────────
+    status, body = raw_call(
+        "POST", "/iam/auth/login",
+        {"username": PLATFORM_USER, "password": PASSWORD},
+        {"X-Tenant-Id": PLATFORM_TENANT},
+    )
+    platform_token = data_of(body).get("token")
+    platform_perms = set(data_of(body).get("permissions") or [])
+    check(
+        f"平台管理员 {PLATFORM_USER}@{PLATFORM_TENANT} 登录 → 200 且持有 ai:platform:manage",
+        status == 200 and "ai:platform:manage" in platform_perms,
+        f"{status} 权限数={len(platform_perms)} —— 缺这条 S22 建不了 provider；"
+        f"若该环境没有平台账号，用 NEXORA_E2E_PLATFORM_USER / _TENANT 覆盖",
+    )
+
+    # ── 第二审批人（S4 approve 要用，见文件头注释 ②）─────────────────────
+    # 幂等：已绑过就跳过。绑定内容**照抄 notify 自己的分配** ——
+    # ⚠️ 绝不能按 code 去 `/iam/roles` 里找 TENANT_OWNER：那份列表**同时**返回
+    #    平台模板（`tenant_id=0`）和本租户副本，且响应里**没有 `tenantId` 字段可区分**
+    #    ⇒ 按 code 取第一个可能绑到模板角色，那正是 O-68 的形态（重新引入跨租户）。
+    status, body = call("GET", f"/iam/users/{ctx['userId']}/roles", expect=200)
+    own = next(
+        (a for a in (data_of(body) or []) if a.get("scopeType") == "TENANT"), None
+    )
+    if own is None:
+        check("⚠️ 拿到 notify 自己的 TENANT 作用域分配（S4 要照抄给审批人）", False,
+              str(data_of(body))[:200])
+    else:
+        status, body = call(
+            "GET", f"/iam/users?keyword={REVIEWER_USER}&page=1&pageSize=5", expect=200
+        )
+        found = data_of(body)
+        found = found if isinstance(found, list) else found.get("records") or []
+        reviewer = next((u for u in found if u.get("username") == REVIEWER_USER), None)
+        if reviewer is None:
+            check(
+                f"⚠️ 找到第二审批人账号 {REVIEWER_USER}（S4 approve 必需）",
+                False,
+                "本环境没有这个账号 —— 用 NEXORA_E2E_REVIEWER_USER 指定一个"
+                "**同租户、同口令**的已有账号（脚本不建账号：建账号要设口令，"
+                "而本目录纳入版本控制）",
+            )
+        else:
+            rid = reviewer["id"]
+            status, body = call("GET", f"/iam/users/{rid}/roles", expect=200)
+            if any(a.get("roleId") == own.get("roleId") for a in (data_of(body) or [])):
+                print(f"  info {REVIEWER_USER} 已绑角色 {own.get('roleId')}，跳过授予（幂等）")
+            else:
+                status, body = call(
+                    "POST", f"/iam/users/{rid}/roles",
+                    {
+                        "roleId": own["roleId"],
+                        "scopeType": own.get("scopeType"),
+                        "scopeId": own.get("scopeId"),
+                        "dataScopeType": own.get("dataScopeType"),
+                        "confirmed": True,
+                    },
+                )
+                check(f"给 {REVIEWER_USER} 授予与 notify 相同的角色 → 201",
+                      status == 201, f"{status} {body}")
+            status, body = raw_call(
+                "POST", "/iam/auth/login",
+                {"username": REVIEWER_USER, "password": PASSWORD},
+                {"X-Tenant-Id": TENANT},
+            )
+            reviewer_token = data_of(body).get("token")
+            rperms = set(data_of(body).get("permissions") or [])
+            check(
+                f"{REVIEWER_USER} 登录 → 200 且有 requirement:approve（S4 的前置）",
+                status == 200 and "requirement:approve" in rperms,
+                f"{status} 权限数={len(rperms)}",
+            )
 
 
 # ── S1 权限面（M03 的运行时表现）────────────────────────────────────────
@@ -365,14 +487,30 @@ def S4_requirement():
         check(f"{path} → 200 {expected}", status == 200, f"{status} {body}")
         version = data_of(body).get("version")
 
-    status, body = call(
+    # ⚠️ approve 必须由**第二审批人**执行：`REQUIREMENT_SELF_REVIEW_FORBIDDEN`
+    #    禁止评审自己创建的需求。若这里用同一账号，会 403 →
+    #    `version` 取到 None → 下一句 `start` 再报 400 `状态流转必须提供 version`
+    #    ⇒ **一条真红拖出两条假红**，看起来像两个缺陷。
+    status, body = reviewer_call(
         "POST",
         f"/requirements/{ctx['requirementId']}/approve",
         {"version": version},
     )
-    check("approve → 200 APPROVED", status == 200 and data_of(body).get("status") == "APPROVED",
+    check("approve → 200 APPROVED（由第二审批人执行，非创建者自审）",
+          status == 200 and data_of(body).get("status") == "APPROVED",
           f"{status} {body}")
     version = data_of(body).get("version")
+
+    if version is None:
+        # ⚠️ approve 失败时响应体里没有 `data`，`version` 就是 None ⇒ 下一句 start
+        #    必然 400 `状态流转必须提供 version`。那是**假红**，红因要指向 approve。
+        check(
+            "start → 200 IN_PROGRESS",
+            False,
+            "前置缺失：approve 未成功（version 为 None）—— 根因见上一条 approve，"
+            "**不是 M07 状态机的问题**",
+        )
+        return
 
     status, body = call("POST", f"/requirements/{ctx['requirementId']}/start", {"version": version})
     check("start → 200 IN_PROGRESS", status == 200 and data_of(body).get("status") == "IN_PROGRESS",
@@ -387,13 +525,20 @@ def S5_storage_requirement_attachment():
     print("=== S5 存储 → 需求附件（真字节走完对象存储）===")
 
     def presign_and_put(payload):
-        """预分配 + 真 PUT 到对象存储，返回 (对象, PUT 状态码)。"""
+        """预分配 + 真 PUT 到对象存储，返回 (对象, PUT 状态码, 预分配响应)。
+
+        ⚠️ 预分配**不能带 `expect=200`**：对象存储未配置时它返 **503 STORAGE_UNAVAILABLE**，
+        而 `expect` 会抛 `AssertionError` ⇒ **整段中断**，后面的段全都不跑。
+        第一版就是这样：503 一出现，S5 剩下的断言、S6 之后的所有段全部消失，
+        汇总里只看得到一条红 —— **一条环境缺失掩盖了整条链**。
+        """
         status, body = call(
             "POST",
             "/storage/objects",
             {"declaredSize": len(payload), "contentType": "text/plain; charset=utf-8"},
-            expect=200,
         )
+        if status != 200:
+            return None, status, body
         obj = data_of(body)
         upload = obj.get("upload") or {}
         request = urllib.request.Request(
@@ -403,9 +548,9 @@ def S5_storage_requirement_attachment():
             request.add_header(name, value)
         try:
             with _OPENER.open(request, timeout=60) as response:
-                return obj, response.status
+                return obj, response.status, body
         except urllib.error.HTTPError as error:
-            return obj, error.code
+            return obj, error.code, body
 
     def attachments_of(requirement_id):
         status, body = call("GET", f"/requirements/{requirement_id}/attachments", expect=200)
@@ -413,7 +558,27 @@ def S5_storage_requirement_attachment():
         return rows if isinstance(rows, list) else (rows.get("records") or [])
 
     payload = ("全链冒烟附件 " + STAMP).encode("utf-8")
-    obj, put_status = presign_and_put(payload)
+    obj, put_status, presign_body = presign_and_put(payload)
+    if obj is None:
+        # ⚠️ 环境缺失要**如实归类**，且把「谁依赖它」写进红因 —— 否则下一个人会
+        #    去查 S11/S12/S23 的代码，而真正的原因只有一个。
+        ctx["storageAvailable"] = False
+        code = code_of(presign_body)
+        check(
+            "⚠️ 预分配对象 → 200",
+            False,
+            f"{put_status} {code} —— "
+            + (
+                "**环境**：对象存储未配置。启动时加 "
+                "`NEXORA_STORAGE_ENABLED=true` + `NEXORA_STORAGE_ENDPOINT/BUCKET/ACCESS_KEY/SECRET_KEY`；"
+                "本段后续断言 + S11（storageKey）+ S12（artifactRef）+ S23（审计 storage.*）"
+                "都会因此连带失败，**根因只有这一个**"
+                if code == "STORAGE_UNAVAILABLE"
+                else "非环境原因（不是 STORAGE_UNAVAILABLE），需排查"
+            ),
+        )
+        return
+    ctx["storageAvailable"] = True
     key = obj.get("key")
     ctx["storageKey"] = key
     # 制品登记要真的 sha256（不能瞎填：库层与领域层都会校验 64 位十六进制）
@@ -487,7 +652,7 @@ def S5_storage_requirement_attachment():
 
     # ── 顺序二：先登记（PENDING）、后核实（事件驱动）──────────────────
     payload2 = ("全链冒烟附件二 " + STAMP).encode("utf-8")
-    obj2, put2 = presign_and_put(payload2)
+    obj2, put2, _ = presign_and_put(payload2)
     check("第二个对象 PUT 成功", 200 <= put2 < 300, str(put2))
     status, body = call(
         "POST",
@@ -859,6 +1024,17 @@ def S11_artifact():
     ctx["artifactRepositoryId"] = repo.get("id")
     check("建制品库 → 201", ctx["artifactRepositoryId"] is not None, str(repo)[:200])
 
+    if not ctx.get("storageAvailable"):
+        # ⚠️ 不崩 `KeyError: 'storageKey'` —— 那会让人以为是脚本 bug。
+        #    真因是 S5 的 503（对象存储未配置），红因直接指向它。
+        check(
+            "⚠️ 登记制品 → 201",
+            False,
+            "前置缺失：S5 未拿到 storageKey（对象存储未配置）—— "
+            "根因见 S5 那条 `STORAGE_UNAVAILABLE`，**不是 M16 的问题**",
+        )
+        return
+
     status, body = call(
         "POST",
         "/artifact/artifacts",
@@ -924,6 +1100,16 @@ def S12_deployment():
         str(target.get("serverId")) == str(ctx["serverId"]),
         str(target)[:200],
     )
+
+    if not ctx.get("artifactRef"):
+        # ⚠️ 同上：不崩 `KeyError: 'artifactRef'`，红因直接指向 S5 的 503
+        check(
+            "建发布单 → 201",
+            False,
+            "前置缺失：S11 未拿到 artifactRef（对象存储未配置）—— "
+            "根因见 S5 那条 `STORAGE_UNAVAILABLE`，**不是 M15 的问题**",
+        )
+        return
 
     status, body = call(
         "POST",
@@ -1374,14 +1560,41 @@ def S21_log():
     )
     # ⚠️ M13 的口径：Loki 不可达时**仍是 200**，但带 `degradations` ——
     #    「空结果」与「查不了」必须能区分开（否则运维会以为「真的没有日志」）。
+    #
+    # ⚠️⚠️ **第一版把「Loki 恰好不可达」写死成常驻预期** ⇒ Loki 起来之后这条**永远红**。
+    #    实测 2026-11-02：`nexora-loki` Up 2 days、`:3100/ready`=200，而 `degradations=[]`
+    #    —— 那时判红说明的是**断言错了**，不是产品错了。
+    #    ⇒ 判据必须**按实际可达性分支**，两支都要判（这才是「成对」）。
     degradations = body.get("degradations") or []
-    check(
-        "⚠️ 接缝：Loki 不可达 → 200 + degradations（不是静默空结果、也不是 500）",
-        bool(degradations) and any(
-            str(d.get("impact")) == "LOG_STORAGE_UNAVAILABLE" for d in degradations
-        ),
-        f"degradations={degradations}",
+    log_down = any(
+        str(d.get("impact")) == "LOG_STORAGE_UNAVAILABLE" for d in degradations
     )
+    if log_down:
+        # ⚠️ 条件**不能写死 `True`** —— 第一版就是 `check(..., True, "")`，
+        #    于是把分支条件改坏（`if True:`）也照样绿。判据要显式再断一次：
+        #    「真的不可达」+「状态是 200（不是 500）」。
+        check(
+            "⚠️ 接缝：Loki 不可达 → 200 + degradations `LOG_STORAGE_UNAVAILABLE`"
+            "（不是静默空结果、也不是 500）",
+            status == 200 and log_down,
+            f"status={status} degradations={degradations}",
+        )
+    else:
+        # Loki 可达 ⇒ **不许**出现降级标记，且 `data` 必须是**明确的**结果结构。
+        # 实测形态（2026-11-02）：`data = {"lines": [], "hasMore": false, "nextFrom": null}`
+        # —— `lines: []` 就是「查过了、没有」，与「查不了」是两件事。
+        # ⚠️ 判据不写死 `lines` 字段名（那是实现细节）：只要 `data` 是**非空**的
+        #    list / dict，就说明服务端给了明确结构；空 dict 或缺失都算「没说清楚」。
+        raw_data = data_of(body)
+        container_ok = isinstance(raw_data, list) or (
+            isinstance(raw_data, dict) and len(raw_data) > 0
+        )
+        check(
+            "⚠️ 接缝：Loki 可达 → **无**降级标记 + data 是明确的结果结构"
+            "（「查过了没有」与「查不了」必须能区分）",
+            status == 200 and not degradations and container_ok,
+            f"status={status} degradations={degradations} data={str(raw_data)[:160]}",
+        )
 
 
 # ── S22 AI（M22 → M17 / M18）───────────────────────────────────────────
@@ -1457,6 +1670,7 @@ def S22_ai():
         #    而旧的密钥是用**上一轮的主密钥**加密的（本机 e2e 每次重启换主密钥）→
         #    调用会命中旧的那个并报「密钥无法解密」。这不是产品缺陷（文案本身很准确），
         #    但会让脚本假红，所以由脚本负责把环境收拾干净。
+        # ⚠️ 读列表是**租户级**（200），停用是**平台级**（O-58 后租户身份 403）。
         status, body = call("GET", "/ai/providers", expect=200)
         existing_providers = data_of(body)
         # ⚠️ 这个端点的 data 是**裸数组**（不是分页），与其它模块的列表不同
@@ -1464,26 +1678,32 @@ def S22_ai():
             existing_providers = existing_providers.get("records") or []
         for existing in existing_providers or []:
             if existing.get("enabled"):
-                call(
+                platform_call(
                     "PATCH",
                     f"/ai/providers/{existing['id']}",
                     # ⚠️ 改模型配置是**高危**：必须带 confirmed，否则 428（且不会生效）
                     {"enabled": False, "version": existing.get("version"), "confirmed": True},
                 )
 
-        status, body = call(
-            "POST", "/ai/providers",
-            {
-                "code": "chain-" + STAMP,
-                "baseUrl": f"http://127.0.0.1:{_AI_PORT}/v1",
-                "model": "mock-1",
-                "apiKey": "sk-chain-smoke-123456",
-                "supportsJsonSchema": True,
-                "timeoutSeconds": 20,
-                "confirmed": True,
-            },
+        provider_payload = {
+            "code": "chain-" + STAMP,
+            "baseUrl": f"http://127.0.0.1:{_AI_PORT}/v1",
+            "model": "mock-1",
+            "apiKey": "sk-chain-smoke-123456",
+            "supportsJsonSchema": True,
+            "timeoutSeconds": 20,
+            "confirmed": True,
+        }
+        # ⚠️ 正向守卫：**租户身份**建 provider 必须被拦住（O-58 的核心语义）。
+        #    201 说明平台级权限点又漏给了租户 —— O-68 同族的跨租户缺陷。
+        status, body = call("POST", "/ai/providers", provider_payload)
+        check(
+            "⚠️ 租户所有者建 provider → 403（O-58：建/改 provider 是平台级动作）",
+            status == 403,
+            f"{status} {code_of(body)} —— 若不是 403，说明 ai:platform:manage 又落到了租户角色上",
         )
-        check("建 provider → 201", status == 201, f"{status} {body}")
+        status, body = platform_call("POST", "/ai/providers", provider_payload)
+        check("平台管理员建 provider → 201", status == 201, f"{status} {body}")
         check(
             "⚠️ 响应不回显 apiKey",
             "sk-chain-smoke-123456" not in json.dumps(data_of(body), ensure_ascii=False),
@@ -1591,6 +1811,18 @@ def S23_audit():
         "notification", "billing", "plugin", "iam", "system", "tenant", "log",
         "resource", "ai",
     ):
+        # ⚠️ storage.* 的前置是「S5 真的写成功过」；对象存储未配置时它不可能留痕。
+        #    这时红因必须指向**环境**，否则会被读成「M19 没写审计」。
+        if expected in ("storage", "artifact", "deployment") and not ctx.get(
+            "storageAvailable"
+        ):
+            check(
+                f"⚠️ 接缝：审计里有 {expected}.* 的动作",
+                False,
+                "前置缺失：对象存储未配置 ⇒ 该模块本轮**没有真的写成功**，"
+                "自然没有审计行。根因见 S5 的 `STORAGE_UNAVAILABLE`，**不是没留痕**",
+            )
+            continue
         check(
             f"⚠️ 接缝：审计里有 {expected}.* 的动作",
             expected in prefixes,

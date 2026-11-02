@@ -366,13 +366,23 @@ def T3_attachments():
         (r for r in records_of(body) if str(r.get("id")) == str(attachment_id)), None
     )
     check("⚠️ 附件列表读回刚登记的那条", hit is not None, str(hit)[:200])
-    # ⚠️ 响应**刻意不含 `storageKey`**（`TaskAttachmentResponse` 只有 8 个字段）——
-    #    对象键是「去哪取文件」的信息，不该发给前端（前端要下载时去 M19 换 URL）。
-    #    ⚠️ 我第一版断言「读回 storageKey」是**错的**：它把正确的设计判成了缺陷。
+    # ⚠️⚠️ **2026-10-31（O-47）改了口径：响应<u>新增</u> `storageKey`** ——
+    #    三模块（M07/M08/M09）统一。前端拿它调 M19 换下载地址
+    #    （`04-api-contract.md` §7.2：下载按钮只在 `downloadable === true` 且
+    #    `storageKey` 非空时出现）。
+    #
+    #    ⚠️ 本条**曾经是反的**：更早的版本断言「响应**不含** storageKey」，
+    #    注释还写着「我第一版断言读回 storageKey 是错的」—— 那句在**当时**是对的
+    #    （`TaskAttachmentResponse` 只有 8 个字段）。**O-47 把设计改了，断言没跟着改**
+    #    ⇒ 修复生效之后这条一直红，而它红的时机恰好被 `STORAGE_UNAVAILABLE` 掩盖
+    #    （只有配好对象存储才跑到这里，见 README 坑 5）。
+    #
+    #    ⚠️ 别把「事件载荷 / 变更日志不许带 storageKey」（`02-domain-model` §12.3 / §7.3）
+    #    误读成「HTTP 响应也不许带」—— 那是两回事，两处禁令都不是在说响应。
     check(
-        "⚠️ 响应里**不含** storageKey（设计如此：对象键不向前端暴露）",
-        hit is not None and "storageKey" not in str(hit),
-        str(hit)[:220],
+        "⚠️ 响应**带回** storageKey（O-47：三模块统一口径，前端用它换下载地址）",
+        hit is not None and bool(hit.get("storageKey")),
+        f"storageKey={hit.get('storageKey') if hit else None}",
     )
 
     # ⚠️⚠️ 这个 DELETE 的 `confirmed` 走 **body**（`@RequestBody DeleteTaskAttachmentRequest`），

@@ -188,8 +188,34 @@ def iso(dt):
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def existing_partitions():
+    """库里**实际存在**的 `audit_log_YYYY_MM` 分区名集合；查不到时返回 `None`。
+
+    ⚠️ 为什么必须查库：`archivable_partition()` 算出来的是「**理论上**已过保留期」的月份，
+    但库里未必建了那个分区 —— 实测（2026-11-02）算出 `audit_log_2026_04`，
+    而 Flyway 只预建到 `2026_09` ⇒ 请求返回 **404 `AUDIT_ARCHIVE_PARTITION_MISSING`**。
+    「理论上可归档」与「库里真有这个分区」是**两个条件**，缺一个就 404。
+    """
+    try:
+        proc = subprocess.run(
+            ["docker", "exec", "-e", "PGPASSWORD=postgres", "bigdata-major",
+             "psql", "-U", "postgres", "-d",
+             os.environ.get("NEXORA_E2E_DB", "nexora_e2e"),
+             "-t", "-A", "-c",
+             "select tablename from pg_tables "
+             "where tablename like 'audit_log_2%' order by tablename;"],
+            capture_output=True,
+        )
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    out = proc.stdout.decode("utf-8", "replace")
+    return {line.strip() for line in out.split("\n") if line.strip()}
+
+
 def archivable_partition():
-    """**可归档**的分区名 —— 必须是**已过在线保留期**的那一个。
+    """**可归档**的分区名 —— 必须是**已过在线保留期**的那一个；没有则返回 `None`。
 
     ⚠️⚠️ 首跑我用当月分区，得到 `409 AUDIT_ARCHIVE_NOT_ELIGIBLE` ——
     那不是缺陷，是 `AuditRetentionPolicy.isArchivable` 的**正确行为**：
@@ -198,12 +224,45 @@ def archivable_partition():
 
     即「**只允许归档已过在线保留期的历史分区**」——
     当月分区还在保留期内，归档它等于把审计数据从在线库搬走，正是合规上要防的。
+
+    ## ⚠️⚠️ 2026-11-02 补：默认保留期是 **180 天**，而库里最老的分区只有 32 天
+
+    `AuditProperties.retentionOnlineDays` 默认 **180**，而 e2e 库由 Flyway 预建的
+    最早分区是 `audit_log_2026_09`（rangeEnd = 2026-10-01）——
+    距 2026-11-02 只有 **32 天**，远不够 180 天。
+
+    所以**当前数据集下不存在可归档分区**，这不是缺陷、也不是脚本写错。
+    ⇒ 本函数返回 `None`，由调用方给出**可行动**的红因
+    （而不是让一个 409 看起来像产品问题）。
+
+    ⚠️ 顺带修掉一个隐性错误：上一版写死「上个月」。等到 2027 年 4 月，
+    「上个月」（2027-03）仍不够老，这条会**永远红**；反过来在月初也可能算错边界。
+    按保留期**真正算一遍**才是对的。
     """
-    # 上个月的分区（e2e 库由 Flyway 预建了 09/10/11/12 与次年 01）
-    first_of_month = datetime.now(timezone.utc).replace(
-        day=1, hour=0, minute=0, second=0, microsecond=0)
-    last_month = (first_of_month - timedelta(days=1)).strftime("%Y_%m")
-    return "audit_log_" + last_month
+    online_days = 180  # `AuditProperties.retentionOnlineDays` 的默认值
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=online_days)
+
+    def month_start(offset):
+        """`offset=0` 本月 1 号，`-1` 上月 1 号……"""
+        year, month = now.year, now.month + offset
+        while month <= 0:
+            month += 12
+            year -= 1
+        return datetime(year, month, 1, tzinfo=timezone.utc)
+
+    # 分区的 rangeEnd = 该月的**下月 1 号**；`rangeEnd < cutoff` 才可归档。
+    # ⚠️ 还要**库里真有这个分区** —— 两个条件缺一个就是 404 `PARTITION_MISSING`。
+    existing = existing_partitions()
+    for offset in range(-1, -25, -1):
+        range_end = month_start(offset + 1)
+        if range_end >= cutoff:
+            continue
+        start = month_start(offset)
+        name = f"audit_log_{start.year}_{start.month:02d}"
+        if existing is None or name in existing:
+            return name
+    return None
 
 
 # ── A0 夹具 ────────────────────────────────────────────────────────────
@@ -235,13 +294,24 @@ def A0_setup():
     if not token and not ctx.get("platformToken"):
         return
 
-    status, body = call(
-        "POST", "/tenants",
-        {"code": "audit-" + STAMP[-6:], "name": "审计深链租户 " + STAMP,
-         "ownerUserId": "u-audit-1"},
-    )
+    tenant_payload = {
+        "code": "audit-" + STAMP[-6:], "name": "审计深链租户 " + STAMP,
+        "ownerUserId": "u-audit-1",
+    }
+    # ⚠️⚠️ O-68（2026-10-31）把**租户生命周期**动作改成**平台级**权限点
+    #    （`tenant:platform:manage` / `tenant:platform:create` 等，见
+    #    `V303__iam_rename_tenant_lifecycle_permissions.sql`）。
+    #    ⇒ 租户所有者建租户会被 **403** 拦住 —— 这是**修复生效**，不是缺陷。
+    #    本条断言因此**必须**分两步：先证明租户身份被拦，再证明平台身份能建。
+    status, body = call("POST", "/tenants", tenant_payload)
     check(
-        "建租户产生审计（2xx 或 409 均可 —— 我们要的是「有审计行」）",
+        "⚠️ 租户所有者建租户 → 403（O-68：租户生命周期是平台级动作）",
+        status == 403,
+        f"{status} {code_of(body)} —— 若不是 403，说明平台级权限点又落到了租户角色上",
+    )
+    status, body = call_as(ctx["platformToken"], "POST", "/tenants", tenant_payload)
+    check(
+        "平台管理员建租户产生审计（2xx 或 409 均可 —— 我们要的是「有审计行」）",
         200 <= status < 300 or status == 409,
         f"{status} {code_of(body)}",
     )
@@ -312,6 +382,19 @@ def A2_archive_lifecycle():
     """创建 → 校验 → 解挂。这是模块里**唯一会动历史数据**的动作。"""
     print("=== A2 归档批次生命周期 ===")
     partition = archivable_partition()
+    if partition is None:
+        # ⚠️ **环境/数据**，不是缺陷：`isArchivable` 只允许归档**已过在线保留期**的分区，
+        #    而库里最早的分区还差 148 天。红因必须写清「怎么才能验到这条」。
+        check(
+            "创建归档批次 → 2xx",
+            False,
+            "**环境/数据**：库里没有「已过在线保留期（180 天）」的分区 —— "
+            "最早的是 `audit_log_2026_09`（rangeEnd 2026-10-01），距现在只有 32 天。"
+            "`AuditRetentionPolicy.isArchivable` 拒绝归档近期分区是**合规要求**，不是缺陷。"
+            "要验这条：把 `nexora.audit.retention-online-days` 调小后重启，或造一个更早的分区。"
+            "⚠️ A3 / A4 依赖本段的批次，会因此连带失败",
+        )
+        return
 
     status, body = call_as(
         ctx["platformToken"], "POST", "/audit/archive-batches",
@@ -365,7 +448,12 @@ def A3_state_machine_order():
     #    （`03-database-design` §「target_uri 只有一个」那段就是讲这个）。
     batch_id = ctx.get("batchId")
     if batch_id is None:
-        check("复用 A2 的批次做乱序测试", False, "A2 没建出批次")
+        check(
+            "复用 A2 的批次做乱序测试",
+            False,
+            "前置缺失：A2 未建出批次 —— 根因见 A2 那条（库里没有已过保留期的分区），"
+            "**不是 M05 状态机的问题**",
+        )
         return
 
     status, body = call_as(
@@ -394,7 +482,16 @@ def A3_state_machine_order():
 def A4_confirmation_required():
     """⚠️ 归档是破坏性动作：不带 confirmed 必须 428（不是 200，也不是 500）。"""
     print("=== A4 归档的二次确认 ===")
-    partition = archivable_partition()
+    # ⚠️ 本条**不依赖**分区是否可归档：`428` 是「缺 `confirmed`」的前置校验，
+    #    发生在「分区是否已过保留期」的判断**之前**。
+    #    所以可归档分区不存在时，退用**当月分区**（它一定存在）。
+    #
+    # ⚠️ 这个退路本身是一条断言：若实现把顺序改成「先判分区再判 confirmed」，
+    #    当月分区会返回 409 `NOT_ELIGIBLE` 而不是 428 ⇒ 本条**会红**。
+    #    那时是真发现了校验顺序问题，不是脚本写错。
+    partition = archivable_partition() or (
+        "audit_log_" + datetime.now(timezone.utc).strftime("%Y_%m")
+    )
 
     status, body = call_as(
         ctx["platformToken"], "POST", "/audit/archive-batches",
