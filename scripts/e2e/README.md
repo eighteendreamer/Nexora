@@ -69,7 +69,7 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 | 文件 | 覆盖 |
 |---|---|
 | `full_chain_smoke.py` | 一条业务链走完 **24 个模块**的接缝（24 段 / 154 项断言，约 10–20 秒） |
-| `concurrency_smoke.py` | **同时**发两个相同意图的请求，验证「只有一个能成功」这类防线（7 段 / 32 项） |
+| `concurrency_smoke.py` | **同时**发两个相同意图的请求，验证「只有一个能成功」这类防线（7 段 / 36 项） |
 | `cross_tenant_smoke.py` | 别的租户的 id 必须一律 **404**，而不是 200 / 403 / 500（11 段 / 50 项） |
 | `o68_owner_scope_regression.py` | O-68 回归：租户所有者的权限集里**不含任何** `模块:platform:动作`，且碰不到别的租户（6 段 / 17 项）。⚠️ 与 `cross_tenant_smoke` 的分工：后者验**运行期** 404，本脚本验**编码归属** —— O-68 的守卫逻辑本身没错，错的是「它判成了平台级」 |
 | `pagination_and_size_smoke.py` | 大数据量与分页边界（8 段 / 29 项） |
@@ -89,7 +89,7 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 | `m16_smoke.py` | M16 制品（真 Flyway 实跑 `V1600`） |
 | `m18_smoke.py` | M18 报表（M17 门面真连 `nexora_m17_demo`） |
 | `m21_smoke.py` | M21 计费：商品→套餐→订阅→出账→用券→开单→支付→退款累计→用量→取消（31 项） |
-| `m22_smoke.py` | M22 AI（**本地假上游**按 JSON Schema 属性名分辨三种用途，24 项） |
+| `m22_smoke.py` | M22 AI（**本地假上游**按 JSON Schema 属性名分辨三种用途，28 项） |
 
 ### M14 CI/CD 三段（有顺序）
 
@@ -168,7 +168,7 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 跑法：`docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/<file>.sql`
 （每个探针开头 `DROP SCHEMA IF EXISTS`，可反复跑）。
 
-### HTTP 脚本：10 个全绿，其余失败**全部可归因于环境**（没有一条指向产品缺陷）
+### HTTP 脚本：12 个全绿，其余失败**全部可归因于环境**（没有一条指向产品缺陷）
 
 | 脚本 | 结果 | 说明 |
 |---|---|---|
@@ -185,28 +185,38 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 | `cross_tenant_smoke.py` | **48 / 1** | **O-68 那 2 条真缺陷已消失**（2026-11-01 复跑，原 44/4）。剩下 1 条是 `503 STORAGE_UNAVAILABLE` —— 本轮启动没配 `NEXORA_STORAGE_*`，**环境原因**。⚠️ 其中「B 建 AI provider」已按 O-58 结案翻成 **403** 断言 + 一条「仍可读」的成对断言 |
 | `audit_deep_smoke.py` | 12 / 2 | `409 AUDIT_ARCHIVE_NOT_ELIGIBLE` —— e2e 库里没有「足够老」的审计记录可归档 |
 | `task_deep_smoke.py` | 33 / 1 | `503 STORAGE_UNAVAILABLE` —— 本轮启动没配 `NEXORA_STORAGE_*` |
-| `concurrency_smoke.py` | 27 / 3 | 1 条「主密钥轮换导致旧 provider 密钥解不开」、1 条自审被禁（脚本用同一账号并发审批）；⚠️ 原第 3 条 `ai:platform:manage` 403 **已过期**（O-58 结案后那正是期望行为），**尚未改** |
+| `concurrency_smoke.py` | **36 / 0** | 全绿（2026-11-02）。此前 27/3 的 3 条红**已逐条消掉**：① `ai:platform:manage` 403 是过期断言（已翻成「租户建 provider → 403」的正向守卫）；② 自审被禁是**夹具缺失**（已加第二审批人，见坑 3）；③ 主密钥轮换那条随 C6 切平台身份后不再触发 |
+| `m22_smoke.py` | **28 / 0** | 全绿（2026-11-02）。此前「中止于过期常量 `ai:manage`」已修：权限断言 `4 → 3` 个，建 provider 切平台身份，**新增 3 条**（租户建 → 403 / 平台建 → 201 / 平台建的租户读得到） |
 | `full_chain_smoke.py` | 122 / 13 | 同上三类原因叠加 |
 | `m21_smoke.py` | 中止 | `409 BILLING_SUBSCRIPTION_EXISTS` —— 租户 1 已有活跃订阅（脚本假设干净租户） |
-| `m22_smoke.py` | 中止 | 断言 `ai:manage` —— **过期常量**，代码与库里是 `ai:platform:manage`（且按设计只给平台管理员） |
 
-### 三个必须知道的坑
+### 四个必须知道的坑
 
 1. **`token.txt` 会被踢**：Sa-Token 是单端登录，`m21` / `m22` 脚本内部会自己登录，
    于是 `token.txt` 里的旧 token 立刻失效，之后 `m15` / `m16` / `m18` 全部 401。
    → **跑完 `m21` / `m22` 后要重新生成 `token.txt`**，或把它们放到最后跑。
-2. **`ai:platform:manage` 不是租户权限**（⚠️ **本坑已于 2026-11-01 处置，描述更新**）：
-   `cross_tenant` / `concurrency` / `m22` 用 `TENANT_OWNER` 建 provider，而该点按设计是
+2. **`ai:platform:manage` 不是租户权限**（✅ **本坑已全部处置，2026-11-02 收口**）：
+   `cross_tenant` / `concurrency` / `m22` 都曾用 `TENANT_OWNER` 建 provider，而该点按设计是
    **平台级**（只有 `PLATFORM_ADMIN` 持有）。
-   → **`cross_tenant` 已改**：断言翻成「租户所有者建 provider → **403**」+ 一条「仍可读 → 200」的成对断言
-   （O-58 结案口径，2026-11-01 实跑 **48/1** 确认）。
-   → **`concurrency` / `m22` 尚未改**，具体过期点（下次一次改完，别只改一半）：
-   - `m22_smoke.py:194` 断言 `TENANT_OWNER` 持有 `["ai:invoke","ai:manage","ai:sql:execute","ai:view"]`
-     —— `ai:manage` 已改名 `ai:platform:manage` 且**不再给租户**，应为 **3 个**；
-     且它用 `notify`（`TENANT_OWNER`）建 provider，**整体需要切到 `PLATFORM_ADMIN` 身份**；
-   - `concurrency_smoke.py:497` 同样用租户身份 `POST /ai/providers`，会得到 403。
-   ⚠️ **只改常量不改身份**会让脚本在下一处继续 403 —— 这两处必须一起改。
-3. **主密钥要固定**：`NEXORA_SECRET_MASTER_KEY` 一换，库里已有的 provider 密钥就解不开
+   → **三个脚本已全部改完**（O-58 结案口径）：
+   - `cross_tenant`（2026-11-01）：断言翻成「租户建 provider → **403**」+「仍可读 → 200」成对断言；
+   - `m22`（2026-11-02）：权限断言 `4 个 → **3 个**`（`ai:manage` 已改名且不再给租户），
+     建 provider 切到平台管理员身份，并**新增 3 条**：租户建 → 403、平台建 → 201、
+     **平台建的租户读得到**（只读可见、不可改的成对语义）；
+   - `concurrency`（2026-11-02）：C6 同样切平台身份 + 一条「租户建 → 403」正向守卫。
+   ⚠️ **只改常量不改身份**会让脚本在下一处继续 403 —— 两处必须一起改（本轮已一起改）。
+   ⚠️ 平台管理员账号由 `NEXORA_E2E_PLATFORM_USER` / `NEXORA_E2E_PLATFORM_TENANT` 指定
+   （默认 `admin` / `0`），**口令复用同一把** `NEXORA_E2E_PASSWORD`（实测两者同口令）。
+3. **并发审批需要**两个**账号**：`REQUIREMENT_SELF_REVIEW_FORBIDDEN` 禁止审批自己提交的需求，
+   所以 `concurrency` 的 C3 若用同一账号，两个请求都在**业务规则**层被 403 挡住，
+   根本走不到乐观锁（测出来的是「自审被禁」，不是「并发只能成功一次」）。
+   → 用 `NEXORA_E2E_REVIEWER_USER` 指定一个**同租户、同口令**的已有账号（默认 `notify223034`）。
+   脚本会**照抄 notify 自己的角色分配**给该账号（幂等，已绑则跳过）。
+   ⚠️ **绝不能**按 code 去 `/iam/roles` 里找 `TENANT_OWNER`：那份列表**同时**返回
+   平台模板（`tenant_id=0`）和本租户副本，且响应里**没有 `tenantId` 字段可区分**
+   ⇒ 按 code 取第一个可能绑到模板角色，那正是 O-68 的形态（重新引入跨租户）。
+   ⚠️ 找不到该账号时脚本**明确报 FAIL**（红因写着「夹具缺失，不是产品缺陷」），不静默跳过。
+4. **主密钥要固定**：`NEXORA_SECRET_MASTER_KEY` 一换，库里已有的 provider 密钥就解不开
    （`502 AI_PROVIDER_UNAVAILABLE`）。本地跑测请用 `.workbuddy-ai/e2e-credentials.md` 里那把。
    ⚠️ **它必须是合法 Base64**（`AesGcmSecretCipher` 直接 `Base64.decode`）——
    随手写一句 `local-dev-master-key-...` 会在**启动期**就抛

@@ -76,9 +76,35 @@ NEXT_MONTH = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 30 * 86400))
 
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
+# ── 平台管理员通道（⚠️ 2026-11-02 新增，O-58 结案后必需）─────────────────
+# O-58 把 `ai:manage` 拆成 **平台级** `ai:platform:manage`（只有 `PLATFORM_ADMIN` 持有）
+# 与三个**租户级**点（`ai:view` / `ai:invoke` / `ai:sql:execute`）。
+# ⇒ 「建 / 改 AI provider」是**平台动作**，`TENANT_OWNER` 做会被 403 拦住。
+#   实测（2026-11-02，e2e 库）：
+#     admin@0  188 权限，含 ai:platform:manage → POST /ai/providers **201**
+#     notify@1 177 权限，ai 只有 3 个点     → POST /ai/providers **403 FORBIDDEN**
+#   而「租户读列表」仍是 200（设计：租户看到的是「平台配了哪些模型」）。
+# ⚠️ 这不是缺陷，是 O-58 拍板后的**正确语义**；本脚本要按新语义测。
+PLATFORM_USER = os.environ.get("NEXORA_E2E_PLATFORM_USER", "admin")
+PLATFORM_TENANT = os.environ.get("NEXORA_E2E_PLATFORM_TENANT", "0")
+
+# ── 第二审批人（⚠️ 2026-11-02 新增，C3 必需）─────────────────────────────
+# `REQUIREMENT_SELF_REVIEW_FORBIDDEN`：**不能审批自己提交的需求**。
+# 于是 C3（并发 approve）若用同一账号，两个请求都在**业务规则**这一层就被 403 挡住，
+# 根本走不到乐观锁 —— 测出来的是「自审被禁」，不是「并发只能成功一次」。
+# ⇒ 需要一个**同租户、同口令**的第二账号。
+#
+# ⚠️ 为什么不在脚本里建账号：建账号要设口令，而本目录**纳入版本控制**，
+#    任何脚本内口令都等于把它硬编码进仓库。所以只能复用环境里已有的账号。
+# ⚠️ 找不到就**明确报 FAIL**（不静默跳过）—— 红因写着「缺第二个账号」，
+#    下一个人知道该配什么，而不是以为并发测过了。
+REVIEWER_USER = os.environ.get("NEXORA_E2E_REVIEWER_USER", "notify223034")
+
 passed = []
 failed = []
 token = None
+platform_token = None
+reviewer_token = None
 ctx = {}
 SECTIONS = []
 
@@ -117,6 +143,23 @@ def call(method, path, body=None, expect=None):
     return status, payload
 
 
+def platform_call(method, path, body=None, expect=None):
+    """以**平台管理员**身份发请求（`X-Tenant-Id: 0`）。
+
+    ⚠️ 只有「改平台级资产」的步骤才该用它（建 / 改 AI provider）。
+    用它做租户级动作会**掩盖**租户侧的问题 —— 那正是本脚本要测的东西。
+    """
+    status, payload = raw_call(
+        method, path, body,
+        {"nexora-token": platform_token, "X-Tenant-Id": PLATFORM_TENANT},
+    )
+    if expect is not None and status != expect:
+        raise AssertionError(
+            f"[平台] {method} {path} 期望 {expect} 实际 {status}：{payload}"
+        )
+    return status, payload
+
+
 def check(name, condition, detail=""):
     if condition:
         passed.append(name)
@@ -140,11 +183,15 @@ def code_of(payload):
 
 
 # ── 并发原语 ────────────────────────────────────────────────────────────
-def race(*calls):
+def race(*calls, auth_token=None):
     """让 N 个请求**尽量同时**发出（`Barrier` 保证起跑线一致）。
 
     ⚠️ 用 `Barrier` 而不是「顺序发两次」：顺序发也能触发乐观锁，
     但**触发不了**「两个都在读到旧状态之后才写」的窗口 —— 而那正是要测的东西。
+
+    ⚠️ `auth_token`：整批改用这个 token（默认用全局 `token`）。
+    只有「**必须由别人**发起」的场景才传它 —— 目前只有 C3
+    （`REQUIREMENT_SELF_REVIEW_FORBIDDEN`：不能审批自己提交的需求）。
     """
     barrier = threading.Barrier(len(calls))
     results = [None] * len(calls)
@@ -152,7 +199,12 @@ def race(*calls):
     def worker(index, method, path, body):
         try:
             barrier.wait(timeout=30)
-            results[index] = call(method, path, body)
+            if auth_token:
+                results[index] = raw_call(
+                    method, path, body, {"nexora-token": auth_token}
+                )
+            else:
+                results[index] = call(method, path, body)
         except BaseException as error:  # noqa: BLE001 - 线程里的异常要带回主线程
             results[index] = (0, {"code": "THREAD_ERROR", "message": repr(error)})
 
@@ -206,7 +258,7 @@ def assert_one_winner(name, results, expected_code, ok=(200, 201, 202)):
 @section
 def C0_setup():
     """登录并准备各段要用的对象（组织 / 员工 / 项目 / 需求 / 服务器 / AI provider）。"""
-    global token
+    global token, platform_token, reviewer_token
     print("=== C0 登录 + 夹具 ===")
     status, body = raw_call(
         "POST", "/iam/auth/login", {"username": USERNAME, "password": PASSWORD},
@@ -216,6 +268,95 @@ def C0_setup():
     token = data_of(body).get("token")
     check("拿到 token", bool(token), str(data_of(body))[:120])
     ctx["userId"] = (data_of(body).get("user") or {}).get("id")
+
+    # ⚠️ 平台管理员登录：C6 要建 AI provider（平台级资产，O-58 后租户身份 403）。
+    #    口令复用同一把 `NEXORA_E2E_PASSWORD`（实测 admin 与 notify 同口令）；
+    #    账号 / 租户可用 `NEXORA_E2E_PLATFORM_USER` / `NEXORA_E2E_PLATFORM_TENANT` 覆盖。
+    status, body = raw_call(
+        "POST", "/iam/auth/login",
+        {"username": PLATFORM_USER, "password": PASSWORD},
+        {"X-Tenant-Id": PLATFORM_TENANT},
+    )
+    platform_token = data_of(body).get("token")
+    platform_perms = set(data_of(body).get("permissions") or [])
+    check(
+        f"平台管理员 {PLATFORM_USER}@{PLATFORM_TENANT} 登录 → 200 且持有 ai:platform:manage",
+        status == 200 and "ai:platform:manage" in platform_perms,
+        f"{status} 权限数={len(platform_perms)} —— "
+        f"缺这条 C6 建不了 provider（平台级动作）；"
+        f"若该环境没有平台账号，用 NEXORA_E2E_PLATFORM_USER / _TENANT 覆盖",
+    )
+
+    # ⚠️ 第二审批人：C3 要「别人审批我提交的需求」（自审被禁，见 REVIEWER_USER 注释）。
+    #    幂等：已绑过就跳过绑定；绑定内容**照抄 notify 自己的分配**
+    #    （`roleId` 取自 `GET /iam/users/{me}/roles`）—— 这样拿到的一定是**本租户的副本**。
+    #    ⚠️ 绝不能按 code 去 `/iam/roles` 里找 TENANT_OWNER：那份列表**同时**返回
+    #    平台模板（`tenant_id=0`）和本租户副本，且响应里没有 `tenantId` 字段可区分
+    #    ⇒ 按 code 取第一个可能绑到模板角色，那正是 O-68 的形态（重新引入跨租户）。
+    reviewer_ready = False
+    status, body = call("GET", f"/iam/users/{ctx['userId']}/roles", expect=200)
+    own_assignments = data_of(body) or []
+    own = next((a for a in own_assignments if a.get("scopeType") == "TENANT"), None)
+    if own is None:
+        check(
+            "⚠️ 拿到 notify 自己的 TENANT 作用域角色分配（C3 要照抄给审批人）",
+            False,
+            f"分配={own_assignments}",
+        )
+    else:
+        status, body = call(
+            "GET", f"/iam/users?keyword={REVIEWER_USER}&page=1&pageSize=5", expect=200
+        )
+        found = data_of(body)
+        found = found if isinstance(found, list) else found.get("records") or []
+        reviewer = next((u for u in found if u.get("username") == REVIEWER_USER), None)
+        if reviewer is None:
+            check(
+                f"⚠️ 找到第二审批人账号 {REVIEWER_USER}（C3 必需）",
+                False,
+                "本环境没有这个账号 —— 用 NEXORA_E2E_REVIEWER_USER 指定一个"
+                "**同租户、同口令**的已有账号（脚本不建账号：建账号要设口令，"
+                "而本目录纳入版本控制）",
+            )
+        else:
+            reviewer_id = reviewer["id"]
+            status, body = call("GET", f"/iam/users/{reviewer_id}/roles", expect=200)
+            existing = data_of(body) or []
+            if any(a.get("roleId") == own.get("roleId") for a in existing):
+                info(f"{REVIEWER_USER} 已绑角色 {own.get('roleId')}，跳过授予（幂等）")
+            else:
+                status, body = call(
+                    "POST",
+                    f"/iam/users/{reviewer_id}/roles",
+                    {
+                        "roleId": own["roleId"],
+                        "scopeType": own.get("scopeType"),
+                        "scopeId": own.get("scopeId"),
+                        "dataScopeType": own.get("dataScopeType"),
+                        "confirmed": True,
+                    },
+                )
+                check(
+                    f"给 {REVIEWER_USER} 授予与 notify 相同的角色 → 201",
+                    status == 201,
+                    f"{status} {body}",
+                )
+            status, body = raw_call(
+                "POST", "/iam/auth/login",
+                {"username": REVIEWER_USER, "password": PASSWORD},
+                {"X-Tenant-Id": TENANT},
+            )
+            reviewer_token = data_of(body).get("token")
+            reviewer_ok = status == 200 and "requirement:approve" in set(
+                data_of(body).get("permissions") or []
+            )
+            check(
+                f"{REVIEWER_USER} 登录 → 200 且有 requirement:approve（C3 的前置）",
+                reviewer_ok,
+                f"{status} 权限数={len(set(data_of(body).get('permissions') or []))}",
+            )
+            reviewer_ready = reviewer_ok
+    ctx["reviewerReady"] = reviewer_ready
 
     status, body = call(
         "POST", "/organizations", {"code": "race-" + STAMP[-6:], "name": "并发企业 " + STAMP}
@@ -369,7 +510,23 @@ def C3_approve():
     version = requirement_version(requirement_id)
 
     path = f"/requirements/{requirement_id}/approve"
-    results = race(("POST", path, {"version": version}), ("POST", path, {"version": version}))
+    if not ctx.get("reviewerReady"):
+        # ⚠️ 夹具缺失 vs 产品缺陷要分开报：这条红的原因是「没有第二审批人」，
+        #    不是「并发没挡住」。红因写清楚，下一个人不会去查错的代码。
+        check(
+            "⚠️ 并发 approve（需要第二审批人才能测）",
+            False,
+            "C0 未准备好第二审批人 —— 见上文 FAIL；这是夹具缺失，不是产品缺陷",
+        )
+        return
+    # ⚠️ 用**审批人**身份发：需求是 notify 提交的，自审会先被
+    #    `REQUIREMENT_SELF_REVIEW_FORBIDDEN` 挡住（两个都 403），
+    #    那样测出来的是「自审被禁」，不是「并发只能成功一次」。
+    results = race(
+        ("POST", path, {"version": version}),
+        ("POST", path, {"version": version}),
+        auth_token=reviewer_token,
+    )
     assert_one_winner("并发 approve", results, "REQUIREMENT_CONCURRENT_MODIFICATION")
 
 
@@ -480,32 +637,39 @@ def C6_ai_proposal():
     server = HTTPServer(("127.0.0.1", _AI_PORT), _FakeOpenAi)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        # 先停用已有 provider（旧密钥可能属于别的主密钥），再建本轮的
+        # 先停用已有 provider（旧密钥可能属于别的主密钥），再建本轮的。
+        # ⚠️ 读列表是**租户级**（200），停用是**平台级**（O-58 后租户身份 403）。
         status, body = call("GET", "/ai/providers", expect=200)
         existing = data_of(body)
         if isinstance(existing, dict):
             existing = existing.get("records") or []
         for provider in existing or []:
             if provider.get("enabled"):
-                call(
+                platform_call(
                     "PATCH",
                     f"/ai/providers/{provider['id']}",
                     {"enabled": False, "version": provider.get("version"), "confirmed": True},
                 )
 
-        status, body = call(
-            "POST", "/ai/providers",
-            {
-                "code": "race-" + STAMP,
-                "baseUrl": f"http://127.0.0.1:{_AI_PORT}/v1",
-                "model": "mock-1",
-                "apiKey": "sk-race-smoke-123456",
-                "supportsJsonSchema": True,
-                "timeoutSeconds": 20,
-                "confirmed": True,
-            },
+        provider_payload = {
+            "code": "race-" + STAMP,
+            "baseUrl": f"http://127.0.0.1:{_AI_PORT}/v1",
+            "model": "mock-1",
+            "apiKey": "sk-race-smoke-123456",
+            "supportsJsonSchema": True,
+            "timeoutSeconds": 20,
+            "confirmed": True,
+        }
+        # ⚠️ 正向守卫：**租户身份**建 provider 必须被拦住。
+        #    这是 O-58 的核心语义 —— 201 说明平台级权限点又漏给了租户（O-68 同族缺陷）。
+        status, body = call("POST", "/ai/providers", provider_payload)
+        check(
+            "⚠️ 租户所有者建 provider → 403（O-58：建/改 provider 是平台级动作）",
+            status == 403,
+            f"{status} {code_of(body)} —— 若不是 403，说明 ai:platform:manage 又落到了租户角色上",
         )
-        check("建 provider → 201", status == 201, f"{status} {body}")
+        status, body = platform_call("POST", "/ai/providers", provider_payload)
+        check("平台管理员建 provider → 201", status == 201, f"{status} {body}")
 
         status, body = call(
             "POST", "/database/connections",

@@ -48,9 +48,16 @@ if not PASSWORD and "--list" not in sys.argv:
     )
 FAKE_PORT = 18099
 
+# ── 平台管理员通道（⚠️ 2026-11-02 新增，O-58 结案后必需）─────────────────
+# 口令复用同一把 `NEXORA_E2E_PASSWORD`（实测 admin 与 notify 同口令）；
+# 账号 / 租户可用 `NEXORA_E2E_PLATFORM_USER` / `NEXORA_E2E_PLATFORM_TENANT` 覆盖。
+PLATFORM_USER = os.environ.get("NEXORA_E2E_PLATFORM_USER", "admin")
+PLATFORM_TENANT = os.environ.get("NEXORA_E2E_PLATFORM_TENANT", "0")
+
 passed = []
 failed = []
 token = None
+platform_token = None
 
 
 # ── 假上游 ──────────────────────────────────────────────────────────────
@@ -163,6 +170,28 @@ def call(method, path, body=None, expect=None):
     return status, payload
 
 
+def platform_call(method, path, body=None, expect=None):
+    """以**平台管理员**身份发请求（`X-Tenant-Id: 0`）。
+
+    ⚠️ O-58 把 `ai:manage` 拆成**平台级** `ai:platform:manage`（只有 `PLATFORM_ADMIN` 持有）
+    与三个**租户级**点（`ai:view` / `ai:invoke` / `ai:sql:execute`）。
+    ⇒ 「建 / 改 AI provider」是**平台动作**，`TENANT_OWNER` 做会被 403 拦住。
+    实测（2026-11-02，e2e 库）：admin@0 → 201；notify@1 → 403 FORBIDDEN。
+    而「租户读列表」仍是 200（设计：租户看到的是「平台配了哪些模型」）。
+
+    ⚠️ 只有「改平台级资产」的步骤才该用它 —— 拿它做租户级动作会**掩盖**租户侧的问题。
+    """
+    status, payload = raw_call(
+        method, path, body,
+        {"nexora-token": platform_token, "X-Tenant-Id": PLATFORM_TENANT},
+    )
+    if expect is not None and status != expect:
+        raise AssertionError(
+            f"[平台] {method} {path} 期望 {expect} 实际 {status}：{payload}"
+        )
+    return status, payload
+
+
 def check(name, condition, detail=""):
     if condition:
         passed.append(name)
@@ -190,29 +219,73 @@ if status != 200:
 token = data_of(body)["token"]
 perms = sorted(code for code in (data_of(body).get("permissions") or []) if code.startswith("ai:"))
 check(
-    "TENANT_OWNER 持有 ai:* 4 个点（⚠️ 缺了说明平台模板未刷新 —— O-55）",
-    perms == ["ai:invoke", "ai:manage", "ai:sql:execute", "ai:view"],
+    # ⚠️ **3 个**，不是 4 个：O-58（2026-10-31）把 `ai:manage` 拆成
+    #    **平台级** `ai:platform:manage`（只有 PLATFORM_ADMIN 持有）
+    #    与三个**租户级**点。所以租户所有者这里**不该**再看到 manage。
+    "TENANT_OWNER 持有 ai:* 3 个**租户级**点（ai:platform:manage 属平台级，不该在这里）",
+    perms == ["ai:invoke", "ai:sql:execute", "ai:view"],
     str(perms),
+)
+check(
+    "⚠️ 租户角色**没有** ai:platform:manage（O-58 的核心判据）",
+    "ai:platform:manage" not in perms,
+    f"出现了 —— 平台级权限点又落到了租户角色上：{perms}",
+)
+
+# 平台管理员：建 provider 需要它（平台级动作）
+status, body = raw_call(
+    "POST",
+    "/iam/auth/login",
+    {"username": PLATFORM_USER, "password": PASSWORD},
+    {"X-Tenant-Id": PLATFORM_TENANT},
+)
+platform_token = data_of(body).get("token")
+platform_perms = set(data_of(body).get("permissions") or [])
+check(
+    f"平台管理员 {PLATFORM_USER}@{PLATFORM_TENANT} 登录 → 200 且持有 ai:platform:manage",
+    status == 200 and "ai:platform:manage" in platform_perms,
+    f"{status} 权限数={len(platform_perms)} —— 缺这条后面建不了 provider；"
+    f"若该环境没有平台账号，用 NEXORA_E2E_PLATFORM_USER / _TENANT 覆盖",
 )
 
 print("=== 2249. 起假上游 + 建 provider ===")
 server = start_fake_upstream()
-status, body = call(
-    "POST",
-    "/ai/providers",
-    {
-        "code": "smoke-" + STAMP,
-        "baseUrl": f"http://127.0.0.1:{FAKE_PORT}/v1",
-        "model": "mock-1",
-        "apiKey": "sk-smoke-1234567890",
-        "supportsJsonSchema": True,
-        "timeoutSeconds": 20,
-        "confirmed": True,
-    },
-    expect=201,
+provider_payload = {
+    "code": "smoke-" + STAMP,
+    "baseUrl": f"http://127.0.0.1:{FAKE_PORT}/v1",
+    "model": "mock-1",
+    "apiKey": "sk-smoke-1234567890",
+    "supportsJsonSchema": True,
+    "timeoutSeconds": 20,
+    "confirmed": True,
+}
+# ⚠️ 正向守卫：**租户身份**建 provider 必须被拦住（O-58 的核心语义）。
+#    201 说明平台级权限点又漏给了租户 —— 那是 O-68 同族的跨租户缺陷。
+status, body = call("POST", "/ai/providers", provider_payload)
+check(
+    "⚠️ 租户所有者建 provider → 403（O-58：建/改 provider 是平台级动作）",
+    status == 403,
+    f"{status} {body}",
 )
-check("建 provider → 201", data_of(body).get("hasApiKey") is True, str(body))
+# 平台管理员才建得出来
+status, body = platform_call("POST", "/ai/providers", provider_payload, expect=201)
+provider_id = data_of(body).get("id")
+check(
+    "平台管理员建 provider → 201（响应带 hasApiKey=true）",
+    provider_id is not None and data_of(body).get("hasApiKey") is True,
+    str(body),
+)
 check("⚠️ 响应里没有 apiKey", "apiKey" not in data_of(body), str(data_of(body).keys()))
+
+# 但**租户仍然看得到**（设计：租户看到的是「平台配了哪些模型」）
+status, body = call("GET", "/ai/providers", expect=200)
+listed = data_of(body)
+listed = listed if isinstance(listed, list) else listed.get("records") or []
+check(
+    "⚠️ 平台建的 provider，租户**读得到**（只读可见，不可改 —— O-58 的成对语义）",
+    any(str(item.get("id")) == str(provider_id) for item in listed),
+    f"ids={[item.get('id') for item in listed][:8]} 期望含 {provider_id}",
+)
 
 print("=== 2250. 限额 / 用量 ===")
 status, body = call("GET", "/ai/limits", expect=200)
