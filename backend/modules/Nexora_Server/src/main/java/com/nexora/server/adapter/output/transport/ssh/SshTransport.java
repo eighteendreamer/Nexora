@@ -31,6 +31,7 @@ import java.util.EnumSet;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ClientChannel;
 import org.apache.sshd.client.channel.ClientChannelEvent;
+import org.apache.sshd.client.future.ConnectFuture;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.config.keys.FilePasswordProvider;
 import org.apache.sshd.common.config.keys.KeyUtils;
@@ -217,15 +218,36 @@ public class SshTransport implements ServerTransport {
      * @throws IOException 连接 / 认证失败
      */
     ClientSession openSession(ServerConnectionSpec spec) throws IOException {
-        ClientSession session = client.connect(
-                        spec.sshUser().value(), spec.host().value(), spec.port().value())
-                .verify(spec.connectTimeout())
-                .getSession();
-        session.setServerKeyVerifier(
-                new NexoraServerKeyVerifier(spec.knownHostsPolicy(), spec.expectedHostKey()));
-        applyCredentials(session, spec);
-        session.auth().verify(spec.connectTimeout());
-        return session;
+        // ⚠️⚠️ **失败路径必须关闭已建立的会话**，否则会泄漏目标机的 sshd 连接槽位。
+        //
+        //    实测（2026-11-03，本地 sshd）：库里 106 台夹具服务器带凭据但口令是假的，
+        //    心跳每 60 秒对它们各试一次 —— `sshd` 的 `MaxStartups` 计数
+        //    **从 0 涨到 62（两轮）、再到 77**，而 `ss -tn | grep :2222` 与
+        //    `ps aux | grep 'sshd: root'` 都是 **0**：计数器只增不减。
+        //    计数到 100 后该主机**拒绝一切新连接**（`Connection closed`），
+        //    连命令行 ssh 都连不上 —— 一台正常服务器被别人的失效凭据连累。
+        //
+        //    旧写法的问题：`client.connect(...).verify(...).getSession()` 是一个链式表达式，
+        //    `verify` 抛异常时 `session` 变量**还没被赋值**，`try-with-resources`
+        //    根本没进（调用方那层的 try 也没拿到 session）⇒ TCP 与 sshd 子进程都不关。
+        ConnectFuture future = client.connect(
+                spec.sshUser().value(), spec.host().value(), spec.port().value());
+        ClientSession session = null;
+        boolean handedOver = false;
+        try {
+            session = future.verify(spec.connectTimeout()).getSession();
+            session.setServerKeyVerifier(
+                    new NexoraServerKeyVerifier(spec.knownHostsPolicy(), spec.expectedHostKey()));
+            applyCredentials(session, spec);
+            session.auth().verify(spec.connectTimeout());
+            handedOver = true;
+            return session;
+        } finally {
+            if (!handedOver && session != null) {
+                // 强制关闭：认证失败/超时时连接已无用途，优雅关闭可能卡住
+                session.close(true);
+            }
+        }
     }
 
     /**
@@ -285,7 +307,9 @@ public class SshTransport implements ServerTransport {
      * @return 结果
      * @throws IOException 通道失败
      */
-    private static CommandResult runCommand(ClientSession session, CommandRequest request)
+    // ⚠️ package-private 而非 private：超时判据（`waitFor` 事件集 vs `isClosed()`）是
+    //    一个**只能靠桩复现**的竞态（真实 SSH 下时好时坏），必须能被同包测试直接驱动。
+    static CommandResult runCommand(ClientSession session, CommandRequest request)
             throws IOException {
         BoundedOutputStream stdout = new BoundedOutputStream(request.maxOutputBytes());
         BoundedOutputStream stderr = new BoundedOutputStream(request.maxOutputBytes());
@@ -295,8 +319,17 @@ public class SshTransport implements ServerTransport {
             channel.setErr(stderr);
             channel.open().verify(request.timeout());
             // ⚠️ 用 timeout 而不是 0L（永久等待）—— 否则一条挂死的命令会占住线程
-            channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), request.timeout());
-            if (!channel.isClosed()) {
+            //
+            // ⚠️⚠️ 判据必须是 **waitFor 返回的事件集**，不能是 `channel.isClosed()`：
+            //    `waitFor(CLOSED)` 返回含 CLOSED 就代表「远端已关闭 + EOF」，
+            //    而 `isClosed()` 读的是**本地 closeFuture**，它**滞后于**该事件。
+            //    实测（2026-11-03）：`events=[CLOSED, EOF, EXIT_STATUS, OPENED]` 同时
+            //    `isClosed()==false` ⇒ 一条**已经成功执行完**的命令被判成超时，
+            //    接口返 504，而 stdout 里明明有 69 字节输出。
+            //    表现为**时好时坏**（竞态），是本类最难复现的一类缺陷。
+            java.util.Set<ClientChannelEvent> events =
+                    channel.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), request.timeout());
+            if (!events.contains(ClientChannelEvent.CLOSED)) {
                 // 超时：主动关闭通道，让远端进程收到信号
                 channel.close(true);
                 throw new NexoraException(
@@ -324,8 +357,10 @@ public class SshTransport implements ServerTransport {
      * @return 租户标识
      */
     private static long tenantIdOf(ServerConnectionSpec spec) {
-        // ⚠️ 服务器标识在 spec 里没有 —— 凭据是全局的，因此这里用上下文租户
-        return com.nexora.core.tenant.TenantContext.requireId();
+        // ⚠️⚠️ **不能**用 `TenantContext.requireId()`：心跳是后台线程，没有上下文，
+        //    `requireId()` 会抛异常 ⇒ 每一次心跳采集都失败（服务器永远 OFFLINE）。
+        //    租户由 spec 显式携带（来自服务器行本身）。
+        return spec.tenantId();
     }
 
     /**

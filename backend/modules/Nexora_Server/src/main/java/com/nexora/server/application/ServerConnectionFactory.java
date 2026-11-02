@@ -40,6 +40,7 @@ public class ServerConnectionFactory {
      */
     public ServerConnectionSpec forServer(Server server) {
         return new ServerConnectionSpec(
+                server.tenantId(),
                 server.host(),
                 server.port(),
                 server.sshUser(),
@@ -75,6 +76,7 @@ public class ServerConnectionFactory {
      */
     public ServerConnectionSpec forObservation(Server server) {
         return new ServerConnectionSpec(
+                server.tenantId(),
                 server.host(),
                 server.port(),
                 server.sshUser(),

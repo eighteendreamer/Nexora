@@ -450,11 +450,23 @@ public final class HostMetricsParser {
             if (local == null) {
                 continue;
             }
+            // ⚠️⚠️ 协议必须**归一成 tcp / udp**，不能直接用第一列：
+            //    ① `netstat -ltnp` 有 IPv6 监听时第一列是 **`tcp6` / `udp6`**；
+            //    ② `ss -H -ltn` **根本没有 proto 列**，第一列是状态 `LISTEN`；
+            //    ③ 两者都有表头行（netstat 没有 `-H`）。
+            //    库层 `ck_server_port_protocol` 只允许 `tcp` / `udp` ——
+            //    实测（2026-11-03）`tcp6` 直接**违反 CHECK**，异常把**整轮心跳**打断，
+            //    服务器永远 OFFLINE、指标表只有零星几行。
+            String protocol = protocolOf(parts);
+            if (protocol == null) {
+                // 表头 / 非 tcp-udp 协议（raw、sctp…）：不写库，避免污染端口表
+                continue;
+            }
             int colon = local.lastIndexOf(':');
             try {
                 ports.add(new HostMetrics.ListenPort(
                         Integer.parseInt(local.substring(colon + 1)),
-                        parts[0].toLowerCase(java.util.Locale.ROOT),
+                        protocol,
                         local.substring(0, colon),
                         processNameOf(line)));
             } catch (NumberFormatException ex) {
@@ -462,6 +474,40 @@ public final class HostMetricsParser {
             }
         }
         return ports;
+    }
+
+    /**
+     * 从一行的开头判断协议，并**归一成库层允许的两个值**。
+     *
+     * <p>三种输入形态都要处理：
+     *
+     * <ul>
+     *   <li>{@code tcp} / {@code tcp6} / {@code tcp4} ⇒ {@code tcp}</li>
+     *   <li>{@code udp} / {@code udp6} / {@code udp4} ⇒ {@code udp}</li>
+     *   <li>{@code LISTEN} / {@code UNCONN}（<b>{@code ss -H} 没有 proto 列</b>）⇒
+     *       按脚本语义定 {@code tcp}（采集命令固定 {@code -lt}）</li>
+     * </ul>
+     *
+     * <p>其余（表头 {@code Active} / {@code Proto}、{@code raw}、{@code sctp}…）返回
+     * {@code null} —— <b>跳过比写脏数据好</b>：库层 CHECK 会拒绝，而拒绝的后果是
+     * <b>整轮采集中断</b>，代价远大于「少采到几个端口」。
+     *
+     * @param parts 按空白切开的列
+     * @return 归一后的协议，或 {@code null}（该行不该被当作监听端口）
+     */
+    private static String protocolOf(String[] parts) {
+        String first = parts[0].toLowerCase(java.util.Locale.ROOT);
+        if (first.startsWith("tcp")) {
+            return "tcp";
+        }
+        if (first.startsWith("udp")) {
+            return "udp";
+        }
+        // `ss -H -ltn` 的第一列是状态；脚本固定 `-lt`（TCP listen）
+        if (parts.length > 1 && "listen".equalsIgnoreCase(parts[1])) {
+            return "tcp";
+        }
+        return null;
     }
 
     /**

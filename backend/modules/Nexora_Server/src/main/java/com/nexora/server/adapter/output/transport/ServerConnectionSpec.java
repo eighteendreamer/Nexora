@@ -25,6 +25,7 @@ import java.time.Duration;
  * 但<strong>指纹变更时一律拒绝</strong>，无论策略是什么
  * （{@code 02-domain-model.md} §4.4：自动接受变更与不校验等价）。
  *
+ * @param tenantId     所属租户（**必须由调用方显式给出**，见下方 {@code ⚠️⚠️}）
  * @param host         地址
  * @param port         SSH 端口
  * @param sshUser      SSH 用户名
@@ -33,7 +34,17 @@ import java.time.Duration;
  * @param knownHostsPolicy 主机密钥策略
  * @param expectedHostKey 已记录的主机密钥指纹，可为 {@code null}（首次连接）
  */
+// ⚠️⚠️ `tenantId` 是**显式字段**，不能靠 `TenantContext` 取。
+//
+//   实测（2026-11-03）：凭据查询需要租户，而旧实现用 `TenantContext.requireId()`。
+//   请求线程（连接测试 / 执行命令）有上下文，所以**单点测试全绿**；
+//   但**心跳是后台线程**，没有上下文 ⇒ `requireId()` 抛异常 ⇒
+//   **每一次心跳采集都失败**，所有服务器永远 OFFLINE、指标表永远空。
+//   而这条路径的表现是「心跳跑了、状态还是离线」，只记 DEBUG，几乎无法察觉。
+//   服务器行本身带着 `tenantId`（`findHeartbeatBatch` 是跨租户取的），
+//   所以正确的做法是把它**随 spec 一起传下来**。
 public record ServerConnectionSpec(
+        long tenantId,
         HostAddress host,
         SshPort port,
         SshUser sshUser,

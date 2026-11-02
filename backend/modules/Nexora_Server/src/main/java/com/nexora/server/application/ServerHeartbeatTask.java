@@ -1,5 +1,6 @@
 package com.nexora.server.application;
 
+import org.springframework.dao.DataAccessException;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.server.adapter.output.transport.HostMetrics;
 import com.nexora.server.adapter.output.transport.ServerTransport;
@@ -176,7 +177,24 @@ public class ServerHeartbeatTask {
             return;
         }
         metricRepository.append(server.tenantId(), id, toSample(metrics));
-        portRepository.replaceForServer(server.tenantId(), id, toPorts(metrics));
+        // ⚠️⚠️ **端口写入失败不能中断整轮采集**。
+        //
+        //    实测（2026-11-03）：端口协议解析出 `tcp6` ⇒ 违反库层
+        //    `ck_server_port_protocol` ⇒ 抛 DataAccessException（**不是** NexoraException，
+        //    所以 `collectOne` 的 catch 也拦不住）⇒ 冒到调度器 ⇒
+        //    **本轮后面所有服务器都不再采集**，而且 `recordHeartbeat(true)` 也没执行
+        //    ⇒ 该服务器永远停在 OFFLINE、指标表只有零星几行。
+        //
+        //    「端口清单」是**附加信息**：它的价值远低于「在线状态 + 指标」。
+        //    一条脏端口不该让整台机器被判成离线，更不该让整轮心跳中断。
+        try {
+            portRepository.replaceForServer(server.tenantId(), id, toPorts(metrics));
+        } catch (DataAccessException ex) {
+            // ⚠️ 只捕**数据访问异常**（CHECK / 唯一键这类可预期的数据问题）。
+            //    NPE 之类的编码缺陷**不吞** —— 让它冒出去，那是 bug。
+            LOG.warn("端口清单写入失败（不影响在线状态与指标）：serverId={}，原因={}",
+                    id, ex.getMessage());
+        }
 
         List<Object> events = new ArrayList<>();
         OnlineStatus before = server.onlineStatus();

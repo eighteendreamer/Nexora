@@ -276,4 +276,49 @@ class HostMetricsParserTest {
         assertThat(metrics.disks()).hasSize(1);
         assertThat(metrics.disks().get(0).mount()).isEqualTo("/mnt/my data");
     }
+    @Test
+    @DisplayName("⚠️ netstat 真实输出：tcp6 归一成 tcp，表头行不得成为端口")
+    void netstat输出的协议归一化() {
+        // ⚠️⚠️ 这份样本是**容器里 `netstat -ltnp` 的原样输出**（2026-11-03 实取）：
+        //    ① 前两行是表头（netstat **没有 `-H`**，不像 ss 能去掉）；
+        //    ② 有 IPv6 监听时第一列是 **`tcp6`**。
+        //    而库层 `ck_server_port_protocol` 只允许 `tcp` / `udp` ——
+        //    实测后果：心跳写端口行时**违反 CHECK**，异常中断**整轮采集**，
+        //    服务器永远停在 OFFLINE、指标表只有零星几行。
+        //
+        // ⚠️ 既有夹具喂的是 `ss -H -ltn` 那种**带 proto 列的理想输出**，
+        //    所以这条路径从来没被覆盖过 —— 又是一次「夹具为缺陷背书」。
+        String sample = String.join("\n",
+                "== ports ==",
+                "Active Internet connections (only servers)",
+                "Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name",
+                "tcp        0      0 0.0.0.0:5432            0.0.0.0:*               LISTEN      123/postgres",
+                "tcp6       0      0 :::22                   :::*                    LISTEN      456/sshd");
+
+        HostMetrics metrics = HostMetricsParser.parse(sample);
+
+        assertThat(metrics.ports())
+                .as("表头两行不得被解析成端口")
+                .hasSize(2);
+        assertThat(metrics.ports())
+                .as("协议必须是 tcp/udp —— 库层 CHECK 只认这两个值")
+                .extracting(HostMetrics.ListenPort::protocol)
+                .containsOnly("tcp");
+        assertThat(metrics.ports())
+                .extracting(HostMetrics.ListenPort::port)
+                .containsExactly(5432, 22);
+    }
+
+    @Test
+    @DisplayName("udp6 也归一成 udp（不是只处理 tcp 的特例）")
+    void udp6归一成udp() {
+        String sample = String.join("\n",
+                "== ports ==",
+                "udp6       0      0 :::5353                 :::*                                789/avahi");
+
+        HostMetrics metrics = HostMetricsParser.parse(sample);
+
+        assertThat(metrics.ports()).hasSize(1);
+        assertThat(metrics.ports().get(0).protocol()).isEqualTo("udp");
+    }
 }
