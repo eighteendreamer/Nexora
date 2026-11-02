@@ -87,7 +87,14 @@ export function useMetricSeries(serverId: number | null, query: MetricSeriesQuer
 export function useLatestSample(serverId: number | null) {
   return useQuery({
     queryKey: monitorKeys.latest(serverId ?? 0),
-    queryFn: () => monitorApi.latest(serverId as number),
+    // ⚠️⚠️ 2026-11-02 修（真实缺陷）：`monitorApi.latest` 声明返回 `LatestSample | null`，
+    //    但后端**没有任何采样时**返回的信封里**没有 `data` 字段**，
+    //    而 `api.get` 直接取 `payload.data` ⇒ 得到 **`undefined`**。
+    //    React Query 对 `undefined` 会抛
+    //    「Query data cannot be undefined」（浏览器 console.error，e2e 会抓到）。
+    //    ⇒ 这里兜底成 `null`（与类型声明一致：「没有采样」是一个**有效答案**）。
+    //    ⚠️ 没有把它当错误 —— 「服务器刚接入、还没采到」是正常状态。
+    queryFn: async () => (await monitorApi.latest(serverId as number)) ?? null,
     enabled: serverId !== null,
     staleTime: AGGREGATION_INTERVAL_MS,
   });

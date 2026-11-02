@@ -4,12 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAlerts, useContainerMetrics } from "./use-monitor";
+import { useAlerts, useContainerMetrics, useLatestSample } from "./use-monitor";
 
 const spies = vi.hoisted(() => ({
   containers: vi.fn(),
   alerts: vi.fn(),
   poll: vi.fn(),
+  latest: vi.fn(),
 }));
 
 // ⚠️ 用 `importOriginal` 保留其余 api —— 只给 `containers` 的话，
@@ -18,7 +19,12 @@ vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api")>();
   return {
     ...actual,
-    monitorApi: { ...actual.monitorApi, containers: spies.containers, listAlerts: spies.alerts },
+    monitorApi: {
+      ...actual.monitorApi,
+      containers: spies.containers,
+      listAlerts: spies.alerts,
+      latest: spies.latest,
+    },
   };
 });
 
@@ -100,6 +106,37 @@ describe("useAlerts 的轮询（`09-test-plan` 用例 514 的**接线**那一半
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("useLatestSample 对「没有采样」的处理（2026-11-02 修的真实缺陷）", () => {
+  beforeEach(() => {
+    spies.latest.mockReset();
+  });
+
+  it("⚠️ 后端信封里没有 data 字段（api.get 得到 undefined）时，兜底成 null 而不是让 React Query 抛错", async () => {
+    // 复现：`/monitor/servers/{id}/latest` 在**没有任何采样**时返回的信封
+    // 里没有 `data` 字段 ⇒ `api.get` 直接取 `payload.data` 得到 `undefined`
+    // ⇒ React Query 抛「Query data cannot be undefined」（浏览器 console.error）。
+    spies.latest.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useLatestSample(1), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.isSuccess || result.current.isError).toBe(true));
+    expect(result.current.data, "没有采样是**有效答案**（null），不是 undefined").toBeNull();
+    expect(result.current.isError, "不该变成错误态 —— 服务器刚接入时本来就没有采样").toBe(false);
+  });
+
+  it("正常返回时原样透传（兜底不影响有数据的路径）", async () => {
+    spies.latest.mockResolvedValue({
+      sampledAt: "2026-11-02T00:00:00Z",
+      metrics: { cpu_usage: 12 },
+    });
+
+    const { result } = renderHook(() => useLatestSample(1), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.data).not.toBeUndefined());
+    expect(result.current.data?.metrics.cpu_usage).toBe(12);
   });
 });
 
