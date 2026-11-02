@@ -267,8 +267,17 @@ def S0_login():
         else:
             rid = reviewer["id"]
             status, body = call("GET", f"/iam/users/{rid}/roles", expect=200)
-            if any(a.get("roleId") == own.get("roleId") for a in (data_of(body) or [])):
-                print(f"  info {REVIEWER_USER} 已绑角色 {own.get('roleId')}，跳过授予（幂等）")
+            already = [
+                a for a in (data_of(body) or []) if a.get("roleId") == own.get("roleId")
+            ]
+            if already:
+                # ⚠️ 幂等分支也要**计数**（只 print info 会让两次跑出不同总数），
+                #    且断的是**幂等的实质**：同一角色**恰好一条**分配。
+                check(
+                    f"{REVIEWER_USER} 已绑角色 {own.get('roleId')} 且**恰好一条**分配（幂等）",
+                    len(already) == 1,
+                    f"该角色分配了 {len(already)} 次 —— 重复分配会让权限算两遍、也难撤销",
+                )
             else:
                 status, body = call(
                     "POST", f"/iam/users/{rid}/roles",

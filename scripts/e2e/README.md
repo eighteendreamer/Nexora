@@ -6,6 +6,13 @@
 > 迁入日期 2026-11-01。此前它们住在 `.workbuddy-ai/e2e/`，而 `.workbuddy-ai/` 被
 > `.gitignore` 忽略 ⇒ **一个文件都没进过版本控制**，换台机器就全丢。
 > 迁入前先删掉了 13 处明文口令回退值（见下「口令」）。
+>
+> **2026-11-02 补迁**：最后 **12 个浏览器脚本**（`e2e-all` / `e2e-m11` / `e2e-m12` /
+> `e2e-m13` / `e2e-m17` / `e2e-m20` / `ui-check` / `ui-main` / `ui-nav` / `ui-sweep` /
+> `ui-write` / `ui-write2`）+ 夹具 `cadvisor-stub.mjs` 也已迁入。
+> ⚠️ 它们此前不能迁，是因为 `e2e-m12` / `e2e-m13` / `e2e-m17` **硬编码了明文口令** ——
+> 已改为读 `NEXORA_E2E_PASSWORD`（与 Python 脚本同一个变量）。
+> 现状：**20 py + 19 mjs + 8 sql = 47 个文件**。
 
 ## 一、前置（三条，缺一条脚本就会以「连不上」失败）
 
@@ -81,7 +88,7 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 | `organization_deep_smoke.py` | M02/M03：部门移动 → 子树重建 → 数据范围（5 段 / 18 项） |
 | `organization_event_smoke.py` | M02 事件链：停用企业 → 其下项目**仍然**可用（**O-60 结案口径**，5 段 / 12 项） |
 | `iam_role_deep_smoke.py` | M03：角色写链（权限绑定 / 菜单绑定 / 继承）（6 段 / 28 项） |
-| `audit_deep_smoke.py` | M05：归档生命周期 + 平台级审计 + 统计（6 段 / 19 项） |
+| `audit_deep_smoke.py` | M05：归档生命周期 + 平台级审计 + 统计（**7 段 / 20 项**）。⚠️ 归档段需要**已过在线保留期**的分区 —— 默认保留期 180 天，而 e2e 库里最早分区只有 32 天 ⇒ 要用 `NEXORA_AUDIT_RETENTION_ONLINE_DAYS=20` 启动后端才能跑到（脚本读**同一个变量**，见坑 6） |
 | `task_deep_smoke.py` | M08：评论 / 附件 / 树 / 字段 / 看板 / 变更（8 段 / 39 项） |
 | `monitor_alert_smoke.py` | M12 → M20：规则 → 评估 → 告警实例 → 确认/静默 → 恢复（7 段 / 17 项，**要等两轮调度**，约 90–200 秒） |
 | `notification_smoke.py` | 三个生产者（M12/M14/M15）→ M20 `sendByEvent`（7 段 / 28 项） |
@@ -109,6 +116,29 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 | `m22_ui_ai_draft.mjs` | M18「AI 起草」按钮 → 生成 → 表单被预填 |
 | `m23_ui_chain.mjs` | M23 插件页：登记 → 校验 → 登记为可用 → 扩展点 +1 |
 | `ui-repo-token.mjs` | M14 新建仓库 → webhook token 一次性回显 → 关闭后不再可见 |
+| `e2e-all.mjs` | 通用全模块联调：登录 → 枚举侧栏**全部**链接 → 逐条导航 → 报告渲染/网络/文案问题 | 口令走 argv（会进 shell history） |
+| `e2e-m11.mjs` | M11/M10 页面逐条导航 | 同上 |
+| `e2e-m12.mjs` | M12 监控：总览 / 指标 / 探测项写流程 / 规则写流程 / 告警 / 容器（**分 phase 传参**） | 依赖 `cadvisor-stub.mjs`（:18091） |
+| `e2e-m13.mjs` | M13 日志：源 / 规则 / 检索 | — |
+| `e2e-m17.mjs` | M17 数据库：连接 / 只读查询 | 需一个可用的只读库连接 |
+| `e2e-m20.mjs` | M20 通知：管理页三 Tab / 铃铛 / 偏好 / 收件箱闭环 | — |
+| `ui-check.mjs` | 通用联调：导航 + 渲染 + 网络 | 口令走 argv |
+| `ui-nav.mjs` | 在已登录浏览器里导航到指定路径，dump 文本 + 网络问题 | — |
+| `ui-sweep.mjs` | 逐条加载前端路由，报告渲染状态 / 异常 / 4xx-5xx / 页面签名 | 路由清单从文件读（默认 `/tmp/routes.txt`） |
+| `ui-write.mjs` | 真实浏览器「新建需求」→ 提交 → 列表出现新行 | 口令走 argv |
+| `ui-main.mjs` | 打印若干路由的「主内容区」文本（跳过侧栏），判断空页是否真坏了 | ⚠️ **baseUrl 硬编码 `127.0.0.1:5199`**，且 `127.0.0.1` 对 Vite 不通（只监听 IPv6） |
+| `ui-write2.mjs` | 真实浏览器「新建项目」 | ⚠️ 同上，baseUrl 硬编码 |
+| `cadvisor-stub.mjs` | M12 容器页的假 cadvisor 上游（:18091） | **夹具**，不是测试脚本 |
+
+> ⚠️ **口令一律从 `NEXORA_E2E_PASSWORD` 读**（2026-11-02 起）。
+> 此前 `e2e-m12` / `e2e-m13` / `e2e-m17` **硬编码了明文口令** —— 这正是它们长期
+> 留在 `.workbuddy-ai/`（被 gitignore）**不能纳管**的原因。现在与 Python 脚本
+> **同一个变量**，缺失即 `exit 2` 并打印怎么设。
+>
+> ⚠️ 这些脚本**都不进 CI**：要「后端 + 真库 + 前端 dev server + headless Chrome」四件套，
+> 且 `baseUrl` 必须用 `localhost`（Vite 只监听 IPv6，写 `127.0.0.1` 会 `ERR_CONNECTION_REFUSED`）。
+> ⚠️ **本轮只做了静态验证**（`node --check` 全过 + 缺口令时 `exit 2`），
+> **没有实跑** —— 实跑要起 Vite 与 Chrome。
 
 ### 库层探针（`*.sql`，不经后端）
 
@@ -168,7 +198,7 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 跑法：`docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/<file>.sql`
 （每个探针开头 `DROP SCHEMA IF EXISTS`，可反复跑）。
 
-### HTTP 脚本：**配齐环境（对象存储 + Loki）后 15 个全绿**，其余失败**全部可归因于数据/配置**（没有一条指向产品缺陷）
+### HTTP 脚本：**配齐环境（对象存储 + Loki + 审计保留期）后 16 个全绿**
 
 | 脚本 | 结果 | 说明 |
 |---|---|---|
@@ -183,14 +213,14 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 | `iam_role_deep_smoke.py` | **28 / 0** | 全绿 |
 | `o68_owner_scope_regression.py` | **17 / 0** | 全绿（2026-11-01 数据补齐后复跑）。**反向验证过**：给模板塞一个 `tenant:platform:manage` → 红 2，权限数 177→178 |
 | `cross_tenant_smoke.py` | **50 / 0** | **全绿（2026-11-02，配齐对象存储后）**。原 44/4 → 48/1（O-68 修完）→ **50/0**（最后 1 条是 `STORAGE_UNAVAILABLE`，配好即绿）。其中「B 建 AI provider」已按 O-58 翻成 **403** 断言 + 「仍可读」的成对断言 |
-| `audit_deep_smoke.py` | **13 / 2** | 2 条红因是**数据/配置**，不是缺陷：① 库里最早的分区 `audit_log_2026_09`（rangeEnd 2026-10-01）距现在只有 32 天，而在线保留期默认 **180 天** ⇒ 不存在可归档分区（`AuditRetentionPolicy` 拒绝归档近期分区是**合规要求**）；② 由 ① 级联。要验这两条：调小 `nexora.audit.retention-online-days` 后重启，或造一个更早的分区 |
+| `audit_deep_smoke.py` | **20 / 0** | **全绿（2026-11-02）**。原 12/2 的两条红是**环境**：① 归档要求分区「已过在线保留期」（默认 180 天），而库里最早分区只有 32 天；② 由 ① 级联。用 `NEXORA_AUDIT_RETENTION_ONLINE_DAYS=20` 启动后即全绿 —— 见坑 6（**两个同源变量**：保留期 + 归档根，脚本侧原本两处都猜错） |
 | `task_deep_smoke.py` | **39 / 0** | **全绿（2026-11-02，配齐对象存储后）**。原 33/1 的那条 `STORAGE_UNAVAILABLE` 修好后，**露出另一条一直红着的断言**：「响应里**不含** storageKey」—— 那是 **O-47 之前的旧口径**（`04-api-contract.md` §7.2 已改为「响应**新增** storageKey，三模块统一」）⇒ 已翻成「响应**带回** storageKey」 |
 | `concurrency_smoke.py` | **36 / 0** | 全绿（2026-11-02）。此前 27/3 的 3 条红**已逐条消掉**：① `ai:platform:manage` 403 是过期断言（已翻成「租户建 provider → 403」的正向守卫）；② 自审被禁是**夹具缺失**（已加第二审批人，见坑 3）；③ 主密钥轮换那条随 C6 切平台身份后不再触发 |
 | `m22_smoke.py` | **28 / 0** | 全绿（2026-11-02）。此前「中止于过期常量 `ai:manage`」已修：权限断言 `4 → 3` 个，建 provider 切平台身份，**新增 3 条**（租户建 → 403 / 平台建 → 201 / 平台建的租户读得到） |
 | `full_chain_smoke.py` | **159 / 0** | **全绿（2026-11-02，原 122/13）**。13 条红逐条归因：**过期断言 1 条**（provider 切平台身份）、**夹具缺失 1 条**（approve 需第二审批人）、**断言把环境写死 1 条**（Loki 那轮恰好不可达，起来后永远红 ⇒ 改成按可达性分支）、**环境 1 条 + 级联 9 条**（对象存储未配置）。配好 `NEXORA_STORAGE_*` 后 → **159/0**；未配时 → **137/6** 且 6 条红因**全部指向同一个根因**（见坑 5） |
 | `m21_smoke.py` | 中止 | `409 BILLING_SUBSCRIPTION_EXISTS` —— 租户 1 已有活跃订阅（脚本假设干净租户） |
 
-### 五个必须知道的坑
+### 六个必须知道的坑
 
 1. **`token.txt` 会被踢**：Sa-Token 是单端登录，`m21` / `m22` 脚本内部会自己登录，
    于是 `token.txt` 里的旧 token 立刻失效，之后 `m15` / `m16` / `m18` 全部 401。
@@ -245,6 +275,25 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
    `ctx["storageAvailable"]=False`，后续段据此给出「前置缺失」的红因 ——
    第一版用 `expect=200` 会抛异常**中断整段**，后面 18 个模块的断言全部消失，
    汇总里只看得到一条红（**一条环境缺失掩盖了整条链**）。
+6. **审计归档要「两个同源变量」，缺一个就 400/404**：
+   `audit_deep` 的 A2 段（创建归档批次）受两道约束，**两处都必须与后端一致**：
+
+   | 变量 | 后端侧 | 脚本侧 | 不一致的症状 |
+   |---|---|---|---|
+   | `NEXORA_AUDIT_RETENTION_ONLINE_DAYS` | `nexora.audit.retention-online-days`（默认 **180**） | 同读这个变量 | 默认 180 天而 e2e 库里最早分区只有 32 天 ⇒ **没有可归档分区** |
+   | `NEXORA_AUDIT_ARCHIVE_ROOT` | `nexora.audit.archive-root`（默认 `data/audit-archive`，**相对进程 cwd**） | 同读这个变量 | 两边不是同一个目录 ⇒ `400 AUDIT_ARCHIVE_TARGET_INVALID`（「归档目标必须落在归档根目录」） |
+
+   本机要跑通：
+
+   ```bash
+   NEXORA_AUDIT_RETENTION_ONLINE_DAYS=20 NEXORA_AUDIT_ARCHIVE_ROOT="<repo>/data/audit-archive"
+   ```
+
+   ⚠️ **脚本侧原本两处都写死/猜错了**：保留期写死 `180`（后端调成 20 天它仍按 180 算 ⇒
+   永远 `None`）；归档根默认取**系统 temp**，而后端默认是 **`data/audit-archive`**（相对 cwd）
+   ⇒ 天然不一致。**同一事实不能有两份来源** —— 要测的配置项，脚本必须读**同一个变量**。
+   ⚠️ 还要**交叉 `pg_tables` 确认分区真的存在**：只按保留期算会得到 `audit_log_2026_04`，
+   而 Flyway 只预建到 `2026_09` ⇒ `404 AUDIT_ARCHIVE_PARTITION_MISSING`（实测踩到）。
 
 ### ⚠️ 这一轮实跑挖出的真缺陷：O-68（✅ **已修复，实跑确认**）
 

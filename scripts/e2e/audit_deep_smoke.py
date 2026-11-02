@@ -57,7 +57,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -87,9 +86,20 @@ PLATFORM_USER = "admin"
 #    而后端的 `/tmp` 是 `C://Users//<user>//AppData//Local//Temp` ——
 #    两边**不是同一个目录**，于是 `startsWith(archiveRoot)` 失败。
 #    实测报错文本已经把两边都打出来了，照着对齐即可。
-ARCHIVE_ROOT = os.environ.get(
-    "NEXORA_E2E_ARCHIVE_ROOT",
-    os.path.join(tempfile.gettempdir(), "nexora-audit-archive"),
+#
+# ⚠️⚠️ 2026-11-02 修：默认值原本是**系统 temp**，而后端 `AuditProperties.archiveRoot`
+#    默认是 **`data/audit-archive`（相对进程 cwd）** ⇒ 两边天然不一致，
+#    必然 `400 AUDIT_ARCHIVE_TARGET_INVALID`（实测）。
+#    现在改成「读后端同一个变量 `NEXORA_AUDIT_ARCHIVE_ROOT`，默认落到 repo 根下的
+#    `data/audit-archive`」—— **同一事实只留一份来源**。
+#    ⚠️ 若后端不是从 repo 根启动，两边都要显式设这个变量。
+_REPO_ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+)
+ARCHIVE_ROOT = (
+    os.environ.get("NEXORA_E2E_ARCHIVE_ROOT")
+    or os.environ.get("NEXORA_AUDIT_ARCHIVE_ROOT")
+    or os.path.join(_REPO_ROOT, "data", "audit-archive")
 )
 # 转成 POSIX 风格给 `file://` 用更直观；这里直接用裸路径（策略同时接受三种写法）
 ARCHIVE_ROOT_URI = ARCHIVE_ROOT.replace("\\", "/")
@@ -238,8 +248,13 @@ def archivable_partition():
     ⚠️ 顺带修掉一个隐性错误：上一版写死「上个月」。等到 2027 年 4 月，
     「上个月」（2027-03）仍不够老，这条会**永远红**；反过来在月初也可能算错边界。
     按保留期**真正算一遍**才是对的。
+
+    ⚠️⚠️ 保留期必须与**后端启动参数**一致 —— 从 `NEXORA_AUDIT_RETENTION_ONLINE_DAYS`
+    读（默认 180，即 `AuditProperties.retentionOnlineDays` 的默认值）。
+    第一版把它写死成 180，于是把后端调成 20 天后脚本仍按 180 算 ⇒ 永远返回 `None`。
+    **同一事实不能有两份来源**：要测的配置项，脚本必须读同一个变量。
     """
-    online_days = 180  # `AuditProperties.retentionOnlineDays` 的默认值
+    online_days = int(os.environ.get("NEXORA_AUDIT_RETENTION_ONLINE_DAYS", "180"))
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=online_days)
 
@@ -383,15 +398,18 @@ def A2_archive_lifecycle():
     print("=== A2 归档批次生命周期 ===")
     partition = archivable_partition()
     if partition is None:
-        # ⚠️ **环境/数据**，不是缺陷：`isArchivable` 只允许归档**已过在线保留期**的分区，
-        #    而库里最早的分区还差 148 天。红因必须写清「怎么才能验到这条」。
+        # ⚠️ **环境/数据**，不是缺陷：`isArchivable` 只允许归档**已过在线保留期**的分区。
+        #    红因必须写清「实际是多少天、最早的分区是哪个月、怎么才能验到这条」。
+        online_days = int(os.environ.get("NEXORA_AUDIT_RETENTION_ONLINE_DAYS", "180"))
+        earliest = sorted(existing_partitions() or [])[:1]
         check(
             "创建归档批次 → 2xx",
             False,
-            "**环境/数据**：库里没有「已过在线保留期（180 天）」的分区 —— "
-            "最早的是 `audit_log_2026_09`（rangeEnd 2026-10-01），距现在只有 32 天。"
+            f"**环境/数据**：库里没有「已过在线保留期（{online_days} 天）」的分区 —— "
+            f"现存最早的是 {earliest or '（查不到分区）'}。"
             "`AuditRetentionPolicy.isArchivable` 拒绝归档近期分区是**合规要求**，不是缺陷。"
-            "要验这条：把 `nexora.audit.retention-online-days` 调小后重启，或造一个更早的分区。"
+            "要验这条：把 `NEXORA_AUDIT_RETENTION_ONLINE_DAYS`（后端启动参数）调小后重启，"
+            "或造一个更早的分区。"
             "⚠️ A3 / A4 依赖本段的批次，会因此连带失败",
         )
         return

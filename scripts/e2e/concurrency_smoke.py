@@ -322,8 +322,18 @@ def C0_setup():
             reviewer_id = reviewer["id"]
             status, body = call("GET", f"/iam/users/{reviewer_id}/roles", expect=200)
             existing = data_of(body) or []
-            if any(a.get("roleId") == own.get("roleId") for a in existing):
-                info(f"{REVIEWER_USER} 已绑角色 {own.get('roleId')}，跳过授予（幂等）")
+            already = [a for a in existing if a.get("roleId") == own.get("roleId")]
+            if already:
+                # ⚠️ 幂等分支也要**计数**：第一版这里只 `info(...)`，于是
+                #    「首次跑 36 项、第二次跑 35 项」—— 同一个脚本两次跑出不同总数，
+                #    看数字的人会以为少了断言。
+                # ⚠️ 但不能写成 `check(name, True, "")` —— 那等于这条断言不存在。
+                #    这里断**幂等的实质**：同一角色**恰好一条**分配（不是 2 条）。
+                check(
+                    f"{REVIEWER_USER} 已绑角色 {own.get('roleId')} 且**恰好一条**分配（幂等）",
+                    len(already) == 1,
+                    f"该角色分配了 {len(already)} 次 —— 重复分配会让权限算两遍、也难撤销",
+                )
             else:
                 status, body = call(
                     "POST",
