@@ -126,8 +126,8 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 | `ui-nav.mjs` | 在已登录浏览器里导航到指定路径，dump 文本 + 网络问题 | — |
 | `ui-sweep.mjs` | 逐条加载前端路由，报告渲染状态 / 异常 / 4xx-5xx / 页面签名 | 路由清单从文件读（默认 `/tmp/routes.txt`） |
 | `ui-write.mjs` | 真实浏览器「新建需求」→ 提交 → 列表出现新行 | 口令走 argv |
-| `ui-main.mjs` | 打印若干路由的「主内容区」文本（跳过侧栏），判断空页是否真坏了 | ⚠️ **baseUrl 硬编码 `127.0.0.1:5199`**，且 `127.0.0.1` 对 Vite 不通（只监听 IPv6） |
-| `ui-write2.mjs` | 真实浏览器「新建项目」 | ⚠️ 同上，baseUrl 硬编码 |
+| `ui-main.mjs` | 打印若干路由的「主内容区」文本（跳过侧栏），判断空页是否真坏了 | ✅ 2026-11-02 修：baseUrl 改成参数（默认 `localhost:5173`），并显式拦住 `127.0.0.1` |
+| `ui-write2.mjs` | 真实浏览器「新建项目」 | ✅ 2026-11-02 修：同上；⚠️ 参数顺序因此变成 `(BASE, TENANT, USER, PASS)` |
 | `cadvisor-stub.mjs` | M12 容器页的假 cadvisor 上游（:18091） | **夹具**，不是测试脚本 |
 
 > ⚠️ **口令一律从 `NEXORA_E2E_PASSWORD` 读**（2026-11-02 起）。
@@ -198,7 +198,7 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 跑法：`docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/<file>.sql`
 （每个探针开头 `DROP SCHEMA IF EXISTS`，可反复跑）。
 
-### HTTP 脚本：**配齐环境（对象存储 + Loki + 审计保留期）后 16 个全绿**
+### HTTP 脚本：**配齐环境（对象存储 + Loki + 审计保留期）后 17 个全绿**
 
 | 脚本 | 结果 | 说明 |
 |---|---|---|
@@ -218,7 +218,7 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 | `concurrency_smoke.py` | **36 / 0** | 全绿（2026-11-02）。此前 27/3 的 3 条红**已逐条消掉**：① `ai:platform:manage` 403 是过期断言（已翻成「租户建 provider → 403」的正向守卫）；② 自审被禁是**夹具缺失**（已加第二审批人，见坑 3）；③ 主密钥轮换那条随 C6 切平台身份后不再触发 |
 | `m22_smoke.py` | **28 / 0** | 全绿（2026-11-02）。此前「中止于过期常量 `ai:manage`」已修：权限断言 `4 → 3` 个，建 provider 切平台身份，**新增 3 条**（租户建 → 403 / 平台建 → 201 / 平台建的租户读得到） |
 | `full_chain_smoke.py` | **159 / 0** | **全绿（2026-11-02，原 122/13）**。13 条红逐条归因：**过期断言 1 条**（provider 切平台身份）、**夹具缺失 1 条**（approve 需第二审批人）、**断言把环境写死 1 条**（Loki 那轮恰好不可达，起来后永远红 ⇒ 改成按可达性分支）、**环境 1 条 + 级联 9 条**（对象存储未配置）。配好 `NEXORA_STORAGE_*` 后 → **159/0**；未配时 → **137/6** 且 6 条红因**全部指向同一个根因**（见坑 5） |
-| `m21_smoke.py` | 中止 | `409 BILLING_SUBSCRIPTION_EXISTS` —— 租户 1 已有活跃订阅（脚本假设干净租户） |
+| `m21_smoke.py` | **31 / 0** | **全绿（2026-11-02）**。此前「中止于 `409 BILLING_SUBSCRIPTION_EXISTS`」**不是环境问题，是脚本不自清理**：它最后一步「取消 → 重新订阅」会留下一个活跃订阅 ⇒ 下一次跑必然 409，而第一版用 `expect=201` 直接抛异常**中断整段**（后面 10 个段全部消失）。现在开头先**清场**（取消上一跑遗留的活跃订阅），已实测**连跑两次都 31/0** |
 
 ### 六个必须知道的坑
 

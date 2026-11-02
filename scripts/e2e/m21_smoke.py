@@ -154,11 +154,47 @@ check(
 )
 
 print("=== 5. 订阅（端点 7）===")
+# ⚠️⚠️ **先清场**：本脚本最后一步是「取消 → 重新订阅」，会留下一个**活跃订阅** ⇒
+#    下一次跑必然 `409 BILLING_SUBSCRIPTION_EXISTS`。
+#    第一版直接 `expect=201` 建订阅，于是**第二次跑就中断在这一步**，
+#    后面 10 个段（出账 / 用券 / 开单 / 支付 / 退款 / 用量 / 取消 / 重订阅）**全部消失** ——
+#    汇总里只看得到一条红。这与 `full_chain` 的 `expect=200` 是同一个形态：
+#    **`expect=` 用在「可能因上次遗留而失败」的端点上 = 静默丢失覆盖面。**
+#    ⇒ 清场后再建，脚本变成**可重复运行**。
+status, listing = call("GET", "/billing/subscriptions", expect=200)
+rows = data_of(listing)
+rows = rows if isinstance(rows, list) else (rows or {}).get("records") or []
+for row in rows:
+    if row.get("status") in ("TRIALING", "ACTIVE"):
+        stale_id = row["id"]
+        cancel_status, _ = call(
+            "PATCH",
+            f"/billing/subscriptions/{stale_id}",
+            {"action": "CANCEL", "version": row.get("version", 0), "confirmed": True},
+        )
+        if cancel_status == 409:
+            # 版本被中间推进过 —— 读一次当前值再试（与尾部同一手法）
+            _, current = call("GET", "/billing/subscription", expect=200)
+            cancel_status, _ = call(
+                "PATCH",
+                f"/billing/subscriptions/{stale_id}",
+                {
+                    "action": "CANCEL",
+                    "version": data_of(current).get("version", 0),
+                    "confirmed": True,
+                },
+            )
+        print(f"  info 清场：取消上一跑遗留的活跃订阅 id={stale_id} → {cancel_status}")
+
 status, body = call(
-    "POST", "/billing/subscriptions", {"planId": plan_id, "confirmed": True}, expect=201
+    "POST", "/billing/subscriptions", {"planId": plan_id, "confirmed": True}
+)
+check(
+    "建订阅 → 201 TRIALING",
+    status == 201 and data_of(body).get("status") == "TRIALING",
+    f"{status} {(body or {}).get('code')}",
 )
 subscription_id = data_of(body)["id"]
-check("建订阅 → 201 TRIALING", data_of(body).get("status") == "TRIALING", str(body))
 check("周期已算出", bool(data_of(body).get("currentPeriodEnd")), str(body))
 status, body = call(
     "POST", "/billing/subscriptions", {"planId": plan_id, "confirmed": True}

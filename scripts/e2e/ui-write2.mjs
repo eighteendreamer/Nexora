@@ -1,6 +1,22 @@
 // 验证「新建项目」的写操作路径（浏览器里真实提交）。
-const BASE = 'http://127.0.0.1:5199';
-const [, , TENANT, USER, PASS] = process.argv;
+//
+// 用法：node scripts/e2e/ui-write2.mjs [baseUrl] [tenantId] [user] [password]
+//
+// ⚠️ 2026-11-02 修：baseUrl 原先**硬编码 `http://127.0.0.1:5199`** ——
+//    5199 是早期 dev server 的端口，且 **`127.0.0.1` 对 Vite 不通**
+//    （Vite 实测只监听 IPv6 `[::1]:5173`，用 `127.0.0.1` 会 `ERR_CONNECTION_REFUSED`）。
+//    ⚠️ 参数顺序因此**变了**：原先是 `(TENANT, USER, PASS)`，现在是
+//    `(BASE, TENANT, USER, PASS)` —— 旧用法本来也跑不起来，改顺序不会破坏能用的用法。
+const [, , BASE = "http://localhost:5173", TENANT = "1", USER = "notify", PASS] =
+  process.argv;
+if (/127\.0\.0\.1/.test(BASE)) {
+  console.error("⚠️ baseUrl 用了 127.0.0.1 —— Vite 只监听 IPv6，请改用 http://localhost:5173");
+  process.exit(2);
+}
+if (!PASS) {
+  console.error("缺少口令参数 —— 用法：node ui-write2.mjs <baseUrl> <tenantId> <user> <password>");
+  process.exit(2);
+}
 const CODE = 'UIP' + String(Date.now()).slice(-5);
 const NAME = '浏览器创建的项目 ' + CODE;
 
