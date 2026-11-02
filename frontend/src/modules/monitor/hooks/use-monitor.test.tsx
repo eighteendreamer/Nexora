@@ -4,11 +4,26 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useContainerMetrics } from "./use-monitor";
+import { useAlerts, useContainerMetrics } from "./use-monitor";
 
-const spies = vi.hoisted(() => ({ containers: vi.fn() }));
+const spies = vi.hoisted(() => ({
+  containers: vi.fn(),
+  alerts: vi.fn(),
+  poll: vi.fn(),
+}));
 
-vi.mock("../api", () => ({ monitorApi: { containers: spies.containers } }));
+// ⚠️ 用 `importOriginal` 保留其余 api —— 只给 `containers` 的话，
+//    `useAlerts` 里的 `monitorApi.listAlerts` 会是 `undefined`（不是我们想测的东西）。
+vi.mock("../api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api")>();
+  return {
+    ...actual,
+    monitorApi: { ...actual.monitorApi, containers: spies.containers, listAlerts: spies.alerts },
+  };
+});
+
+// ⚠️ 单独 mock 轮询间隔，才能证明「**这个值真的被用上了**」而不是「用了某个数字」。
+vi.mock("../lib/monitor-poll", () => ({ monitorPollIntervalMs: spies.poll }));
 
 describe("useContainerMetrics", () => {
   beforeEach(() => {
@@ -41,6 +56,50 @@ describe("useContainerMetrics", () => {
 
     expect(result.current.fetchStatus).toBe("idle");
     expect(spies.containers).not.toHaveBeenCalled();
+  });
+});
+
+describe("useAlerts 的轮询（`09-test-plan` 用例 514 的**接线**那一半）", () => {
+  beforeEach(() => {
+    spies.alerts.mockReset();
+    spies.alerts.mockImplementation(async () => ({
+      data: { records: [], total: 0 },
+      degradations: [],
+      traceId: "trace-1",
+    }));
+    spies.poll.mockReset();
+  });
+
+  it("⚠️ 告警列表会按 `monitorPollIntervalMs()` 给的间隔**自动重取**", async () => {
+    // ⚠️ 只断言「函数被调用过」是不够的 —— 那不能证明值真的传给了 `refetchInterval`。
+    //    这里用假时钟推进，看**请求真的发生了第二次**。
+    vi.useFakeTimers();
+    try {
+      spies.poll.mockReturnValue(12_345);
+      renderHook(() => useAlerts({}, 1), { wrapper: createWrapper() });
+
+      await vi.waitFor(() => expect(spies.alerts).toHaveBeenCalledTimes(1));
+      expect(spies.poll, "`useAlerts` 没读配置 —— 用例 514 只做了函数没接线").toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(12_345 + 50);
+      await vi.waitFor(() => expect(spies.alerts).toHaveBeenCalledTimes(2));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("⚠️ 间隔来自配置：把配置改成 60 秒，12 秒内不会重取", async () => {
+    vi.useFakeTimers();
+    try {
+      spies.poll.mockReturnValue(60_000);
+      renderHook(() => useAlerts({}, 1), { wrapper: createWrapper() });
+
+      await vi.waitFor(() => expect(spies.alerts).toHaveBeenCalledTimes(1));
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(spies.alerts, "12 秒就重取了 —— 间隔没按配置走").toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

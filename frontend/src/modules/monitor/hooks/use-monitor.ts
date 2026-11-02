@@ -22,6 +22,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { monitorApi, type MetricSeriesQuery, type PageQuery } from "../api";
 import { monitorKeys } from "../lib/monitor-keys";
+import { monitorPollIntervalMs } from "../lib/monitor-poll";
 import type { AlertSeverity, AlertState } from "../types";
 
 /** 后端的聚合周期（秒）—— 与 `nexora.monitor.aggregation.interval-seconds` 一致。 */
@@ -135,6 +136,10 @@ export interface AlertFilters {
  *
  * ⚠️ 筛选条件进 **key** —— 否则改了筛选会拿到上一组条件的结果（`monitor-keys` 的同一纪律）。
  *
+ * ⚠️ **自动轮询**（`09-test-plan` 用例 514）：告警是「需要及时看到」的数据，
+ * 靠用户手动刷新不现实。间隔由 {@link monitorPollIntervalMs} 决定（可配，默认 30s）。
+ * 只给**告警**加轮询，不给全部列表加 —— 轮询每一张表等于把「看页面」变成压测。
+ *
  * @param filters  筛选条件
  * @param page     页码
  * @param pageSize 页大小
@@ -153,6 +158,7 @@ export function useAlerts(
         page,
         pageSize,
       }),
+    refetchInterval: monitorPollIntervalMs(),
   });
 }
 
