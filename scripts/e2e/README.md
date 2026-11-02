@@ -118,7 +118,7 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 | `ui-repo-token.mjs` | M14 新建仓库 → webhook token 一次性回显 → 关闭后不再可见 |
 | `e2e-all.mjs` | 通用全模块联调：登录 → 枚举侧栏**全部**链接 → 逐条导航 → 报告渲染/网络/文案问题 | 口令走 argv（会进 shell history） |
 | `e2e-m11.mjs` | M11/M10 页面逐条导航 | 同上 |
-| `e2e-m12.mjs` | M12 监控：总览 / 指标 / 探测项写流程 / 规则写流程 / 告警 / 容器（**分 phase 传参**） | 依赖 `cadvisor-stub.mjs`（:18091） |
+| `e2e-m12.mjs` | M12 监控：总览 / 指标 / 探测项写流程 / 规则写流程 / 告警 / 容器（**分 phase 传参**） | **✅ 三阶段全绿（2026-11-03）**：`main` 21 项 / `alerts` 4 项 / `containers` 6 项。`containers` 需 `cadvisor-stub.mjs`（:18091）+ 租户配置 `nexora.monitor.cadvisor.port=18091` |
 | `e2e-m13.mjs` | M13 日志：源 / 规则 / 检索 | — |
 | `e2e-m17.mjs` | M17 数据库：连接 / 只读查询 | 需一个可用的只读库连接 |
 | `e2e-m20.mjs` | M20 通知：管理页三 Tab / 铃铛 / 偏好 / 收件箱闭环 | — |

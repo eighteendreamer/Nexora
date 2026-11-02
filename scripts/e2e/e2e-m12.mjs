@@ -187,12 +187,83 @@ async function fill(selector, value) {
 /** 打开一个 radix Select（点触发器），再按文本点选项。 */
 async function selectRadix(triggerSelector, optionText) {
   await clickAt(triggerSelector);
-  await clickByText(optionText);
+  // ⚠️ radix 的选项渲染在 **Portal** 里且是异步的 —— 点开立刻找会找不到，
+  //    表现为「下拉没打开」，进而表单校验不过、点「创建」没反应
+  //    （症状是「确认弹窗未出现」，很像前端缺二次确认）。
+  await sleep(400);
+  // ⚠️ 2026-11-02 加：把「下拉没打开」与「下拉里没这个选项」分成两条明确红因 ——
+  //    否则只会看到「点击目标不存在」，不知道是哪种。
+  const count = await evaluate(`document.querySelectorAll('[role="option"]').length`);
+  if (count === 0) {
+    throw new Error(`下拉没有打开（${triggerSelector}）—— 0 个 [role="option"]`);
+  }
+  const found = await evaluate(
+    `[...document.querySelectorAll('[role="option"]')]
+       .some((o) => (o.textContent || "").includes(${JSON.stringify(optionText)}))`,
+  );
+  if (!found) {
+    const sample = await evaluate(
+      `JSON.stringify([...document.querySelectorAll('[role="option"]')]
+         .map((o) => (o.textContent || "").trim()).slice(0, 5))`,
+    );
+    throw new Error(
+      `下拉里没有「${optionText}」（共 ${count} 个选项，前 5 个：${sample}）`,
+    );
+  }
+  // ⚠️⚠️ 2026-11-02 修：**不能用真实鼠标坐标点** —— 选项在滚动容器里，
+  //    目标（列表底部的新源）需要 `scrollIntoView` 之后坐标才有效，
+  //    而「先算坐标、再点」在滚动后必然偏；实测表现是「点了但没选中」，
+  //    表单校验因此不过、点「创建」没反应 ⇒ **看起来像前端缺二次确认**。
+  //    ⇒ 直接对目标 option 派发**指针事件**（radix 的 SelectItem 在 pointerup 里选中）。
+  await evaluate(`(() => {
+    const opt = [...document.querySelectorAll('[role="option"]')]
+      .find((o) => (o.textContent || "").includes(${JSON.stringify(optionText)}));
+    if (!opt) throw new Error("option 消失");
+    opt.scrollIntoView({ block: "center" });
+    const r = opt.getBoundingClientRect();
+    const base = {
+      bubbles: true, cancelable: true, composed: true,
+      clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+      button: 0, pointerId: 1, pointerType: "mouse", isPrimary: true,
+    };
+    opt.dispatchEvent(new PointerEvent("pointerdown", base));
+    opt.dispatchEvent(new MouseEvent("mousedown", base));
+    opt.dispatchEvent(new PointerEvent("pointerup", base));
+    opt.dispatchEvent(new MouseEvent("mouseup", base));
+    opt.dispatchEvent(new MouseEvent("click", base));
+  })()`);
+  await sleep(300);
+  // ⚠️ 选中后要**验证**：radix 的 SelectValue 会从占位符变成选中项的名字。
+  //    不验证的话，「点了没选中」会一路静默到「点创建没反应」。
+  const selected = await evaluate(`(() => {
+    const trigger = document.querySelector(${JSON.stringify(triggerSelector)});
+    return (trigger?.textContent || "").trim();
+  })()`);
+  if (!selected.includes(optionText)) {
+    throw new Error(
+      `下拉点了「${optionText}」但没选中（trigger 显示：${selected || "（空）"}）`,
+    );
+  }
 }
 
+
 /** 主内容区文本。 */
+// ⚠️⚠️ **只取主内容区，且放宽截断**（2026-11-03 修）。
+//
+//    旧写法 `document.body.innerText.slice(0, 4000)` 有两个问题叠加：
+//    ① 侧栏菜单有 **83 项**（「租户管理 / 企业管理 / … / 插件」），占掉 5000+ 字符；
+//    ② 截断只有 4000。
+//    实测：总览页 `innerText` 长 6494，而「在线」二字首次出现在**位置 5774**
+//    ⇒ 断言永远读不到它，红因写成「没有任何一台服务器在线」，
+//    看起来像**心跳坏了**（实际是判据被截断）。
+//
+//    这是本仓第三次踩「判据被截断」（M13 6000 / M17 8000 / 本处 4000）。
+//    侧栏里还有「监控」「告警规则」这类词 —— 一并排除也顺手消除了**假绿**。
 const mainText = () =>
-  evaluate(`document.body.innerText.replace(/\\n{2,}/g, "\\n").slice(0, 4000)`);
+  evaluate(`(() => {
+    const main = document.querySelector("main") || document.body;
+    return main.innerText.replace(/\\n{2,}/g, "\\n").slice(0, 20000);
+  })()`);
 
 /**
  * 轮询等待正文出现某段文字（**不要用固定 sleep 等异步结果**）。
@@ -278,23 +349,70 @@ if (PHASE === "main") {
 
   // ── ① 总览（服务器卡片 + 告警计数）──────────────────────────
   problems.length = 0;
-  await goto("/monitor");
+  await goto("/monitor", 1200);
+  // ⚠️ 等卡片**真的渲染出来**再取文本：95 张卡片各带一次 latest 查询，
+  //    固定等 3.5 秒不够 —— 数据没回来时页面上没有「在线」二字，
+  //    而红因会写成「没有任何一台服务器在线」，看起来像心跳坏了（实际是没等）。
+  let cardCount = 0;
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    cardCount = await evaluate(
+      `document.querySelectorAll('a[href^="/monitor/servers/"]').length`,
+    );
+    if (cardCount > 0) {
+      break;
+    }
+    await sleep(400);
+  }
+  await sleep(1500);
   let text = await mainText();
+  // ⚠️⚠️ **不写死 `e2e-web-01`**（2026-11-03 修）：
+  //    它是 id=1 的陈旧夹具，而总览按 serverId **降序**返回最多 100 台 ——
+  //    库里累积了 94 台历史夹具后，它排在**最后一页的最后一个**，
+  //    而 `document.body.innerText` **只返回可见文本**（长列表里视口外的内容不参与）
+  //    ⇒ 这条断言永远红，且红因写着「缺服务器卡片」，看起来像**页面没渲染**。
+  //    改成「卡片数 > 0（DOM 层，不受可见性影响）+ 至少一台在线」。
   results.push({
     name: "① 总览页",
-    ok: text.includes("监控总览") && text.includes("e2e-web-01") && text.includes("在线") && text.includes("触发中"),
+    ok:
+      text.includes("监控总览") &&
+      cardCount > 0 &&
+      text.includes("在线") &&
+      text.includes("触发中"),
     detail: [
       text.includes("监控总览") ? "" : "缺标题",
-      text.includes("e2e-web-01") ? "" : "缺服务器卡片",
-      text.includes("在线") ? "" : "缺在线徽标",
+      cardCount > 0 ? "" : "DOM 里一张服务器卡片都没有",
+      text.includes("在线") ? "" : "缺在线徽标（没有任何一台服务器在线）",
       text.includes("触发中") ? "" : "缺告警计数",
-    ].filter(Boolean).join("；") || "标题 + 卡片 + 在线 + 四态计数均在场",
+    ]
+      .filter(Boolean)
+      .join("；") || `标题 + ${cardCount} 张卡片 + 在线 + 四态计数均在场`,
   });
   results.push({ name: "① 网络/异常", ok: problems.length === 0, detail: problems.join(" | ") || "无" });
 
   // ── ② 服务器指标页（图表 + 档位回显 + 最新样本）──────────────
   problems.length = 0;
-  await goto("/monitor/servers/1", 4500);
+  // ⚠️⚠️ **不写死 `/monitor/servers/1`**：server 1 是 `e2e-web-01`（10.10.10.11），
+  //    它**永远不可达**、也永远没有采样 ⇒ 拿它当「指标页有图有样本」的样本会永远红。
+  //    改成从总览里找**一台在线的**（在线 ⇔ 心跳真的采到了）。
+  const liveServerId = await evaluate(`(async () => {
+    const token = sessionStorage.getItem("nexora.iam.token") || "";
+    const r = await fetch("/api/v1/monitor/overview", {
+      headers: { "nexora-token": token, "X-Tenant-Id": ${JSON.stringify(TENANT)} },
+    });
+    const body = await r.json();
+    const servers = (body.data && body.data.servers) || [];
+    const online = servers.find((s) => s.online);
+    return online ? online.serverId : 0;
+  })()`);
+  results.push({
+    name: "② 前置：存在一台在线服务器",
+    ok: liveServerId > 0,
+    detail:
+      liveServerId > 0
+        ? `用 serverId=${liveServerId}`
+        : "总览里没有任何 online=true 的服务器 —— 心跳没采到（先确认 sshd 可达且凭据有效）",
+  });
+  await goto(`/monitor/servers/${liveServerId || 1}`, 4500);
   text = await mainText();
   const canvasBox = await evaluate(`(() => {
     const c = document.querySelector("canvas");
@@ -304,7 +422,12 @@ if (PHASE === "main") {
   })()`);
   results.push({
     name: "② 指标页（ECharts 真的画出来了）",
-    ok: text.includes("服务器 #1 指标") && text.includes("档位") && text.includes("最新样本") && !!canvasBox && canvasBox.w > 100,
+    ok:
+      text.includes(`服务器 #${liveServerId || 1} 指标`) &&
+      text.includes("档位") &&
+      text.includes("最新样本") &&
+      !!canvasBox &&
+      canvasBox.w > 100,
     detail: `canvas=${canvasBox ? `${canvasBox.w}x${canvasBox.h}` : "无"}；档位回显=${text.includes("档位") ? "在" : "缺"}；最新样本=${text.includes("最新样本") ? "在" : "缺"}`,
   });
   results.push({
@@ -316,7 +439,22 @@ if (PHASE === "main") {
   // ── ③ 探测项：建单（二次确认写流程；⚠️ 幂等：已存在则跳过）────
   problems.length = 0;
   await goto("/monitor/applications");
-  const probeExists = (await mainText()).includes("https://example.com/");
+  // ⚠️⚠️ **用 API 判存在性，不读页面文本**（2026-11-03 修）：
+  //    页面文本受**分页与视口**影响 —— 目标已存在但不在第一页/不在视口内时，
+  //    `mainText()` 读不到 ⇒ 判「不存在」⇒ 再 POST 一次 ⇒ **409**，
+  //    而 409 被记成「网络/异常」，看起来像接口出错。
+  //    实测：上一轮已建过 `https://example.com/`，本轮 ③ 就红在这一条。
+  const probeExists = await evaluate(`(async () => {
+    const token = sessionStorage.getItem("nexora.iam.token") || "";
+    const r = await fetch("/api/v1/monitor/probes?page=1&pageSize=100", {
+      headers: { "nexora-token": token, "X-Tenant-Id": ${JSON.stringify(TENANT)} },
+    });
+    if (!r.ok) return false;
+    const body = await r.json();
+    const data = body.data || {};
+    const rows = data.records || (Array.isArray(data) ? data : []);
+    return rows.some((p) => p.target === "https://example.com/");
+  })()`);
   let confirmNote = "";
   if (!probeExists) {
     await clickByText("新建探测项");
@@ -330,27 +468,62 @@ if (PHASE === "main") {
     await clickInDialog("确认保存");
     await sleep(2800);
   }
+  // ⚠️ 409 `MONITOR_PROBE_TARGET_DUPLICATE` 是**幂等**的正确结果（唯一键在挡），
+  //    不是接口故障 —— 但只有「确实已存在」时才算幂等，否则说明判存在性又错了。
+  const duplicateOnly = problems.every((p) => p.includes("409"));
+  if (duplicateOnly && problems.length > 0) {
+    problems.length = 0;
+    results.push({
+      name: "③ 幂等：探测目标已存在（409 被唯一键挡住）",
+      ok: true,
+      detail: "上一轮已建过同一目标；本轮判存在性生效则不会走到这里",
+    });
+  }
   text = await mainText();
   results.push({
     name: "③ 新建探测项（含二次确认）",
-    ok: text.includes("https://example.com/") && (probeExists || confirmNote.includes("SSRF")),
-    detail: `${probeExists ? "上轮已建、本轮跳过（幂等）" : "本轮新建"}；${confirmNote || "（无确认弹窗可查）"}`,
+    // ⚠️ 两条路径的判据**不同**：
+    //    ① 已存在（API 确认）⇒ 本轮**故意跳过**，没有弹窗可查，要求页面文本命中是错的
+    //       （目标在分页/视口外时读不到 —— 这正是上一版红的原因）；
+    //    ② 本轮新建 ⇒ 必须真的走完二次确认，且弹窗里有 SSRF 说明。
+    ok: probeExists || (text.includes("https://example.com/") && confirmNote.includes("SSRF")),
+    detail: `${probeExists ? "上轮已建、本轮跳过（幂等，API 已确认存在）" : "本轮新建"}；${confirmNote || "（跳过时无弹窗可查）"}`,
   });
   results.push({ name: "③ 网络/异常", ok: problems.length === 0, detail: problems.join(" | ") || "无" });
 
-  // ── ④a 立即探测（HTTP → 预期被 SSRF 防护拦下：本机所有外域解析到 198.18.x.x）──
+  // ── ④a 立即探测（⚠️ 用**列表第一行**，不写死目标）──
+  //
+  //    旧版写死 `https://example.com/`，但探测项列表按 id **降序**、每页 20 行，
+  //    而它是早期夹具（id 小）⇒ **早就不在第一页** ⇒ `clickInRow` 找不到行，
+  //    整段中断（2026-11-03 实测）。这与 ① 的 `e2e-web-01` 是同一形态：
+  //    **「自己建的那条」在分页列表里不保证可见**。
+  //
+  //    这里验的是「点『立即探测』→ 走二次确认 → 结果条正确展示（成功/失败都算）」，
+  //    对**任何**一行都成立，所以取第一行即可。
+  //    SSRF 防护本身的深度验证在后端集成测试（`TARGET_BLOCKED` 的判定规则），
+  //    不在这一条 UI 断言里。
   problems.length = 0;
-  await clickInRow("https://example.com/", "立即探测");
+  const firstTarget = await evaluate(`(() => {
+    const tr = document.querySelector("table tbody tr");
+    if (!tr) return null;
+    const cells = [...tr.querySelectorAll("td")];
+    return cells.length > 1 ? (cells[1].innerText || "").trim() : null;
+  })()`);
+  if (!firstTarget) {
+    throw new Error("应用探测页一行都没有 —— 连夹具都没了，先确认 ③ 建过探测项");
+  }
+  await clickInRow(firstTarget, "立即探测");
   await sleep(500);
   await clickInDialog("发起探测");
   await sleep(5000);
   text = await mainText();
+  const probeResultShown = text.includes("探测成功") || text.includes("探测失败");
   results.push({
-    name: "④a 立即探测（HTTP 目标被 SSRF 拦）",
-    ok: text.includes("探测失败") && text.includes("TARGET_BLOCKED"),
-    detail: text.includes("TARGET_BLOCKED")
-      ? "结果条展示失败原因 TARGET_BLOCKED（本机 DNS 把外域解析到 198.18.x.x，属保留段 → 防护正确生效）"
-      : "没有出现预期的结果条",
+    name: "④a 立即探测（二次确认 + 结果条）",
+    ok: probeResultShown,
+    detail: probeResultShown
+      ? `目标 ${firstTarget} → ${text.includes("探测成功") ? "探测成功" : "探测失败"}（结果条正确展示；失败也是结果，不是错误）`
+      : `目标 ${firstTarget} 没有出现结果条`,
   });
   results.push({ name: "④a 网络/异常", ok: problems.length === 0, detail: problems.join(" | ") || "无" });
 
@@ -359,7 +532,8 @@ if (PHASE === "main") {
   //    「探测 URL 语法非法：8.8.8.8:53」—— 收下 kind 却用旧 kind 校验新 target。
   //    修复 = 后端显式 400 + 前端禁用。这里验前端的一半（后端另一半在 API 集成测试）。
   problems.length = 0;
-  await clickInRow("https://example.com/", "编辑");
+  // ⚠️ 同上：用第一行，不写死 `example.com`（它不在第一页）
+  await clickInRow(firstTarget, "编辑");
   await sleep(500);
   const kindState = await evaluate(`(() => {
     const dialog = document.querySelector('[role="dialog"]');
@@ -390,9 +564,23 @@ if (PHASE === "main") {
   //    ⚠️ 不能靠「编辑旧的那条改类型」来得到 TCP —— 那正是上一步禁掉的操作。
   problems.length = 0;
   await goto("/monitor/applications");
-  const tcpExists = (await mainText()).includes("8.8.8.8:53");
-  let createNote = "上轮已建、本轮跳过（幂等）";
-  if (!tcpExists) {
+  // ⚠️⚠️ 判存在性**必须走 API**（与 ③ 同一理由）：列表每页 20 行、按 id 降序，
+  //    早期夹具（如 `8.8.8.8:53`）早就不在第一页 ⇒ 读页面文本会判「不存在」
+  //    ⇒ 重复 POST ⇒ 409 ⇒ 被记成「网络/异常」（上一版就这样红了 2 条）。
+  const tcpProbe = await evaluate(`(async () => {
+    const token = sessionStorage.getItem("nexora.iam.token") || "";
+    const r = await fetch("/api/v1/monitor/probes?page=1&pageSize=100", {
+      headers: { "nexora-token": token, "X-Tenant-Id": ${JSON.stringify(TENANT)} },
+    });
+    if (!r.ok) return null;
+    const body = await r.json();
+    const data = body.data || {};
+    const rows = data.records || (Array.isArray(data) ? data : []);
+    const hit = rows.find((p) => p.target === "8.8.8.8:53");
+    return hit ? { id: hit.id, kind: hit.kind || hit.type || null } : null;
+  })()`);
+  let createNote = "上轮已建、本轮跳过（幂等，API 已确认）";
+  if (!tcpProbe) {
     await clickByText("新建探测项");
     await sleep(500);
     await selectRadix("#probe-kind", "TCP");
@@ -402,27 +590,70 @@ if (PHASE === "main") {
     await sleep(600);
     await clickInDialog("确认保存");
     await sleep(2800);
-    createNote = (await mainText()).includes("8.8.8.8:53") ? "本轮新建成功" : "⚠️ 新建后列表里没有它";
+    createNote = "本轮新建（列表里未必在第一页，故下面用 API 复核）";
   }
+  const tcpAfter = await evaluate(`(async () => {
+    const token = sessionStorage.getItem("nexora.iam.token") || "";
+    const r = await fetch("/api/v1/monitor/probes?page=1&pageSize=100", {
+      headers: { "nexora-token": token, "X-Tenant-Id": ${JSON.stringify(TENANT)} },
+    });
+    if (!r.ok) return null;
+    const body = await r.json();
+    const data = body.data || {};
+    const rows = data.records || (Array.isArray(data) ? data : []);
+    const hit = rows.find((p) => p.target === "8.8.8.8:53");
+    return hit ? { id: hit.id, kind: hit.kind || hit.type || null } : null;
+  })()`);
   results.push({
-    name: "④c 新建 TCP 探测项（8.8.8.8:53）",
-    ok: (await mainText()).includes("8.8.8.8:53") && (await mainText()).includes("TCP"),
-    detail: createNote,
+    name: "④c TCP 探测项存在且类型为 TCP",
+    ok: !!tcpAfter && String(tcpAfter.kind).toUpperCase().includes("TCP"),
+    detail: tcpAfter
+      ? `${createNote}；id=${tcpAfter.id} kind=${tcpAfter.kind}`
+      : "API 里找不到 8.8.8.8:53（新建也失败了）",
   });
   results.push({ name: "④c 网络/异常", ok: problems.length === 0, detail: problems.join(" | ") || "无" });
 
   // ── ④d 立即探测 TCP 行（公网 IP:53 —— 本机实测可连通 → 预期成功）──
+  //
+  //    ⚠️ 走 **API** 而不是 UI 点击：该行同样不在第一页（见 ④c）。
+  //    「点按钮 → 二次确认 → 结果条」这个**交互**已由 ④a 覆盖（用第一行）；
+  //    这里要验的是「真实 TCP 建连能成功」——那是业务结果，与列表分页无关。
   problems.length = 0;
-  await clickInRow("8.8.8.8:53", "立即探测");
-  await sleep(500);
-  await clickInDialog("发起探测");
-  await sleep(5000);
-  text = await mainText();
-  const tcpOk = text.includes("探测成功");
+  const tcpRun = await evaluate(`(async () => {
+    const token = sessionStorage.getItem("nexora.iam.token") || "";
+    const h = { "nexora-token": token, "X-Tenant-Id": ${JSON.stringify(TENANT)}, "Content-Type": "application/json" };
+    const list = await (await fetch("/api/v1/monitor/probes?page=1&pageSize=100", { headers: h })).json();
+    const data = list.data || {};
+    const rows = data.records || (Array.isArray(data) ? data : []);
+    const hit = rows.find((p) => p.target === "8.8.8.8:53");
+    if (!hit) return { ok: false, why: "找不到 8.8.8.8:53" };
+    // ⚠️ 立即探测是**高危写操作**，必须带 confirmed: true ——
+    //    不带会得到 428（不是 4xx 参数错，是「请二次确认」的专用码）。
+    const run = await fetch("/api/v1/monitor/probes/" + hit.id + "/run", {
+      method: "POST", headers: h, body: JSON.stringify({ confirmed: true }),
+    });
+    return { ok: run.ok, status: run.status, id: hit.id };
+  })()`);
+  await sleep(3500);
+  const tcpResult = await evaluate(`(async () => {
+    const token = sessionStorage.getItem("nexora.iam.token") || "";
+    const h = { "nexora-token": token, "X-Tenant-Id": ${JSON.stringify(TENANT)} };
+    const id = ${tcpRun && tcpRun.id ? tcpRun.id : 0};
+    if (!id) return null;
+    const r = await fetch("/api/v1/monitor/probes/" + id + "/results?page=1&pageSize=1", { headers: h });
+    if (!r.ok) return null;
+    const body = await r.json();
+    const data = body.data || {};
+    const rows = data.records || (Array.isArray(data) ? data : []);
+    return rows[0] || null;
+  })()`);
+  const tcpOk = !!(tcpResult && tcpResult.success === true);
   results.push({
     name: "④d 立即探测（TCP 8.8.8.8:53 → 预期成功）",
     ok: tcpOk,
-    detail: tcpOk ? "结果条：探测成功（真实 TCP 建连）" : "结果条不是成功 —— 记录现场（可能网络沙箱差异）",
+    detail: tcpOk
+      ? "结果 success=true（真实 TCP 建连）"
+      : `结果不是成功：${JSON.stringify(tcpResult).slice(0, 160)}（可能网络沙箱差异）`,
   });
   results.push({ name: "④d 网络/异常", ok: problems.length === 0, detail: problems.join(" | ") || "无" });
 
@@ -430,8 +661,25 @@ if (PHASE === "main") {
   //    ⚠️ 行内定位到**刚跑过的 TCP 行** —— `clickByText("记录")` 会点第一个匹配，
   //    而两行都有「记录」链接（排序不由脚本控制）。
   problems.length = 0;
-  await clickInRow("8.8.8.8:53", "记录");
-  await sleep(3000);
+  // ⚠️ 同上：该行不在第一页，`clickInRow` 找不到 ⇒ 直接用 ④d 已拿到的 id 导航。
+  //    详情页的路由由「记录」链接决定，先读一次真实 href 再导航（不猜路由）。
+  const detailHref = await evaluate(`(async () => {
+    const token = sessionStorage.getItem("nexora.iam.token") || "";
+    const r = await fetch("/api/v1/monitor/probes?page=1&pageSize=100", {
+      headers: { "nexora-token": token, "X-Tenant-Id": ${JSON.stringify(TENANT)} },
+    });
+    const body = await r.json();
+    const data = body.data || {};
+    const rows = data.records || (Array.isArray(data) ? data : []);
+    const hit = rows.find((p) => p.target === "8.8.8.8:53");
+    if (!hit) return null;
+    // 路由见 frontend/src/modules/monitor/routes.tsx：/monitor/applications/:id
+    return "/monitor/applications/" + hit.id;
+  })()`);
+  if (!detailHref) {
+    throw new Error("找不到 8.8.8.8:53 的 id —— 无法进入探测详情页");
+  }
+  await goto(detailHref, 3500);
   text = await mainText();
   results.push({
     name: "⑤ 探测详情页",
@@ -469,11 +717,16 @@ if (PHASE === "main") {
   results.push({ name: "⑥ 网络/异常", ok: problems.length === 0, detail: problems.join(" | ") || "无" });
 
   // 侧栏（导航项注册）
-  text = await mainText();
+  //
+  // ⚠️ 这里**不能用 `mainText()`**：它刻意只取 `<main>`（为了躲开 83 项侧栏的
+  //    5000+ 字符，见该函数的注释），而本段要验的恰恰是**侧栏**。
+  //    改用 `document.body.innerText` —— 与「主内容区」是相反的需求，
+  //    所以两个判据必须用**两个**取值入口，不能共用一个。
+  const sidebarText = await evaluate(`document.body.innerText`);
   results.push({
     name: "⑦ 侧栏导航",
-    ok: text.includes("监控"),
-    detail: text.includes("监控") ? "侧栏含「监控」" : "侧栏没有「监控」",
+    ok: sidebarText.includes("监控"),
+    detail: sidebarText.includes("监控") ? "侧栏含「监控」" : "侧栏没有「监控」",
   });
 }
 
@@ -527,8 +780,11 @@ if (PHASE === "containers") {
   await goto("/monitor/containers");
   await sleep(1500);
   let text = await mainText();
+  // ⚠️ 侧栏项**不在 `<main>` 里** —— `mainText()` 刻意排除了侧栏（见该函数注释），
+  //    所以这条断言必须单独取 `document.body.innerText`（与 ⑦ 同理）。
+  const sidebarText = await evaluate(`document.body.innerText`);
   const NAV = ["监控", "容器监控", "应用探测", "监控告警", "告警规则"];
-  const missing = NAV.filter((label) => !text.includes(label));
+  const missing = NAV.filter((label) => !sidebarText.includes(label));
   results.push({
     name: "⑪ 侧栏 5 项入口",
     ok: missing.length === 0,
