@@ -64,9 +64,33 @@ const CHECKLIST = path.join(ROOT, "docs", "CHECKLIST.md");
 const DECISIONS_NEEDED = path.join(ROOT, "docs", "DECISIONS-NEEDED.md");
 const OPEN_DECISIONS = path.join(ROOT, "docs", "OPEN-DECISIONS.md");
 const PENDING_COST = path.join(ROOT, "docs", "PENDING-DECISIONS-COST.md");
+const HANDOFF = path.join(ROOT, "docs", "HANDOFF.md");
 
+/**
+ * 读文档，并**统一换行符为 LF**。
+ *
+ * ## ⚠️⚠️ 为什么必须归一化（2026-11-02 实测，代价是「守卫恒绿」）
+ *
+ * 仓库里这两份文档是 **CRLF**、其余是 LF：
+ *
+ * | 文档 | 换行符 |
+ * |---|---|
+ * | `HANDOFF.md` / `OPEN-DECISIONS.md` | **CRLF** |
+ * | `CHECKLIST.md` / `PENDING-DECISIONS-COST.md` / `DECISIONS-NEEDED.md` | LF |
+ *
+ * 而 JS 正则里 **`.` 不匹配 `\r`**（也不匹配 `\n` / `\u2028` / `\u2029`）。
+ * 于是 `^#{2,4}\s+(.+)$` 在 CRLF 的行上**一行都匹配不到** —— `(.+)` 跨不过行尾那个 `\r`。
+ *
+ * 后果不是报错，而是**守卫静默恒绿**：
+ * `stalePendingSections` 在 `HANDOFF.md` 上永远返回 `[]`，
+ * 而自检用例喂的是 LF 合成样本 ⇒ **自检也通过**。
+ * 直到做变异（撤掉「已全部结案」标记）时它仍然绿，才暴露出来。
+ *
+ * ⇒ **「解析器出错时，症状长得像被测对象没问题」。**
+ * 归一化放在**唯一的读入口**，比逐个正则加 `\r?` 可靠（漏一个就再静默一次）。
+ */
 function read(file: string): string {
-  return readFileSync(file, "utf8");
+  return readFileSync(file, "utf8").replace(/\r\n?/g, "\n");
 }
 
 /** `OPEN-DECISIONS.md` 首表里**已标完成**的编号集合。 */
@@ -244,7 +268,8 @@ function codesIn(text: string): string[] {
 function stalePendingLines(text: string, done: Set<string>): string[] {
   const bad: string[] = [];
   let inFence = false;
-  for (const line of text.split("\n")) {
+  // ⚠️ 纯函数也要自己归一化 —— 自检样本可能是 CRLF（见 `read()` 的注释）
+  for (const line of text.replace(/\r\n?/g, "\n").split("\n")) {
     // ⚠️ 先剥掉引用前缀（`>`）再判 —— 引用块里的代码块是 `> ```text`，
     //    第一版没剥，于是「blockquote 里的 fence」完全没被识别，
     //    引文照样被判红（症状：报的就是那句引文，且看起来像没修）。
@@ -288,6 +313,92 @@ function pendingCostOverviewRows(): { code: string; line: string }[] {
     }
   }
   return rows;
+}
+
+/**
+ * 找出「**章节标题声称还有待办**、但节内点名的编号**全部**已结案」的章节。
+ *
+ * ## ⚠️⚠️ 为什么需要这一条（2026-11-02）
+ *
+ * `HANDOFF.md` §五「遗留清单」写于 **2026-10-10**，至今仍挂着两个小标题：
+ *
+ * ```text
+ * ### 待你拍板（14 项）        → 节内点名 O-49 / O-50 / O-56 / O-57 / O-14，全部已结案
+ * ### 已发现但未修             → 节内点名 O-33 / O-28 / O-25 / O-19 / O-1 / O-2，全部已结案
+ * ```
+ *
+ * 也就是说**整节 20 条没有一条还卡事**，但它读起来像一份待办。
+ * 而上一轮已经给 `PENDING-DECISIONS-COST.md` 加过同类守卫 —— **`HANDOFF.md` 不在范围内**，
+ * 所以没被拦住。**「加了一条守卫」不等于「这一类都守住了」。**
+ *
+ * ## 为什么判据落在「标题」而不是「行」
+ *
+ * `PENDING-DECISIONS-COST.md` 那边坏在**行**（表格里逐条写着「仍待拍板」）；
+ * 这份坏在**章节标题**（`### 待你拍板（14 项）`），而表格行本身只有「事项 / 为什么需要你定」，
+ * 不含任何待办措辞 —— 按行判会一条都抓不到。**同一个毛病，两份文档的形态不同。**
+ *
+ * ## 解除条件（成对，缺一不可）
+ *
+ * 标题里只要出现 `已结案 / 已全部结案 / 历史存档 / 过期 / 勿当待办` 之一，就**不再判红**。
+ * 这是有意的：判据的目的不是「让标题里不能出现待办词」，而是「**别让读者以为还有活没干**」。
+ * 标了「已全部结案（历史存档）」的章节保留原文是有价值的（下一个人能看到当时怎么想的）。
+ *
+ * ⚠️ 但**不许**只写「历史」二字就豁免 —— 那太容易顺手加上去。
+ */
+function stalePendingSections(text: string, done: Set<string>): string[] {
+  // ⚠️ 纯函数也要自己归一化 —— 否则自检（LF 样本）通过、真实文档（CRLF）恒绿
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const bad: string[] = [];
+  const PENDING_TITLE = /待你拍板|待拍板|已发现但未修|需要你定/;
+  const RELEASED = /已结案|已全部结案|历史存档|过期|勿当待办/;
+  let inFence = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    // ⚠️ 外层也必须跟踪代码块 —— 引文里写的 `### 待你拍板` 不是「现在的章节标题」。
+    //    第一版漏了这个状态，自检用例当场报红（「把代码块里的引文当成现在的章节标题」）。
+    const bareLine = lines[i].replace(/^\s*(?:>\s*)+/, "");
+    if (bareLine.startsWith("```")) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) {
+      continue;
+    }
+    const heading = bareLine.match(/^(#{2,4})\s+(.+)$/);
+    if (!heading) {
+      continue;
+    }
+    const [, hashes, title] = heading;
+    if (!PENDING_TITLE.test(title) || RELEASED.test(title)) {
+      continue;
+    }
+    // 节范围：到下一个**同级或更高级**标题为止（子标题仍在节内）
+    const level = hashes.length;
+    const body: string[] = [];
+    let fence = false;
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const bare = lines[j].replace(/^\s*(?:>\s*)+/, "");
+      if (bare.startsWith("```")) {
+        fence = !fence;
+        continue;
+      }
+      if (fence) {
+        continue;
+      }
+      const next = bare.match(/^(#{1,6})\s+/);
+      if (next && next[1].length <= level) {
+        break;
+      }
+      body.push(bare);
+    }
+    const codes = codesIn(body.join("\n"));
+    if (codes.length > 0 && codes.every((code) => done.has(code))) {
+      bad.push(
+        `第 ${i + 1} 行「${title.trim().slice(0, 60)}」→ 节内 ${codes.join("、")} 全部已结案`,
+      );
+    }
+  }
+  return bad;
 }
 
 describe("文档一致性守卫（待办清单不得过期）", () => {
@@ -362,6 +473,57 @@ describe("文档一致性守卫（待办清单不得过期）", () => {
       stale,
       `⚠️ 这些行声称还有待拍板项，但点名的编号全部已结案：\n${stale.join("\n")}`,
     ).toEqual([]);
+  });
+
+  it("⚠️ HANDOFF：遗留清单章节不得把已结案的编号当待办", () => {
+    const stale = stalePendingSections(read(HANDOFF), completedCodes());
+    expect(
+      stale,
+      "⚠️ 这些章节标题声称还有待办，但节内点名的编号**全部已结案**：\n" +
+        `${stale.join("\n")}\n` +
+        "⇒ 照着它排期会去干**已经干完**的事。修法二选一：\n" +
+        "  ① 把标题改成「~~待你拍板~~ 已全部结案（历史存档）」（保留原文，标清状态）；\n" +
+        "  ② 若节内还有真待办，就把没结案的那条也列进去（判据是「**全部**已结案」才红）。",
+    ).toEqual([]);
+  });
+
+  it("⚠️ 判据自检：stalePendingSections 四个方向都要判对", () => {
+    const done = new Set(["O-58", "O-59"]);
+    // 正向：标题说待办 + 节内编号全部已结案 ⇒ 红
+    expect(
+      stalePendingSections("### 待你拍板（2 项）\n\n| O-58 | 甲 |\n| O-59 | 乙 |\n", done),
+      "整节都已结案却判成没问题 —— 这条守卫是恒绿的",
+    ).toHaveLength(1);
+    // 反向 ①：节内还有一条**真的**没结案 ⇒ 不红（否则会逼人删掉一条真实待办）
+    expect(
+      stalePendingSections("### 待你拍板\n\n| O-58 | 甲 |\n| O-70 | 乙 |\n", done),
+      "还有 O-70 真待决时判红 —— 会逼人删掉真实待办",
+    ).toEqual([]);
+    // 反向 ②：标题已标解除 ⇒ 不红（保留历史原文是正当的）
+    expect(
+      stalePendingSections("### ~~待你拍板~~ 已全部结案（历史存档）\n\n| O-58 | 甲 |\n", done),
+      "标了「已全部结案」还判红 —— 会逼人删掉历史",
+    ).toEqual([]);
+    // 反向 ③：代码块里的引用不算现在的陈述
+    expect(
+      stalePendingSections("```text\n### 待你拍板\n| O-58 | 甲 |\n```\n", done),
+      "把代码块里的引文当成现在的章节标题",
+    ).toEqual([]);
+    // 反向 ④：子标题不得截断父章节 —— `### 待你拍板` 下面的 `#### 子项` 仍在节内
+    expect(
+      stalePendingSections("### 待你拍板\n\n#### 细项\n\n| O-58 | 甲 |\n", done),
+      "子标题把父章节截断了 —— 节内的编号会被漏掉，判据静默变绿",
+    ).toHaveLength(1);
+    // 反向 ⑤（⚠️ 2026-11-02 实测踩到）：**CRLF 与 LF 必须判得一样**。
+    //    `.` 不匹配 `\r`，`(.+)$` 在 CRLF 上一条都匹配不到 ⇒ 整个判据恒绿。
+    //    而 `HANDOFF.md` 正是 CRLF —— 第一版就是在这里静默失效的。
+    const lf = "### 待你拍板（2 项）\n\n| O-58 | 甲 |\n| O-59 | 乙 |\n";
+    const crlf = lf.replace(/\n/g, "\r\n");
+    expect(
+      stalePendingSections(crlf, done),
+      "CRLF 文档判成 0 条 —— 换行符把判据废掉了（`HANDOFF.md` 就是 CRLF，这条不守就是恒绿）",
+    ).toHaveLength(stalePendingSections(lf, done).length);
+    expect(stalePendingSections(crlf, done)).toHaveLength(1);
   });
 
   it("⚠️ 主表每行必须能判定「已收尾 / 仍待定」，不许两种状态同时成立", () => {
