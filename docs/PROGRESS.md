@@ -8096,6 +8096,67 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百七十五、M10 心跳的四处缺陷 + m12 三阶段全绿（2026-11-03）
+
+> 本轮的目标是「让 m12 能连上一台真的在线的服务器」。结果挖出 **M10 的 SSH
+> 采集在真实服务器上从来没成功过** —— 库里 106 台带凭据的服务器**全部 OFFLINE**、
+> `server_metric_sample` 长期为空，而单测全绿。
+
+#### 一、四处缺陷（任何一处都足以让心跳永远失败）
+
+| # | 位置 | 形态 | 为什么单测发现不了 |
+|---|---|---|---|
+| ① | `tenantIdOf` | 用 `TenantContext.requireId()` 取租户 | **请求线程有上下文、后台线程没有** —— 连接测试/执行命令都能过，只有心跳（`@Scheduled`）抛异常 |
+| ② | `runCommand` | 用 `channel.isClosed()` 判超时 | 与 `waitFor(CLOSED)` **竞态**：实测 `events=[CLOSED, EOF, EXIT_STATUS]` 同时 `isClosed()==false` ⇒ 已执行完的命令被判超时（504，而 stdout 有 69 字节） |
+| ③ | `openSession` | `connect().verify().getSession()` 链式表达式 | `verify` 抛异常时 session 未赋值，try-with-resources 没进 ⇒ 泄漏目标机 sshd 槽位。实测两轮心跳把 `MaxStartups` 从 0 打到 62，到 100 后该主机**拒绝一切连接** |
+| ④ | `parsePorts` | 把 `netstat` 的 `tcp6` 与表头当协议 | 违反 `ck_server_port_protocol` ⇒ `DataAccessException`（不是 `NexoraException`，`collectOne` 拦不住）⇒ **中断整轮采集** |
+
+#### 二、修法
+
+- ① `ServerConnectionSpec` 加 `tenantId` 字段（来自服务器行），`tenantIdOf` 改读它
+- ② 判据改成 `waitFor` 返回的事件集
+- ③ `ConnectFuture` 单独持有，失败路径在 `finally` 里 `session.close(true)`
+- ④ 协议归一化（`tcp6→tcp`、`udp6→udp`）+ 表头跳过；**端口写入失败不再中断整轮**
+  （端口是附加信息，不该让机器被判离线）
+
+#### 三、m12 三阶段：`main` 21 / `alerts` 4 / `containers` 6 全绿
+
+判据侧四处「假设」被证伪（都是脚本问题，不是产品缺陷）：
+
+- **`mainText` 截断 + 侧栏**：旧实现 `body.innerText.slice(0, 4000)`，侧栏 83 项占
+  5000+ 字符 ⇒「在线」在位置 **5774**，永远读不到。改为只取 `<main>` + 20000；
+  侧栏断言另用 `body.innerText`
+- **写死夹具**：① 写 `e2e-web-01`（id=1，95 台里排最后）、② 写 `servers/1`
+  （10.10.10.11 永不可达）⇒ 改成动态找「在线的那台」
+- **用页面文本判「已存在」**：③④c 都这么判 ⇒ 目标在分页外 ⇒ 重复 POST ⇒ 409
+- **`selectRadix` 旧实现**：容器页 95 个选项里最后一个选不中 ⇒ 换成 m13 的
+  「直接派发指针事件 + 验证选中」
+
+#### 四、验证
+
+| 项 | 结果 |
+|---|---|
+| M10 全模块 | **197 项**（+2） |
+| 后端全仓 `clean install` | **26 项目 / 317 XML / 3357 项 / 0 失败 / 5 跳过** |
+| 成对变异 | **2/2**（判据改回 `isClosed` → 用例①红；去掉超时判定 → 用例②红） |
+| 端到端 | 心跳一轮后 108 变 **ONLINE**、指标入库、端口 14 条 |
+| e2e | `m12` **三阶段全绿**；连续跑三轮稳定 |
+
+#### 五、⚠️ 过程中我自己造成的破坏（已恢复）
+
+追缺陷时做了大量连接尝试，把容器 sshd 的 `MaxStartups` 打满
+（`77 of 10-100`，且 `ss -tn`/`ps aux` 都是 0 —— **计数器只增不减**），
+连命令行 ssh 都连不上。`service ssh restart` 恢复，**没有重启容器**
+（容器 `restart=no`、PID 1 是 `tail -f /dev/null`，重启会丢 PG/Redis/rustfs）。
+
+⚠️ 这也说明 ③ 的严重性：**别人的失效凭据能让一台正常服务器对所有人不可用**。
+
+#### 六、未做
+
+- 心跳失败原因仍只记 **DEBUG**（应改 WARN —— 运维看不到「为什么这台一直离线」）
+- 心跳串行遍历 106 台 × ~4 秒 = 一轮 7 分钟（性能问题，不是缺陷）
+- 库里 106 台历史夹具服务器没清理（每次 e2e 跑都新建一台，从不删）
+
 ### 一百七十四、m13 / m17 从「中断」推到全绿：三个新形态（2026-11-02）
 
 #### 起因
