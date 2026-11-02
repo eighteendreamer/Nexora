@@ -8096,6 +8096,73 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百七十二、按顺序清掉 4 项遗留：规模上限接 M04 + 两处硬编码 baseUrl + m21 可重复运行（2026-11-02）
+
+#### 起因
+
+上一轮列了 4 项未做，按顺序推进。第 1 项（实跑 12 个浏览器脚本）需要起 Vite + Chrome，
+属**历史约束里的禁用项**，本轮先做第 2–4 项。
+
+#### 一、子树规模上限接 M04（原「待办」）
+
+`maxSubtreeSize` 从「策略的构造参数」改成「**按租户读配置、每次传参**」：
+
+| 改动 | 理由 |
+|---|---|
+| `TestCaseConfigKeys` 加 `SUITE_MAX_SUBTREE_SIZE`（默认 1000） | 与既有 8 个配置键同一处集中 |
+| `TestCaseSettings.suiteMaxSubtreeSize(tenantId)` | 复用既有的 `readInt` 回落链路 |
+| `TestSuiteHierarchyPolicy` **删** `maxSubtreeSize` 字段与访问器，`checkMove` 加参数 | ⚠️ 策略是**单例、不知道租户**，持有它会让租户级覆盖失效 |
+| `TestSuiteCommandService` 注入 `TestCaseSettings` 并传参 | 命令服务知道 `tenantId` |
+
+⚠️ **顺手抓到一个真实的坑**：`TestCaseSettings.readInt` **不校验值** ——
+它只处理「Facade 不存在」与「键未定义」两种缺失。配成 `0` 会让
+`movingSubtreeSize > 0` 恒成立 ⇒ **所有移动都被拒**（配置写错变成业务全挂）。
+⇒ 在 `suiteMaxSubtreeSize` 里自己兜底（`< 1` 回落默认 + WARN），照
+`ArtifactSettings` 的范式。
+⚠️ 同类风险在 `suiteMaxDepth` / `stepsMaxCount` 上**同样存在**，但那是既有行为，
+本轮只兜住新加的这一项，并在注释里点明（不擅自改既有语义）。
+
+#### 二、两处硬编码 baseUrl
+
+`ui-main.mjs` / `ui-write2.mjs` 都写着 `const BASE = 'http://127.0.0.1:5199'` ——
+5199 是早期 dev server 的端口，且 **`127.0.0.1` 对 Vite 不通**（只监听 IPv6）。
+
+⇒ 改成参数 + 默认 `localhost:5173`，并**显式拦住** `127.0.0.1`（`exit 2` + 说明），
+与 `m08_task_write.mjs` 同一手法。`ui-write2` 的参数顺序因此变成 `(BASE, TENANT, USER, PASS)`——
+旧用法本来也跑不起来，改顺序不破坏能用的用法。
+
+#### 三、`m21` 的 409 **不是环境问题，是脚本不自清理**
+
+上一轮记的是「中止于 `409 BILLING_SUBSCRIPTION_EXISTS` —— 租户 1 已有活跃订阅
+（脚本假设干净租户）」。查下去发现更根本：
+
+> **它最后一步就是「取消 → 重新订阅」，必然留下一个活跃订阅** ⇒
+> **下一次跑必然 409**。而第一版用 `expect=201`，409 时抛异常**中断整段**，
+> 后面 10 个段（出账/用券/开单/支付/退款/用量/取消/重订阅）**全部消失**。
+
+⇒ 与 `full_chain` 的 `expect=200` 是**同一形态**：`expect=` 用在「可能因上次遗留而失败」
+的端点上 = **静默丢失覆盖面**。
+修法：开头**清场**（取消上一跑遗留的活跃订阅，含 409 版本冲突重试），
+脚本变成**可重复运行**。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `TestCaseSettingsTest`（新增） | **6 项**（模块不可用 / 合法值 / **配 0 回落** / 配负数回落 / 恰好 1 生效 / 键未定义） |
+| `Nexora_TestCase` 全模块 | **202 项**（原 196，+6） |
+| 成对变异 | **2/2**：删掉 `< 1` 兜底 → 红 2；边界写成 `<= 1` → 红 1 |
+| `m21_smoke.py` | **31 / 0**，且**连跑两次都 31/0**（清场生效） |
+| m21 变异 | 去掉清场 → `409 BILLING_SUBSCRIPTION_EXISTS` 中断（证明清场不是装饰） |
+| 两处 baseUrl | `node --check` 通过；传 `127.0.0.1` 时 `exit 2` + 明确提示 |
+| 后端全仓 `clean install` | **26 项目 SUCCESS / 316 份 XML / 3353 项 / 0 失败 / 5 跳过**（原 3347，+6 = 新增的 `TestCaseSettingsTest`） |
+
+#### 未做
+
+- **第 1 项「实跑 12 个浏览器脚本」未做** —— 需起 Vite（5173）+ headless Chrome（CDP 9333），
+  属历史约束里的禁用项，需要明确解禁后才能跑
+- `TestCaseSettings.readInt` 对**其它**配置项仍不校验值（既有行为，本轮不擅改）
+
 ### 一百七十一、三项遗留同时收口：M09 用例 43/45 落地 + M12 用例 514 落地 + 12 个浏览器脚本纳管（2026-11-02）
 
 #### 起因
