@@ -174,9 +174,61 @@ async function fill(selector, value) {
   await sleep(250);
 }
 
+/**
+ * 打开下拉并选中指定文本的选项。
+ *
+ * ⚠️⚠️ 2026-11-02 修（与 `e2e-m13.mjs` 同一根因）：**不能用真实鼠标坐标点选项** ——
+ * 选项在滚动容器里，目标（列表底部的新连接）需要 `scrollIntoView` 之后坐标才有效，
+ * 而「先算坐标、再点」在滚动后必然偏。实测表现是「点了但没选中」，
+ * 表单校验因此不过、后续「点击目标不存在」。
+ * ⇒ 直接对目标 option 派发**指针事件**（radix 的 SelectItem 在 pointerup 里选中），
+ * 并**验证选中**（trigger 文本要变成选项名）。
+ */
 async function selectRadix(triggerSelector, optionText) {
   await clickAt(triggerSelector);
-  await clickByText(optionText);
+  await sleep(400);
+  const count = await evaluate(`document.querySelectorAll('[role="option"]').length`);
+  if (count === 0) {
+    throw new Error(`下拉没有打开（${triggerSelector}）—— 0 个 [role="option"]`);
+  }
+  const found = await evaluate(
+    `[...document.querySelectorAll('[role="option"]')]
+       .some((o) => (o.textContent || "").includes(${JSON.stringify(optionText)}))`,
+  );
+  if (!found) {
+    const sample = await evaluate(
+      `JSON.stringify([...document.querySelectorAll('[role="option"]')]
+         .map((o) => (o.textContent || "").trim()).slice(0, 5))`,
+    );
+    throw new Error(`下拉里没有「${optionText}」（共 ${count} 个，前 5 个：${sample}）`);
+  }
+  await evaluate(`(() => {
+    const opt = [...document.querySelectorAll('[role="option"]')]
+      .find((o) => (o.textContent || "").includes(${JSON.stringify(optionText)}));
+    if (!opt) throw new Error("option 消失");
+    opt.scrollIntoView({ block: "center" });
+    const r = opt.getBoundingClientRect();
+    const base = {
+      bubbles: true, cancelable: true, composed: true,
+      clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+      button: 0, pointerId: 1, pointerType: "mouse", isPrimary: true,
+    };
+    opt.dispatchEvent(new PointerEvent("pointerdown", base));
+    opt.dispatchEvent(new MouseEvent("mousedown", base));
+    opt.dispatchEvent(new PointerEvent("pointerup", base));
+    opt.dispatchEvent(new MouseEvent("mouseup", base));
+    opt.dispatchEvent(new MouseEvent("click", base));
+  })()`);
+  await sleep(300);
+  const selected = await evaluate(`(() => {
+    const t = document.querySelector(${JSON.stringify(triggerSelector)});
+    return (t?.textContent || "").trim();
+  })()`);
+  if (!selected.includes(optionText)) {
+    throw new Error(
+      `下拉点了「${optionText}」但没选中（trigger 显示：${selected || "（空）"}）`,
+    );
+  }
 }
 
 const mainText = () =>

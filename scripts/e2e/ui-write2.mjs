@@ -30,7 +30,17 @@ ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data);
   if (m.id && p.has(m.id)) { p.get(m.id)(m.result); p.delete(m.id); }
   else if (m.method === 'Runtime.exceptionThrown') probs.push('异常: ' + (m.params.exceptionDetails.text || '').slice(0, 80));
-  else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') probs.push('console.error: ' + m.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 80));
+  else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
+    const parts = m.params.args.map((a) => a.value ?? a.description ?? '');
+    const full = parts.join(' ');
+    // ⚠️ React 把 **componentStack** 作为第二个参数 —— 只取第一条会把它丢掉，
+    //    于是「哪个组件」永远查不到（本次踩到）。诊断时打印全部参数。
+    if (/uncontrolled|controlled input/.test(full)) {
+      console.log('\n[受控警告的完整参数]');
+      parts.forEach((p2, i) => console.log(`  [${i}] ${String(p2).slice(0, 1200)}`));
+    }
+    probs.push('console.error: ' + full.slice(0, 80));
+  }
   else if (m.method === 'Network.responseReceived') {
     const r = m.params.response;
     if (r.status >= 400 && !r.url.includes('favicon')) probs.push('HTTP' + r.status + ' ' + r.url.replace(BASE, '').slice(0, 60));

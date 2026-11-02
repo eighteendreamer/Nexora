@@ -146,17 +146,30 @@ async function clickInRow(rowText, buttonText) {
 
 /** ⚠️ 堆叠弹窗：点**最后一个** `[role="dialog"]` 里的按钮。 */
 async function clickInLastDialog(text) {
-  const box = await evaluate(`(() => {
+  const find = (allDialogs) => `(() => {
     const dialogs = [...document.querySelectorAll('[role="dialog"]')];
-    const dialog = dialogs[dialogs.length - 1] || document;
-    const el = [...dialog.querySelectorAll('button, a, [role="option"]')].find((b) =>
-      (b.textContent || "").trim().includes(${JSON.stringify(text)}));
+    const scope = ${allDialogs} ? dialogs : [dialogs[dialogs.length - 1] || document];
+    const hits = [];
+    for (const d of scope) {
+      for (const b of d.querySelectorAll('button, a, [role="option"]')) {
+        if ((b.textContent || "").trim().includes(${JSON.stringify(text)})) hits.push(b);
+      }
+    }
+    const el = hits[hits.length - 1];
     if (!el) return null;
     el.scrollIntoView({ block: "center", inline: "center" });
     const r = el.getBoundingClientRect();
     if (r.width === 0 && r.height === 0) return null;
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  })()`);
+  })()`;
+
+  // 先按原语义（最后一个 dialog）；⚠️ 找不到时**回退到所有 dialog** ——
+  // 堆叠弹窗的 DOM 顺序不保证（确认框可能渲染在表单框**之前**，
+  // 那样「最后一个」拿到的是表单框，里面当然没有「确认创建」）。
+  let box = await evaluate(find(false));
+  if (!box) {
+    box = await evaluate(find(true));
+  }
   if (!box) throw new Error(`找不到弹窗按钮「${text}」`);
   await clickBox(box);
 }
@@ -178,7 +191,59 @@ async function selectRadix(triggerSelector, optionText) {
   //    表现为「下拉没打开」，进而表单校验不过、点「创建」没反应
   //    （症状是「确认弹窗未出现」，很像前端缺二次确认）。
   await sleep(400);
-  await clickByText(optionText);
+  // ⚠️ 2026-11-02 加：把「下拉没打开」与「下拉里没这个选项」分成两条明确红因 ——
+  //    否则只会看到「点击目标不存在」，不知道是哪种。
+  const count = await evaluate(`document.querySelectorAll('[role="option"]').length`);
+  if (count === 0) {
+    throw new Error(`下拉没有打开（${triggerSelector}）—— 0 个 [role="option"]`);
+  }
+  const found = await evaluate(
+    `[...document.querySelectorAll('[role="option"]')]
+       .some((o) => (o.textContent || "").includes(${JSON.stringify(optionText)}))`,
+  );
+  if (!found) {
+    const sample = await evaluate(
+      `JSON.stringify([...document.querySelectorAll('[role="option"]')]
+         .map((o) => (o.textContent || "").trim()).slice(0, 5))`,
+    );
+    throw new Error(
+      `下拉里没有「${optionText}」（共 ${count} 个选项，前 5 个：${sample}）`,
+    );
+  }
+  // ⚠️⚠️ 2026-11-02 修：**不能用真实鼠标坐标点** —— 选项在滚动容器里，
+  //    目标（列表底部的新源）需要 `scrollIntoView` 之后坐标才有效，
+  //    而「先算坐标、再点」在滚动后必然偏；实测表现是「点了但没选中」，
+  //    表单校验因此不过、点「创建」没反应 ⇒ **看起来像前端缺二次确认**。
+  //    ⇒ 直接对目标 option 派发**指针事件**（radix 的 SelectItem 在 pointerup 里选中）。
+  await evaluate(`(() => {
+    const opt = [...document.querySelectorAll('[role="option"]')]
+      .find((o) => (o.textContent || "").includes(${JSON.stringify(optionText)}));
+    if (!opt) throw new Error("option 消失");
+    opt.scrollIntoView({ block: "center" });
+    const r = opt.getBoundingClientRect();
+    const base = {
+      bubbles: true, cancelable: true, composed: true,
+      clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+      button: 0, pointerId: 1, pointerType: "mouse", isPrimary: true,
+    };
+    opt.dispatchEvent(new PointerEvent("pointerdown", base));
+    opt.dispatchEvent(new MouseEvent("mousedown", base));
+    opt.dispatchEvent(new PointerEvent("pointerup", base));
+    opt.dispatchEvent(new MouseEvent("mouseup", base));
+    opt.dispatchEvent(new MouseEvent("click", base));
+  })()`);
+  await sleep(300);
+  // ⚠️ 选中后要**验证**：radix 的 SelectValue 会从占位符变成选中项的名字。
+  //    不验证的话，「点了没选中」会一路静默到「点创建没反应」。
+  const selected = await evaluate(`(() => {
+    const trigger = document.querySelector(${JSON.stringify(triggerSelector)});
+    return (trigger?.textContent || "").trim();
+  })()`);
+  if (!selected.includes(optionText)) {
+    throw new Error(
+      `下拉点了「${optionText}」但没选中（trigger 显示：${selected || "（空）"}）`,
+    );
+  }
 }
 
 /**
@@ -424,7 +489,16 @@ await fill("#rule-name", RULE_NAME);
 await selectRadix("#rule-source", SOURCE_NAME);
 await fill("#rule-pattern", "OutOfMemory");
 await clickInLastDialog("创建");
-await waitForText("确认创建");
+text = await waitForText("确认创建");
+// ⚠️ 如果确认框没出现，把**表单对话框的文本**打出来 —— 否则只能看到
+//    「找不到弹窗按钮『确认创建』」，不知道是校验没过还是按钮点错了。
+if (!text.includes("确认创建")) {
+  const formText = await evaluate(`(() => {
+    const d = [...document.querySelectorAll('[role="dialog"]')].pop();
+    return d ? d.innerText.replace(/\\n{2,}/g, "\\n").slice(0, 600) : "（没有对话框）";
+  })()`);
+  console.log("\n⚠️ 确认框未出现，当前表单对话框文本：\n" + formText + "\n");
+}
 await clickInLastDialog("确认创建");
 text = await waitForText(RULE_NAME);
 results.push({
