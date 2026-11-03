@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Nexora · 布局重构原型 v2</title>
+    <style>
+      /* 用与产品一致的 shadcn 浅色 token，避免「原型好看、落地不一样」 */
+      :root {
+        --background: #ffffff;
+        --foreground: #0a0a0a;
+        --muted: #f5f5f5;
+        --muted-foreground: #737373;
+        --border: #e5e5e5;
+        --accent: #f5f5f5;
+        --primary: #171717;
+        --primary-foreground: #fafafa;
+        --radius: 8px;
+        --sidebar: #fafafa;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: "Geist", -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+        font-size: 13px;
+        color: var(--foreground);
+        background: var(--background);
+        -webkit-font-smoothing: antialiased;
+      }
+      .app {
+        display: flex;
+        height: 100vh;
+        overflow: hidden;
+      }
+
+      /* ── 侧栏 240px：4 组折叠 ─────────────────────────────── */
+      .sidebar {
+        width: 240px;
+        flex: 0 0 240px;
+        background: var(--sidebar);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+      }
+      .brand {
+        height: 56px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--border);
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      .brand .dot {
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        display: grid;
+        place-items: center;
+        font-size: 10px;
+        font-weight: 700;
+      }
+      .nav {
+        flex: 1;
+        overflow-y: auto;
+        padding: 8px;
+      }
+      .group + .group {
+        margin-top: 4px;
+      }
+      .group-title {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 8px;
+        border: 0;
+        background: none;
+        font: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        color: var(--muted-foreground);
+        cursor: pointer;
+        border-radius: 6px;
+        text-transform: uppercase;
+      }
+      .group-title:hover {
+        background: var(--accent);
+      }
+      .group-title .chev {
+        font-size: 9px;
+        opacity: 0.7;
+      }
+      .group-title .count {
+        margin-left: auto;
+        font-weight: 500;
+        letter-spacing: 0;
+        opacity: 0.75;
+      }
+      .item {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 10px;
+        border-radius: 6px;
+        color: #404040;
+        text-decoration: none;
+        font-size: 13px;
+      }
+      .item:hover {
+        background: var(--accent);
+      }
+      .item.active {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        font-weight: 500;
+      }
+      .item .ico {
+        width: 15px;
+        text-align: center;
+        opacity: 0.85;
+        font-size: 12px;
+      }
+      .group.collapsed .item {
+        display: none;
+      }
+
+      /* ── 主区 ─────────────────────────────────────────────── */
+      .main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .topbar {
+        height: 56px;
+        flex: 0 0 56px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 20px;
+      }
+      .crumbs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+      }
+      .crumbs b {
+        color: var(--foreground);
+        font-weight: 500;
+      }
+      .crumbs .sep {
+        opacity: 0.4;
+      }
+      .search {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 240px;
+        height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        color: var(--muted-foreground);
+        background: #fff;
+      }
+      .search kbd {
+        margin-left: auto;
+        font: inherit;
+        font-size: 11px;
+        padding: 1px 5px;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        background: var(--muted);
+      }
+      .icon-btn {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: #fff;
+        cursor: pointer;
+        position: relative;
+      }
+      .icon-btn .badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 15px;
+        height: 15px;
+        padding: 0 3px;
+        border-radius: 8px;
+        background: #dc2626;
+        color: #fff;
+        font-size: 10px;
+        display: grid;
+        place-items: center;
+      }
+      .avatar {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 600;
+      }
+
+      .content {
+        flex: 1;
+        overflow: auto;
+        padding: 20px 24px 24px;
+      }
+
+      /* ── PageHeader ───────────────────────────────────────── */
+      .page-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      .page-header h1 {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .page-header p {
+        margin-top: 4px;
+        font-size: 13px;
+        color: var(--muted-foreground);
+        max-width: 720px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .page-header .actions {
+        margin-left: auto;
+        display: flex;
+        gap: 8px;
+        flex: 0 0 auto;
+      }
+      .btn {
+        height: 32px;
+        padding: 0 14px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: #fff;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn.primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: var(--primary);
+        font-weight: 500;
+      }
+
+      /* ── FilterBar：单行，高度上限 64 ─────────────────────── */
+      .filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        margin-bottom: 12px;
+        background: #fff;
+      }
+      .field {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .field label {
+        font-size: 12px;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      .control {
+        height: 32px;
+        padding: 0 10px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: #fff;
+        font: inherit;
+        font-size: 13px;
+        color: var(--foreground);
+      }
+      .control.w120 {
+        width: 120px;
+      }
+      .control.w180 {
+        width: 180px;
+      }
+      .filter-bar .tail {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .total {
+        font-size: 12px;
+        color: var(--muted-foreground);
+      }
+
+      /* ── DataTable：撑满 + 固定表头 + 列宽受控 ───────────── */
+      .table-wrap {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        background: #fff;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+      }
+      thead th {
+        position: sticky;
+        top: 0;
+        background: var(--muted);
+        border-bottom: 1px solid var(--border);
+        padding: 8px 12px;
+        text-align: left;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+      thead th.num {
+        text-align: right;
+      }
+      thead th .sort {
+        opacity: 0.35;
+        font-size: 10px;
+        margin-left: 4px;
+      }
+      tbody td {
+        height: 40px;
+        padding: 0 12px;
+        border-bottom: 1px solid #f0f0f0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      tbody tr:hover td {
+        background: #fafafa;
+      }
+      td.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      td.mono {
+        font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+        font-size: 12px;
+        color: #404040;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        border: 1px solid var(--border);
+        background: #fff;
+      }
+      .pill .d {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #16a34a;
+      }
+      .pill.off .d {
+        background: #a3a3a3;
+      }
+      td.op a {
+        color: #404040;
+        text-decoration: none;
+        font-size: 12px;
+      }
+      td.op a:hover {
+        text-decoration: underline;
+      }
+
+      .pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 12px;
+        border-top: 1px solid var(--border);
+        color: var(--muted-foreground);
+        font-size: 12px;
+      }
+      .note {
+        margin-top: 18px;
+        padding: 12px 14px;
+        border: 1px dashed var(--border);
+        border-radius: var(--radius);
+        color: var(--muted-foreground);
+        font-size: 12px;
+        line-height: 1.7;
+      }
+      .note b {
+        color: var(--foreground);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand"><span class="dot">N</span> Nexora</div>
+        <nav class="nav">
+          <div class="group">
+            <button class="group-title"><span class="chev">▼</span> 我的工作 <span class="count">4</span></button>
+            <a class="item active" href="#"><span class="ico">▤</span> 项目</a>
+            <a class="item" href="#"><span class="ico">≡</span> 需求池</a>
+            <a class="item" href="#"><span class="ico">☑</span> 任务池</a>
+            <a class="item" href="#"><span class="ico">◎</span> 测试用例</a>
+          </div>
+          <div class="group collapsed">
+            <button class="group-title"><span class="chev">▶</span> 研发交付 <span class="count">6</span></button>
+            <a class="item" href="#"><span class="ico">⚙</span> CI 流水线</a>
+            <a class="item" href="#"><span class="ico">⇪</span> 发布</a>
+            <a class="item" href="#"><span class="ico">▣</span> 制品</a>
+            <a class="item" href="#"><span class="ico">▤</span> 数据库</a>
+            <a class="item" href="#"><span class="ico">◫</span> 报告</a>
+            <a class="item" href="#"><span class="ico">⎇</span> 代码仓库</a>
+          </div>
+          <div class="group collapsed">
+            <button class="group-title"><span class="chev">▶</span> 运维观测 <span class="count">5</span></button>
+            <a class="item" href="#"><span class="ico">▥</span> 服务器</a>
+            <a class="item" href="#"><span class="ico">◇</span> 资源发现</a>
+            <a class="item" href="#"><span class="ico">◔</span> 监控总览</a>
+            <a class="item" href="#"><span class="ico">▤</span> 日志</a>
+            <a class="item" href="#"><span class="ico">⚠</span> 告警</a>
+          </div>
+          <div class="group collapsed">
+            <button class="group-title"><span class="chev">▶</span> 平台管理 <span class="count">9</span></button>
+            <a class="item" href="#"><span class="ico">▦</span> 租户管理</a>
+            <a class="item" href="#"><span class="ico">◫</span> 企业管理</a>
+            <a class="item" href="#"><span class="ico">◍</span> 用户账号</a>
+            <a class="item" href="#"><span class="ico">◐</span> 角色权限</a>
+            <a class="item" href="#"><span class="ico">▤</span> 审计日志</a>
+            <a class="item" href="#"><span class="ico">▤</span> 系统参数</a>
+            <a class="item" href="#"><span class="ico">▤</span> 计费</a>
+            <a class="item" href="#"><span class="ico">✦</span> 人工智能</a>
+            <a class="item" href="#"><span class="ico">◈</span> 插件</a>
+          </div>
+        </nav>
+      </aside>
+
+      <div class="main">
+        <header class="topbar">
+          <div class="crumbs">
+            我的工作 <span class="sep">/</span> <b>项目</b>
+          </div>
+          <div class="search">搜索页面或功能 <kbd>⌘K</kbd></div>
+          <button class="icon-btn">🔔<span class="badge">3</span></button>
+          <div class="avatar">通</div>
+        </header>
+
+        <div class="content">
+          <div class="page-header">
+            <div>
+              <h1>项目</h1>
+              <p>列表只显示你有权看到的项目 —— 可见范围由数据范围决定，本页不做任何额外过滤。</p>
+            </div>
+            <div class="actions">
+              <button class="btn">导入</button>
+              <button class="btn primary">创建项目</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="field">
+              <label>范围</label>
+              <select class="control w120">
+                <option>全部项目</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>关键字</label>
+              <input class="control w180" placeholder="项目编码或名称" />
+            </div>
+            <div class="field">
+              <label>状态</label>
+              <select class="control w120">
+                <option>活跃</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>负责人</label>
+              <select class="control w120">
+                <option>全部</option>
+              </select>
+            </div>
+            <button class="btn">更多筛选</button>
+            <div class="tail">
+              <span class="total">共 137 个项目</span>
+              <button class="btn primary">查询</button>
+              <button class="btn">重置</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <colgroup>
+                <col style="width: 120px" />
+                <col />
+                <col style="width: 200px" />
+                <col style="width: 140px" />
+                <col style="width: 80px" />
+                <col style="width: 100px" />
+                <col style="width: 140px" />
+                <col style="width: 96px" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>编码<span class="sort">⇅</span></th>
+                  <th>名称<span class="sort">⇅</span></th>
+                  <th>企业</th>
+                  <th>负责人</th>
+                  <th class="num">成员</th>
+                  <th>状态</th>
+                  <th>更新时间<span class="sort">⇅</span></th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono">XTAE2E</td>
+                  <td>跨租户项目 A（e2e 复用）</td>
+                  <td>跨租户企业 A（e2e 复用）</td>
+                  <td>—</td>
+                  <td class="num">0</td>
+                  <td><span class="pill"><span class="d"></span>活跃</span></td>
+                  <td class="mono">11-03 18:52</td>
+                  <td class="op"><a href="#">详情</a></td>
+                </tr>
+                <tr>
+                  <td class="mono">E97764</td>
+                  <td>全链项目 678997764</td>
+                  <td>全链企业 678997764</td>
+                  <td>全链员工 678997764</td>
+                  <td class="num">1</td>
+                  <td><span class="pill"><span class="d"></span>活跃</span></td>
+                  <td class="mono">11-03 12:09</td>
+                  <td class="op"><a href="#">详情</a></td>
+                </tr>
+                <tr>
+                  <td class="mono">E49247</td>
+                  <td>全链项目 678949247</td>
+                  <td>全链企业 678949247</td>
+                  <td>全链员工 678949247</td>
+                  <td class="num">1</td>
+                  <td><span class="pill"><span class="d"></span>活跃</span></td>
+                  <td class="mono">11-03 12:09</td>
+                  <td class="op"><a href="#">详情</a></td>
+                </tr>
+                <tr>
+                  <td class="mono">UIP72021</td>
+                  <td>浏览器创建的项目 UIP72021</td>
+                  <td>全链企业 561211364</td>
+                  <td>—</td>
+                  <td class="num">0</td>
+                  <td><span class="pill off"><span class="d"></span>已归档</span></td>
+                  <td class="mono">11-02 22:26</td>
+                  <td class="op"><a href="#">详情</a></td>
+                </tr>
+                <tr>
+                  <td class="mono">UIP11827</td>
+                  <td>浏览器创建的项目 UIP11827</td>
+                  <td>全链企业 561211364</td>
+                  <td>—</td>
+                  <td class="num">0</td>
+                  <td><span class="pill"><span class="d"></span>活跃</span></td>
+                  <td class="mono">11-02 22:25</td>
+                  <td class="op"><a href="#">详情</a></td>
+                </tr>
+                <tr>
+                  <td class="mono">E59570</td>
+                  <td>全链项目 621459570</td>
+                  <td>全链企业 621459570</td>
+                  <td>全链员工 621459570</td>
+                  <td class="num">1</td>
+                  <td><span class="pill"><span class="d"></span>活跃</span></td>
+                  <td class="mono">11-02 20:11</td>
+                  <td class="op"><a href="#">详情</a></td>
+                </tr>
+                <tr>
+                  <td class="mono">XTA55819</td>
+                  <td>跨租户项目 A 621455819</td>
+                  <td>跨租户企业 A 621455819</td>
+                  <td>—</td>
+                  <td class="num">0</td>
+                  <td><span class="pill"><span class="d"></span>活跃</span></td>
+                  <td class="mono">11-02 20:10</td>
+                  <td class="op"><a href="#">详情</a></td>
+                </tr>
+                <tr>
+                  <td class="mono">T052773</td>
+                  <td>任务深链项目 621452773</td>
+                  <td>任务深链企业 621452773</td>
+                  <td>—</td>
+                  <td class="num">1</td>
+                  <td><span class="pill"><span class="d"></span>活跃</span></td>
+                  <td class="mono">11-02 20:10</td>
+                  <td class="op"><a href="#">详情</a></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="pager">
+              <span>共 137 条 · 第 1 / 7 页</span>
+              <span>每页 20 条 ▾</span>
+            </div>
+          </div>
+
+          <div class="note">
+            <b>原型说明</b>：这张图只演示 <b>骨架</b>，数据是 e2e 库里的真实项目行。<br />
+            与现状的差异：① 侧栏 240px 且分 4 组（60 项 → 首屏 4 组标题 + 8 项）；
+            ② 顶栏有面包屑 / ⌘K 搜索 / 通知 / 头像；③ PageHeader 的说明限制 1 行；
+            ④ FilterBar 单行、高度 54px（现状 audit 页是 250px）；
+            ⑤ 表格撑满、`table-fixed` 列宽受控、表头 sticky、数字右对齐；
+            ⑥ 编码列去掉了那个没有图例的单字母方块。
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
