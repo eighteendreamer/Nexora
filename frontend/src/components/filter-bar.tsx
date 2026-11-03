@@ -74,7 +74,9 @@ export function FilterField({
 }) {
   return (
     <div className={cn("flex items-center gap-1.5 whitespace-nowrap", className)}>
-      <label htmlFor={htmlFor} className="text-xs text-muted-foreground">
+      {/* ⚠️ `shrink-0` 不能省：主区字段多时 label 会被 flex 压成半个词
+          （实测「优先级」显示成「优先」），而标签截断比换行更难被发现。 */}
+      <label htmlFor={htmlFor} className="shrink-0 text-xs text-muted-foreground">
         {label}
       </label>
       {children}

@@ -1,6 +1,6 @@
+import { FilterBar, FilterField } from "@/components/filter-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -105,39 +105,82 @@ export function TaskFilterBar({
   taskTypes = TASK_TYPES,
 }: TaskFilterBarProps) {
   return (
-    <div className="space-y-3 rounded-lg border p-3">
-      <div className="flex flex-wrap items-end gap-3">
-        {showProject ? (
-          <div className="space-y-2">
-            <Label htmlFor="task-filter-project">项目</Label>
-            <Select
-              value={draft.projectId === undefined ? ALL : String(draft.projectId)}
-              onValueChange={(next) =>
-                onChange({ ...draft, projectId: next === ALL ? undefined : Number(next) })
-              }
-            >
-              <SelectTrigger id="task-filter-project" className="w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>全部可见项目</SelectItem>
-                {projects.map((project) => (
-                  <SelectItem key={project.id} value={String(project.id)}>
-                    {project.code} · {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
+    <div className="space-y-1">
+      <FilterBar
+        summary={`共 ${total.toLocaleString("zh-CN")} 条任务`}
+        actions={
+          <>
+            <Button size="sm" onClick={onQuery}>
+              查询
+            </Button>
+            <Button size="sm" variant="outline" onClick={onReset}>
+              重置
+            </Button>
+          </>
+        }
+        more={
+          <>
+            {showCycle ? (
+              <FilterField label="迭代" htmlFor="task-filter-cycle">
+                <TaskCycleSelect
+                  id="task-filter-cycle"
+                  projectId={scopeProjectId}
+                  value={draft.cycleId ?? null}
+                  onChange={(cycleId) => onChange({ ...draft, cycleId: cycleId ?? undefined })}
+                  emptyOptionLabel="全部迭代"
+                />
+              </FilterField>
+            ) : null}
 
-        <div className="space-y-2">
-          <Label htmlFor="task-filter-status">状态</Label>
+            <FilterField label="负责人" htmlFor="task-filter-assignee">
+              <TaskAssigneeSelect
+                id="task-filter-assignee"
+                projectId={scopeProjectId}
+                value={draft.assigneeEmployeeId ?? null}
+                onChange={(employeeId) =>
+                  onChange({ ...draft, assigneeEmployeeId: employeeId ?? undefined })
+                }
+                emptyOptionLabel="全部负责人"
+              />
+            </FilterField>
+
+            {showMine ? (
+              <FilterField label="快捷筛选">
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant={draft.mineAssignee ? "default" : "outline"}
+                    size="sm"
+                    disabled={!mineAvailable}
+                    title={mineAvailable ? "只看我负责的任务" : mineUnavailableReason}
+                    onClick={() => onChange({ ...draft, mineAssignee: !draft.mineAssignee })}
+                  >
+                    我负责的
+                  </Button>
+                  <Button
+                    variant={draft.mineReporter ? "default" : "outline"}
+                    size="sm"
+                    disabled={!mineAvailable}
+                    title={mineAvailable ? "只看我提的任务" : mineUnavailableReason}
+                    onClick={() => onChange({ ...draft, mineReporter: !draft.mineReporter })}
+                  >
+                    我提的
+                  </Button>
+                </div>
+              </FilterField>
+            ) : null}
+          </>
+        }
+      >
+        <FilterField label="状态" htmlFor="task-filter-status">
           <Select
             value={draft.status === "" ? ALL : draft.status}
             onValueChange={(next) => onChange({ ...draft, status: next === ALL ? "" : next })}
           >
-            <SelectTrigger id="task-filter-status" className="w-36">
+            <SelectTrigger
+              id="task-filter-status"
+              className="h-8 w-32"
+              title="只能选一个状态（后端只接受单值）"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -149,16 +192,18 @@ export function TaskFilterBar({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">只能选一个状态（后端只接受单值）</p>
-        </div>
+        </FilterField>
 
-        <div className="space-y-2">
-          <Label htmlFor="task-filter-type">类型</Label>
+        <FilterField label="类型" htmlFor="task-filter-type">
           <Select
             value={draft.taskType === "" ? ALL : draft.taskType}
             onValueChange={(next) => onChange({ ...draft, taskType: next === ALL ? "" : next })}
           >
-            <SelectTrigger id="task-filter-type" className="w-40">
+            <SelectTrigger
+              id="task-filter-type"
+              className="h-8 w-32"
+              title="只能选一个类型（后端只接受单值）"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -170,91 +215,43 @@ export function TaskFilterBar({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">只能选一个类型（后端只接受单值）</p>
-        </div>
+        </FilterField>
 
-        {showCycle ? (
-          <div className="w-48 space-y-2">
-            <Label htmlFor="task-filter-cycle">迭代</Label>
-            <TaskCycleSelect
-              id="task-filter-cycle"
-              projectId={scopeProjectId}
-              value={draft.cycleId ?? null}
-              onChange={(cycleId) => onChange({ ...draft, cycleId: cycleId ?? undefined })}
-              emptyOptionLabel="全部迭代"
-            />
-          </div>
+        {showProject ? (
+          <FilterField label="项目" htmlFor="task-filter-project">
+            <Select
+              value={draft.projectId === undefined ? ALL : String(draft.projectId)}
+              onValueChange={(next) =>
+                onChange({ ...draft, projectId: next === ALL ? undefined : Number(next) })
+              }
+            >
+              <SelectTrigger id="task-filter-project" className="h-8 w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>全部可见项目</SelectItem>
+                {projects.map((project) => (
+                  <SelectItem key={project.id} value={String(project.id)}>
+                    {project.code} · {project.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
         ) : null}
 
         {showDueBefore ? (
-          <div className="space-y-2">
-            <Label htmlFor="task-filter-due-before">截止日期不晚于</Label>
+          <FilterField label="截止不晚于" htmlFor="task-filter-due-before">
             <Input
               id="task-filter-due-before"
               type="date"
               value={draft.dueBefore}
-              className="w-40"
+              className="h-8 w-36"
               onChange={(event) => onChange({ ...draft, dueBefore: event.target.value })}
             />
-          </div>
+          </FilterField>
         ) : null}
-
-        <div className="flex gap-2">
-          <Button onClick={onQuery}>查询</Button>
-          <Button variant="outline" onClick={onReset}>
-            重置
-          </Button>
-        </div>
-
-        <span className="ml-auto text-sm text-muted-foreground">
-          共 {total.toLocaleString("zh-CN")} 条任务
-        </span>
-      </div>
-
-      {/*
-        负责人与快捷筛选单独一行：负责人选择器本身就是「下拉 + 说明」两块，
-        塞进上面那一行会把整行撑高并让其它筛选器的基线错位。
-      */}
-      <div className="flex flex-wrap items-end gap-3 border-t pt-3">
-        <div className="w-64 space-y-2">
-          <Label htmlFor="task-filter-assignee">负责人</Label>
-          <TaskAssigneeSelect
-            id="task-filter-assignee"
-            projectId={scopeProjectId}
-            value={draft.assigneeEmployeeId ?? null}
-            onChange={(employeeId) =>
-              onChange({ ...draft, assigneeEmployeeId: employeeId ?? undefined })
-            }
-            emptyOptionLabel="全部负责人"
-          />
-        </div>
-
-        {showMine ? (
-          <div className="space-y-2">
-            <Label>快捷筛选</Label>
-            <div className="flex items-center gap-2">
-              <Button
-                variant={draft.mineAssignee ? "default" : "outline"}
-                size="sm"
-                disabled={!mineAvailable}
-                title={mineAvailable ? "只看我负责的任务" : mineUnavailableReason}
-                onClick={() => onChange({ ...draft, mineAssignee: !draft.mineAssignee })}
-              >
-                我负责的
-              </Button>
-              <Button
-                variant={draft.mineReporter ? "default" : "outline"}
-                size="sm"
-                disabled={!mineAvailable}
-                title={mineAvailable ? "只看我提的任务" : mineUnavailableReason}
-                onClick={() => onChange({ ...draft, mineReporter: !draft.mineReporter })}
-              >
-                我提的
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </div>
+      </FilterBar>
 
       {showMine && !mineAvailable && mineUnavailableReason !== undefined ? (
         <p className="text-xs text-muted-foreground">{mineUnavailableReason}</p>

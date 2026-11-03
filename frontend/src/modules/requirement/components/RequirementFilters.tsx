@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 
+import { FilterBar, FilterField } from "@/components/filter-bar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -56,6 +57,13 @@ import { RequirementOwnerPicker } from "./RequirementOwnerPicker";
  * 状态 8 个、类型 3 个、优先级（字典项数量不定）——把它们平铺成复选标签会占掉
  * 半屏，而筛选栏是「想清楚再查」的地方，不是主操作。下拉复选把默认占用压到一行，
  * 同时保留多选能力（后端支持逗号分隔的多值）。
+ *
+ * ## ⚠️ 2026-11-03 布局改造
+ *
+ * 改造前是「两行字段 + 一行负责人 + 一行提示」，label 上下堆叠，实测约 200px。
+ * 现在：**主区 4 个高频字段**（状态 / 类型 / 优先级 / 关键字）+ **其余进「更多筛选」**，
+ * 字段改横排（{@link FilterField}）。负责人选择器仍在折叠区 ——
+ * 它本身是「关键字 + 下拉」两个控件，塞进主行会把整行撑高。
  */
 export interface RequirementFiltersProps {
   draft: RequirementFilterDraft;
@@ -96,8 +104,93 @@ export function RequirementFilters({
   ownerOrganizationId = null,
 }: RequirementFiltersProps) {
   return (
-    <div className="space-y-3 rounded-lg border p-3">
-      <div className="flex flex-wrap items-end gap-3">
+    <div className="space-y-1">
+      <FilterBar
+        summary={`共 ${total.toLocaleString("zh-CN")} 条需求`}
+        actions={
+          <>
+            <Button size="sm" onClick={onQuery}>
+              查询
+            </Button>
+            <Button size="sm" variant="outline" onClick={onReset}>
+              重置
+            </Button>
+          </>
+        }
+        more={
+          <>
+            {showProject ? (
+              <FilterField label="项目" htmlFor="requirement-filter-project">
+                <Select
+                  value={draft.projectId === undefined ? ALL_PROJECTS : String(draft.projectId)}
+                  onValueChange={(next) =>
+                    onChange({
+                      ...draft,
+                      projectId: next === ALL_PROJECTS ? undefined : Number(next),
+                    })
+                  }
+                >
+                  <SelectTrigger id="requirement-filter-project" className="h-8 w-44">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_PROJECTS}>全部可见项目</SelectItem>
+                    {projects.map((project) => (
+                      <SelectItem key={project.id} value={String(project.id)}>
+                        {project.code} · {project.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+            ) : null}
+
+            <FilterField label="截止日期" htmlFor="requirement-filter-due-after">
+              <div className="flex items-center gap-1">
+                <Input
+                  id="requirement-filter-due-after"
+                  type="date"
+                  value={draft.dueAfter}
+                  className="h-8 w-36"
+                  aria-label="截止日期下界"
+                  onChange={(event) => onChange({ ...draft, dueAfter: event.target.value })}
+                />
+                <span className="text-xs text-muted-foreground">至</span>
+                <Input
+                  type="date"
+                  value={draft.dueBefore}
+                  className="h-8 w-36"
+                  aria-label="截止日期上界"
+                  onChange={(event) => onChange({ ...draft, dueBefore: event.target.value })}
+                />
+              </div>
+            </FilterField>
+
+            <FilterField label="仅看我相关的" htmlFor="requirement-filter-mine">
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="requirement-filter-mine"
+                  checked={draft.mine}
+                  onCheckedChange={(checked) => onChange({ ...draft, mine: checked })}
+                />
+                <span className="text-xs text-muted-foreground">我提的 + 我负责的</span>
+              </div>
+            </FilterField>
+
+            <FilterField label="负责人" htmlFor="requirement-filter-owner">
+              <RequirementOwnerPicker
+                id="requirement-filter-owner"
+                organizationId={ownerOrganizationId}
+                value={draft.ownerEmployeeId ?? null}
+                onChange={(employeeId) =>
+                  onChange({ ...draft, ownerEmployeeId: employeeId ?? undefined })
+                }
+                emptyOptionLabel="全部负责人"
+              />
+            </FilterField>
+          </>
+        }
+      >
         <MultiSelectFilter
           id="requirement-filter-status"
           label="状态"
@@ -134,59 +227,12 @@ export function RequirementFilters({
           emptyHint="租户的 PRIORITY 字典里没有启用中的字典项"
         />
 
-        {showProject ? (
-          <div className="space-y-2">
-            <Label htmlFor="requirement-filter-project">项目</Label>
-            <Select
-              value={draft.projectId === undefined ? ALL_PROJECTS : String(draft.projectId)}
-              onValueChange={(next) =>
-                onChange({ ...draft, projectId: next === ALL_PROJECTS ? undefined : Number(next) })
-              }
-            >
-              <SelectTrigger id="requirement-filter-project" className="w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_PROJECTS}>全部可见项目</SelectItem>
-                {projects.map((project) => (
-                  <SelectItem key={project.id} value={String(project.id)}>
-                    {project.code} · {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-
-        <div className="space-y-2">
-          <Label htmlFor="requirement-filter-due-after">截止日期</Label>
-          <div className="flex items-center gap-1">
-            <Input
-              id="requirement-filter-due-after"
-              type="date"
-              value={draft.dueAfter}
-              className="w-36"
-              aria-label="截止日期下界"
-              onChange={(event) => onChange({ ...draft, dueAfter: event.target.value })}
-            />
-            <span className="text-xs text-muted-foreground">至</span>
-            <Input
-              type="date"
-              value={draft.dueBefore}
-              className="w-36"
-              aria-label="截止日期上界"
-              onChange={(event) => onChange({ ...draft, dueBefore: event.target.value })}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="requirement-filter-keyword">关键字</Label>
+        <FilterField label="关键字" htmlFor="requirement-filter-keyword">
           <Input
             id="requirement-filter-keyword"
             value={draft.keyword}
             placeholder="标题关键字"
-            className="w-56"
+            className="h-8 w-48"
             onChange={(event) => onChange({ ...draft, keyword: event.target.value })}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -194,50 +240,8 @@ export function RequirementFilters({
               }
             }}
           />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="requirement-filter-mine">仅看我相关的</Label>
-          <div className="flex h-8 items-center gap-2">
-            <Switch
-              id="requirement-filter-mine"
-              checked={draft.mine}
-              onCheckedChange={(checked) => onChange({ ...draft, mine: checked })}
-            />
-            <span className="text-xs text-muted-foreground">我提的 + 我负责的</span>
-          </div>
-        </div>
-
-        <div className="flex gap-2">
-          <Button onClick={onQuery}>查询</Button>
-          <Button variant="outline" onClick={onReset}>
-            重置
-          </Button>
-        </div>
-
-        <span className="ml-auto text-sm text-muted-foreground">
-          共 {total.toLocaleString("zh-CN")} 条需求
-        </span>
-      </div>
-
-      {/*
-        负责人筛选单独一行：选择器本身是「关键字 + 下拉」两个控件，
-        塞进上面那一行会把整行撑高并让其它筛选器的基线错位。
-      */}
-      <div className="flex flex-wrap items-end gap-3 border-t pt-3">
-        <div className="w-64 space-y-2">
-          <Label htmlFor="requirement-filter-owner">负责人</Label>
-          <RequirementOwnerPicker
-            id="requirement-filter-owner"
-            organizationId={ownerOrganizationId}
-            value={draft.ownerEmployeeId ?? null}
-            onChange={(employeeId) =>
-              onChange({ ...draft, ownerEmployeeId: employeeId ?? undefined })
-            }
-            emptyOptionLabel="全部负责人"
-          />
-        </div>
-      </div>
+        </FilterField>
+      </FilterBar>
 
       {ownerOrganizationId === null && draft.ownerEmployeeId === undefined ? (
         <p className="text-xs text-muted-foreground">
@@ -267,6 +271,9 @@ interface MultiSelectFilterProps {
  *
  * 触发器上显示「已选 N 项」而不是把选中的值拼出来：状态与优先级的值可能很长，
  * 拼接会让筛选栏宽度随选择变化而跳动。
+ *
+ * ⚠️ 标签与控件**横排**（2026-11-03 布局改造）：上下堆叠时每个字段占 56px，
+ * 三个多选字段就 168px，单行约束立刻失效。
  */
 function MultiSelectFilter({
   id,
@@ -283,14 +290,17 @@ function MultiSelectFilter({
   };
 
   return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+    <div className="flex items-center gap-1.5">
+      <Label htmlFor={id} className="text-xs text-muted-foreground">
+        {label}
+      </Label>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             id={id}
             variant="outline"
-            className="w-36 justify-between"
+            size="sm"
+            className="h-8 w-32 justify-between font-normal"
             disabled={disabled}
             title={disabled ? disabledHint : undefined}
           >
@@ -325,7 +335,7 @@ function MultiSelectFilter({
                 onCheckedChange={() => onChange([])}
                 onSelect={(event) => event.preventDefault()}
               >
-                清空「{label}」
+                清空选择
               </DropdownMenuCheckboxItem>
             </>
           ) : null}

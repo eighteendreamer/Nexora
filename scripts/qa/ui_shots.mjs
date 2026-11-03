@@ -95,6 +95,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 await send("Page.enable");
 await send("Runtime.enable");
+// ⚠️ 必须禁用缓存：两次截图之间改了代码，但 `Page.navigate` 到**同一 URL** 时
+//    Chrome 可能直接复用页面，截出来的图与上一次**逐字节相同**（实测 md5 一致），
+//    于是「改了但没生效」和「改了但截图是旧的」完全无法区分。
+await send("Network.enable");
+await send("Network.setCacheDisabled", { cacheDisabled: true });
 await send("Emulation.setDeviceMetricsOverride", {
   width: WIDTH,
   height: HEIGHT,
