@@ -130,10 +130,13 @@ export function OverviewPage() {
           <Skeleton className="h-20" />
           <Skeleton className="h-20" />
         </div>
-        <div className="grid gap-3 lg:grid-cols-3">
-          <Skeleton className="h-64 lg:col-span-2" />
-          <Skeleton className="h-64" />
-        </div>
+        {/*
+          ⚠️ 骨架屏必须与真实布局同形（三个区块堆叠），否则加载完成的一瞬间
+          页面会「跳一下」—— 而这种跳动在慢网络下会被当成「页面出错」。
+          第一版这里还留着旧的「并排两栏」形状，与改后的布局不一致。
+        */}
+        <Skeleton className="h-28" />
+        <Skeleton className="h-56" />
       </div>
     );
   }
