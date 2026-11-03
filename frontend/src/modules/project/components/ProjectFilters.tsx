@@ -1,6 +1,6 @@
+import { FilterBar, FilterField } from "@/components/filter-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -44,15 +44,26 @@ export function ProjectFilters({ draft, onChange, onQuery, onReset, total }: Pro
   const isMyScope = draft.scope === "my";
 
   return (
-    <div className="space-y-3 rounded-lg border p-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-2">
-          <Label htmlFor="project-filter-scope">范围</Label>
+    <>
+      <FilterBar
+        summary={`共 ${total.toLocaleString("zh-CN")} 个项目`}
+        actions={
+          <>
+            <Button size="sm" onClick={onQuery} disabled={isMyScope}>
+              查询
+            </Button>
+            <Button size="sm" variant="outline" onClick={onReset}>
+              重置
+            </Button>
+          </>
+        }
+      >
+        <FilterField label="范围" htmlFor="project-filter-scope">
           <Select
             value={draft.scope}
             onValueChange={(value) => onChange({ ...draft, scope: value as "all" | "my" })}
           >
-            <SelectTrigger id="project-filter-scope" className="w-36">
+            <SelectTrigger id="project-filter-scope" className="h-8 w-32">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -60,15 +71,14 @@ export function ProjectFilters({ draft, onChange, onQuery, onReset, total }: Pro
               <SelectItem value="my">我的项目</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </FilterField>
 
-        <div className="space-y-2">
-          <Label htmlFor="project-filter-keyword">关键字</Label>
+        <FilterField label="关键字" htmlFor="project-filter-keyword">
           <Input
             id="project-filter-keyword"
             value={draft.keyword}
             placeholder="项目编码或名称"
-            className="w-64"
+            className="h-8 w-52"
             disabled={isMyScope}
             onChange={(event) => onChange({ ...draft, keyword: event.target.value })}
             onKeyDown={(event) => {
@@ -77,10 +87,9 @@ export function ProjectFilters({ draft, onChange, onQuery, onReset, total }: Pro
               }
             }}
           />
-        </div>
+        </FilterField>
 
-        <div className="space-y-2">
-          <Label htmlFor="project-filter-status">状态</Label>
+        <FilterField label="状态" htmlFor="project-filter-status">
           <Select
             value={draft.status}
             disabled={isMyScope}
@@ -88,7 +97,7 @@ export function ProjectFilters({ draft, onChange, onQuery, onReset, total }: Pro
               onChange({ ...draft, status: value as ProjectFilterDraft["status"] })
             }
           >
-            <SelectTrigger id="project-filter-status" className="w-32">
+            <SelectTrigger id="project-filter-status" className="h-8 w-28">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -99,27 +108,16 @@ export function ProjectFilters({ draft, onChange, onQuery, onReset, total }: Pro
               ))}
             </SelectContent>
           </Select>
-        </div>
+        </FilterField>
+      </FilterBar>
 
-        <div className="flex gap-2">
-          <Button onClick={onQuery} disabled={isMyScope}>
-            查询
-          </Button>
-          <Button variant="outline" onClick={onReset}>
-            重置
-          </Button>
-        </div>
-
-        <span className="ml-auto text-sm text-muted-foreground">
-          共 {total.toLocaleString("zh-CN")} 个项目
-        </span>
-      </div>
-
-      <p className="text-xs text-muted-foreground">
+      {/* ⚠️ 说明放在 FilterBar **外面**：它是「规则解释」而不是筛选项，
+          放进条内会把高度顶到 78px，违反「单行 ≤64px」的约束。 */}
+      <p className="mb-3 -mt-1 text-xs text-muted-foreground">
         {isMyScope
           ? "「我的项目」= 你作为在职成员参与的项目。该接口不接收筛选参数，因此关键字与状态在「我的项目」下不可用（也不会在本地过滤）。"
           : "默认只显示活跃项目：要查看归档项目，请把状态切换为「已归档」（后端只支持活跃 / 已归档两种取值，没有「全部」）。"}
       </p>
-    </div>
+    </>
   );
 }

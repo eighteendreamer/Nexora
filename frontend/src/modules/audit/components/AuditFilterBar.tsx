@@ -1,5 +1,6 @@
 import { Eraser, Search } from "lucide-react";
 
+import { FilterBar, FilterField } from "@/components/filter-bar";
 import { TimeRangePicker } from "@/components/time-range/time-range-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,16 @@ const ALL = "ALL";
  * | `platform` | `GET /platform/logs` | 时间范围 + `action` + `result` |
  *
  * 把后端不接受的控件放出来，用户点了却没有任何效果——那比少一个控件更糟。
+ *
+ * <h2>⚠️ 2026-11-03 布局改造：从 250px 压到约 120px</h2>
+ *
+ * 改造前是 `grid-cols-4` 两行八字段（label 上下堆叠），实测占 **250px**，
+ * 比表格首屏还高 —— 一屏只能看到 3 条审计记录。
+ *
+ * 现在：**主区 3 个常用字段**（操作人 / 动作 / 结果）+ **其余 5 项进「更多筛选」**，
+ * 字段改为「标签在左、控件在右」的横排（{@link FilterField}）。
+ * `TimeRangePicker` 保持独立一行 —— 它有「必选」标签与时间跨度说明，
+ * 塞进单行会挤掉其他字段。
  */
 export type AuditFilterVariant = "full" | "time-only" | "platform";
 
@@ -75,8 +86,27 @@ export function AuditFilterBar({
   // 时间范围非法时**禁用查询按钮**，而不是让用户点下去收一个错误码（决策 D86）
   const rangeInvalid = validateTimeRange(range, maxDays) !== null;
 
+  const queryActions = (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        disabled={rangeInvalid}
+        title={rangeInvalid ? "时间范围不合法，请先修正后再查询" : undefined}
+        onClick={onQuery}
+      >
+        <Search />
+        查询
+      </Button>
+      <Button type="button" variant="outline" size="sm" onClick={onReset}>
+        <Eraser />
+        重置
+      </Button>
+    </>
+  );
+
   return (
-    <div className="space-y-3 rounded-lg border p-3">
+    <div className="space-y-2">
       <TimeRangePicker
         preset={preset}
         range={range}
@@ -94,47 +124,118 @@ export function AuditFilterBar({
       />
 
       {variant === "full" ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground" htmlFor="audit-filter-operator">
-              操作人
-            </Label>
+        <FilterBar
+          actions={queryActions}
+          more={
+            <>
+              <FilterField label="主体" htmlFor="audit-filter-actor">
+                <Select
+                  value={filters.actorType ?? ALL}
+                  onValueChange={(value) =>
+                    patch({
+                      actorType: value === ALL ? undefined : (value as AuditFilters["actorType"]),
+                    })
+                  }
+                >
+                  <SelectTrigger id="audit-filter-actor" className="h-8 w-28">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>全部</SelectItem>
+                    {ACTOR_TYPES.map((actorType) => (
+                      <SelectItem key={actorType} value={actorType}>
+                        {ACTOR_TYPE_LABELS[actorType]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+
+              <FilterField label="资源类型" htmlFor="audit-filter-resource-type">
+                <Input
+                  id="audit-filter-resource-type"
+                  className="h-8 w-28"
+                  placeholder="如 iam"
+                  value={filters.resourceType ?? ""}
+                  onChange={(event) => patch({ resourceType: event.target.value })}
+                />
+              </FilterField>
+
+              <FilterField label="资源标识" htmlFor="audit-filter-resource-id">
+                <Input
+                  id="audit-filter-resource-id"
+                  className="h-8 w-28"
+                  placeholder="如 88"
+                  value={filters.resourceId ?? ""}
+                  onChange={(event) => patch({ resourceId: event.target.value })}
+                />
+              </FilterField>
+
+              <FilterField label="TraceId" htmlFor="audit-filter-trace">
+                <Input
+                  id="audit-filter-trace"
+                  className="h-8 w-44 font-mono text-xs"
+                  placeholder="排障时用"
+                  value={filters.traceId ?? ""}
+                  onChange={(event) => patch({ traceId: event.target.value })}
+                />
+              </FilterField>
+
+              <span className="flex items-center gap-1.5">
+                <input
+                  id="audit-filter-high-risk"
+                  type="checkbox"
+                  className="size-3.5 rounded border-input"
+                  checked={filters.highRisk === true}
+                  onChange={(event) => patch({ highRisk: event.target.checked ? true : undefined })}
+                />
+                <Label className="text-xs text-muted-foreground" htmlFor="audit-filter-high-risk">
+                  只看高危
+                </Label>
+              </span>
+
+              {currentOperatorId ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => patch({ operatorId: currentOperatorId })}
+                >
+                  只看我的操作
+                </Button>
+              ) : null}
+            </>
+          }
+        >
+          <FilterField label="操作人" htmlFor="audit-filter-operator">
             <Input
               id="audit-filter-operator"
+              className="h-8 w-36"
               placeholder="用户标识或登录名"
               value={filters.operatorId ?? ""}
               onChange={(event) => patch({ operatorId: event.target.value })}
             />
-          </div>
+          </FilterField>
 
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground" htmlFor="audit-filter-action">
-              动作
-            </Label>
+          <FilterField label="动作" htmlFor="audit-filter-action">
             <Input
               id="audit-filter-action"
-              className="font-mono text-xs"
-              placeholder="iam.auth.login"
+              className="h-8 w-44 font-mono text-xs"
+              placeholder="iam.auth.login 或 iam.auth."
+              title="精确匹配；以 . 结尾按前缀匹配"
               value={filters.action ?? filters.actionPrefix ?? ""}
               onChange={(event) => patch({ action: event.target.value, actionPrefix: undefined })}
             />
-            <p className="text-xs text-muted-foreground">
-              精确匹配；以 <span className="font-mono">.</span> 结尾按前缀匹配（如{" "}
-              <span className="font-mono">iam.auth.</span>）
-            </p>
-          </div>
+          </FilterField>
 
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground" htmlFor="audit-filter-result">
-              结果
-            </Label>
+          <FilterField label="结果" htmlFor="audit-filter-result">
             <Select
               value={filters.result ?? ALL}
               onValueChange={(value) =>
                 patch({ result: value === ALL ? undefined : (value as AuditFilters["result"]) })
               }
             >
-              <SelectTrigger id="audit-filter-result" className="w-full">
+              <SelectTrigger id="audit-filter-result" className="h-8 w-24">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -146,123 +247,29 @@ export function AuditFilterBar({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground" htmlFor="audit-filter-actor">
-              主体
-            </Label>
-            <Select
-              value={filters.actorType ?? ALL}
-              onValueChange={(value) =>
-                patch({
-                  actorType: value === ALL ? undefined : (value as AuditFilters["actorType"]),
-                })
-              }
-            >
-              <SelectTrigger id="audit-filter-actor" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>全部</SelectItem>
-                {ACTOR_TYPES.map((actorType) => (
-                  <SelectItem key={actorType} value={actorType}>
-                    {ACTOR_TYPE_LABELS[actorType]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground" htmlFor="audit-filter-resource-type">
-              资源类型
-            </Label>
-            <Input
-              id="audit-filter-resource-type"
-              placeholder="如 iam"
-              value={filters.resourceType ?? ""}
-              onChange={(event) => patch({ resourceType: event.target.value })}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground" htmlFor="audit-filter-resource-id">
-              资源标识
-            </Label>
-            <Input
-              id="audit-filter-resource-id"
-              placeholder="如 88"
-              value={filters.resourceId ?? ""}
-              onChange={(event) => patch({ resourceId: event.target.value })}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground" htmlFor="audit-filter-trace">
-              TraceId
-            </Label>
-            <Input
-              id="audit-filter-trace"
-              className="font-mono text-xs"
-              placeholder="排障时用"
-              value={filters.traceId ?? ""}
-              onChange={(event) => patch({ traceId: event.target.value })}
-            />
-          </div>
-
-          <div className="flex items-end gap-4 pb-1">
-            <span className="flex items-center gap-2">
-              <input
-                id="audit-filter-high-risk"
-                type="checkbox"
-                className="size-4 rounded border-input"
-                checked={filters.highRisk === true}
-                onChange={(event) => patch({ highRisk: event.target.checked ? true : undefined })}
-              />
-              <Label className="text-xs text-muted-foreground" htmlFor="audit-filter-high-risk">
-                只看高危
-              </Label>
-            </span>
-            {currentOperatorId ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => patch({ operatorId: currentOperatorId })}
-              >
-                只看我的操作
-              </Button>
-            ) : null}
-          </div>
-        </div>
+          </FilterField>
+        </FilterBar>
       ) : null}
 
       {variant === "platform" ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground" htmlFor="audit-platform-action">
-              动作
-            </Label>
+        <FilterBar actions={queryActions}>
+          <FilterField label="动作" htmlFor="audit-platform-action">
             <Input
               id="audit-platform-action"
-              className="font-mono text-xs"
+              className="h-8 w-56 font-mono text-xs"
               placeholder="精确匹配，如 audit.platform.query"
               value={filters.action ?? ""}
               onChange={(event) => patch({ action: event.target.value })}
             />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground" htmlFor="audit-platform-result">
-              结果
-            </Label>
+          </FilterField>
+          <FilterField label="结果" htmlFor="audit-platform-result">
             <Select
               value={filters.result ?? ALL}
               onValueChange={(value) =>
                 patch({ result: value === ALL ? undefined : (value as AuditFilters["result"]) })
               }
             >
-              <SelectTrigger id="audit-platform-result" className="w-full">
+              <SelectTrigger id="audit-platform-result" className="h-8 w-24">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -274,29 +281,13 @@ export function AuditFilterBar({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <p className="text-xs text-muted-foreground sm:col-span-2 sm:self-end">
-            平台级接口只接受时间范围、动作与结果三个维度；其余条件不在该接口上。
-          </p>
-        </div>
+          </FilterField>
+        </FilterBar>
       ) : null}
 
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          disabled={rangeInvalid}
-          title={rangeInvalid ? "时间范围不合法，请先修正后再查询" : undefined}
-          onClick={onQuery}
-        >
-          <Search />
-          查询
-        </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onReset}>
-          <Eraser />
-          重置
-        </Button>
-      </div>
+      {variant === "time-only" ? (
+        <div className="flex items-center gap-2">{queryActions}</div>
+      ) : null}
     </div>
   );
 }

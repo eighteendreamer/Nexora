@@ -56,20 +56,28 @@ export function FilterBar({ children, more, summary, actions, className }: Filte
  *
  * ⚠️ 标签在左、控件在右（不是上下堆叠）—— 上下堆叠会让每个字段占 56px，
  * 四个字段就 224px，单行约束立刻失效。
+ *
+ * ⚠️ **必须保留 `htmlFor`**：现有页面的测试大量用 `getByLabelText("范围")` 定位控件。
+ * 用 `<label>` 直接包裹 `SelectTrigger`（它渲染成 `<button>`）不会建立 label 关联，
+ * 那批测试会一起红 —— 而它们红的原因是「可访问性标签丢了」，不是「功能坏了」。
  */
 export function FilterField({
   label,
+  htmlFor,
   children,
   className,
 }: {
   label: string;
+  htmlFor?: string;
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <label className={cn("flex items-center gap-1.5 whitespace-nowrap", className)}>
-      <span className="text-xs text-muted-foreground">{label}</span>
+    <div className={cn("flex items-center gap-1.5 whitespace-nowrap", className)}>
+      <label htmlFor={htmlFor} className="text-xs text-muted-foreground">
+        {label}
+      </label>
       {children}
-    </label>
+    </div>
   );
 }

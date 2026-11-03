@@ -23,7 +23,6 @@ import { DataState } from "@/components/data-state";
 import { Button } from "@/components/ui/button";
 import { ListPagination } from "@/components/list-pagination";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -50,6 +49,7 @@ import { SERVER_PATHS } from "../lib/server-paths";
 import { formatDateTime } from "../lib/server-format";
 import { SERVER_PERMISSIONS } from "../permissions";
 import type { OnlineStatus, ServerEnvironment, ServerListQuery } from "../types";
+import { FilterBar, FilterField } from "@/components/filter-bar";
 
 /** 「全部」的哨兵值（Radix 不接受空串）。 */
 const ANY = "__any__";
@@ -116,12 +116,11 @@ export function ServerListPage() {
         </div>
       </header>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-        <div className="space-y-2">
-          <Label htmlFor="server-filter-keyword">关键字</Label>
+      <FilterBar>
+        <FilterField label="关键字" htmlFor="server-filter-keyword">
           <Input
             id="server-filter-keyword"
-            className="w-56"
+            className="h-8 w-48"
             placeholder="名称"
             value={keyword}
             onChange={(event) => {
@@ -129,9 +128,8 @@ export function ServerListPage() {
               setPageNumber(1);
             }}
           />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="server-filter-environment">环境</Label>
+        </FilterField>
+        <FilterField label="环境" htmlFor="server-filter-environment">
           <Select
             value={environment ?? ANY}
             onValueChange={(value) => {
@@ -139,7 +137,7 @@ export function ServerListPage() {
               setPageNumber(1);
             }}
           >
-            <SelectTrigger id="server-filter-environment" className="w-32">
+            <SelectTrigger id="server-filter-environment" className="h-8 w-28">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -151,9 +149,8 @@ export function ServerListPage() {
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="server-filter-status">在线状态</Label>
+        </FilterField>
+        <FilterField label="在线状态" htmlFor="server-filter-status">
           <Select
             value={onlineStatus ?? ANY}
             onValueChange={(value) => {
@@ -161,7 +158,7 @@ export function ServerListPage() {
               setPageNumber(1);
             }}
           >
-            <SelectTrigger id="server-filter-status" className="w-32">
+            <SelectTrigger id="server-filter-status" className="h-8 w-28">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -173,9 +170,8 @@ export function ServerListPage() {
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="server-filter-group">分组</Label>
+        </FilterField>
+        <FilterField label="分组" htmlFor="server-filter-group">
           <ServerGroupSelect
             id="server-filter-group"
             value={groupId}
@@ -184,8 +180,8 @@ export function ServerListPage() {
               setPageNumber(1);
             }}
           />
-        </div>
-      </div>
+        </FilterField>
+      </FilterBar>
 
       <DataState
         loading={isPending}
