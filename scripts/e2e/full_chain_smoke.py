@@ -854,43 +854,73 @@ def S7_testcase():
 def S8_server():
     """建凭据 → 建服务器（指向本机 sshd）→ 连接测试（预期失败但要有结论）。"""
     print("=== S8 服务器：凭据 / 服务器 / 连接测试 ===")
-    status, body = call(
-        "POST",
-        "/server-credentials",
-        {
-            "name": "全链凭据 " + STAMP,
-            "type": "PASSWORD",
-            "plaintext": "chain-smoke-not-a-real-secret",
-        },
-        expect=200,
-    )
-    credential = data_of(body)
-    ctx["credentialId"] = credential.get("id")
-    check("建凭据 → 200", ctx["credentialId"] is not None, str(credential)[:160])
+    # ⚠️⚠️ **固定名字 + 存在则复用**（2026-11-03 修）：
+    #    旧写法是 `全链凭据 <STAMP>` / `全链服务器 <STAMP>` —— 每次跑都新建一套、从不删。
+    #    实测 e2e 库积到 110 台服务器，**本脚本一家占 64 台**；而心跳是**跨租户遍历
+    #    所有未删服务器**的，失效口令的机器每 60 秒被尝试一次 ⇒ 一轮 7 分钟，
+    #    且每次失败都占住目标机 sshd 的 MaxStartups 槽位（到 100 后拒绝一切连接）。
+    #    固定名字之后，跑多少轮都只有一套。
+    CRED_NAME = "e2e-full-chain-cred"
+    SRV_NAME = "e2e-full-chain-srv"
+
+    status, body = call("GET", "/server-credentials?page=1&pageSize=100", expect=200)
+    rows = data_of(body)
+    rows = rows if isinstance(rows, list) else (rows.get("records") or [])
+    existing = next((row for row in rows if row.get("name") == CRED_NAME), None)
+    if existing is not None:
+        credential = existing
+        ctx["credentialId"] = credential.get("id")
+        check(f"凭据就绪（复用 {CRED_NAME}）", ctx["credentialId"] is not None,
+              f"id={ctx['credentialId']}")
+    else:
+        status, body = call(
+            "POST",
+            "/server-credentials",
+            {
+                "name": CRED_NAME,
+                "type": "PASSWORD",
+                "plaintext": "chain-smoke-not-a-real-secret",
+            },
+            expect=200,
+        )
+        credential = data_of(body)
+        ctx["credentialId"] = credential.get("id")
+        check("建凭据 → 200", ctx["credentialId"] is not None, str(credential)[:160])
     check(
         "⚠️ 凭据响应不回显明文",
         "chain-smoke-not-a-real-secret" not in json.dumps(credential, ensure_ascii=False),
         str(credential)[:160],
     )
 
-    status, body = call(
-        "POST",
-        "/servers",
-        {
-            "name": "全链服务器 " + STAMP,
-            "host": "127.0.0.1",
-            "port": 2222,
-            "sshUser": "root",
-            "credentialId": ctx["credentialId"],
-            "environment": "STAGING",
-            "description": "跨模块冒烟目标机（本机 bigdata-major sshd）",
-        },
-        expect=200,
-    )
-    server = data_of(body)
-    ctx["serverId"] = server.get("id")
-    ctx["serverVersion"] = server.get("version")
-    check("建服务器 → 200", ctx["serverId"] is not None, str(server)[:200])
+    status, body = call("GET", "/servers?page=1&pageSize=100", expect=200)
+    rows = data_of(body)
+    rows = rows if isinstance(rows, list) else (rows.get("records") or [])
+    existing = next((row for row in rows if row.get("name") == SRV_NAME), None)
+    if existing is not None:
+        server = existing
+        ctx["serverId"] = server.get("id")
+        ctx["serverVersion"] = server.get("version")
+        check(f"服务器就绪（复用 {SRV_NAME}）", ctx["serverId"] is not None,
+              f"id={ctx['serverId']}")
+    else:
+        status, body = call(
+            "POST",
+            "/servers",
+            {
+                "name": SRV_NAME,
+                "host": "127.0.0.1",
+                "port": 2222,
+                "sshUser": "root",
+                "credentialId": ctx["credentialId"],
+                "environment": "STAGING",
+                "description": "跨模块冒烟目标机（本机 bigdata-major sshd）",
+            },
+            expect=200,
+        )
+        server = data_of(body)
+        ctx["serverId"] = server.get("id")
+        ctx["serverVersion"] = server.get("version")
+        check("建服务器 → 200", ctx["serverId"] is not None, str(server)[:200])
 
     status, body = call("POST", f"/servers/{ctx['serverId']}/connection-test", {}, expect=200)
     probe = data_of(body)
@@ -907,23 +937,40 @@ def S8_server():
 def S9_monitor():
     """探测项挂在 M10 服务器上 → 执行 → 读结果。"""
     print("=== S9 监控：探测项引用 M10 服务器 ===")
-    status, body = call(
-        "POST",
-        "/monitor/probes",
-        {
-            "serverId": ctx["serverId"],
-            "kind": "HTTP",
-            "target": "http://127.0.0.1:8086/api/v1/platform/ping",
-            "intervalSeconds": 60,
-            "timeoutMillis": 3000,
-            "failureThreshold": 3,
-            "confirmed": True,
-        },
-        expect=201,
-    )
-    probe = data_of(body)
-    ctx["probeId"] = probe.get("id")
-    check("建探测项 → 201", ctx["probeId"] is not None, str(probe)[:200])
+    # ⚠️⚠️ **探测目标唯一，第二次跑会 409**（2026-11-03 修）：
+    #    旧写法直接 `POST /monitor/probes` 并 `expect=201` —— 第一次跑建出来，
+    #    第二次跑就 `409 MONITOR_PROBE_TARGET_DUPLICATE`，**整段中断**，
+    #    连后面的 S9 审计断言也跟着红（级联）。
+    #    先查再建：目标已存在则复用它的 id。
+    #    ⚠️ 这与 S8 的服务器夹具是同一类问题 —— **跑两次才暴露**。
+    PROBE_TARGET = "http://127.0.0.1:8086/api/v1/platform/ping"
+    status, body = call("GET", "/monitor/probes?page=1&pageSize=100", expect=200)
+    rows = data_of(body)
+    rows = rows if isinstance(rows, list) else (rows.get("records") or [])
+    existing = next((row for row in rows if row.get("target") == PROBE_TARGET), None)
+    if existing is not None:
+        probe = existing
+        ctx["probeId"] = probe.get("id")
+        check(f"探测项就绪（复用 {PROBE_TARGET}）", ctx["probeId"] is not None,
+              f"id={ctx['probeId']}")
+    else:
+        status, body = call(
+            "POST",
+            "/monitor/probes",
+            {
+                "serverId": ctx["serverId"],
+                "kind": "HTTP",
+                "target": PROBE_TARGET,
+                "intervalSeconds": 60,
+                "timeoutMillis": 3000,
+                "failureThreshold": 3,
+                "confirmed": True,
+            },
+            expect=201,
+        )
+        probe = data_of(body)
+        ctx["probeId"] = probe.get("id")
+        check("建探测项 → 201", ctx["probeId"] is not None, str(probe)[:200])
 
     status, body = call(
         "POST", f"/monitor/probes/{ctx['probeId']}/run", {"confirmed": True}, expect=200

@@ -408,26 +408,52 @@ def C0_setup():
     check("建项目 → 201", project_id is not None, str(body)[:160])
 
     # 服务器（C1 用）：指向本机 sshd，不需要真的连得上
-    status, body = call(
-        "POST", "/server-credentials",
-        {"name": "race-cred-" + STAMP, "type": "PASSWORD", "plaintext": "race-smoke-not-real"},
-        expect=200,
-    )
-    credential_id = data_of(body).get("id")
-    status, body = call(
-        "POST", "/servers",
-        {
-            "name": "race-srv-" + STAMP,
-            "host": "127.0.0.1",
-            "port": 2222,
-            "sshUser": "root",
-            "credentialId": credential_id,
-            "environment": "DEV",
-        },
-        expect=200,
-    )
-    ctx["serverId"] = data_of(body).get("id")
-    check("建服务器 → 200", ctx["serverId"] is not None, str(body)[:160])
+    #
+    # ⚠️⚠️ **固定名字 + 存在则复用**（2026-11-03 修）：旧写法用 `race-cred-<STAMP>` /
+    #    `race-srv-<STAMP>`，每次跑都新建一套、从不删 —— 实测 e2e 库积了 27 台
+    #    `race-srv-*`（全在租户 1）。而心跳跨租户遍历所有未删服务器，
+    #    失效口令的机器每 60 秒被尝试一次 ⇒ 一轮 7 分钟 + 泄漏目标机 sshd 槽位。
+    CRED_NAME = "e2e-race-cred"
+    SRV_NAME = "e2e-race-srv"
+
+    status, body = call("GET", "/server-credentials?page=1&pageSize=100", expect=200)
+    rows = data_of(body)
+    rows = rows if isinstance(rows, list) else (rows.get("records") or [])
+    existing = next((row for row in rows if row.get("name") == CRED_NAME), None)
+    if existing is not None:
+        credential_id = existing.get("id")
+        check(f"凭据就绪（复用 {CRED_NAME}）", credential_id is not None, f"id={credential_id}")
+    else:
+        status, body = call(
+            "POST", "/server-credentials",
+            {"name": CRED_NAME, "type": "PASSWORD", "plaintext": "race-smoke-not-real"},
+            expect=200,
+        )
+        credential_id = data_of(body).get("id")
+
+    status, body = call("GET", "/servers?page=1&pageSize=100", expect=200)
+    rows = data_of(body)
+    rows = rows if isinstance(rows, list) else (rows.get("records") or [])
+    existing = next((row for row in rows if row.get("name") == SRV_NAME), None)
+    if existing is not None:
+        ctx["serverId"] = existing.get("id")
+        check(f"服务器就绪（复用 {SRV_NAME}）", ctx["serverId"] is not None,
+              f"id={ctx['serverId']}")
+    else:
+        status, body = call(
+            "POST", "/servers",
+            {
+                "name": SRV_NAME,
+                "host": "127.0.0.1",
+                "port": 2222,
+                "sshUser": "root",
+                "credentialId": credential_id,
+                "environment": "DEV",
+            },
+            expect=200,
+        )
+        ctx["serverId"] = data_of(body).get("id")
+        check("建服务器 → 200", ctx["serverId"] is not None, str(body)[:160])
 
 
 def new_requirement(title):
@@ -453,11 +479,45 @@ def requirement_version(requirement_id):
     return data_of(body).get("version")
 
 
+def wait_no_running_discovery(server_id, timeout_seconds=140):
+    """等这台服务器**没有 RUNNING 的发现轮次**。
+
+    ⚠️⚠️ 为什么需要等（2026-11-03 加）：
+    服务器夹具已改成**固定名字 + 复用**（不再每次新建），于是**上一轮触发的发现
+    可能还在跑** —— 它走 SSH，最长 120 秒。而 `trigger` 的第一道防线是
+    `findRunning(...)`：只要有 RUNNING 就 409。
+
+    实测症状：`concurrency` **第 2 次跑**时 C1 拿到 `状态=[409, 409]`，
+    而「并发只能成功一个」这条断言因此红 —— 看起来像并发防线坏了，
+    其实是**上一轮的任务还没结束**。
+
+    @param server_id       服务器标识
+    @param timeout_seconds 最多等多久（SSH 超时是 120s，留 20s 余量）
+    @return 是否等到了干净的前置
+    """
+    deadline = time.time() + timeout_seconds
+    while time.time() < deadline:
+        status, body = call(
+            "GET", f"/servers/{server_id}/discovery-runs?page=1&pageSize=5", expect=200
+        )
+        data = data_of(body)
+        rows = data if isinstance(data, list) else (data.get("records") or [])
+        if not any(row.get("status") == "RUNNING" for row in rows):
+            return True
+        time.sleep(5)
+    return False
+
+
 # ── C1 同一服务器并发触发发现 ───────────────────────────────────────────
 @section
 def C1_discovery():
     """同一台服务器**同时**触发两次资源发现 —— 只能有一次在进行中。"""
     print("=== C1 资源发现：并发触发（应用层 findRunning + 库层唯一索引）===")
+    # ⚠️ 前置：上一轮的发现可能还在跑（SSH 最长 120s）⇒ 先等它结束，
+    #    否则「并发只能一个成功」会被误判成防线失效。
+    clean = wait_no_running_discovery(ctx["serverId"])
+    check("前置：没有进行中的发现轮次", clean,
+          "已等到干净前置" if clean else "等了 140s 仍有 RUNNING —— 上一轮的任务卡住了")
     path = f"/servers/{ctx['serverId']}/discovery-runs"
     results = race(("POST", path, {"confirmed": True}), ("POST", path, {"confirmed": True}))
     statuses = [status for status, _ in results]
