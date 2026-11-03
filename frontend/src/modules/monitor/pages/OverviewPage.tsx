@@ -115,8 +115,10 @@ function ServerTile({ server }: { server: ServerCard }) {
  */
 export function OverviewPage() {
   const { data, isPending, isError, error } = useMonitorOverview();
-  // 最近告警：只取 8 条。总览不需要分页 —— 分页是 `/monitor/alerts` 的事。
-  const alerts = useAlerts({}, 1, 8);
+  // 最近告警：只取 5 条。总览不需要分页 —— 分页是 `/monitor/alerts` 的事。
+  // ⚠️ 5 条而不是 8 条：这一块是「先看有没有事」，不是「逐条处理」。
+  //    取太多会把它变成第二个告警列表页，反而稀释了指标卡的信号。
+  const alerts = useAlerts({}, 1, 5);
 
   if (isPending) {
     return (
@@ -184,60 +186,74 @@ export function OverviewPage() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-medium">服务器</h2>
-            <Link to="/servers" className="text-xs text-muted-foreground hover:text-foreground">
-              服务器管理
+      {/*
+        ⚠️ 告警放在服务器上面、且全宽。
+        第一版把它做成「右栏（1/3 宽）」—— 那是在「为了填满下半屏」而设计：
+        左栏服务器只有 5 张卡，右栏就空着，于是塞一个列表进去「看起来满」。
+        布局不该以「填满」为目标。告警更紧急 ⇒ 前置且全宽，服务器明细跟在后面。
+      */}
+      <section className="mb-4">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-sm font-medium">最近告警</h2>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-muted-foreground">{alerts.data?.total ?? 0} 条</span>
+            <Link to="/monitor/alerts" className="text-xs text-muted-foreground hover:text-foreground">
+              全部告警
             </Link>
           </div>
-          {data.servers.length === 0 ? (
-            <Card className="py-8">
-              <CardContent className="px-4 text-center">
-                <p className="text-sm text-muted-foreground">
-                  本租户还没有服务器 —— 请先在「服务器」页添加。
-                </p>
-                <Button asChild size="sm" className="mt-3">
-                  <Link to="/servers">去添加服务器</Link>
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-3 md:grid-cols-2">
-              {data.servers.map((server) => (
-                <ServerTile key={server.serverId} server={server} />
-              ))}
+        </div>
+        <Card className="py-0">
+          {alerts.isPending ? (
+            <div className="space-y-2 p-3">
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
             </div>
+          ) : alertRows.length === 0 ? (
+            <p className="px-4 py-6 text-center text-xs text-muted-foreground">
+              还没有告警 —— 规则触发后会出现在这里。
+            </p>
+          ) : (
+            <ul className="divide-y">
+              {alertRows.map((alert) => (
+                <AlertRow key={alert.id} alert={alert} />
+              ))}
+            </ul>
           )}
-        </div>
+        </Card>
+      </section>
 
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-medium">最近告警</h2>
-            <span className="text-xs text-muted-foreground">{alerts.data?.total ?? 0} 条</span>
-          </div>
-          <Card className="py-0">
-            {alerts.isPending ? (
-              <div className="space-y-2 p-3">
-                <Skeleton className="h-10" />
-                <Skeleton className="h-10" />
-                <Skeleton className="h-10" />
-              </div>
-            ) : alertRows.length === 0 ? (
-              <p className="px-4 py-8 text-center text-xs text-muted-foreground">
-                还没有告警 —— 规则触发后会出现在这里。
-              </p>
-            ) : (
-              <ul className="divide-y">
-                {alertRows.map((alert) => (
-                  <AlertRow key={alert.id} alert={alert} />
-                ))}
-              </ul>
-            )}
-          </Card>
+      <section>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-sm font-medium">服务器</h2>
+          <Link to="/servers" className="text-xs text-muted-foreground hover:text-foreground">
+            服务器管理
+          </Link>
         </div>
-      </div>
+        {data.servers.length === 0 ? (
+          <Card className="py-8">
+            <CardContent className="px-4 text-center">
+              <p className="text-sm text-muted-foreground">
+                本租户还没有服务器 —— 请先在「服务器」页添加。
+              </p>
+              <Button asChild size="sm" className="mt-3">
+                <Link to="/servers">去添加服务器</Link>
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          /*
+            ⚠️ 用 auto-fill + minmax 而不是固定列数：
+            固定列数在「只有 1-2 台服务器」时会留下一个半宽的空格，
+            那正是「为布局而布局」的痕迹。自适应列数让每张卡都有伴，
+            服务器少时卡片变宽（信息密度降低但更易读），不会出现「空位」。
+          */
+          <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]">
+            {data.servers.map((server) => (
+              <ServerTile key={server.serverId} server={server} />
+            ))}
+          </div>
+        )}
+      </section>
     </>
   );
 }
