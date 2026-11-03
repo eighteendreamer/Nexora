@@ -51,8 +51,8 @@ export function ApplicationsPage() {
       </header>
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-        <div className="space-y-2">
-          <Label htmlFor="application-filter-server">服务器</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="application-filter-server" className="shrink-0 text-xs text-muted-foreground">服务器</Label>
           <ResourceServerSelect
             value={serverId}
             onChange={(next) => {
@@ -61,8 +61,8 @@ export function ApplicationsPage() {
             }}
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="application-filter-keyword">应用名 / 身份</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="application-filter-keyword" className="shrink-0 text-xs text-muted-foreground">应用名 / 身份</Label>
           <Input
             id="application-filter-keyword"
             className="w-64"

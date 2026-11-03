@@ -291,8 +291,8 @@ export function ProjectMemberPage() {
       ) : null}
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-        <div className="space-y-2">
-          <Label htmlFor="member-filter-keyword">关键字</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="member-filter-keyword" className="shrink-0 text-xs text-muted-foreground">关键字</Label>
           <Input
             id="member-filter-keyword"
             value={keywordDraft}
@@ -307,8 +307,8 @@ export function ProjectMemberPage() {
           />
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="member-filter-role">项目角色</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="member-filter-role" className="shrink-0 text-xs text-muted-foreground">项目角色</Label>
           <Select value={roleDraft} onValueChange={setRoleDraft}>
             <SelectTrigger id="member-filter-role" className="w-36">
               <SelectValue />
@@ -324,8 +324,8 @@ export function ProjectMemberPage() {
           </Select>
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="member-filter-status">状态</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="member-filter-status" className="shrink-0 text-xs text-muted-foreground">状态</Label>
           <Select
             value={statusDraft}
             onValueChange={(value) => setStatusDraft(value as MemberStatusFilter)}

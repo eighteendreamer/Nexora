@@ -47,6 +47,10 @@ const PAGES = [
   ["billing", "/billing", "仪表盘（计费）"],
   ["deploy", "/deploy", "发布流水"],
   ["ai-sql", "/ai/sql", "编辑器 + 结果区"],
+  // 2026-11-03 补：P1 第三批改的「字段横排」页面，用来看效果
+  ["resources", "/resources", "资源发现（3 字段）"],
+  ["applications", "/resources/applications", "应用（2 字段）"],
+  ["req-templates", "/requirements/templates", "需求模板（1 字段）"],
 ];
 
 if (!PASSWORD) {

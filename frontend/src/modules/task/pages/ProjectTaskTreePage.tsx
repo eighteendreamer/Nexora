@@ -144,8 +144,8 @@ export function ProjectTaskTreePage() {
       />
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-        <div className="space-y-2">
-          <Label htmlFor="task-tree-type">类型</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="task-tree-type" className="shrink-0 text-xs text-muted-foreground">类型</Label>
           <Select
             value={applied.taskType === "" ? ALL_TYPES : applied.taskType}
             onValueChange={(next) => {

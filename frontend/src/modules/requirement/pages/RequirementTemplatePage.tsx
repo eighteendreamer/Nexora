@@ -104,8 +104,8 @@ export function RequirementTemplatePage() {
       </div>
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
-        <div className="space-y-2">
-          <Label htmlFor="template-scope-filter">作用域</Label>
+        <div className="flex items-center gap-1.5">
+          <Label htmlFor="template-scope-filter" className="shrink-0 text-xs text-muted-foreground">作用域</Label>
           <Select
             value={scopeProjectId === undefined ? TENANT_SCOPE : String(scopeProjectId)}
             onValueChange={setScope}
