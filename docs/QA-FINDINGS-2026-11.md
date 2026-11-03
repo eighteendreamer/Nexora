@@ -95,7 +95,30 @@
 **关键对照**：服务器/用户列表 100 条只要 22-24ms，而项目列表 100 条要 791ms。
 同一个框架、同一个库、同一台机器 ⇒ **不是框架或数据库的问题，是这两个列表的实现问题**。
 
-### 3.2 PERF-01　项目列表 N+1（每行 5 次查询）· P1
+### 3.1.1 k6 阶梯压测（真并发，与上面的单请求基线互补）
+
+`scripts/qa/k6_load.js`，本机已有镜像 `grafana/k6`（**没有拉新镜像**）。
+阶梯：0→10 VU（25s 稳态）→50 VU（25s 稳态）→0，每个迭代打 3 个列表。
+
+| 指标 | 结果 |
+|---|---|
+| 请求总数 / 失败率 | 7525 / **0.00%** |
+| 吞吐 | **90.3 req/s** |
+| 迭代完成 | 2508（30.1 iter/s），0 interrupted |
+| `projects`（20 条） | avg 266ms / med 287ms / **P95 456ms** / max 911ms |
+| 整体 `http_req_duration` | avg 222ms / **P95 428ms** |
+
+**怎么读这个数字**：
+- **50 VU 下没有错误、没有超时**，连接池与线程模型是够的 —— 这一条可以放心。
+- 但 `projects` 的 **avg 266ms** 说明 PERF-01 的代价是**稳定的高延迟**，不是「并发才暴露」。
+  50 VU 的 P95（456ms）甚至**低于**单请求基线的 P95（720ms）——
+  因为单请求基线里混着冷连接与首查，而 k6 复用连接。
+- ⚠️ 所以「并发没劣化」**不能**读成「性能没问题」：它只说明没有锁竞争，
+  N+1 的固定开销仍然在每个请求上付一次。
+
+⚠️ 本轮的 `login_ms` 恒为 0，是脚本瑕疵（登录在 `setup()` 里、`Trend.add()` 只能在
+default 里调）。已改为 `console.log` 输出，**不复用这轮的 0 值**。
+
 
 `backend/modules/Nexora_Project/src/main/java/com/nexora/project/application/ProjectQueryService.java`
 `toViews()`（约 297-315 行）在 `for (Project project : projects)` 里逐行调用：
