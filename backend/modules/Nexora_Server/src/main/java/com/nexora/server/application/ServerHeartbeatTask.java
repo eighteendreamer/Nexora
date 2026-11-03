@@ -207,6 +207,28 @@ public class ServerHeartbeatTask {
     }
 
     /**
+     * 采集失败时是否该记 <strong>WARN</strong>（而不是 DEBUG）。
+     *
+     * <h2>为什么不一律 WARN</h2>
+     *
+     * <p>实测（2026-11-03）：e2e 库里积了 **106 台**带凭据但口令是假的夹具服务器，
+     * 心跳每 60 秒对它们各试一次。若一律 WARN，就是 **106 条/分钟、15 万条/天**
+     * 的噪声 —— 运维会把整个日志级别调高，于是**真正的告警也被淹掉**。
+     *
+     * <p>而「持续失败」本身没有新信息：它上一轮就失败了，状态已经是 OFFLINE。
+     * 有价值的是<strong>翻转那一刻</strong>——「这台机器刚才还是好的，现在挂了」。
+     *
+     * <p>⚠️ {@code UNKNOWN} 也算翻转：新加的机器**第一次就失败**必须让人看见，
+     * 否则「加了台服务器但一直连不上」会完全没有痕迹。
+     *
+     * @param before 采集前的在线状态
+     * @return {@code true} 表示该记 WARN
+     */
+    static boolean shouldWarnOnFailure(OnlineStatus before) {
+        return before != OnlineStatus.OFFLINE;
+    }
+
+    /**
      * 采集失败：只改在线状态（<strong>不写指标</strong> —— 采不到就是采不到）。
      *
      * <p>⚠️ <strong>采不到不写 0</strong>：写 0 会让「CPU 0%」与「没采到」
@@ -218,17 +240,20 @@ public class ServerHeartbeatTask {
      * @param cause  失败原因，可为 {@code null}
      */
     private void applyFailure(Server server, NexoraException cause) {
+        OnlineStatus before = server.onlineStatus();
+        String reason = cause == null ? "UNKNOWN" : cause.getMessage();
         if (cause != null
                 && cause.getErrorCode() == ServerErrorCode.SERVER_HOST_KEY_CHANGED) {
             // ⚠️ 安全事件 —— 必须让人看见，不能混在普通的「连不上」里
             LOG.warn("心跳检测到主机密钥变更，已拒绝连接：serverId={}，name={}",
                     server.id(), server.name().value());
+        } else if (shouldWarnOnFailure(before)) {
+            LOG.warn("心跳采集失败，服务器转为离线：serverId={}，name={}，原因={}",
+                    server.id(), server.name().value(), reason);
         } else {
-            LOG.debug("心跳采集失败：serverId={}，原因={}",
-                    server.id(), cause == null ? "UNKNOWN" : cause.getMessage());
+            LOG.debug("心跳采集失败：serverId={}，原因={}", server.id(), reason);
         }
         List<Object> events = new ArrayList<>();
-        OnlineStatus before = server.onlineStatus();
         server.recordHeartbeat(false, Instant.now());
         collectFlip(server, before, events);
         persistQuietly(server, events);
