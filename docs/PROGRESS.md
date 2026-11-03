@@ -8154,6 +8154,32 @@ nexora:
 （`--nexora.secret.previous-keys.v1=...` 生效）—— 那是 Map 绑定最容易**静默失败**的地方，
 而单测用的是 `setPreviousKeys(...)`，**绕过了 Spring 的绑定**。
 
+#### 清理 e2e 库的服务器夹具（2026-11-03，用户确认）
+
+库里积了 **110 台**服务器，其中 107 台是历次 e2e 跑出来的夹具（`full_chain` 64 /
+`concurrency` 27 / `cross_tenant` 13 / 本轮 O-70 验证 2 / `probe-srv` 1），
+全部口令失效或密文解不开 ⇒ 心跳每 60 秒对它们各试一次。
+
+- **备份**：`.workbuddy-ai/e2e-state/backup/server_cleanup_20261103.dump`（89.5 KB，
+  含 `server` / `server_credential` / `server_metric_sample` / `server_port` 四张表）
+- **保留 3 台**（**不能全删**）：
+  - `e2e-web-01`（id=1）—— `m12` ⑬ 段要一台「不可达」的验证降级
+  - `e2e-container-01`（id=2）—— `m12` ⑫ 段要它配 cadvisor 桩
+  - `e2e-live-002425`（id=108）—— 唯一真能连的（心跳真采集）
+- **软删 107 台**（`deleted_at = now()`，可回滚）——
+  先确认 `findHeartbeatBatch` **有 `DELETED_AT.isNull()` 过滤**，否则软删等于没做
+
+**效果**：
+
+| 指标 | 清理前 | 清理后 |
+|---|---|---|
+| SSH 认证尝试 | 36 次 / 150 秒 | **2 次 / 100 秒** |
+| 心跳一轮耗时 | ~7 分钟（106 台 × 4 秒） | **< 10 秒** |
+| 108 的心跳 | — | `last_seen_at` 正常更新 |
+
+⚠️ **根因没修**：e2e 脚本每跑一次就新建一台服务器、从不删。要根治得让夹具**幂等**
+（固定名字 + 存在则复用）或**跑完清理**——那是脚本改造，本轮只清了存量。
+
 #### 未做
 
 - e2e 库里 106 台旧夹具（旧主密钥加密的凭据）**仍解不开** —— 现在有了 previous-keys，
