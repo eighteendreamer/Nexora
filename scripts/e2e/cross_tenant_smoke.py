@@ -46,7 +46,33 @@ python scripts/e2e/cross_tenant_smoke.py
 python scripts/e2e/cross_tenant_smoke.py --only T5,T6
 ```
 
-⚠️ 每轮会**新建一个租户**（`xt-<时间戳>`）—— e2e 库是消耗品，跑完不清理。
+## ⚠️ 幂等：全部复用，不新建
+
+早期版本每轮**新建一个租户**（`xt-<时间戳>`）+ 一个新所有者 + 一整套资源。
+后果不是「库变脏」这么轻：每个租户都会在 O-68 修复后**复制一套 7 个内置角色副本**，
+而 A 侧的企业 / 项目 / 需求还落在长期存在的租户 1 里 —— 跑 N 次就多 N 份，
+且**没有任何断言会因此变红**（每一次都「全绿」）。
+
+现在全部改成 **固定 code / name + 先查后建**：
+
+| 对象 | 幂等键 |
+|---|---|
+| 租户 B | `code = xt-e2e`（`POST /tenants` 本身幂等，见 D16） |
+| 所有者 B | `username = xt-owner`（先登录，登录不上才建号） |
+| 企业 A / B | `xtorg-a-e2e` / `xtorg-b-e2e` |
+| 项目 A / B | `XTA-E2E` / `XTB-E2E` |
+| 需求 A / B | 复用项目下已有的第一条 |
+| T4b 七类资源 | 各自的固定 code / name |
+
+判据只能是「**跑两次新建 0 项**」—— 跑一次永远证明不了：
+
+```bash
+python scripts/e2e/cross_tenant_smoke.py                    # 首次：会新建
+python scripts/e2e/cross_tenant_smoke.py --expect-reuse     # 第二次：必须新建 0 项
+```
+
+唯一无法复用的一处是 T4b ⑧ 的存储对象 key —— 它由服务端预分配、没有列表接口，
+每轮一条 16 字节的空对象记录，代价可忽略（脚本会把它计入「新建」并单独标注）。
 """
 
 import json
@@ -58,7 +84,9 @@ import urllib.parse
 import urllib.request
 
 BASE = "http://127.0.0.1:8086/api/v1"
-STAMP = str(int(time.time() * 1000))[-9:]
+# ⚠️ 这里**故意没有** `STAMP`。早期版本用它给每个资源起唯一名字，结果每跑一轮
+#    就多一个租户（连带 7 个角色副本）、多一套企业/项目/需求/服务器……
+#    现在所有幂等键都是固定值 —— 需要时间戳时先想清楚「这个对象凭什么不能复用」。
 # ⚠️ 口令**只从环境变量读**：`NEXORA_E2E_PASSWORD`。缺失即退出，不内置默认值 ——
 #    本目录已纳入版本控制，任何回退默认值都等于把口令硬编码进仓库。
 #    本机夹具口令见 `.workbuddy-ai/e2e-credentials.md`（本地文件，不提交）。
@@ -73,6 +101,32 @@ TENANT_A = "1"
 USER_A = "notify"
 TENANT_PLATFORM = "0"
 USER_PLATFORM = "admin"
+
+# ── 幂等键：固定值，**不带时间戳** ──────────────────────────────────────
+#
+# ⚠️ 这里每一个常量都曾经是 `+ STAMP`。改成固定值之后，同一个 e2e 库可以被
+#    反复跑而不增长 —— 判据见头部「跑两次新建 0 项」。
+TENANT_B_CODE = "xt-e2e"
+OWNER_B_USERNAME = "xt-owner"
+ORG_A_CODE = "xtorg-a-e2e"
+ORG_B_CODE = "xtorg-b-e2e"
+# ⚠️ 项目编码的规则是「**字母开头、仅字母数字、长度 2–10**」——
+#    第一版写 `XTA-E2E`，带连字符直接被 `VALIDATION_ERROR` 拦成 400，
+#    而红因读起来像「建项目失败」，很容易被当成权限问题去查。
+PROJECT_A_CODE = "XTAE2E"
+PROJECT_B_CODE = "XTBE2E"
+FIELD_B_CODE = "xtb_e2e"
+CRED_B_NAME = "xtb-cred-e2e"
+SERVER_B_NAME = "xtb-srv-e2e"
+REPO_B_NAME = "xtb-repo-e2e"
+ENV_B_NAME = "xtb-env-e2e"
+DB_B_NAME = "xtb-db-e2e"
+LOG_B_NAME = "xtb-log-e2e"
+
+# 本轮新建 / 复用的计数 —— `--expect-reuse` 用它做判据。
+STATS = {"created": 0, "reused": 0}
+# 无法复用的那几处（存储对象 key）单独计数，免得把「做不到」混进「没做到」。
+UNREUSABLE = []
 
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -145,6 +199,64 @@ def data_of(payload):
     return (payload or {}).get("data") or {}
 
 
+def data_raw(payload):
+    """`data` 原样返回 —— 不能像 `data_of` 那样 `or {}`，否则空列表会变成空字典。
+
+    ⚠️ 这不是洁癖：`[] or {}` 得到 `{}`，于是 `rows_of` 对「真的没有数据」和
+    「取错了字段」给出同一个结果，而「列表里不含 X」这类断言在空列表上**恒真**。
+    """
+    return (payload or {}).get("data")
+
+
+def rows_of(payload):
+    """把列表响应的两种形态统一成 list：裸 `List` 与 `PageResult{records}`。"""
+    data = data_raw(payload)
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        records = data.get("records")
+        if isinstance(records, list):
+            return records
+    return []
+
+
+def find_row(token, list_path, match_field, match_value):
+    """在列表里按字段找一行；找不到返回 `None`。
+
+    ⚠️ 一律带 `pageSize=100`：列表默认 20 条且按 id 升序，复用场景下新行在最后，
+    只取第一页会**看不见刚建的那一条**，于是「不存在」判据变成永远成立。
+    """
+    separator = "&" if "?" in list_path else "?"
+    status, body = call(token, "GET", f"{list_path}{separator}pageSize=100")
+    if status != 200:
+        return None
+    for row in rows_of(body):
+        if str(row.get(match_field)) == str(match_value):
+            return row
+    return None
+
+
+def ensure_row(token, list_path, match_field, match_value, create_path, create_body,
+               label, created_status=(200, 201)):
+    """先查后建：查到就复用，查不到才建。返回该行的 dict（至少含 `id`）。
+
+    ⚠️ 判据是「跑两次新建 0 项」，**不是**「跑一次没报错」——
+    跑一次时新建和复用都长得一样（都全绿）。
+    """
+    existing = find_row(token, list_path, match_field, match_value)
+    if existing is not None:
+        STATS["reused"] += 1
+        info(f"{label} 复用 id={existing.get('id')}")
+        return existing
+
+    status, body = call(token, "POST", create_path, create_body)
+    if status not in created_status or data_of(body).get("id") is None:
+        raise AssertionError(f"{label} 建失败：{status} {body}")
+    STATS["created"] += 1
+    info(f"{label} 新建 id={data_of(body).get('id')}")
+    return data_of(body)
+
+
 def code_of(payload):
     return (payload or {}).get("code")
 
@@ -186,40 +298,56 @@ def T1_provision():
         check("开通新租户", False, "没有平台管理员 token，跳过")
         return
 
-    code = "xt" + STAMP[-7:]
+    # ⚠️ 租户编码固定 ⇒ 第二轮起 `POST /tenants` 返回**既有**租户（设计决策 D16：
+    #    编码已存在且未归档时幂等返回）。先查一次只为把「新建 / 复用」记进 STATS，
+    #    免得幂等被误读成「没生效」。
+    already = find_row(platform, "/tenants", "code", TENANT_B_CODE) is not None
     status, body = call(
         platform, "POST", "/tenants",
         # ⚠️ 建租户要求 `ownerUserId` 必填，而「租户里的第一个账号」要等租户建完才能建
         #    （先有鸡还是先有蛋）。这里先把平台管理员记为 owner，随后再建 B 自己的所有者。
-        {"code": code, "name": "跨租户企业 " + STAMP, "ownerUserId": 1},
+        {"code": TENANT_B_CODE, "name": "跨租户企业（e2e 复用）", "ownerUserId": 1},
     )
     tenant_b = data_of(body).get("id")
-    check("建租户 B → 201", status == 201 and tenant_b is not None, f"{status} {body}")
+    check("建租户 B → 201（幂等：已存在则返回既有）", status == 201 and tenant_b is not None,
+          f"{status} {body}")
     if tenant_b is None:
         return
     ctx["tenantB"] = tenant_b
-    info(f"租户 B = {tenant_b}（code={code}）")
+    STATS["reused" if already else "created"] += 1
+    info(f"租户 B = {tenant_b}（code={TENANT_B_CODE}，{'复用' if already else '新建'}）")
 
-    owner = "xto" + STAMP[-6:]
-    status, body = call(
-        platform, "POST", f"/iam/platform/tenants/{tenant_b}/users",
-        {
-            "username": owner,
-            "displayName": "跨租户所有者 " + STAMP,
-            "password": PASSWORD,
-            "roleCodes": ["TENANT_OWNER"],
-            "confirmed": True,
-        },
-    )
-    check("在 B 里建 TENANT_OWNER 账号 → 201", status == 201, f"{status} {body}")
-    if status != 201:
-        return
-
-    status, body = login(str(tenant_b), owner)
-    check("新账号能登录 → 200", status == 200, f"{status} {code_of(body)}")
-    token_b = data_of(body).get("token")
-    if not token_b:
-        return
+    # ⚠️ 建号**不幂等**（`provision` 里 `createUser` 撞唯一键就抛）⇒ 用「先登录」判存在。
+    #    这也是唯一不依赖列表接口的判据：登录成功本身就证明账号存在且密码正确。
+    status, body = login(str(tenant_b), OWNER_B_USERNAME)
+    token_b = data_of(body).get("token") if status == 200 else None
+    if token_b:
+        STATS["reused"] += 1
+        info(f"所有者 {OWNER_B_USERNAME} 复用（直接登录成功）")
+    else:
+        status, body = call(
+            platform, "POST", f"/iam/platform/tenants/{tenant_b}/users",
+            {
+                "username": OWNER_B_USERNAME,
+                "displayName": "跨租户所有者（e2e 复用）",
+                "password": PASSWORD,
+                "roleCodes": ["TENANT_OWNER"],
+                "confirmed": True,
+            },
+        )
+        if status != 201:
+            # ⚠️ 红因要写清是哪一种：账号已存在却登录不上（被停用 / 锁定 / 密码被改）
+            #    与「建号接口坏了」在输出上一样，但处置完全不同。
+            check("在 B 里建 TENANT_OWNER 账号 → 201", False,
+                  f"{status} {body} —— 若提示用户名已存在，说明 {OWNER_B_USERNAME} "
+                  f"存在但登录失败（被停用 / 锁定 / 密码不符），需人工处理后重跑")
+            return
+        STATS["created"] += 1
+        status, body = login(str(tenant_b), OWNER_B_USERNAME)
+        token_b = data_of(body).get("token")
+        check("新账号能登录 → 200", status == 200 and bool(token_b), f"{status} {code_of(body)}")
+        if not token_b:
+            return
     ctx["tokenB"] = token_b
 
     # ⚠️ 会话里的租户必须**就是**新租户 —— 否则后面所有隔离断言都测错了对象
@@ -248,47 +376,49 @@ def T2_two_tenants_data():
         return
 
     for label, token in (("A", token_a), ("B", token_b)):
+        org_code = ORG_A_CODE if label == "A" else ORG_B_CODE
+        project_code = PROJECT_A_CODE if label == "A" else PROJECT_B_CODE
+        requirement_title = f"跨租户需求 {label}（e2e 复用）"
+
         # ⚠️ 项目必须挂在企业下（`organizationId` 必填）—— 每个租户各建一个，
-        #    顺便验证「建企业」本身也是租户隔离的
-        status, body = call(
-            token, "POST", "/organizations",
-            # ⚠️ 企业编码是 `^[a-z][a-z0-9-]{1,31}$`（小写开头，不许大写）
-            {"code": "xtorg-" + label.lower() + "-" + STAMP[-5:],
-             "name": f"跨租户企业 {label} " + STAMP},
+        #    顺便验证「建企业」本身也是租户隔离的。
+        #    企业编码是 `^[a-z][a-z0-9-]{1,31}$`（小写开头，不许大写）。
+        organization = ensure_row(
+            token, "/organizations", "code", org_code, "/organizations",
+            {"code": org_code, "name": f"跨租户企业 {label}（e2e 复用）"},
+            f"{label} 企业",
         )
-        check(f"{label} 建企业 → 201", status == 201, f"{status} {body}")
-        organization_id = data_of(body).get("id")
+        organization_id = organization.get("id")
+        check(f"{label} 有企业 {org_code}", organization_id is not None,
+              str(organization)[:120])
         if organization_id is None:
             continue
 
-        status, body = call(
-            token, "POST", "/projects",
-            {
-                "organizationId": organization_id,
-                "code": "XT" + label + STAMP[-5:],
-                "name": f"跨租户项目 {label} " + STAMP,
-            },
+        project = ensure_row(
+            token, f"/projects?organizationId={organization_id}", "code", project_code,
+            "/projects",
+            {"organizationId": organization_id, "code": project_code,
+             "name": f"跨租户项目 {label}（e2e 复用）"},
+            f"{label} 项目",
         )
-        project_id = data_of(body).get("id")
-        check(f"{label} 建项目 → 201", status == 201 and project_id is not None,
-              f"{status} {body}")
+        project_id = project.get("id")
+        check(f"{label} 有项目 {project_code}", project_id is not None, str(project)[:120])
         ctx[f"project{label}"] = project_id
-
         if project_id is None:
             continue
-        status, body = call(
-            token, "POST", "/requirements",
-            {
-                "projectId": project_id,
-                "title": f"跨租户需求 {label} " + STAMP,
-                "description": "隔离冒烟",
-                "requirementType": "STORY",
-                "priority": "MEDIUM",
-            },
+
+        # ⚠️ 需求**不能指定 code**（`CreateRequirementRequest` 没有这个字段，由服务端生成）
+        #    ⇒ 幂等键只能落在 `title` 上。它也是这套夹具里唯一「业务上没有编码」的资源。
+        requirement = ensure_row(
+            token, f"/requirements?projectId={project_id}", "title", requirement_title,
+            "/requirements",
+            {"projectId": project_id, "title": requirement_title,
+             "description": "隔离冒烟", "requirementType": "STORY", "priority": "MEDIUM"},
+            f"{label} 需求",
         )
-        check(f"{label} 建需求 → 201", status == 201 and data_of(body).get("id") is not None,
-              f"{status} {body}")
-        ctx[f"requirement{label}"] = data_of(body).get("id")
+        ctx[f"requirement{label}"] = requirement.get("id")
+        check(f"{label} 有需求（title 幂等）", requirement.get("id") is not None,
+              str(requirement)[:120])
 
 
 # ── T5/T6 双向跨租户读 ──────────────────────────────────────────────────
@@ -481,48 +611,51 @@ def T4b_matrix():
         return
 
     # ① M04 自定义字段
-    status, body = call(
-        token_b, "POST", "/system/custom-fields",
+    field = ensure_row(
+        token_b, "/system/custom-fields?entityType=requirement", "code", FIELD_B_CODE,
+        "/system/custom-fields",
         {
-            "entityType": "requirement", "code": "xtb_" + STAMP[-6:],
-            "label": "B 的字段 " + STAMP, "fieldType": "string",
+            "entityType": "requirement", "code": FIELD_B_CODE,
+            "label": "B 的字段（e2e 复用）", "fieldType": "string",
             "required": False, "enabled": True, "sortOrder": 1,
         },
+        "B 自定义字段",
     )
-    field_id = data_of(body).get("id")
-    if check("B 建自定义字段 → 201", status == 201 and field_id is not None, f"{status} {body}"):
+    field_id = field.get("id")
+    if check("B 有自定义字段", field_id is not None, str(field)[:120]):
         _probe_404("自定义字段", token_a, "PATCH", f"/system/custom-fields/{field_id}",
                    {"label": "越权改名"})
 
     # ② M10 服务器（先建凭据）
-    status, body = call(
-        token_b, "POST", "/server-credentials",
-        {"name": "xtb-cred-" + STAMP, "type": "PASSWORD", "plaintext": "xt-not-real"},
+    credential = ensure_row(
+        token_b, "/server-credentials", "name", CRED_B_NAME, "/server-credentials",
+        {"name": CRED_B_NAME, "type": "PASSWORD", "plaintext": "xt-not-real"},
+        "B 服务器凭据",
     )
-    credential_id = data_of(body).get("id")
-    status, body = call(
-        token_b, "POST", "/servers",
+    credential_id = credential.get("id")
+    server = ensure_row(
+        token_b, "/servers", "name", SERVER_B_NAME, "/servers",
         {
-            "name": "xtb-srv-" + STAMP, "host": "127.0.0.1", "port": 2222,
+            "name": SERVER_B_NAME, "host": "127.0.0.1", "port": 2222,
             "sshUser": "root", "credentialId": credential_id, "environment": "DEV",
         },
+        "B 服务器",
     )
-    server_id = data_of(body).get("id")
-    if check("B 建服务器 → 2xx", server_id is not None, f"{status} {body}"):
+    server_id = server.get("id")
+    if check("B 有服务器", server_id is not None, str(server)[:120]):
         _probe_404("服务器", token_a, "GET", f"/servers/{server_id}")
 
     # ③ M14 CI 仓库
-    status, body = call(
-        token_b, "POST", "/ci/repositories",
+    repo = ensure_row(
+        token_b, "/ci/repositories", "name", REPO_B_NAME, "/ci/repositories",
         {
-            "name": "xtb-repo-" + STAMP, "providerKind": "GITHUB",
-            "repoUrl": "https://example.com/xt/" + STAMP + ".git",
+            "name": REPO_B_NAME, "providerKind": "GITHUB",
+            "repoUrl": "https://example.com/xt/e2e.git",
             "defaultBranch": "main", "confirmed": True,
         },
+        "B CI 仓库",
     )
-    repo = data_of(body)
-    if check("B 建 CI 仓库 → 201", status == 201 and repo.get("id") is not None,
-             f"{status} {body}"):
+    if check("B 有 CI 仓库", repo.get("id") is not None, str(repo)[:120]):
         # ⚠️ 这个模块**没有** GET-by-id，用 PATCH 探针（跨租户**写**，比读更严重）
         _probe_404(
             "CI 仓库（改名）", token_a, "PATCH", f"/ci/repositories/{repo['id']}",
@@ -530,30 +663,29 @@ def T4b_matrix():
         )
 
     # ④ M15 部署环境
-    status, body = call(
-        token_b, "POST", "/deployment/environments",
-        {"name": "xtb-env-" + STAMP, "protectionLevel": "NORMAL", "confirmed": True},
+    env = ensure_row(
+        token_b, "/deployment/environments", "name", ENV_B_NAME, "/deployment/environments",
+        {"name": ENV_B_NAME, "protectionLevel": "NORMAL", "confirmed": True},
+        "B 部署环境",
     )
-    env = data_of(body)
-    if check("B 建部署环境 → 201", status == 201 and env.get("id") is not None,
-             f"{status} {body}"):
+    if check("B 有部署环境", env.get("id") is not None, str(env)[:120]):
         _probe_404(
             "部署环境（改名）", token_a, "PATCH", f"/deployment/environments/{env['id']}",
             {"name": "越权改名", "version": env.get("version"), "confirmed": True},
         )
 
     # ⑤ M17 数据库连接 —— 探针用「拿它查库」，比 GET 更接近真实攻击面
-    status, body = call(
-        token_b, "POST", "/database/connections",
+    connection = ensure_row(
+        token_b, "/database/connections", "name", DB_B_NAME, "/database/connections",
         {
-            "name": "xtb-db-" + STAMP, "kind": "POSTGRESQL", "host": "127.0.0.1",
+            "name": DB_B_NAME, "kind": "POSTGRESQL", "host": "127.0.0.1",
             "port": 5432, "databaseName": "nexora_e2e", "username": "postgres",
             "password": "postgres", "confirmed": True,
         },
+        "B 数据库连接",
     )
-    connection_id = data_of(body).get("id")
-    if check("B 建数据库连接 → 201", status == 201 and connection_id is not None,
-             f"{status} {body}"):
+    connection_id = connection.get("id")
+    if check("B 有数据库连接", connection_id is not None, str(connection)[:120]):
         _probe_404(
             "数据库连接（拿它查库）", token_a, "POST", "/database/query",
             {"connectionId": connection_id, "sql": "select 1"},
@@ -568,7 +700,9 @@ def T4b_matrix():
     status, body = call(
         token_b, "POST", "/ai/providers",
         {
-            "code": "xtb-" + STAMP, "baseUrl": "http://127.0.0.1:18099/v1",
+            # code 也固定：正常情况下这条永远 403、什么都不会建；
+            # 但万一哪天平台级点漏回租户角色，固定的 code 至少不会让 provider 逐轮累积。
+            "code": "xtb-e2e", "baseUrl": "http://127.0.0.1:18099/v1",
             "model": "mock-1", "apiKey": "sk-xt-not-real-123456",
             "supportsJsonSchema": True, "timeoutSeconds": 20, "confirmed": True,
         },
@@ -592,24 +726,30 @@ def T4b_matrix():
     )
 
     # ⑦ M13 日志源
-    status, body = call(
-        token_b, "POST", "/log/sources",
+    source = ensure_row(
+        token_b, "/log/sources", "name", LOG_B_NAME, "/log/sources",
         {
-            "serverId": server_id, "name": "xtb-log-" + STAMP, "kind": "FILE",
-            "logPath": "/tmp/xtb-" + STAMP + ".log", "intervalSeconds": 60, "confirmed": True,
+            "serverId": server_id, "name": LOG_B_NAME, "kind": "FILE",
+            "logPath": "/tmp/xtb-e2e.log", "intervalSeconds": 60, "confirmed": True,
         },
+        "B 日志源",
     )
-    source = data_of(body)
-    if check("B 建日志源 → 2xx", source.get("id") is not None, f"{status} {body}"):
+    if check("B 有日志源", source.get("id") is not None, str(source)[:120]):
         _probe_404("日志源（改名）", token_a, "PATCH", f"/log/sources/{source['id']}",
                    {"name": "越权改名", "version": source.get("version"), "confirmed": True})
 
     # ⑧ M19 存储：B 预分配一个 key，A 拿这个 key 去换下载地址
+    #
+    # ⚠️ **这一处做不到复用**：key 由服务端预分配，且没有「列出我的对象」的接口
+    #    ⇒ 每轮必然新增一条 16 字节的空对象记录。脚本把它计入 UNREUSABLE 单独打印，
+    #    以免「做不到」被当成「没做到」（两者的修法完全不同）。
     status, body = call(
         token_b, "POST", "/storage/objects",
         {"declaredSize": 16, "contentType": "text/plain; charset=utf-8"},
     )
     key = data_of(body).get("key")
+    if key:
+        UNREUSABLE.append(f"storage key {key}")
     if check("B 预分配对象 key", bool(key), f"{status} {body}"):
         status, payload = call(
             token_a, "GET",
@@ -670,6 +810,20 @@ def main():
         except Exception as error:  # noqa: BLE001
             failed.append(f"{func.__name__} 异常：{error!r}")
             print(f"  ERROR {func.__name__}：{error!r}")
+
+    # ── 幂等判据 ───────────────────────────────────────────────────────
+    #
+    # ⚠️ 判据只能是「跑两次新建 0 项」：跑一次时「新建」与「复用」的输出**完全一样**
+    #    （都全绿），所以第一次跑无论怎么改都证明不了幂等 —— 红都藏在第二次。
+    print(f"\n本轮新建 {STATS['created']} 项 / 复用 {STATS['reused']} 项")
+    if UNREUSABLE:
+        print(f"  无法复用（设计如此，非缺陷）：{'; '.join(UNREUSABLE)}")
+    if "--expect-reuse" in sys.argv[1:]:
+        check(
+            "⚠️ 幂等：--expect-reuse 下新建 0 项",
+            STATS["created"] == 0,
+            f"仍新建了 {STATS['created']} 项 —— 说明还有资源用时间戳做名字",
+        )
 
     print("\n" + "=" * 66)
     print(f"通过 {len(passed)} 项 / 失败 {len(failed)} 项")

@@ -77,7 +77,7 @@ curl -s --noproxy '*' -X POST http://127.0.0.1:8086/api/v1/iam/auth/login \
 |---|---|
 | `full_chain_smoke.py` | 一条业务链走完 **24 个模块**的接缝（24 段 / 159 项断言，约 15–30 秒） |
 | `concurrency_smoke.py` | **同时**发两个相同意图的请求，验证「只有一个能成功」这类防线（7 段 / 36 项） |
-| `cross_tenant_smoke.py` | 别的租户的 id 必须一律 **404**，而不是 200 / 403 / 500（11 段 / 50 项） |
+| `cross_tenant_smoke.py` | 别的租户的 id 必须一律 **404**，而不是 200 / 403 / 500（11 段 / 48 项；加 `--expect-reuse` 为 49 项） |
 | `o68_owner_scope_regression.py` | O-68 回归：租户所有者的权限集里**不含任何** `模块:platform:动作`，且碰不到别的租户（6 段 / 17 项）。⚠️ 与 `cross_tenant_smoke` 的分工：后者验**运行期** 404，本脚本验**编码归属** —— O-68 的守卫逻辑本身没错，错的是「它判成了平台级」 |
 | `pagination_and_size_smoke.py` | 大数据量与分页边界（8 段 / 29 项） |
 
@@ -225,6 +225,7 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 |---|---|---|
 | `--list` | 列出所有段名与一句话说明，**不连后端、不需要口令** | 11 个：`full_chain` / `concurrency` / `cross_tenant` / `pagination_and_size` / `organization_deep` / `organization_event` / `iam_role_deep` / `audit_deep` / `task_deep` / `monitor_alert` / `notification` |
 | `--only S4,S5` | 只跑指定段（逗号分隔） | 同上 11 个 |
+| `--expect-reuse` | **幂等判据**：断言「本轮新建 0 项」。第二次跑必带 —— 跑一次永远证明不了幂等 | 仅 `cross_tenant` |
 
 `m15` / `m16` / `m18` / `m21` / `m22` 与 `cicd_*` **不支持** `--list` / `--only`（整条链一次跑完）。
 
@@ -272,7 +273,7 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
 | `monitor_alert_smoke.py` | **22 / 0** | 全绿，112 秒（等两轮调度） |
 | `iam_role_deep_smoke.py` | **28 / 0** | 全绿 |
 | `o68_owner_scope_regression.py` | **17 / 0** | 全绿（2026-11-01 数据补齐后复跑）。**反向验证过**：给模板塞一个 `tenant:platform:manage` → 红 2，权限数 177→178 |
-| `cross_tenant_smoke.py` | **50 / 0** | **全绿（2026-11-02，配齐对象存储后）**。原 44/4 → 48/1（O-68 修完）→ **50/0**（最后 1 条是 `STORAGE_UNAVAILABLE`，配好即绿）。其中「B 建 AI provider」已按 O-58 翻成 **403** 断言 + 「仍可读」的成对断言 |
+| `cross_tenant_smoke.py` | **48 / 0** | **全绿（2026-11-03，全量幂等改造后）**。原 44/4 → 48/1（O-68 修完）→ 50/0（配好对象存储）→ **48/0**（改造后少 2 项：所有者复用路径不再走「新账号能登录」那条）。其中「B 建 AI provider」已按 O-58 翻成 **403** 断言 + 「仍可读」的成对断言。⚠️ 加 `--expect-reuse` 多 1 项（幂等断言）⇒ **49 / 0** |
 | `audit_deep_smoke.py` | **20 / 0** | **全绿（2026-11-02）**。原 12/2 的两条红是**环境**：① 归档要求分区「已过在线保留期」（默认 180 天），而库里最早分区只有 32 天；② 由 ① 级联。用 `NEXORA_AUDIT_RETENTION_ONLINE_DAYS=20` 启动后即全绿 —— 见坑 6（**两个同源变量**：保留期 + 归档根，脚本侧原本两处都猜错） |
 | `task_deep_smoke.py` | **39 / 0** | **全绿（2026-11-02，配齐对象存储后）**。原 33/1 的那条 `STORAGE_UNAVAILABLE` 修好后，**露出另一条一直红着的断言**：「响应里**不含** storageKey」—— 那是 **O-47 之前的旧口径**（`04-api-contract.md` §7.2 已改为「响应**新增** storageKey，三模块统一」）⇒ 已翻成「响应**带回** storageKey」 |
 | `concurrency_smoke.py` | **36 / 0** | 全绿（2026-11-02）。此前 27/3 的 3 条红**已逐条消掉**：① `ai:platform:manage` 403 是过期断言（已翻成「租户建 provider → 403」的正向守卫）；② 自审被禁是**夹具缺失**（已加第二审批人，见坑 3）；③ 主密钥轮换那条随 C6 切平台身份后不再触发 |
@@ -388,9 +389,30 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
    实测：`full_chain` 第 2 次跑暴露了 S9 的 409（第 1 次全绿），
    `concurrency` 第 2 次跑暴露了 C1 的前置（复用后上一轮的发现还在跑）。
 
-   ⚠️ **仍未处理**：`cross_tenant` 每跑一次建一个**新租户**（实测 13 台服务器分属
-   13 个租户）⇒ 服务器随租户走，改法涉及租户生命周期；
-   `concurrency` 仍会累积**项目/需求**（`<STAMP>` 命名，不影响心跳）。
+   ✅ **`cross_tenant` 也已处理（2026-11-03）**：它此前每跑一次建一个**新租户**
+   （实测 13 台服务器分属 13 个租户）—— 这比服务器累积更严重，因为 O-68 修复后
+   **每个租户还会复制 6 个内置角色副本**（平台角色按规则跳过），而 A 侧的企业/项目/需求
+   落在长期存在的租户 1 里，跑 N 次就多 N 份，**且每次都是全绿**。
+
+   改法与上面的服务器同构，只是幂等键换成了租户/账号/企业/项目：
+
+   | 对象 | 幂等键 | 怎么判存在 |
+   |---|---|---|
+   | 租户 B | `code = xt-e2e` | `POST /tenants` **本身幂等**（D16：编码已存在且未归档 ⇒ 返回既有），另用 `GET /tenants?keyword=` 记「新建/复用」 |
+   | 所有者 B | `username = xt-owner` | **先登录**：登录成功即证明存在且口令正确（`provision` 不幂等，建号撞唯一键会抛） |
+   | 企业 A / B | `xtorg-a-e2e` / `xtorg-b-e2e` | `GET /organizations?keyword=` |
+   | 项目 A / B | `XTAE2E` / `XTBE2E` | `GET /projects?organizationId=`（⚠️ 编码规则是**字母开头、仅字母数字、2–10 位**，`XTA-E2E` 会被 400 拦掉） |
+   | 需求 A / B | 标题（服务端生成 code） | `GET /requirements?projectId=` |
+   | T4b 七类资源 | 各自固定 code / name | 各自列表接口 |
+
+   ⚠️ **实测判据（2026-11-03）**：连跑三次，第 2、3 次都是「新建 0 项 / 复用 15 项」，
+   且**12 张表的行数逐项一致**，唯一变化是 `platform.storage_object` +1 ——
+   那一处**做不到复用**（key 由服务端预分配、没有「列出我的对象」的接口），
+   脚本把它单独打进 `UNREUSABLE` 打印，以免「做不到」被当成「没做到」。
+
+   ⚠️ **仍未处理**：`concurrency` 仍会累积**项目/需求**（`<STAMP>` 命名，不影响心跳）；
+   以及历史遗留的 **20 个 `xt<时间戳>` 租户**（改造前累积的，各自带着 6 个角色副本）——
+   删除涉及级联（成员/角色/企业/项目），需单独决定。
 
 ### ⚠️ 这一轮实跑挖出的真缺陷：O-68（✅ **已修复，实跑确认**）
 
