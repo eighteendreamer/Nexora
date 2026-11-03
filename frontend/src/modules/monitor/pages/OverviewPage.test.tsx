@@ -2,11 +2,17 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MonitorOverview, ServerCard } from "../types";
+import type { Alert, MonitorOverview, ServerCard } from "../types";
 
-const mocks = vi.hoisted(() => ({ useMonitorOverview: vi.fn() }));
+const mocks = vi.hoisted(() => ({ useMonitorOverview: vi.fn(), useAlerts: vi.fn() }));
 
-vi.mock("../hooks/use-monitor", () => ({ useMonitorOverview: mocks.useMonitorOverview }));
+// ⚠️ 2026-11-03 总览页加了「最近告警」区块 ⇒ 这里必须一并桩掉 `useAlerts`。
+//    漏掉它会让整页渲染直接抛错（`No "useAlerts" export is defined on the mock`），
+//    而报错信息指向的是「mock 缺导出」，不是「页面改坏了」—— 很容易误判。
+vi.mock("../hooks/use-monitor", () => ({
+  useMonitorOverview: mocks.useMonitorOverview,
+  useAlerts: mocks.useAlerts,
+}));
 
 import { OverviewPage } from "./OverviewPage";
 
@@ -14,6 +20,7 @@ describe("OverviewPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.useMonitorOverview.mockReturnValue(overviewResult([]));
+    mocks.useAlerts.mockReturnValue(alertsResult([]));
   });
 
   it("指标 null 显示为破折号，真实零值仍显示为 0", () => {
@@ -61,6 +68,35 @@ describe("OverviewPage", () => {
     expect(screen.getByText("CPU").parentElement).toHaveTextContent("CPU—");
     expect(screen.queryByText("采样于")).toBeNull();
   });
+  it("最近告警区渲染真实告警行（不是永远的空态）", () => {
+    mocks.useAlerts.mockReturnValue(
+      alertsResult([
+        {
+          id: 7,
+          ruleId: 3,
+          ruleName: "CPU 持续过高",
+          severity: "CRITICAL",
+          subjectKey: "server:12",
+          state: "FIRING",
+          consecutiveBreaches: 5,
+          firstBreachAt: "2026-11-03T10:00:00+08:00",
+          startedAt: "2026-11-03T10:00:00+08:00",
+          resolvedAt: null,
+          silencedUntil: null,
+          notifiedAt: null,
+          acknowledgedAt: null,
+          acknowledgedBy: null,
+          version: 1,
+        },
+      ]),
+    );
+
+    renderPage();
+
+    expect(screen.getByText("CPU 持续过高")).toBeInTheDocument();
+    expect(screen.getByText("触发中")).toBeInTheDocument();
+    expect(screen.getByText("严重")).toBeInTheDocument();
+  });
 });
 
 function renderPage() {
@@ -78,4 +114,13 @@ function overviewResult(servers: ServerCard[]) {
   };
 
   return { data, isPending: false, isError: false, error: null };
+}
+
+function alertsResult(records: Alert[]) {
+  return {
+    data: { records, total: records.length },
+    isPending: false,
+    isError: false,
+    error: null,
+  };
 }

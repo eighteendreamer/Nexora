@@ -1,7 +1,20 @@
 /**
  * 总览页（`/monitor`）—— 本模块的入口页（`07-ui-pages` §二 第 1 项）。
  *
- * 「服务器卡片 + 告警计数」。
+ * <h2>⚠️⚠️ 2026-11-03 布局重构：这个页面原来「不是总览」</h2>
+ *
+ * 改造前只有「标题 + 四个告警计数色块 + 服务器卡片网格」，**下半屏 2/3 全空**。
+ * 我第一版把它归因为「数据量少（5 台服务器）」，**这是错的**：
+ * 一个叫「总览」的页面，本来就该有「总体健康度 + 最近告警 + 服务器明细」三层，
+ * 而不是把「服务器列表」换个卡片样式当总览。空白是**信息架构缺失**，不是数据少。
+ *
+ * 现在的三层结构：
+ * <ol>
+ *   <li><b>指标卡</b>：服务器总数 / 在线率 / 触发中告警 / 待触发告警；</li>
+ *   <li><b>左栏（2/3）</b>：服务器卡片网格 —— 离线服务器**也在**，它最需要被看见；</li>
+ *   <li><b>右栏（1/3）</b>：最近告警列表 —— 原来只有「触发中 9」这个数字，
+ *       看不到**是哪 9 条**。</li>
+ * </ol>
  *
  * ## ⚠️⚠️ 三处「可能没有值」的渲染规则（本页最容易做错的地方）
  *
@@ -18,22 +31,18 @@
  *
  * 它是「**这份数据有多新**」的唯一依据 —— 没有它，
  * 「曲线不动」与「**数据停了**」**分不清**。
- *
- * ## ⚠️ 离线服务器也在列表里
- *
- * 清单来自「本租户的服务器」而不是「有样本的服务器」——
- * ⚠️ 用后者会让**一台已经死掉的服务器从总览里消失**，
- * 而它正是**最需要被看见**的一台。
  */
 import { Link } from "react-router-dom";
 
+import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { useMonitorOverview } from "../hooks/use-monitor";
-import { ALERT_STATE_LABELS } from "../lib/monitor-display";
-import type { AlertState, ServerCard } from "../types";
+import { useAlerts, useMonitorOverview } from "../hooks/use-monitor";
+import { ALERT_STATE_LABELS, SEVERITY_LABELS } from "../lib/monitor-display";
+import type { Alert, ServerCard } from "../types";
 
 /** 总览页上展示的指标（⚠️ 只展示**标量**指标 —— 按维度的指标在总览上没有唯一值）。 */
 const OVERVIEW_METRICS: { code: string; label: string }[] = [
@@ -68,28 +77,28 @@ function renderValue(value: number | null | undefined, suffix: string): string {
  */
 function ServerTile({ server }: { server: ServerCard }) {
   return (
-    <Card>
-      <CardHeader className="pb-3">
+    <Card className="py-3">
+      <CardHeader className="px-3 pb-2">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-base">
+          <CardTitle className="truncate text-sm">
             <Link className="hover:underline" to={`/monitor/servers/${server.serverId}`}>
               {server.name}
             </Link>
           </CardTitle>
-          <Badge variant={server.online ? "default" : "secondary"}>
+          <Badge variant={server.online ? "default" : "secondary"} className="shrink-0">
             {server.online ? "在线" : "离线"}
           </Badge>
         </div>
         {/* ⚠️ sampledAt 是「这份数据有多新」的唯一依据 —— 必须显示。 */}
-        <p className="text-muted-foreground text-xs">
+        <p className="truncate text-[11px] text-muted-foreground">
           {server.sampledAt ? `采样于 ${new Date(server.sampledAt).toLocaleString()}` : "无数据"}
         </p>
       </CardHeader>
-      <CardContent className="grid grid-cols-2 gap-3">
+      <CardContent className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-3">
         {OVERVIEW_METRICS.map((metric) => (
           <div key={metric.code}>
-            <p className="text-muted-foreground text-xs">{metric.label}</p>
-            <p className="text-lg font-medium tabular-nums">
+            <p className="text-[11px] text-muted-foreground">{metric.label}</p>
+            <p className="text-sm font-medium tabular-nums">
               {renderValue(server.metrics[metric.code], "")}
             </p>
           </div>
@@ -106,15 +115,22 @@ function ServerTile({ server }: { server: ServerCard }) {
  */
 export function OverviewPage() {
   const { data, isPending, isError, error } = useMonitorOverview();
+  // 最近告警：只取 8 条。总览不需要分页 —— 分页是 `/monitor/alerts` 的事。
+  const alerts = useAlerts({}, 1, 8);
 
   if (isPending) {
     return (
-      <div className="space-y-4 p-6">
+      <div className="space-y-4">
         <Skeleton className="h-8 w-40" />
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
+        </div>
+        <div className="grid gap-3 lg:grid-cols-3">
+          <Skeleton className="h-64 lg:col-span-2" />
+          <Skeleton className="h-64" />
         </div>
       </div>
     );
@@ -122,41 +138,137 @@ export function OverviewPage() {
 
   if (isError) {
     return (
-      <div className="p-6">
-        <p className="text-destructive text-sm">
-          加载总览失败：{error instanceof Error ? error.message : "未知错误"}
-        </p>
-      </div>
+      <p className="text-sm text-destructive">
+        加载总览失败：{error instanceof Error ? error.message : "未知错误"}
+      </p>
     );
   }
 
+  const online = data.servers.filter((server) => server.online).length;
+  const firing = data.alertCounts.FIRING ?? 0;
+  const pending = data.alertCounts.PENDING ?? 0;
+  const onlineRate = data.servers.length
+    ? `${Math.round((online / data.servers.length) * 100)}%`
+    : "—";
+
+  const stats = [
+    { label: "服务器", value: data.servers.length, hint: `在线 ${online}` },
+    { label: "在线率", value: onlineRate, hint: `${online} / ${data.servers.length}` },
+    { label: "触发中告警", value: firing, hint: firing > 0 ? "需要处理" : "无" },
+    { label: "待触发告警", value: pending, hint: pending > 0 ? "连续越界中" : "无" },
+  ];
+
+  const alertRows = alerts.data?.records ?? [];
+
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold tracking-tight">监控总览</h1>
-        <div className="flex gap-2">
-          {(Object.keys(ALERT_STATE_LABELS) as AlertState[]).map((state) => (
-            <span
-              className={`rounded px-2 py-1 text-xs ${ALERT_STATE_LABELS[state].tone}`}
-              key={state}
-            >
-              {ALERT_STATE_LABELS[state].label} {data.alertCounts[state] ?? 0}
-            </span>
-          ))}
-        </div>
+    <>
+      <PageHeader
+        title="监控总览"
+        description="服务器在线状态、最近一次采样与当前告警。离线服务器也会出现在列表里 —— 它最需要被看见。"
+        actions={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/monitor/alerts">全部告警</Link>
+          </Button>
+        }
+      />
+
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map((item) => (
+          <Card key={item.label} className="py-3">
+            <CardContent className="px-4">
+              <div className="text-xs text-muted-foreground">{item.label}</div>
+              <div className="mt-1 text-2xl font-semibold tabular-nums">{item.value}</div>
+              <div className="mt-0.5 text-[11px] text-muted-foreground">{item.hint}</div>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
-      {data.servers.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          本租户还没有服务器 —— 请先在「服务器」页添加。
-        </p>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {data.servers.map((server) => (
-            <ServerTile key={server.serverId} server={server} />
-          ))}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-sm font-medium">服务器</h2>
+            <Link to="/servers" className="text-xs text-muted-foreground hover:text-foreground">
+              服务器管理
+            </Link>
+          </div>
+          {data.servers.length === 0 ? (
+            <Card className="py-8">
+              <CardContent className="px-4 text-center">
+                <p className="text-sm text-muted-foreground">
+                  本租户还没有服务器 —— 请先在「服务器」页添加。
+                </p>
+                <Button asChild size="sm" className="mt-3">
+                  <Link to="/servers">去添加服务器</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {data.servers.map((server) => (
+                <ServerTile key={server.serverId} server={server} />
+              ))}
+            </div>
+          )}
         </div>
-      )}
-    </div>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-sm font-medium">最近告警</h2>
+            <span className="text-xs text-muted-foreground">{alerts.data?.total ?? 0} 条</span>
+          </div>
+          <Card className="py-0">
+            {alerts.isPending ? (
+              <div className="space-y-2 p-3">
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+              </div>
+            ) : alertRows.length === 0 ? (
+              <p className="px-4 py-8 text-center text-xs text-muted-foreground">
+                还没有告警 —— 规则触发后会出现在这里。
+              </p>
+            ) : (
+              <ul className="divide-y">
+                {alertRows.map((alert) => (
+                  <AlertRow key={alert.id} alert={alert} />
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * 一条告警。
+ *
+ * ⚠️ `ruleName` 可为 `null`（规则被停用或删除后，历史告警仍指向它）——
+ * 那时显示 `subjectKey`，而不是空白行。
+ */
+function AlertRow({ alert }: { alert: Alert }) {
+  const state = ALERT_STATE_LABELS[alert.state];
+  const severity = alert.severity ? SEVERITY_LABELS[alert.severity] : null;
+  const startedAt = alert.startedAt ?? alert.firstBreachAt;
+
+  return (
+    <li className="px-3 py-2">
+      <div className="flex items-center gap-1.5">
+        <span className={`rounded px-1.5 py-0.5 text-[10px] ${state.tone}`}>{state.label}</span>
+        {severity ? (
+          <span className={`rounded px-1.5 py-0.5 text-[10px] ${severity.tone}`}>
+            {severity.label}
+          </span>
+        ) : null}
+        <span className="ml-auto truncate text-[10px] text-muted-foreground">
+          {startedAt ? new Date(startedAt).toLocaleString() : "—"}
+        </span>
+      </div>
+      <p className="mt-1 truncate text-[13px]" title={alert.subjectKey}>
+        {alert.ruleName ?? alert.subjectKey}
+      </p>
+    </li>
   );
 }
