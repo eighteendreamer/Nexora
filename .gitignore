@@ -31,3 +31,7 @@ coverage/
 # 相对**进程 cwd**；从仓库根启动时就会落在 /data 下）。
 # ⚠️ 归档 CSV 是运维数据，不是源码 —— 提交它等于把审计数据带进仓库。
 /data/
+
+# Python 字节码（py_compile 会在源码旁生成，不能入库）
+__pycache__/
+*.pyc
