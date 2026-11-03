@@ -4,7 +4,7 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-11-02
+**最后更新**：2026-11-03
 
 > **需要项目方拍板的事项集中在 [`OPEN-DECISIONS.md`](OPEN-DECISIONS.md)**：
 > 含阻塞性的租户解析契约、Flyway 乱序迁移，以及各模块的功能缺口。
@@ -8140,10 +8140,25 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
 那一处**做不到复用**（key 由服务端预分配、没有「列出我的对象」的接口）。
 脚本把它单独打进 `UNREUSABLE` 打印，**「做不到」和「没做到」必须能分开**。
 
+#### 存量清理（同日完成）
+
+20 个历史 `xt<时间戳>` 租户连同数据一并删除：**8729 行子表 + 20 个租户**
+（`iam_role` 120 = 20×6 副本、`iam_role_permission` 8080）。
+
+- **先备份**：`pg_dump -Fc` 整库 → `.workbuddy-ai/backups/nexora_e2e-20261103-before-xt-purge.dump`
+  （1.8 MB / 167 张表），并用 `pg_restore -l` 确认可读。
+- **删法**：对所有带 `tenant_id` 的 **157 张表**做迭代删除 —— 每轮全表 `DELETE`，
+  捕获 `foreign_key_violation` 后下一轮再试，直到一轮删不动（实测 3 轮收敛），
+  最后删 `core.tenant`，**全程一个事务**（失败即整体回滚）。
+  ⚠️ **没有**用 `session_replication_role = replica` 一把梭：那会跳过全部外键校验，
+  留下孤儿行且事后无法发现。
+- **删后复检**：目标租户在 157 张表里 **0 行残留**；`tenant_total` 50 → **30**，
+  `iam_role` 334 → **214**，`server` 113 → **100**，`iam_permission` **188 未动**。
+- **回归**：`cross_tenant` 49/0（新建 0 / 复用 15）、`o68_owner_scope` 17/0、
+  `iam_role_deep` 28/0 —— 租户 1 的 5 个用户与权限集完好。
+
 #### 未处理（如实）
 
-- **历史遗留的 20 个 `xt<时间戳>` 租户**（改造前累积，各自带 6 个角色副本）。
-  删除涉及级联（成员 / 角色 / 企业 / 项目 / 服务器），属破坏性操作，需单独决定。
 - `concurrency` 仍会累积**项目/需求**（`<STAMP>` 命名）—— 不影响心跳，未改。
 
 ### 一百七十八、夹具幂等：服务器不再累积（2026-11-03）
