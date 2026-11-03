@@ -8096,6 +8096,70 @@ DETAIL:  A field with precision 6, scale 2 must round to an absolute value less 
   `:3100/ready` 恢复 200 后重跑那 3 类 → **26 项全绿**。
 - 因此集成组实际为 **904 项全绿**；与本轮改动相关的 M08 部分（API 12 + 持久化 18）单独验证通过。
 
+### 一百七十七、O-70 结案：多版本密钥环 + 可行动的错误消息（2026-11-03）
+
+> 上一轮「心跳失败记 WARN」照出 106 台服务器全部离线的真因：**主密钥换过、旧凭据解不开**。
+> 用户拍板「①② 按顺序做」。
+
+#### ① 多版本密钥环
+
+修复前 `AesGcmSecretCipher` 只有**一把**密钥 + **一个**版本号，版本不等直接拒绝：
+
+```java
+private final SecretKey masterKey;
+private final String keyVersion;
+if (!keyVersion.equals(parsed.keyVersion())) throw ...
+```
+
+改为「**版本 → 密钥**」的映射：`encrypt` 用当前版本，`decrypt` **按密文头里的版本**取密钥。
+配 `nexora.secret.previous-keys.<版本>` 放旧密钥（**只解密**）：
+
+```yaml
+nexora:
+  secret:
+    master-key: ${NEXORA_SECRET_MASTER_KEY}       # 新密钥
+    key-version: v2
+    previous-keys:
+      v1: ${NEXORA_SECRET_MASTER_KEY_V1}           # 旧密钥，只解密
+```
+
+- 不配 `previous-keys` 时行为与单密钥**完全一致**（原有 11 项测试全绿）
+- 构造时校验「旧密钥版本不得与 `key-version` 同名」—— 同一版本两把密钥会让
+  「该用哪把」没有答案，静默取一个等于一半密文解不开
+
+#### ② 错误消息改为可行动
+
+旧消息：「密钥版本不匹配：密文为 v1，当前主密钥为 v2（**旧密钥需保留以便解密**）」
+—— 而当时配置里**根本没有地方放旧密钥**，这句指引了一个不存在的配置项。
+
+新消息：列出「已配置的版本」，并指出该配到 `nexora.secret.previous-keys.v1`。
+
+#### 验证
+
+| 项 | 结果 |
+|---|---|
+| `AesGcmSecretCipherRotationTest` | **4 项** |
+| 成对变异 | **4/4**（decrypt 只用当前密钥 → 2 红；忽略 previous-keys → 2 红；去掉同名检查 → 1 红；消息退回旧版 → 1 红） |
+| 全仓 `clean install` | **26 项目 / 319 XML / 3364 项 / 0 失败 / 5 跳过** |
+
+**端到端三态**（真起后端三次，用两把**不同**的密钥）：
+
+| 状态 | 旧凭据（v1） | 新凭据（v2） |
+|---|---|---|
+| 轮换前（v1） | ✅ 成功 | — |
+| 轮换后（v2 + `previous-keys.v1`） | ✅ **成功 709ms** | ✅ 成功 |
+| 不配 `previous-keys` | ❌ 失败 | ✅ 成功 |
+
+⚠️ 这组端到端证明的不只是「能解」，还证明**配置真的注入了 `Map`**
+（`--nexora.secret.previous-keys.v1=...` 生效）—— 那是 Map 绑定最容易**静默失败**的地方，
+而单测用的是 `setPreviousKeys(...)`，**绕过了 Spring 的绑定**。
+
+#### 未做
+
+- e2e 库里 106 台旧夹具（旧主密钥加密的凭据）**仍解不开** —— 现在有了 previous-keys，
+  只差**那把旧密钥**；不知道它就只能重建或删这些夹具
+- 本轮端到端造的 5 条夹具（凭据 109/110/111、服务器 109/110）未清理
+
 ### 一百七十六、心跳失败的可观测性：只在翻转时记 WARN（2026-11-03）
 
 > 上一轮修完四处缺陷后，`applyFailure` 仍把「采集失败」一律记 **DEBUG** ——
