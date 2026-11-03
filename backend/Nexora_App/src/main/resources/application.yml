@@ -105,9 +105,18 @@ nexora:
   #    它在仓库里，而 §57 明列「Secrets 不放 Git」。
   secret:
     master-key: ${NEXORA_SECRET_MASTER_KEY:}
-    # 当前密钥版本。轮换时改成 v2 并配置新的 master-key；
-    # 旧密钥需保留以便解密旧数据（密文头已带版本，因此轮换在将来是**数据迁移**）。
+    # 当前密钥版本（**加密用**这个版本的密钥）。
+    # 轮换流程（O-70，2026-11-03 起支持多版本密钥环）：
+    #   ① 新密钥配到 master-key，本项改成 v2；
+    #   ② 旧密钥挪到下面的 previous-keys.v1（用它的**原**版本号）。
+    #   ⇒ 解密时按密文头里的版本取密钥，新旧密文同时可用，**不需要停机重加密**。
     key-version: ${NEXORA_SECRET_KEY_VERSION:v1}
+    # 旧密钥（**只用于解密**），键 = 版本号，默认空。
+    # ⚠️ 不要写成 `previous-keys: ${ENV:}` —— Map 绑不了单值占位符。
+    #    用结构化写法（或启动参数 --nexora.secret.previous-keys.v1=...）：
+    # previous-keys:
+    #   v1: ${NEXORA_SECRET_MASTER_KEY_V1}
+    # ⚠️ 只改 master-key 而不配这里 ⇒ 所有旧密文解不开（GCM 认证失败）。
 
   # 身份与访问管理（M03）
   iam:

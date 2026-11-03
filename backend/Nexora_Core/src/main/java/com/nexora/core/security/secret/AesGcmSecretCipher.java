@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
@@ -63,8 +65,16 @@ public class AesGcmSecretCipher implements SecretCipher {
     /** 主密钥。 */
     private final SecretKey masterKey;
 
-    /** 当前密钥版本。 */
+    /** 当前密钥版本（<b>加密用</b>这个版本的密钥）。 */
     private final String keyVersion;
+
+    /**
+     * 版本号 → 密钥（<b>含当前与全部旧密钥</b>）。
+     *
+     * <p>解密时按<u>密文头里的版本</u>取密钥 —— 这是「轮换后旧密文仍可解」的全部机制。
+     * 只留当前一把时行为与单密钥实现完全一致。
+     */
+    private final Map<String, SecretKey> keys = new LinkedHashMap<>();
 
     /**
      * 构造。
@@ -96,6 +106,54 @@ public class AesGcmSecretCipher implements SecretCipher {
         this.masterKey = new SecretKeySpec(decoded, KEY_ALGORITHM);
         String version = properties.getKeyVersion();
         this.keyVersion = (version == null || version.isBlank()) ? "v1" : version.trim();
+        keys.put(keyVersion, masterKey);
+        // ⚠️ 旧密钥**只用于解密**。轮换时把上一把挪进来、master-key 换成新的、
+        //    key-version 改成新版本号 ⇒ 新旧密文同时可用，**不需要停机重加密**。
+        Map<String, String> previous = properties.getPreviousKeys();
+        if (previous != null) {
+            for (Map.Entry<String, String> entry : previous.entrySet()) {
+                String oldVersion = entry.getKey() == null ? "" : entry.getKey().trim();
+                if (oldVersion.isEmpty()) {
+                    throw new SecretCipherException("previous-keys 里出现了空的版本号");
+                }
+                if (keys.containsKey(oldVersion)) {
+                    // 同一版本两把密钥 ⇒ 加密/解密该用哪把没有答案。
+                    // 静默取一个会让一半密文解不开，而那时已经很难查了。
+                    throw new SecretCipherException(
+                            "previous-keys 的版本 " + oldVersion
+                                    + " 与当前 key-version 同名 —— 同一版本不能有两把密钥");
+                }
+                keys.put(oldVersion, decodeKey(entry.getValue(), oldVersion));
+            }
+        }
+    }
+
+    /**
+     * 解析一把 Base64 密钥。
+     *
+     * @param raw        Base64 密钥
+     * @param version    版本号（只用于报错定位）
+     * @return 密钥
+     * @throws SecretCipherException 缺失、Base64 非法、或长度不是 32 字节
+     */
+    private static SecretKey decodeKey(String raw, String version) {
+        if (raw == null || raw.isBlank()) {
+            throw new SecretCipherException(
+                    "previous-keys." + version + " 的密钥为空");
+        }
+        byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(raw.trim());
+        } catch (IllegalArgumentException ex) {
+            throw new SecretCipherException(
+                    "previous-keys." + version + " 的密钥不是合法的 Base64", ex);
+        }
+        if (bytes.length != MASTER_KEY_BYTES) {
+            throw new SecretCipherException(
+                    "previous-keys." + version + " 的密钥长度必须为 " + MASTER_KEY_BYTES
+                            + " 字节（AES-256），实际：" + bytes.length);
+        }
+        return new SecretKeySpec(bytes, KEY_ALGORITHM);
     }
 
     @Override
@@ -120,15 +178,22 @@ public class AesGcmSecretCipher implements SecretCipher {
     @Override
     public String decrypt(String ciphertext) {
         SecretFormat.Parsed parsed = SecretFormat.parse(ciphertext);
-        if (!keyVersion.equals(parsed.keyVersion())) {
-            // 密钥版本不匹配是「配置问题」而不是「数据损坏」，因此单独一句
+        SecretKey key = keys.get(parsed.keyVersion());
+        if (key == null) {
+            // ⚠️ 密钥版本不匹配是「配置问题」而不是「数据损坏」，因此单独一句。
+            //    但**必须指出该配哪个键** —— 旧版只说「旧密钥需保留以便解密」，
+            //    而那时配置里**根本没有地方放旧密钥**（O-70）：
+            //    报错指引了一个不存在的配置项，运维照着做只会更困惑。
             throw new SecretCipherException(
                     "密钥版本不匹配：密文为 " + parsed.keyVersion()
-                            + "，当前主密钥为 " + keyVersion + "（旧密钥需保留以便解密）");
+                            + "，当前主密钥为 " + keyVersion
+                            + "，已配置的版本为 " + keys.keySet()
+                            + "（把该版本的旧密钥配到 nexora.secret.previous-keys."
+                            + parsed.keyVersion() + "）");
         }
         try {
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, masterKey,
+            cipher.init(Cipher.DECRYPT_MODE, key,
                     new GCMParameterSpec(TAG_BIT_LENGTH, parsed.nonce()));
             byte[] plain = cipher.doFinal(parsed.payload());
             return new String(plain, StandardCharsets.UTF_8);

@@ -315,6 +315,11 @@ docker exec -i bigdata-major psql -U postgres -d nexora_e2e -f - < scripts/e2e/m
    随手写一句 `local-dev-master-key-...` 会在**启动期**就抛
    「主密钥不是合法的 Base64」并退出（2026-11-01 实测踩到）。
    ⚠️ 另：Git Bash 会把以 `/` 开头的 env 值当**路径**转换，需 `MSYS_NO_PATHCONV=1` 或加引号。
+   ⚠️⚠️ **真要换主密钥时**（2026-11-03 起，O-70）：把旧密钥配到
+   `nexora.secret.previous-keys.<原版本号>`，**不要只改 `master-key`** ——
+   只改的话所有旧密文都会解不开（GCM 认证失败），而旧版报错「旧密钥需保留以便解密」
+   在当时**无处可配**，照着做只会更困惑。这正是 e2e 库里 106 台服务器
+   全部 OFFLINE 的真实原因（凭据全是旧主密钥加密的）。
 5. **对象存储不配 ⇒ M19/M16/M15 整条链连不上，且是**级联**的**：
    不配 `NEXORA_STORAGE_*` 时 `POST /storage/objects` 返 **503 STORAGE_UNAVAILABLE**，
    于是 S5 中断、S11 拿不到 `storageKey`、S12 拿不到 `artifactRef`、

@@ -1,5 +1,7 @@
 package com.nexora.core.security.secret;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -46,11 +48,34 @@ public class SecretCipherProperties {
     /**
      * 当前密钥版本，默认 {@code v1}。
      *
-     * <p>轮换时改成 {@code v2} 并配置新的 {@code master-key}；
-     * 旧密钥需<strong>保留</strong>以便解密旧数据（本阶段不做多密钥，
-     * 但密文头已带版本，因此轮换在将来是<strong>数据迁移</strong>而不是<strong>结构变更</strong>）。
+     * <p>轮换时改成 {@code v2}、把新密钥配到 {@code master-key}，
+     * 并把<strong>旧密钥挪进 {@link #previousKeys}</strong>（用它的原版本号）。
+     * 于是「旧密文用旧密钥解、新密文用新密钥加密」同时成立，<strong>不需要停机重加密</strong>。
+     *
+     * <p>⚠️ 只改 {@code master-key} 而<strong>不配</strong> {@code previous-keys} 时，
+     * 所有旧密文都会解不开（GCM 认证失败）—— 这正是 O-70 的现场形态。
      */
     private String keyVersion = "v1";
+
+    /**
+     * 旧密钥（**只用于解密**），键 = 版本号，值 = Base64 密钥。
+     *
+     * <p>轮换流程：把当前 {@code master-key} 的值挪到这里（用<u>它原本的版本号</u>），
+     * 再把 {@code master-key} 换成新密钥、{@code key-version} 改成新版本号。
+     * 于是「旧密文用旧密钥解、新密文用新密钥加密」同时成立，<b>不需要停机重加密</b>。
+     *
+     * <pre>
+     *   nexora:
+     *     secret:
+     *       master-key: ${NEXORA_SECRET_MASTER_KEY}      # 新密钥
+     *       key-version: v2
+     *       previous-keys:
+     *         v1: ${NEXORA_SECRET_MASTER_KEY_V1}          # 旧密钥，只解密
+     * </pre>
+     *
+     * <p>⚠️ 为空时行为与「单密钥」完全一致（向后兼容）。
+     */
+    private Map<String, String> previousKeys = new LinkedHashMap<>();
 
     /**
      * 取主密钥。
@@ -86,5 +111,23 @@ public class SecretCipherProperties {
      */
     public void setKeyVersion(String keyVersion) {
         this.keyVersion = keyVersion;
+    }
+
+    /**
+     * 取旧密钥表（只用于解密）。
+     *
+     * @return 版本号 → Base64 密钥
+     */
+    public Map<String, String> getPreviousKeys() {
+        return previousKeys;
+    }
+
+    /**
+     * 设旧密钥表。
+     *
+     * @param previousKeys 版本号 → Base64 密钥
+     */
+    public void setPreviousKeys(Map<String, String> previousKeys) {
+        this.previousKeys = previousKeys == null ? new LinkedHashMap<>() : previousKeys;
     }
 }
