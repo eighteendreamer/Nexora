@@ -122,7 +122,7 @@ export function ProjectTaskBoardPage() {
             <span className="mx-1">/</span>
             <span className="text-foreground">看板</span>
           </nav>
-          <h1 className="text-lg font-semibold">看板</h1>
+          <h1 className="text-xl font-semibold tracking-tight">看板</h1>
           <p className="text-sm text-muted-foreground">
             按状态分列，一次看全（最多 {TASK_BOARD_PAGE_SIZE} 条）。卡片上不做动作——
             点卡片进详情，用「可执行操作」按钮流转，避免拖拽做出非法跳步。

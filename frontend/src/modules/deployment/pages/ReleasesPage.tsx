@@ -93,7 +93,7 @@ export function ReleasesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">发布</h1>
+          <h1 className="text-xl font-semibold tracking-tight">发布</h1>
           <p className="text-muted-foreground text-sm">
             一次发布 = 一次受控变更。受保护环境的发布要<strong>别人批</strong>，且执行前可以取消。
           </p>

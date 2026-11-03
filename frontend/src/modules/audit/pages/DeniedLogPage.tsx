@@ -171,7 +171,7 @@ export function DeniedLogPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">权限拒绝</h1>
+        <h1 className="text-xl font-semibold tracking-tight">权限拒绝</h1>
       </div>
 
       <Alert>

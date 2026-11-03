@@ -155,7 +155,7 @@ export function ThemePage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">主题</h1>
+        <h1 className="text-xl font-semibold tracking-tight">主题</h1>
         <p className="text-sm text-muted-foreground">
           只开放白名单变量，不支持任意 CSS —— 那是注入风险，也会让主题变成不可控的黑盒
         </p>

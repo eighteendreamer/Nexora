@@ -143,7 +143,7 @@ export function ProjectRequirementPage() {
             <span className="mx-1">/</span>
             <span className="text-foreground">需求</span>
           </nav>
-          <h1 className="text-lg font-semibold">需求</h1>
+          <h1 className="text-xl font-semibold tracking-tight">需求</h1>
           <p className="text-sm text-muted-foreground">
             这个项目里的需求。可见性由项目决定，因此这里不受「可见项目过多」的影响。
           </p>

@@ -109,7 +109,7 @@ export function ArtifactDetailPage() {
       </a>
 
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold">{detail.version}</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{detail.version}</h1>
         <ArtifactTypeBadge kind={detail.kind} fileType={detail.fileType} />
         <ArtifactStatusBadge status={detail.status} expired={detail.expired} />
         <span className="text-muted-foreground text-sm">

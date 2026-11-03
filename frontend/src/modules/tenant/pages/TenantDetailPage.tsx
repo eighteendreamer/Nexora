@@ -67,7 +67,7 @@ export function TenantDetailPage() {
         {detail.data ? (
           <>
             <div className="flex items-center gap-3">
-              <h1 className="text-lg font-semibold">{detail.data.name}</h1>
+              <h1 className="text-xl font-semibold tracking-tight">{detail.data.name}</h1>
               <TenantStatusBadge status={detail.data.status} expired={detail.data.expired} />
               <span className="font-mono text-xs text-muted-foreground">{detail.data.code}</span>
             </div>

@@ -146,7 +146,7 @@ export function LoginLogPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">登录日志</h1>
+        <h1 className="text-xl font-semibold tracking-tight">登录日志</h1>
         <p className="text-sm text-muted-foreground">
           登录成功 / 失败 / 登出三个动作的审计记录；过滤条件由服务端固定，界面只提供时间范围
         </p>

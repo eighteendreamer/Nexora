@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+
+import { resolveNavItems } from "@/app/module-registry";
+import { FALLBACK_GROUP, groupKeyOf, groupNavItems, NAV_GROUP_RULES } from "@/app/nav-groups";
+
+/**
+ * 侧栏分组的守卫。
+ *
+ * <h2>⚠️ 为什么这条守卫是必须的</h2>
+ *
+ * 分组规则按**路径前缀**推导（不改 13 个模块的 `navItems`），代价是
+ * **规则与模块解耦后可能漏项**：新模块上线、路径改成 `/<新前缀>/xxx` 时，
+ * 那一项会静默落进「其他」组 —— 界面上仍然能点，**没有任何报错**。
+ *
+ * 所以这条守卫钉两件事：
+ * 1. 每个 navItem 必须被某条规则命中（落进「其他」即失败，并列出是哪几项）；
+ * 2. 规则之间不得重叠（同一路径命中两条规则 ⇒ 结果取决于数组顺序，是隐式契约）。
+ */
+describe("侧栏分组规则", () => {
+  const navItems = resolveNavItems(undefined);
+
+  it("能取到全部导航项（防止 resolveNavItems 失效导致下面恒真）", () => {
+    // ⚠️ 先钉住「扫描范围非空」：若 resolveNavItems 返回 []，下面每条断言都会空转通过
+    expect(navItems.length).toBeGreaterThan(50);
+  });
+
+  it("每个导航项都能被某条分组规则命中", () => {
+    const unmatched = navItems.filter((item) => groupKeyOf(item.to) === null);
+    expect(
+      unmatched,
+      `以下路径没有被任何分组规则覆盖，会落进「${FALLBACK_GROUP}」组：\n` +
+        unmatched.map((item) => `  ${item.to}（${item.label}）`).join("\n") +
+        "\n请在 src/app/nav-groups.ts 的 GROUP_RULES 里补前缀。",
+    ).toEqual([]);
+  });
+
+  it("分组结果里不出现兜底组（兜底组非空就说明有漏项）", () => {
+    const groups = groupNavItems(navItems);
+    const fallback = groups.find((group) => group.key === "other");
+    expect(fallback, "有导航项落进了兜底组").toBeUndefined();
+  });
+
+  it("分组不丢项：各组项数之和 == 原导航项数", () => {
+    const groups = groupNavItems(navItems);
+    const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+    expect(total).toBe(navItems.length);
+  });
+
+  it("规则之间不重叠（同一路径不会命中两条规则）", () => {
+    const overlaps: string[] = [];
+    for (const item of navItems) {
+      const hits = NAV_GROUP_RULES.filter((rule) =>
+        rule.prefixes.some((prefix) => item.to === prefix || item.to.startsWith(`${prefix}/`)),
+      );
+      if (hits.length > 1) {
+        overlaps.push(`${item.to} 命中 ${hits.map((rule) => rule.key).join(" / ")}`);
+      }
+    }
+    expect(overlaps, "前缀重叠会让分组结果依赖规则数组顺序").toEqual([]);
+  });
+
+  it("前缀按路径段匹配，不是裸 startsWith（/profile 不能被 /projects 吞掉）", () => {
+    // ⚠️ 这是规则实现里最容易写错的一处：`"/profile".startsWith("/projects")` 为 false，
+    //    但 `"/projects".startsWith("/pro")` 之类的前缀会误伤。用一个真实存在的
+    //    反例钉住语义。
+    expect(groupKeyOf("/profile")).toBe("work");
+    expect(groupKeyOf("/projects")).toBe("work");
+    expect(groupKeyOf("/projects/1/board")).toBe("work");
+  });
+});

@@ -133,7 +133,7 @@ export function OverviewPage() {
   return (
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">监控总览</h1>
+        <h1 className="text-xl font-semibold tracking-tight">监控总览</h1>
         <div className="flex gap-2">
           {(Object.keys(ALERT_STATE_LABELS) as AlertState[]).map((state) => (
             <span

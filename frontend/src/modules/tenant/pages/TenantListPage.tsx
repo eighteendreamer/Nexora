@@ -76,7 +76,7 @@ export function TenantListPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">租户管理</h1>
+          <h1 className="text-xl font-semibold tracking-tight">租户管理</h1>
           <p className="text-sm text-muted-foreground">平台级租户的创建、配置与生命周期管理</p>
         </div>
         <Can permission={TENANT_PERMISSIONS.CREATE}>

@@ -159,7 +159,7 @@ export function ServerMetricsPage() {
           ← 返回监控总览
         </Link>
         <div className="mt-1 flex flex-wrap items-baseline gap-3">
-          <h1 className="text-lg font-semibold">服务器 #{serverId} 指标</h1>
+          <h1 className="text-xl font-semibold tracking-tight">服务器 #{serverId} 指标</h1>
           {series.data ? (
             <span className="text-muted-foreground text-xs">
               档位 {series.data.granularity} · 聚合 {series.data.aggregation}

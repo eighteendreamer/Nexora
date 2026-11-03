@@ -68,7 +68,7 @@ export function ProjectSettingsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">设置</h1>
+        <h1 className="text-xl font-semibold tracking-tight">设置</h1>
         <p className="text-sm text-muted-foreground">
           项目基本信息、项目级自定义字段、标签与危险操作。
         </p>

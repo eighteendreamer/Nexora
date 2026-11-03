@@ -185,7 +185,7 @@ export function UserListPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">用户账号</h1>
+          <h1 className="text-xl font-semibold tracking-tight">用户账号</h1>
           <p className="text-sm text-muted-foreground">
             账号是租户级的登录身份；员工档案在「组织人员」模块单独维护
           </p>

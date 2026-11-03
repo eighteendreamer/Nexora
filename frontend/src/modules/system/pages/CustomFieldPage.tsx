@@ -484,7 +484,7 @@ export function CustomFieldPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">自定义字段</h1>
+          <h1 className="text-xl font-semibold tracking-tight">自定义字段</h1>
           <p className="text-sm text-muted-foreground">
             按业务对象类型分组；字段取值由各业务模块负责校验，本页只管定义
           </p>

@@ -267,7 +267,7 @@ export function RulesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">日志规则</h1>
+          <h1 className="text-xl font-semibold tracking-tight">日志规则</h1>
           <p className="text-muted-foreground text-xs">
             规则盯一个源：窗口内命中 ≥ 阈值即告警；恢复时发一次恢复通知（带持续时长）。
           </p>

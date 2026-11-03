@@ -92,7 +92,7 @@ export function RequirementTemplatePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold">需求模板</h1>
+          <h1 className="text-xl font-semibold tracking-tight">需求模板</h1>
           <p className="text-sm text-muted-foreground">
             模板为新建需求预填默认值（类型 / 优先级 / 负责人 / 截止日 / 自定义字段）。
             创建需求时可选，也可以完全不用模板。

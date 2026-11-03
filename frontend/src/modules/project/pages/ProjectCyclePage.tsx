@@ -185,7 +185,7 @@ export function ProjectCyclePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold">迭代</h1>
+          <h1 className="text-xl font-semibold tracking-tight">迭代</h1>
           <p className="text-sm text-muted-foreground">
             同一时间只能有一个进行中的迭代。新建的迭代是「计划中」，需要显式激活。
           </p>

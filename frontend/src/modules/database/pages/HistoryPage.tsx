@@ -174,7 +174,7 @@ export function HistoryPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">查询历史</h1>
+        <h1 className="text-xl font-semibold tracking-tight">查询历史</h1>
         <p className="text-muted-foreground text-sm">
           每次执行（含被拒与超时）都会留痕；SQL 原文完整保留，按保留期滚动清理。
         </p>

@@ -291,7 +291,7 @@ export function SearchPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">日志检索</h1>
+        <h1 className="text-xl font-semibold tracking-tight">日志检索</h1>
         <p className="text-muted-foreground text-xs">
           {limits.data
             ? `日志保留 ${limits.data.retentionDays} 天 · 单次查询最多 ${maxDays} 天 · 每次最多 ${limits.data.maxLimit} 条`

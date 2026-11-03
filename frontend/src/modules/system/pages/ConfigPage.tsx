@@ -286,7 +286,7 @@ export function ConfigPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">系统参数</h1>
+        <h1 className="text-xl font-semibold tracking-tight">系统参数</h1>
         <p className="text-sm text-muted-foreground">
           两级配置：租户可覆盖平台默认值；「恢复默认」是删除租户覆盖，不是把平台值写回
         </p>

@@ -53,7 +53,7 @@ export function AiOpsPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">智能分析</h1>
+          <h1 className="text-xl font-semibold tracking-tight">智能分析</h1>
           <p className="text-sm text-muted-foreground">
             ⚠️ 一次分析 = 一次付费调用，且会把上下文发给模型服务商。请勿粘贴密钥或个人敏感信息。
           </p>

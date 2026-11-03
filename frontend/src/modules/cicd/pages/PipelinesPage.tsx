@@ -256,7 +256,7 @@ export function PipelinesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">流水线</h1>
+          <h1 className="text-xl font-semibold tracking-tight">流水线</h1>
           <p className="text-muted-foreground text-xs">
             流水线挂在仓库下 —— 一个仓库可以有多条流水线，各自有独立的定义与运行历史。
           </p>

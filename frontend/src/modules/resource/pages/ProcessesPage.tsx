@@ -60,10 +60,10 @@ export function ProcessesPage() {
   const processes = data?.processes ?? [];
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">进程</h1>
+          <h1 className="text-xl font-semibold tracking-tight">进程</h1>
           <p className="text-sm text-muted-foreground">
             ⚠️ 进程列表是<strong>实时拉取</strong>的，<strong>不保存历史</strong> ——
             刷新会得到一份新的快照，而不是「刚才那些进程」。

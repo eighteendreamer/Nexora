@@ -117,7 +117,7 @@ export function PlatformAuditPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">平台级审计</h1>
+        <h1 className="text-xl font-semibold tracking-tight">平台级审计</h1>
       </div>
 
       <Alert>

@@ -131,7 +131,7 @@ export function EnvironmentsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">环境</h1>
+          <h1 className="text-xl font-semibold tracking-tight">环境</h1>
           <p className="text-muted-foreground text-sm">
             环境 = 分组 + 审批策略。受保护环境的发布必须由<strong>他人</strong>审批（不能自批）。
           </p>

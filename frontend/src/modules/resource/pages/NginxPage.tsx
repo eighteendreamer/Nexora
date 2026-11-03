@@ -61,10 +61,10 @@ export function NginxPage() {
   const sites: DiscoveredNginxSite[] = data?.nginxSites ?? [];
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Nginx</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Nginx</h1>
           <p className="text-sm text-muted-foreground">
             这台服务器上的站点配置（来自 <code className="font-mono">nginx -T</code> 的解析结果）。
             ⚠️ <strong>只读</strong> —— 要改配置请在终端里改（改配置会绕过命令审计）。

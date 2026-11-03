@@ -417,7 +417,7 @@ export function RulesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">告警规则</h1>
+          <h1 className="text-xl font-semibold tracking-tight">告警规则</h1>
           <p className="text-muted-foreground text-sm">
             改一条规则会静默改变告警行为 —— 保存前会再确认一次
           </p>

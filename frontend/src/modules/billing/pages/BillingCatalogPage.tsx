@@ -98,7 +98,7 @@ export function BillingCatalogPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">商品与套餐</h1>
+          <h1 className="text-xl font-semibold tracking-tight">商品与套餐</h1>
           <p className="text-sm text-muted-foreground">
             ⚠️ 平台级配置：这里的改动影响<strong>所有租户</strong>看到的价目表。
           </p>

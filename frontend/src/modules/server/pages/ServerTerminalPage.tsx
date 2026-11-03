@@ -48,10 +48,10 @@ export function ServerTerminalPage() {
   const hasCredential = data.credentialId !== null;
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">在线终端 · {data.name}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">在线终端 · {data.name}</h1>
           <p className="text-sm text-muted-foreground">
             单条会话一个 shell，空闲 30 分钟由服务端主动断开
           </p>

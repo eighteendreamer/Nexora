@@ -171,7 +171,7 @@ export function RoleListPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">角色</h1>
+          <h1 className="text-xl font-semibold tracking-tight">角色</h1>
           <p className="text-sm text-muted-foreground">
             角色是权限点的集合；授予角色时再指定作用域与数据范围
           </p>

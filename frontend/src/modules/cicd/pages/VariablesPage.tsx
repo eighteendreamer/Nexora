@@ -170,7 +170,7 @@ export function VariablesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">变量</h1>
+          <h1 className="text-xl font-semibold tracking-tight">变量</h1>
           <p className="text-muted-foreground text-xs">
             变量是明文 —— 脚本用 $NX_VAR_&lt;键&gt; 读取。要放凭据请用「秘密」。
           </p>

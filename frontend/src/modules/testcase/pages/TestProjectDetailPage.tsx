@@ -94,10 +94,10 @@ export function TestProjectDetailPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <h1 className="text-xl font-semibold">{testProjectDetail?.name ?? "加载中…"}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{testProjectDetail?.name ?? "加载中…"}</h1>
           {testProjectDetail && (
             <span className="text-xs text-muted-foreground">
               {testProjectDetail.status === "ARCHIVED" ? "已归档" : "进行中"} ·{" "}

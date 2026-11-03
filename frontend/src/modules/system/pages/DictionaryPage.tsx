@@ -401,7 +401,7 @@ export function DictionaryPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">字典</h1>
+          <h1 className="text-xl font-semibold tracking-tight">字典</h1>
           <p className="text-sm text-muted-foreground">
             字典为各业务模块提供统一的下拉项来源；编码创建后不可修改
           </p>

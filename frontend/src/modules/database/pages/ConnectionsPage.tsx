@@ -303,7 +303,7 @@ export function ConnectionsPage() {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold">数据库连接</h1>
+          <h1 className="text-xl font-semibold tracking-tight">数据库连接</h1>
           <p className="text-muted-foreground text-sm">{READONLY_HINT}</p>
         </div>
         <Can permission={DATABASE_PERMISSIONS.CONNECTION_MANAGE}>

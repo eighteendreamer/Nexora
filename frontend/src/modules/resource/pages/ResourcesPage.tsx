@@ -82,9 +82,9 @@ export function ResourcesPage() {
   const records = data?.records ?? [];
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header>
-        <h1 className="text-xl font-semibold">资源</h1>
+        <h1 className="text-xl font-semibold tracking-tight">资源</h1>
         <p className="text-sm text-muted-foreground">
           跨服务器的容器清单。⚠️ 资源是<strong>发现出来的</strong>，不是手工登记的 ——
           先在一台服务器上触发发现，它才会出现在这里。

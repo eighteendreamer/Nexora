@@ -49,7 +49,7 @@ export function DashboardsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">看板</h1>
+          <h1 className="text-xl font-semibold tracking-tight">看板</h1>
           <p className="text-muted-foreground text-sm">
             看板 = 若干图表的 12 列网格布局。⚠️ 一个图坏了不影响其它图。
           </p>

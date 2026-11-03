@@ -62,7 +62,7 @@ export function AiSqlPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">智能 SQL</h1>
+          <h1 className="text-xl font-semibold tracking-tight">智能 SQL</h1>
           <p className="text-sm text-muted-foreground">
             ⚠️ 生成只产出提案，不会自动执行 —— 执行需要另一个人（或你自己）看一眼 SQL 再确认。
           </p>

@@ -80,7 +80,7 @@ export function AiOverviewPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">人工智能</h1>
+          <h1 className="text-xl font-semibold tracking-tight">人工智能</h1>
           <p className="text-sm text-muted-foreground">
             ⚠️ 平台能力：AI 不是聊天窗口 —— 分析 / 生成 SQL / 起草报表都在各自页面里。
           </p>

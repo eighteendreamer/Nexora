@@ -148,7 +148,7 @@ export function RequirementPoolPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold">需求池</h1>
+          <h1 className="text-xl font-semibold tracking-tight">需求池</h1>
           <p className="text-sm text-muted-foreground">
             跨项目的需求列表。可见范围由数据范围决定，本页不做任何额外过滤。
           </p>

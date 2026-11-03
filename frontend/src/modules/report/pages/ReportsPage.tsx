@@ -98,7 +98,7 @@ export function ReportsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">报表</h1>
+          <h1 className="text-xl font-semibold tracking-tight">报表</h1>
           <p className="text-muted-foreground text-sm">
             图表 = 数据集 + 类型 + 维度 + 度量。⚠️ 取数需要 <code>report:run</code>。
           </p>

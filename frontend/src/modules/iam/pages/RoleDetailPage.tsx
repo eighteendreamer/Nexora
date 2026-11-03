@@ -135,7 +135,7 @@ export function RoleDetailPage() {
         {detail.data ? (
           <>
             <div className="flex items-center gap-3">
-              <h1 className="text-lg font-semibold">{detail.data.role.name}</h1>
+              <h1 className="text-xl font-semibold tracking-tight">{detail.data.role.name}</h1>
               <RoleScopeBadge scope={detail.data.role.scope} />
               {detail.data.role.builtIn ? <Badge variant="outline">内置</Badge> : null}
               <span className="font-mono text-xs text-muted-foreground">

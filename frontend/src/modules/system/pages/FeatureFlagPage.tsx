@@ -126,7 +126,7 @@ export function FeatureFlagPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">功能开关</h1>
+        <h1 className="text-xl font-semibold tracking-tight">功能开关</h1>
         <p className="text-sm text-muted-foreground">
           平台硬关时租户配置不生效：这里把「租户配置值」与「最终是否生效」分开显示
         </p>

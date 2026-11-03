@@ -178,7 +178,7 @@ export function AlertsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">告警</h1>
+        <h1 className="text-xl font-semibold tracking-tight">告警</h1>
         <p className="text-muted-foreground text-sm">
           「确认」表示我看到了（不影响通知）；「静默」会暂时停止通知 —— 两者都不代表问题已解决
         </p>

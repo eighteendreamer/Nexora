@@ -64,7 +64,7 @@ export function DatasetsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">数据集</h1>
+          <h1 className="text-xl font-semibold tracking-tight">数据集</h1>
           <p className="text-muted-foreground text-sm">
             数据集 = 一条只读 SQL + 参数 + 列快照。⚠️ 校验会真的连库试跑一次。
           </p>

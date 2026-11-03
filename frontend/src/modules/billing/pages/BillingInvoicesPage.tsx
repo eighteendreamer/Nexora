@@ -94,7 +94,7 @@ export function BillingInvoicesPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">账单与支付</h1>
+          <h1 className="text-xl font-semibold tracking-tight">账单与支付</h1>
           <p className="text-sm text-muted-foreground">
             ⚠️ 本平台未对接支付网关 —— 「确认到账」是人工声明，会写审计（操作人 + 金额）。
           </p>

@@ -82,7 +82,7 @@ export function ProjectViewPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold">
+          <h1 className="text-xl font-semibold tracking-tight">
             视图（{rows.length} / 上限 {PROJECT_LIMITS.VIEW_MAX_COUNT}）
           </h1>
           <p className="text-sm text-muted-foreground">

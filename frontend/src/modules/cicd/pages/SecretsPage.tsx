@@ -160,7 +160,7 @@ export function SecretsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">秘密</h1>
+          <h1 className="text-xl font-semibold tracking-tight">秘密</h1>
           <p className="text-muted-foreground text-xs">
             值写入后<strong>无法取回</strong>（write-only）—— 脚本用 $NX_SECRET_&lt;键&gt; 读取。
           </p>

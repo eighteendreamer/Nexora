@@ -96,7 +96,7 @@ export function ProjectTaskTreePage() {
             <span className="mx-1">/</span>
             <span className="text-foreground">任务树</span>
           </nav>
-          <h1 className="text-lg font-semibold">任务树</h1>
+          <h1 className="text-xl font-semibold tracking-tight">任务树</h1>
           <p className="text-sm text-muted-foreground">
             按父子层级展示这个项目的全部任务。{TASK_TREE_DEPTH_HINT}；超出上限时后端会拒绝
             并给出可读原因。

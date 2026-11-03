@@ -142,7 +142,7 @@ export function ProjectMilestonePage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold">里程碑</h1>
+          <h1 className="text-xl font-semibold tracking-tight">里程碑</h1>
           <p className="text-sm text-muted-foreground">
             按目标日期排列；完成与重开都可以来回切换（误标完成是常见操作）。
           </p>

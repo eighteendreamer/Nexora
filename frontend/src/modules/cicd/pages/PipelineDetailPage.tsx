@@ -189,7 +189,7 @@ export function PipelineDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold">{data.name}</h1>
+            <h1 className="text-xl font-semibold tracking-tight">{data.name}</h1>
             <Badge variant={data.enabled ? "default" : "secondary"}>
               {data.enabled ? "启用" : "已停用"}
             </Badge>

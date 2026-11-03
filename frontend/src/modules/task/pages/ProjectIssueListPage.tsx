@@ -122,7 +122,7 @@ export function ProjectIssueListPage() {
             <span className="mx-1">/</span>
             <span className="text-foreground">缺陷</span>
           </nav>
-          <h1 className="text-lg font-semibold">缺陷</h1>
+          <h1 className="text-xl font-semibold tracking-tight">缺陷</h1>
           <p className="text-sm text-muted-foreground">
             这个项目里的缺陷、事故、改进与技术债。缺陷就是任务，只是类型不同——
             点任意一行会进入同一个任务详情页。

@@ -109,7 +109,7 @@ export function HighRiskLogPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">高危操作</h1>
+        <h1 className="text-xl font-semibold tracking-tight">高危操作</h1>
       </div>
 
       <Alert>

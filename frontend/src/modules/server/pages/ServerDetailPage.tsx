@@ -122,11 +122,11 @@ export function ServerDetailPage() {
   const testResult = testMutation.data;
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold">{data.name}</h1>
+            <h1 className="text-xl font-semibold tracking-tight">{data.name}</h1>
             <ServerEnvironmentBadge environment={data.environment} />
             <ServerStatusBadge status={data.onlineStatus} />
           </div>

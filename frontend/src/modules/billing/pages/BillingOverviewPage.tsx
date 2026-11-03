@@ -71,7 +71,7 @@ export function BillingOverviewPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-xl font-semibold">计费概览</h1>
+        <h1 className="text-xl font-semibold tracking-tight">计费概览</h1>
         <p className="text-sm text-muted-foreground">
           当前套餐、待付账单与本月用量。⚠️ 本平台未对接支付网关，收款由人工确认。
         </p>

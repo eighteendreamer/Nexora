@@ -49,7 +49,7 @@ export function ProfilePage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">我的资料</h1>
+        <h1 className="text-xl font-semibold tracking-tight">我的资料</h1>
         <p className="text-sm text-muted-foreground">
           这里是你的登录身份与生效权限；权限由角色决定，需要变更请联系管理员
         </p>

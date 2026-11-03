@@ -166,7 +166,7 @@ export function TargetsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">部署目标</h1>
+          <h1 className="text-xl font-semibold tracking-tight">部署目标</h1>
           <p className="text-muted-foreground text-sm">
             目标 = 一台服务器 + 一个目录 + 五段命令。改目标 = 改<strong>在目标机跑什么</strong>。
           </p>

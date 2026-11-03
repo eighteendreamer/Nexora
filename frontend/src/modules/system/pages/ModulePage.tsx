@@ -100,7 +100,7 @@ export function ModulePage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">模块管理</h1>
+        <h1 className="text-xl font-semibold tracking-tight">模块管理</h1>
         <p className="text-sm text-muted-foreground">
           停用模块会让它的所有写操作被拒绝（MODULE_DISABLED），影响所有租户
         </p>

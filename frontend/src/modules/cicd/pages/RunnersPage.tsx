@@ -69,7 +69,7 @@ export function RunnersPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">执行器</h1>
+          <h1 className="text-xl font-semibold tracking-tight">执行器</h1>
           <p className="text-muted-foreground text-xs">
             执行器就是「服务器」模块里的机器 —— 本页只读；要加机器请到「服务器」模块。
           </p>

@@ -81,7 +81,7 @@ export function TestCaseDetailPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
@@ -91,7 +91,7 @@ export function TestCaseDetailPage() {
               <span className="text-xs text-muted-foreground">{data.priorityLabel}</span>
             )}
           </div>
-          <h1 className="text-xl font-semibold">{data.title}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{data.title}</h1>
           <p className="text-xs text-muted-foreground">
             {data.testProjectName ?? "—"}
             {data.testSuiteName ? ` / ${data.testSuiteName}` : " / 未分组"}

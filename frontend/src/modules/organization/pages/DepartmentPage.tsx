@@ -72,7 +72,7 @@ export function DepartmentPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">部门树</h1>
+          <h1 className="text-xl font-semibold tracking-tight">部门树</h1>
           <p className="text-sm text-muted-foreground">
             部门树使用物化路径，移动部门会重建整棵子树的层级
           </p>

@@ -152,7 +152,7 @@ export function RunDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-lg font-semibold">运行 #{detail.id}</h1>
+            <h1 className="text-xl font-semibold tracking-tight">运行 #{detail.id}</h1>
             <Badge variant={effectiveStatus === "FAILED" ? "destructive" : "secondary"}>
               {formatRunStatus(effectiveStatus)}
             </Badge>

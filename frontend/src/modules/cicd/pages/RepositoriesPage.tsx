@@ -245,7 +245,7 @@ export function RepositoriesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">仓库</h1>
+          <h1 className="text-xl font-semibold tracking-tight">仓库</h1>
           <p className="text-muted-foreground text-xs">
             流水线挂在仓库下 —— 这是整条链的起点。webhook 凭据只在创建 / 轮换时显示一次。
           </p>

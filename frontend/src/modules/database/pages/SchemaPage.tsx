@@ -55,7 +55,7 @@ export function SchemaPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">Schema 浏览</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Schema 浏览</h1>
         <p className="text-muted-foreground text-sm">
           结构是<strong>实时</strong>从目标库读的（不落库）——库改了结构，这里刷新即可见。
         </p>

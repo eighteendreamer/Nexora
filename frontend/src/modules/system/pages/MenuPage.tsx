@@ -317,7 +317,7 @@ export function MenuPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">菜单目录</h1>
+          <h1 className="text-xl font-semibold tracking-tight">菜单目录</h1>
           <p className="text-sm text-muted-foreground">
             菜单是导航与权限的载体；编码创建后不可修改，它是角色关联的引用键
           </p>

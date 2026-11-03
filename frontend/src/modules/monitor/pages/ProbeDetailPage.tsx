@@ -93,7 +93,7 @@ export function ProbeDetailPage() {
           ← 返回探测项
         </Link>
         <div className="mt-1 flex flex-wrap items-baseline gap-3">
-          <h1 className="text-lg font-semibold">探测 #{probeId}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">探测 #{probeId}</h1>
           {probe ? (
             <>
               <Badge variant="outline">{PROBE_KIND_LABELS[probe.kind]}</Badge>

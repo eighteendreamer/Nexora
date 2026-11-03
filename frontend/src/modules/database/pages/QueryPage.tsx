@@ -94,7 +94,7 @@ export function QueryPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">SQL 查询</h1>
+        <h1 className="text-xl font-semibold tracking-tight">SQL 查询</h1>
         <p className="text-muted-foreground text-sm">
           只读查询：单条 SELECT / WITH / EXPLAIN —— 平台强制会话只读，被拒时给出规则号。
         </p>

@@ -112,7 +112,7 @@ export function ProjectRequirementTreePage() {
             <span className="mx-1">/</span>
             <span className="text-foreground">树视图</span>
           </nav>
-          <h1 className="text-lg font-semibold">需求树</h1>
+          <h1 className="text-xl font-semibold tracking-tight">需求树</h1>
           <p className="text-sm text-muted-foreground">
             按层级看这个项目的需求拆解：{REQUIREMENT_TREE_DEPTH_HINT}。
           </p>

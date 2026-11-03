@@ -171,7 +171,7 @@ export function RepositoriesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">制品仓库</h1>
+          <h1 className="text-xl font-semibold tracking-tight">制品仓库</h1>
           <p className="text-muted-foreground text-sm">
             仓库 = 类型（OCI / 文件）+ 保留期。类型<strong>建后不可改</strong>
             ；仓库不可删，只可停用。

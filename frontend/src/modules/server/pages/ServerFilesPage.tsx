@@ -89,10 +89,10 @@ export function ServerFilesPage() {
   const segments = path.split("/").filter((segment) => segment !== "");
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">文件管理 · {server?.name ?? ""}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">文件管理 · {server?.name ?? ""}</h1>
           <p className="text-sm text-muted-foreground">
             只读 + 受限上传。删除 / 移动请在终端里执行命令（那样会被记录）
           </p>

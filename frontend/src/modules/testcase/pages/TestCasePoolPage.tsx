@@ -73,10 +73,10 @@ export function TestCasePoolPage() {
   const degradations = poolQuery.data?.degradations;
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">测试用例</h1>
+          <h1 className="text-xl font-semibold tracking-tight">测试用例</h1>
           <p className="text-sm text-muted-foreground">跨项目的用例池，按你可见的项目范围收窄</p>
         </div>
       </header>

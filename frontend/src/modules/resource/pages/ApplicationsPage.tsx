@@ -41,9 +41,9 @@ export function ApplicationsPage() {
   const records = data?.records ?? [];
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header>
-        <h1 className="text-xl font-semibold">应用</h1>
+        <h1 className="text-xl font-semibold tracking-tight">应用</h1>
         <p className="text-sm text-muted-foreground">
           把发现出来的应用关联到项目。⚠️ <strong>关联由人确认</strong> ——
           平台只给建议（以及它为什么这么建议），不会替你决定。

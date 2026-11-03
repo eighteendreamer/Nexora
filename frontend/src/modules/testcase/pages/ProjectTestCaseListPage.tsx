@@ -78,10 +78,10 @@ export function ProjectTestCaseListPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">测试用例</h1>
+          <h1 className="text-xl font-semibold tracking-tight">测试用例</h1>
           <p className="text-sm text-muted-foreground">本项目下的全部用例</p>
         </div>
         {/* 新建时必须先选一个测试项目——用例必然属于一个测试项目。

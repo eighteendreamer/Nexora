@@ -99,7 +99,7 @@ export function PluginsPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold">插件</h1>
+          <h1 className="text-xl font-semibold tracking-tight">插件</h1>
           <p className="text-sm text-muted-foreground">
             ⚠️ 本平台当前版本不会装载插件代码 —— 「登记为可用」只表示平台认可这条登记，
             不影响任何运行时行为。

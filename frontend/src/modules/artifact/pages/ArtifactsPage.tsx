@@ -191,7 +191,7 @@ export function ArtifactsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">制品</h1>
+          <h1 className="text-xl font-semibold tracking-tight">制品</h1>
           <p className="text-muted-foreground text-sm">
             制品是构建的产物：文件放在对象存储里，镜像只登记坐标（不自建 registry）。
           </p>

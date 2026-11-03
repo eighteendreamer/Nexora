@@ -22,7 +22,7 @@ export function ExtensionPointsPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-xl font-semibold">扩展点</h1>
+        <h1 className="text-xl font-semibold tracking-tight">扩展点</h1>
         <p className="text-sm text-muted-foreground">
           平台支持的 {points.data?.length ?? 7} 个扩展点（来自实施文档 §33 的 9 类 Provider， 其中
           SMS / Email 并入通知渠道）。

@@ -61,7 +61,7 @@ export function RunsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">运行</h1>
+          <h1 className="text-xl font-semibold tracking-tight">运行</h1>
           <p className="text-muted-foreground text-xs">
             有排队中 / 执行中的运行时本页每 5 秒自动刷新；全部结束就停。
           </p>

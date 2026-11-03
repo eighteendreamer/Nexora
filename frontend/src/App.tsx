@@ -3,7 +3,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { PermissionProvider } from "@/app/permissions/PermissionProvider";
 import { RequireAuth } from "@/app/RequireAuth";
@@ -31,6 +31,7 @@ import { systemRoutes } from "@/modules/system/routes";
 import { taskRoutes } from "@/modules/task/routes";
 import { testcaseRoutes } from "@/modules/testcase/routes";
 import { tenantRoutes } from "@/modules/tenant/routes";
+import { WorkbenchPage } from "@/pages/WorkbenchPage";
 
 /**
  * 全局 QueryClient。
@@ -81,7 +82,10 @@ function AuthenticatedApp() {
               </RequireAuth>
             }
           >
-            <Route index element={<Navigate to="/system/tenants" replace />} />
+            {/* ⚠️ 改造前这里 `<Navigate to="/system/tenants" />` —— 登录后落在
+                平台级管理页，普通租户用户既无权限、也看不到「我要做什么」。
+                现在落地到工作台。 */}
+            <Route index element={<WorkbenchPage />} />
             {tenantRoutes}
             {organizationRoutes}
             {iamRoutes}

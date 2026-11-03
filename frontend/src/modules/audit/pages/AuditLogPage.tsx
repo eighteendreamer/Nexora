@@ -142,7 +142,7 @@ export function AuditLogPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold">审计日志</h1>
+        <h1 className="text-xl font-semibold tracking-tight">审计日志</h1>
         <p className="text-sm text-muted-foreground">
           审计记录由系统自动产生，无需手动创建；查询必须带时间范围（上限 {AUDIT_QUERY_MAX_DAYS} 天）
         </p>

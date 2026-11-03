@@ -97,10 +97,10 @@ export function DockerPage() {
   };
 
   return (
-    <div className="flex flex-col gap-4 p-6">
+    <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Docker</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Docker</h1>
           <p className="text-sm text-muted-foreground">
             一台服务器上的容器 / 镜像 / 卷 / 网络 / Compose 项目。数据来自最近一次发现。
           </p>

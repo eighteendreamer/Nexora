@@ -327,7 +327,7 @@ export function ProbesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">探测项</h1>
+          <h1 className="text-xl font-semibold tracking-tight">探测项</h1>
           <p className="text-muted-foreground text-sm">
             探测失败是结果不是错误 —— 它回答的正是「目标通不通」
           </p>

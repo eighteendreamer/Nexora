@@ -177,7 +177,7 @@ export function ArchiveBatchPage() {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold">归档批次</h1>
+          <h1 className="text-xl font-semibold tracking-tight">归档批次</h1>
           <p className="text-sm text-muted-foreground">
             仅平台方可见；归档是本模块唯一能真正删除审计数据的动作
           </p>

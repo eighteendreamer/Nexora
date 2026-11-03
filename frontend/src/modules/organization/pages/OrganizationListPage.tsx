@@ -166,7 +166,7 @@ export function OrganizationListPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold">企业管理</h1>
+          <h1 className="text-xl font-semibold tracking-tight">企业管理</h1>
           <p className="text-sm text-muted-foreground">
             企业是租户内部的组织实体；一个租户可以有多个企业
           </p>
