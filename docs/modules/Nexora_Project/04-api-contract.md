@@ -255,6 +255,12 @@ ORGANIZATION_READ_FAILED        ❌ **真实存在，但不在表里**
 POST /api/v1/projects
 ```
 
+创建要求当前会话为正数业务租户；平台租户 `0` 返回 `400 TENANT_REQUIRED`，在企业查询、编码查重及写入之前拒绝。
+`organizationId` 是内部数字主键，不是企业编码（例如 `wdsg`）。前端通过现有
+`GET /organizations?status=ACTIVE&keyword=...&page=1&pageSize=100` 按名称 / 编码搜索候选，
+显示「名称（编码）」并提交所选记录的 `id`。该接口按当前会话租户隔离，不代表项目创建授权；
+最终仍由项目创建入口校验企业归属、状态和数据范围，不能通过选企业改变会话租户。
+
 请求：
 
 ```json

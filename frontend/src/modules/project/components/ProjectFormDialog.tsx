@@ -1,9 +1,21 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
 
 import { FormDialog } from "@/components/form/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useAuthStore } from "@/modules/iam/auth/auth-store";
+import { organizationApi } from "@/modules/organization/api";
+import type { Organization } from "@/modules/organization/types";
 
 import { useCreateProject, useUpdateProject } from "../hooks/use-projects";
 import {
@@ -32,25 +44,13 @@ import { ProjectLeadPicker } from "./ProjectLeadPicker";
  *    后端在「取值非空」时返回 503。让用户填完一屏字段才失败是最差的体验
  *    ——因此创建表单里不提供这些输入，并如实说明原因。
  *
- * 归属企业只能**手工填写企业标识**：M02 没有「当前用户可见的企业列表」接口
- * （`10-open-questions.md` Q9 已查证），做成下拉会必然落空。
- *
- * ## 负责人已改为可搜索选择器（O-28，2026-09-26）
- *
- * 原先负责人也要求手输数字主键（占位符 `88`），而用户**没有任何途径查到它**。
- * 现改为 `ProjectLeadPicker`：按姓名 / 工号搜索企业下在职员工后下拉选择。
- *
- * **归属企业那一半刻意没改**——O-28 原文建议「归属企业改为下拉」，但 Q9 查证
- * M02 没有「当前用户可见的企业列表」接口，且评估过补该接口会引入 M02 对 M03
- * 数据范围的依赖、「代价远大于收益，不建议在第一阶段做」。
- * 因此这里只做了问题可解的那一半，并保留手输 + 指出查询途径的说明。
- *
- * **两栏存在顺序依赖**：选择器需要 `organizationId` 才能查员工，而它正是
- * 归属企业那栏的值。因此企业栏未填或不合法时，选择器**禁用并说明原因**
- * （不是列空列表——那会让人以为「这家企业没有员工」）。
+ * 归属企业从当前租户的企业列表按名称 / 编码搜索并选择，内部 ID 只用于提交。
+ * 项目创建的企业可见范围仍由后端校验，不将列表候选视为写入授权。
+ * 更换企业时清空负责人；平台会话不能创建租户项目。
  */
 const projectFormSchema = z.object({
-  organizationId: z.string().regex(/^\d+$/, "请填写企业标识（正整数）"),
+  organizationId: z.string().regex(/^[1-9]\d*$/, "请选择归属企业"),
+  leadEmployeeId: z.number().nullable(),
   code: z.string().regex(PROJECT_CODE_PATTERN, PROJECT_CODE_HINT),
   name: z.string().min(1, "请填写项目名称").max(128, "项目名称不能超过 128 个字符"),
   description: z.string().max(2000, "项目描述不能超过 2000 个字符"),
@@ -59,6 +59,84 @@ const projectFormSchema = z.object({
 });
 
 type ProjectFormValues = z.infer<typeof projectFormSchema>;
+
+function ProjectOrganizationPicker({
+  tenantId,
+  value,
+  onChange,
+}: {
+  tenantId: number | null;
+  value: number | null;
+  onChange: (id: number) => void;
+}) {
+  const [keyword, setKeyword] = useState("");
+  const [selected, setSelected] = useState<Organization | null>(null);
+  const query = useQuery({
+    queryKey: ["project", "organization-picker", tenantId, keyword.trim()],
+    queryFn: () =>
+      organizationApi.list({
+        status: "ACTIVE",
+        keyword: keyword.trim() || undefined,
+        page: 1,
+        pageSize: 100,
+      }),
+    enabled: tenantId != null && tenantId > 0,
+  });
+  const rows = (query.data?.records ?? []).filter((row) => row.status === "ACTIVE");
+  const options =
+    selected && selected.id === value && !rows.some((row) => row.id === value)
+      ? [selected, ...rows]
+      : rows;
+
+  return (
+    <div className="space-y-2">
+      <Input
+        aria-label="搜索企业"
+        placeholder="按名称 / 编码搜索"
+        value={keyword}
+        onChange={(event) => setKeyword(event.target.value)}
+      />
+      <select
+        id="project-organization"
+        className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+        value={value === null ? "" : String(value)}
+        disabled={query.isPending || query.isError || options.length === 0}
+        onChange={(event) => {
+          const organization = options.find((row) => String(row.id) === event.target.value);
+          if (organization) {
+            setSelected(organization);
+            onChange(organization.id);
+          }
+        }}
+      >
+        <option value="" disabled>
+          请选择归属企业
+        </option>
+        {options.map((row) => (
+          <option key={row.id} value={row.id}>
+            {row.name}（{row.code}）
+          </option>
+        ))}
+      </select>
+      {query.isPending ? <p className="text-xs text-muted-foreground">正在加载企业…</p> : null}
+      {query.isError ? (
+        <div className="flex items-center gap-2 text-xs text-destructive">
+          企业列表加载失败
+          <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>
+            重试
+          </Button>
+        </div>
+      ) : query.isSuccess && rows.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {keyword.trim() ? "没有匹配的正常企业" : "当前租户没有正常企业，请联系管理员"}
+        </p>
+      ) : null}
+      {(query.data?.total ?? 0) > 100 ? (
+        <p className="text-xs text-muted-foreground">请按名称或编码进一步搜索。</p>
+      ) : null}
+    </div>
+  );
+}
 
 export interface ProjectFormDialogProps {
   open: boolean;
@@ -82,18 +160,22 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
   const [duplicate, setDuplicate] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  /**
-   * 选中的负责人。
-   *
-   * 刻意**不放进 `useForm`**：`ProjectLeadPicker` 需要知道「归属企业」的当前值
-   * 才能查员工，而表单里那两个值本来就都在 `form` 里；再把 lead 塞进 form
-   * 会形成 `watch → setValue → 重渲染 → watch` 的循环，且 schema 要为它
-   * 写 `string | null` 的联合类型。用一处局部状态更直接。
-   *
-   * 代价：编辑态不涉及负责人（见类注释第 2 点），因此无需从 `project` 回填；
-   * 仅在对话框关闭后由 `FormDialog` 的重置语义之外再手动清一次。
-   */
-  const [leadEmployeeId, setLeadEmployeeId] = useState<number | null>(null);
+  const tenantId = useAuthStore((state) => state.tenantId);
+
+  if (!isEdit && !(tenantId != null && tenantId > 0)) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>创建项目需要业务租户</DialogTitle>
+            <DialogDescription>
+              请使用目标租户中有项目创建权限的账号登录，再选择归属企业。
+            </DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <FormDialog<ProjectFormValues>
@@ -108,6 +190,7 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
       schema={projectFormSchema}
       defaultValues={{
         organizationId: project === null ? "" : String(project.organizationId),
+        leadEmployeeId: null,
         code: project?.code ?? "",
         name: project?.name ?? "",
         description: project?.description ?? "",
@@ -156,7 +239,7 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
           description: values.description.trim() === "" ? undefined : values.description,
           // 不设负责人时字段**整个不传**（而不是传 null）：后端以「字段缺省」
           // 表达「不指定」，此时创建人自己成为负责人。
-          leadEmployeeId: leadEmployeeId === null ? undefined : leadEmployeeId,
+          leadEmployeeId: values.leadEmployeeId === null ? undefined : values.leadEmployeeId,
           startDate: startDate === "" ? undefined : startDate,
           targetDate: targetDate === "" ? undefined : targetDate,
         };
@@ -164,9 +247,7 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
       }}
     >
       {(form) => {
-        // 归属企业当前值 → 给 `ProjectLeadPicker` 用。
-        // 必须是「可用的正整数」才传给选择器，否则传 `null` 让它禁用：
-        // 用户打了一半的 `1` 本身合法，但 `""` 或 `abc` 不该触发一次必然失败的请求。
+        // 只有选中的企业 ID 才用于加载负责人候选。
         const rawOrganizationId = form.watch("organizationId");
         const organizationIdValue =
           /^\d+$/.test(rawOrganizationId) && Number(rawOrganizationId) > 0
@@ -209,31 +290,29 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
             {isEdit ? null : (
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="project-organization">归属企业标识</Label>
-                  <Input
-                    id="project-organization"
-                    inputMode="numeric"
-                    placeholder="7"
-                    {...form.register("organizationId")}
+                  <Label htmlFor="project-organization">归属企业</Label>
+                  <ProjectOrganizationPicker
+                    tenantId={tenantId}
+                    value={organizationIdValue}
+                    onChange={(id) => {
+                      form.setValue("organizationId", String(id), { shouldValidate: true });
+                      form.setValue("leadEmployeeId", null);
+                    }}
                   />
                   {form.formState.errors.organizationId ? (
                     <p className="text-xs text-destructive">
                       {form.formState.errors.organizationId.message}
                     </p>
                   ) : null}
-                  <p className="text-xs text-muted-foreground">
-                    目前只能手工填写企业标识（M02 暂无「我可见的企业列表」接口，做不成下拉）。
-                    可到「组织人员 → 企业列表」用浏览器的地址栏查看对应企业的编号（形如
-                    {"/organizations/编号"}）；填错会返回「归属企业不存在」。
-                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="project-lead">负责人（可空）</Label>
                   <ProjectLeadPicker
+                    key={organizationIdValue ?? "unselected"}
                     id="project-lead"
                     organizationId={organizationIdValue}
-                    value={leadEmployeeId}
-                    onChange={setLeadEmployeeId}
+                    value={form.watch("leadEmployeeId")}
+                    onChange={(id) => form.setValue("leadEmployeeId", id)}
                     emptyOptionLabel="不指定（由我担任）"
                   />
                   <p className="text-xs text-muted-foreground">

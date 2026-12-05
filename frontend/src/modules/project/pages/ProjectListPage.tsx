@@ -24,6 +24,7 @@ import { useSearchParams } from "react-router-dom";
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
 import { Button } from "@/components/ui/button";
+import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import {
   Select,
   SelectContent,
@@ -68,6 +69,8 @@ export function ProjectListPage() {
   const [createOpen, setCreateOpen] = useState(false);
 
   const { can } = usePermission();
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const hasBusinessTenant = tenantId != null && tenantId > 0;
 
   const keyword = applied.keyword.trim();
   const listQuery = useProjectList({
@@ -130,13 +133,21 @@ export function ProjectListPage() {
             列表只显示你有权看到的项目——可见范围由数据范围决定，本页不做任何额外过滤。
           </p>
         </div>
-        <Can permission={PROJECT_PERMISSIONS.CREATE}>
-          <Button onClick={() => setCreateOpen(true)}>
-            <FolderPlus />
-            创建项目
-          </Button>
-        </Can>
+        {hasBusinessTenant ? (
+          <Can permission={PROJECT_PERMISSIONS.CREATE}>
+            <Button onClick={() => setCreateOpen(true)}>
+              <FolderPlus />
+              创建项目
+            </Button>
+          </Can>
+        ) : null}
       </div>
+
+      {!hasBusinessTenant ? (
+        <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
+          平台上下文可以查看项目，但不能创建租户项目。请使用目标租户中有项目创建权限的账号登录。
+        </p>
+      ) : null}
 
       <ProjectFilters
         draft={{ ...draft, scope }}
@@ -204,7 +215,7 @@ export function ProjectListPage() {
         emptyAction={
           <ProjectEmptyState
             hasFilters={hasFilters}
-            canCreate={can(PROJECT_PERMISSIONS.CREATE)}
+            canCreate={hasBusinessTenant && can(PROJECT_PERMISSIONS.CREATE)}
             onClearFilters={handleReset}
             onCreate={() => setCreateOpen(true)}
             hint={

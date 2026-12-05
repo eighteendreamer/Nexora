@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useAuthStore } from "@/modules/iam/auth/auth-store";
+
 import { ProjectListPage } from "./ProjectListPage";
 
 /**
@@ -84,8 +86,16 @@ function renderPage(search = "") {
 
 describe("ProjectListPage 的降级提示", () => {
   beforeEach(() => {
+    useAuthStore.setState({ tenantId: 1 });
     mocks.useProjectList.mockReturnValue(queryResult(pageEnvelope()));
     mocks.useMyProjects.mockReturnValue(queryResult({ data: [], degradations: [], traceId: "t" }));
+  });
+
+  it("平台上下文说明租户要求且不显示创建按钮", () => {
+    useAuthStore.setState({ tenantId: 0 });
+    renderPage();
+    expect(screen.queryByRole("button", { name: "创建项目" })).not.toBeInTheDocument();
+    expect(screen.getByText(/平台上下文可以查看项目，但不能创建租户项目/)).toBeInTheDocument();
   });
 
   it("没有降级时不渲染提示条", () => {

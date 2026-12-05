@@ -84,8 +84,11 @@ describe("ProjectLeadPicker（O-28）", () => {
     renderPicker({ organizationId: null });
 
     // 说明原因，而不是静默禁用
-    expect(screen.getByPlaceholderText("请先填写归属企业标识")).toBeDisabled();
-    expect(screen.getByText(/先填写「归属企业标识」/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("请先选择归属企业")).toBeDisabled();
+    expect(screen.getByPlaceholderText("请先选择归属企业")).toHaveAttribute(
+      "title",
+      "负责人从项目所属企业的员工中选择，因此需要先确定归属企业",
+    );
 
     // 关键：一个请求都不该发出去
     await waitFor(() => {
@@ -127,7 +130,7 @@ describe("ProjectLeadPicker（O-28）", () => {
 
     renderPicker({ organizationId: 0 });
 
-    expect(screen.getByPlaceholderText("请先填写归属企业标识")).toBeDisabled();
+    expect(screen.getByPlaceholderText("请先选择归属企业")).toBeDisabled();
     await waitFor(() => {
       expect(fn).not.toHaveBeenCalled();
     });

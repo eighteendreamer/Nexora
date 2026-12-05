@@ -17,11 +17,7 @@ import { displayEmployeeName } from "../lib/project-format";
 /**
  * 负责人选择器（按关键字搜员工 + 下拉选择）。
  *
- * ## 为什么需要 `organizationId`，而它可能拿不到（O-28）
- *
- * M02 的员工接口是 `GET /organizations/{organizationId}/employees`——**必须给出企业**。
- * 创建项目时企业栏由用户手工填写，**在它填成之前拿不到 `organizationId`**，
- * 因此选择器必须能表达「暂时不可用」——禁用并说明原因，而不是列出空列表。
+ * 企业选择完成前禁用；选择企业后，按该企业 ID 查询在职员工。
  *
  * ## 为什么不复用 M06 已有的两个选择器
  *
@@ -32,15 +28,6 @@ import { displayEmployeeName } from "../lib/project-format";
  *
  * 三者**共用同一个 M02 接口**（`organizationApi.employees`），因此数据来源只有一处。
  * 交互形态各自适配各自的约束，不是三份实现。
- *
- * ## 归属企业为什么仍是手输（O-28 的另一半，**刻意不做**）
- *
- * O-28 原文建议「归属企业：下拉（当前租户的企业列表）」。经查证**这一条不可行**：
- * `OrganizationQueryFacade` 的 7 个方法全部要求显式传入 `organizationId` 或
- * `departmentId`，**没有「当前用户可见的企业列表」接口**
- * （`docs/modules/Nexora_Project/10-open-questions.md` Q9 结论 `【现状】没有`）。
- * Q9 同时评估过补该接口会「引入 M02 对 M03 数据范围的依赖，代价远大于收益，
- * **不建议在第一阶段做**」。因此本组件只解决问题可解的那一半。
  *
  * ## 权限前提（已核实，无需降级）
  *
@@ -103,11 +90,11 @@ export function ProjectLeadPicker({
         <Input
           id={id}
           disabled
-          placeholder="请先填写归属企业标识"
+          placeholder="请先选择归属企业"
           title="负责人从项目所属企业的员工中选择，因此需要先确定归属企业"
         />
         <p className="text-xs text-muted-foreground">
-          先填写「归属企业标识」，才能列出该企业下的员工——M02 的员工接口必须指定企业。
+          先选择「归属企业」，才能列出该企业下的员工——M02 的员工接口必须指定企业。
         </p>
       </div>
     );

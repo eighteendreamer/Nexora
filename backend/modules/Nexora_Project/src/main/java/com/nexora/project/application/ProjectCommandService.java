@@ -4,6 +4,7 @@ import com.nexora.core.application.CommandSupport;
 import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.organization.api.OrganizationSnapshot;
 import com.nexora.project.application.command.CreateProjectCommand;
 import com.nexora.project.application.command.TransferLeadCommand;
@@ -126,7 +127,7 @@ public class ProjectCommandService {
      */
     @Transactional
     public long create(CreateProjectCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         String operator = guard.operator();
 
         long organizationId = requireOrganization(command.organizationId());
