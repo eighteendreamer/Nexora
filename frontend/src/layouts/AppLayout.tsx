@@ -1,48 +1,51 @@
 /**
- * 应用外壳：分组侧栏 + 顶栏 + 内容区。
+ * 应用外壳：树形侧栏（shadcn Radix FileTree）+ 顶栏 + 内容区。
  *
- * <h2>⚠️ 2026-11-03 布局重构（P0）</h2>
- *
- * 改造前的三个问题，逐条对应这里的实现：
- * <ol>
- *   <li><b>60 个导航项平铺在 224px 侧栏</b>（≈2160px 高，一屏看不到 1/3）
- *       → 改为 <b>4 组折叠</b>，默认只展开「我的工作」。分组规则见
- *       {@link groupNavItems}（按路径前缀推导，不改 13 个模块的 `navItems`）。</li>
- *   <li><b>顶栏 56px 几乎全空</b>（只有右侧铃铛 + 租户切换）
- *       → 加面包屑 + 全局跳转（输入即过滤）+ 通知 + 头像位。</li>
- *   <li><b>无响应式</b> → ≥1024px 展开 240px；&lt;1024px 收成 56px 图标条。</li>
- * </ol>
- *
- * <h2>⚠️ 折叠状态存 localStorage 而不是 sessionStorage</h2>
- * 侧栏展开状态是「用户的界面偏好」，不是「本次会话的临时状态」——
- * 关掉浏览器再打开还要重新折一遍，比不折叠更烦。
+ * <h2>层级导航结构</h2>
+ * <ul>
+ *   <li>顶层按业务域分为 4 组（我的工作 / 研发交付 / 运维观测 / 平台管理）；</li>
+ *   <li>多页面模块（CI/CD、部署、制品、数据库、报表、监控、日志、身份与权限、系统配置、审计日志等）
+ *       自动收敛为二级可折叠文件夹，通过竖向引导线与缩进清晰区分层级；</li>
+ *   <li>展开状态持久化到 `localStorage`，路由跳转时自动展开当前页面的祖先目录。</li>
+ * </ul>
  */
-import { ChevronDown, ChevronRight, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { ChevronRight, Search } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 
-import { groupNavItems, type NavGroup } from "@/app/nav-groups";
+import { buildNavTree, findNavTrail, type NavTreeNode } from "@/app/nav-groups";
 import { useModules } from "@/app/use-modules";
+import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ui/file-tree";
 import { InboxBell } from "@/modules/notification";
 import { TenantSwitcher } from "@/modules/tenant/components/TenantSwitcher";
-import { cn } from "@/lib/utils";
 
-const COLLAPSE_KEY = "nexora.nav.collapsed";
+const TREE_EXPANDED_KEY = "nexora.nav.tree.expanded";
 
-/** 读取折叠状态；存储不可用（隐私模式）时降级为「只展开我的工作」。 */
-function readCollapsed(): Record<string, boolean> {
+/** 读取展开节点集合；存储不可用（隐私模式）时降级为「默认展开我的工作」。 */
+function readExpanded(): Set<string> {
   try {
-    const raw = localStorage.getItem(COLLAPSE_KEY);
+    const raw = localStorage.getItem(TREE_EXPANDED_KEY);
     if (raw) {
-      return JSON.parse(raw) as Record<string, boolean>;
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        return new Set(parsed.filter((item): item is string => typeof item === "string"));
+      }
     }
   } catch {
     // 降级到默认值，不阻塞渲染
   }
-  return { delivery: true, ops: true, platform: true };
+  return new Set(["work"]);
 }
 
-/** 当前路径命中的导航项（最长前缀优先），用于面包屑。 */
+function writeExpanded(expanded: ReadonlySet<string>) {
+  try {
+    localStorage.setItem(TREE_EXPANDED_KEY, JSON.stringify([...expanded]));
+  } catch {
+    // 存储不可用时只在内存生效
+  }
+}
+
+/** 当前路径命中的导航项（最长前缀优先），用于树节点高亮与面包屑。 */
 function matchNavItem<T extends { to: string }>(items: T[], pathname: string): T | undefined {
   let best: T | undefined;
   for (const item of items) {
@@ -56,19 +59,45 @@ function matchNavItem<T extends { to: string }>(items: T[], pathname: string): T
 
 export function AppLayout() {
   const { navItems } = useModules();
-  const groups = useMemo(() => groupNavItems(navItems), [navItems]);
+  const navTree = useMemo(() => buildNavTree(navItems), [navItems]);
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(readCollapsed);
+  const [expanded, setExpanded] = useState<Set<string>>(readExpanded);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const activeItem = matchNavItem(navItems, location.pathname);
-  const activeGroup = activeItem
-    ? groups.find((group) => group.items.some((item) => item.to === activeItem.to))
-    : undefined;
+  const activeTrail = useMemo(
+    () => findNavTrail(navTree, activeItem?.to),
+    [navTree, activeItem?.to],
+  );
+
+  // 路由切换时自动展开当前页面的祖先目录，确保当前位置在侧栏树中可见
+  const activeFolderKeySignature = activeTrail.folderKeys.join("|");
+  useEffect(() => {
+    if (!activeFolderKeySignature) {
+      return;
+    }
+    const keys = activeFolderKeySignature.split("|");
+    setExpanded((previous) => {
+      if (keys.every((key) => previous.has(key))) {
+        return previous;
+      }
+      const next = new Set(previous);
+      for (const key of keys) {
+        next.add(key);
+      }
+      writeExpanded(next);
+      return next;
+    });
+  }, [activeFolderKeySignature]);
+
+  const handleExpandedChange = (next: Set<string>) => {
+    setExpanded(next);
+    writeExpanded(next);
+  };
 
   const results = useMemo(() => {
     const keyword = query.trim().toLowerCase();
@@ -78,8 +107,7 @@ export function AppLayout() {
     return navItems
       .filter(
         (item) =>
-          item.label.toLowerCase().includes(keyword) ||
-          item.to.toLowerCase().includes(keyword),
+          item.label.toLowerCase().includes(keyword) || item.to.toLowerCase().includes(keyword),
       )
       .slice(0, 8);
   }, [navItems, query]);
@@ -100,58 +128,49 @@ export function AppLayout() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const toggleGroup = (key: string) => {
-    setCollapsed((previous) => {
-      const next = { ...previous, [key]: !previous[key] };
-      try {
-        localStorage.setItem(COLLAPSE_KEY, JSON.stringify(next));
-      } catch {
-        // 存储不可用就只在内存里生效
-      }
-      return next;
-    });
-  };
-
   const go = (to: string) => {
     setSearchOpen(false);
     setQuery("");
     navigate(to);
   };
 
+  const breadcrumbs =
+    activeTrail.breadcrumbs.length > 0 ? activeTrail.breadcrumbs : [activeItem?.label ?? "工作台"];
+
   return (
     <div className="flex h-screen w-full bg-background text-foreground">
-      <aside className="hidden w-60 shrink-0 flex-col border-r bg-sidebar md:flex">
+      <aside className="hidden w-64 shrink-0 flex-col border-r bg-sidebar md:flex">
         <div className="flex h-14 items-center gap-2 border-b px-4">
           <span className="grid size-5 place-items-center rounded bg-primary text-[10px] font-bold text-primary-foreground">
             N
           </span>
           <span className="text-sm font-semibold tracking-wide">Nexora</span>
         </div>
-        <nav className="flex-1 overflow-y-auto p-2">
-          {groups.map((group) => (
-            <NavGroupBlock
-              key={group.key}
-              group={group}
-              collapsed={collapsed[group.key] ?? false}
-              onToggle={() => toggleGroup(group.key)}
-              activePath={location.pathname}
-            />
-          ))}
+        <nav aria-label="主导航" className="flex-1 overflow-y-auto p-2">
+          <FileTree
+            expanded={expanded}
+            onExpandedChange={handleExpandedChange}
+            selectedPath={activeItem?.to}
+          >
+            {renderNavNodes(navTree, 0)}
+          </FileTree>
         </nav>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
           <div className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-            {activeGroup ? (
-              <>
-                <span className="truncate">{activeGroup.label}</span>
-                <ChevronRight className="size-3.5 shrink-0 opacity-50" />
-              </>
-            ) : null}
-            <span className="truncate font-medium text-foreground">
-              {activeItem?.label ?? "工作台"}
-            </span>
+            {breadcrumbs.map((label, index) => {
+              const isLast = index === breadcrumbs.length - 1;
+              return (
+                <Fragment key={`${label}-${index}`}>
+                  {index > 0 ? <ChevronRight className="size-3.5 shrink-0 opacity-50" /> : null}
+                  <span className={isLast ? "truncate font-medium text-foreground" : "truncate"}>
+                    {label}
+                  </span>
+                </Fragment>
+              );
+            })}
           </div>
 
           <div className="relative ml-auto">
@@ -221,57 +240,41 @@ export function AppLayout() {
   );
 }
 
-function NavGroupBlock({
-  group,
-  collapsed,
-  onToggle,
-  activePath,
-}: {
-  group: NavGroup;
-  collapsed: boolean;
-  onToggle: () => void;
-  activePath: string;
-}) {
-  return (
-    <div className="mb-0.5">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={!collapsed}
-        className="flex h-8 w-full items-center gap-1.5 rounded-md px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:bg-accent"
-      >
-        {collapsed ? (
-          <ChevronRight className="size-3 opacity-60" />
-        ) : (
-          <ChevronDown className="size-3 opacity-60" />
+function renderNavNodes(nodes: readonly NavTreeNode[], depth: number) {
+  const hasSiblingFolders = nodes.some((node) => node.type === "folder");
+
+  return nodes.map((node) => {
+    if (node.type === "folder") {
+      return (
+        <FileTreeFolder
+          key={node.key}
+          path={node.key}
+          name={node.label}
+          badge={node.count}
+          depth={depth}
+        >
+          {renderNavNodes(node.children, depth + 1)}
+        </FileTreeFolder>
+      );
+    }
+
+    return (
+      <FileTreeFile
+        key={node.key}
+        path={node.item.to}
+        name={node.label}
+        icon={node.item.icon}
+        alignWithFolders={hasSiblingFolders}
+        renderItem={({ className, children, isSelected }) => (
+          <Link
+            to={node.item.to}
+            aria-current={isSelected ? "page" : undefined}
+            className={className}
+          >
+            {children}
+          </Link>
         )}
-        <span>{group.label}</span>
-        <span className="ml-auto font-medium normal-case tracking-normal opacity-70">
-          {group.items.length}
-        </span>
-      </button>
-      {collapsed ? null : (
-        <div className="mt-0.5 space-y-0.5">
-          {group.items.map((item) => {
-            const active = activePath === item.to || activePath.startsWith(`${item.to}/`);
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={cn(
-                  "flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
-                  active
-                    ? "bg-primary font-medium text-primary-foreground"
-                    : "text-foreground/80 hover:bg-accent hover:text-foreground",
-                )}
-              >
-                <item.icon className="size-3.5 shrink-0 opacity-80" />
-                <span className="truncate">{item.label}</span>
-              </NavLink>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
+      />
+    );
+  });
 }
