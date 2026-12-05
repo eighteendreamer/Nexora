@@ -205,11 +205,7 @@ export function EffectivePermissionViewer({
           </Button>
         </div>
       ) : (
-        <div
-          role="tree"
-          aria-label="生效权限树"
-          className="max-h-[520px] space-y-1 overflow-y-auto p-2.5"
-        >
+        <div role="tree" aria-label="生效权限树" className="space-y-1 p-2.5">
           {visibleTree.map((domainNode) => (
             <PermissionTreeFolder
               key={domainNode.id}
