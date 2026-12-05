@@ -61,37 +61,30 @@ describe("顶栏 shadcn Breadcrumb", () => {
     expect(breadcrumb.querySelectorAll("a")).toHaveLength(0);
   });
 
-  it("点击平台分组可选择企业页面，路由实际切换", async () => {
-    const breadcrumb = renderAt("/system/iam/users/1");
-    fireEvent.pointerDown(within(breadcrumb).getByRole("button", { name: /平台管理/ }), {
-      button: 0,
-      ctrlKey: false,
-    });
-    const platformMenu = await screen.findByRole("menu");
-    expect(within(platformMenu).getByRole("menuitem", { name: /企业管理/ })).toHaveAttribute(
-      "href",
-      "/organizations",
-    );
-
-    expect(within(platformMenu).queryByRole("menuitem", { name: /项目/ })).not.toBeInTheDocument();
-    fireEvent.click(within(platformMenu).getByRole("menuitem", { name: /企业管理/ }));
-    expect(screen.getByTestId("pathname")).toHaveTextContent("/organizations");
+  it("无独立页面的分组只显示文字，不提供下拉菜单或虚构链接", () => {
+    const breadcrumb = renderAt("/system/iam/roles");
+    for (const label of ["平台管理", "身份与权限"]) {
+      const group = within(breadcrumb).getByText(label);
+      expect(group.tagName).toBe("SPAN");
+      expect(group).not.toHaveAttribute("aria-current");
+      fireEvent.click(group);
+    }
+    expect(within(breadcrumb).queryByRole("button")).not.toBeInTheDocument();
+    expect(breadcrumb.querySelector("[aria-haspopup]")).not.toBeInTheDocument();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(breadcrumb.querySelector("a")).not.toBeInTheDocument();
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/system/iam/roles");
   });
 
-  it("身份与权限只提供本组页面，点击角色权限完成路由切换", async () => {
+  it("详情页只将对应页面渲染为普通链接，点击返回列表", () => {
     const breadcrumb = renderAt("/system/iam/users/1");
-    fireEvent.pointerDown(within(breadcrumb).getByRole("button", { name: /身份与权限/ }), {
-      button: 0,
-      ctrlKey: false,
-    });
-    const iamMenu = await screen.findByRole("menu");
-    expect(within(iamMenu).getByRole("menuitem", { name: /角色权限/ })).toHaveAttribute(
-      "href",
-      "/system/iam/roles",
-    );
-    expect(within(iamMenu).queryByRole("menuitem", { name: /企业管理/ })).not.toBeInTheDocument();
-    fireEvent.click(within(iamMenu).getByRole("menuitem", { name: /角色权限/ }));
-    expect(screen.getByTestId("pathname")).toHaveTextContent("/system/iam/roles");
+    const link = within(breadcrumb).getByRole("link", { name: "用户账号" });
+    expect(link).toHaveAttribute("href", "/system/iam/users");
+    expect(within(breadcrumb).getAllByRole("link")).toHaveLength(1);
+    expect(within(breadcrumb).queryByRole("button")).not.toBeInTheDocument();
+    fireEvent.click(link);
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/system/iam/users");
+    expect(within(breadcrumb).getByText("用户账号")).toHaveAttribute("aria-current", "page");
   });
 
   it("两级菜单只显示一个分隔符", () => {

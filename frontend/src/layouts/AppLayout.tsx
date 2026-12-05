@@ -9,11 +9,10 @@
  *   <li>展开状态持久化到 `localStorage`，路由跳转时自动展开当前页面的祖先目录。</li>
  * </ul>
  */
-import { ChevronDown, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 
-import type { ModuleNavItem } from "@/app/module-registry";
 import { buildNavTree, findNavTrail, type NavTreeNode } from "@/app/nav-groups";
 import { useModules } from "@/app/use-modules";
 import {
@@ -24,12 +23,6 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ui/file-tree";
 import { InboxBell } from "@/modules/notification";
 import { TenantSwitcher } from "@/modules/tenant/components/TenantSwitcher";
@@ -152,15 +145,6 @@ export function AppLayout() {
 
   const breadcrumbs =
     activeTrail.breadcrumbs.length > 0 ? activeTrail.breadcrumbs : [activeItem?.label ?? "工作台"];
-  // 直接沿当前导航树取候选，沿用权限与模块启停过滤结果。
-  const breadcrumbMenus: ModuleNavItem[][] = [];
-  let level: readonly NavTreeNode[] = navTree;
-  for (const key of activeTrail.folderKeys) {
-    const folder = level.find((node) => node.type === "folder" && node.key === key);
-    if (!folder || folder.type !== "folder") break;
-    breadcrumbMenus.push(collectNavPages(folder.children));
-    level = folder.children;
-  }
 
   return (
     <div className="flex h-screen w-full bg-background text-foreground">
@@ -190,31 +174,8 @@ export function AppLayout() {
                 <Fragment key={`${label}-${index}`}>
                   {index > 0 ? <BreadcrumbSeparator className="shrink-0" /> : null}
                   <BreadcrumbItem className="min-w-0">
-                    {breadcrumbMenus[index] ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button
-                            type="button"
-                            className="inline-flex min-w-0 cursor-pointer items-center gap-1 rounded-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <span className="truncate">{label}</span>
-                            <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent className="w-56">
-                          {breadcrumbMenus[index].map((item) => (
-                            <DropdownMenuItem key={item.to} asChild>
-                              <Link
-                                to={item.to}
-                                aria-current={pathname === item.to ? "page" : undefined}
-                              >
-                                <item.icon aria-hidden="true" />
-                                {item.label}
-                              </Link>
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                    {index < breadcrumbs.length - 1 ? (
+                      <span className="truncate">{label}</span>
                     ) : activeItem && pathname !== activeItem.to ? (
                       <BreadcrumbLink asChild className="truncate">
                         <Link to={activeItem.to}>{label}</Link>
@@ -292,12 +253,6 @@ export function AppLayout() {
         </main>
       </div>
     </div>
-  );
-}
-
-function collectNavPages(nodes: readonly NavTreeNode[]): ModuleNavItem[] {
-  return nodes.flatMap((node) =>
-    node.type === "folder" ? collectNavPages(node.children) : [node.item],
   );
 }
 
