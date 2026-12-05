@@ -47,10 +47,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>漂移的后果<strong>不是报错</strong>：少一条 {@code IS NULL} 会让「成功的查询带着被拒规则号」
  * 这种矛盾行写进去，而界面照常渲染 —— 用户看到的「被拒原因」与「成功」同时成立。
  *
- * <h2>⚠️ 两处「库层单侧」，如实登记</h2>
- * <p>{@code tenant_id > 0} 与 {@code version >= 0} <strong>只在库层</strong>：租户来自上下文、
- * version 由仓储维护，请求体里都没有它们 ⇒ {@code 0} 不可达（同 M14 的判据）。
- * 本测试用 {@code accepts(...) == true} 把「领域层不校验」这个<strong>现状</strong>钉住。
+ * <h2>业务租户必须与库层正数约束一致</h2>
+ * <p>平台会话可合法提供租户 0，但本模块的连接、凭据与查询历史必须归属业务租户。
+ * 领域层使用同一业务租户校验，避免将非法归属延迟到数据库报 500；version 仍由仓储维护。
  */
 class DatabaseEnumConsistencyTest {
 
@@ -216,7 +215,7 @@ class DatabaseEnumConsistencyTest {
     }
 
     @Test
-    @DisplayName("★ 连接标识：凭据必正、服务器可空且为正；租户与 version 只有库层守（如实登记）")
+    @DisplayName("★ 连接标识：租户与凭据必正、服务器可空且为正")
     void 连接标识与库层一致() {
         assertThat(latestBlock("ck_database_connection_tenant_positive"))
                 .contains("tenant_id > 0");
@@ -230,10 +229,10 @@ class DatabaseEnumConsistencyTest {
         assertThatThrownBy(() -> 连接(1L, 0L)).isInstanceOf(NexoraException.class);
         assertThatCode(() -> 连接(1L, 1L)).doesNotThrowAnyException();
 
-        // ⚠️ 库层单侧：tenantId 来自租户上下文、version 由仓储维护 ⇒ 请求体里没有它们，0 不可达
-        assertThat(accepts(() -> 连接(0L, 1L)))
-                .as("领域层不校验 tenantId —— 库层 tenant_id > 0 是兜底（上下文不会给出 0）")
-                .isTrue();
+        for (long tenantId : new long[] {0L, -1L}) {
+            assertThatThrownBy(() -> 连接(tenantId, 1L))
+                    .isInstanceOf(NexoraException.class);
+        }
     }
 
     // ──────────────────────────────────────────────── 凭据
@@ -311,9 +310,10 @@ class DatabaseEnumConsistencyTest {
                 .isZero();
 
         assertThatThrownBy(() -> 凭据(1L, 0L)).isInstanceOf(NexoraException.class);
-        assertThat(accepts(() -> 凭据(0L, 1L)))
-                .as("同连接：tenantId 由上下文给出，领域层不校验（库层 tenant_id > 0 兜底）")
-                .isTrue();
+        for (long tenantId : new long[] {0L, -1L}) {
+            assertThatThrownBy(() -> 凭据(tenantId, 1L))
+                    .isInstanceOf(NexoraException.class);
+        }
     }
 
     // ──────────────────────────────────────────────── 查询历史
@@ -447,14 +447,11 @@ class DatabaseEnumConsistencyTest {
                                         1L, 1L, "c", 0L, "u", null, new SqlText("select 1"),
                                         1, 5, NOW))
                 .isInstanceOf(NexoraException.class);
-        // ⚠️ 库层单侧：tenantId 来自上下文，领域层不校验
-        assertThat(accepts(
-                        () ->
-                                QueryHistoryEntry.succeeded(
-                                        0L, 1L, "c", 1L, "u", null, new SqlText("select 1"),
-                                        1, 5, NOW)))
-                .as("库层 tenant_id > 0 是兜底（上下文不会给出 0）")
-                .isTrue();
+        for (long tenantId : new long[] {0L, -1L}) {
+            assertThatThrownBy(() -> QueryHistoryEntry.succeeded(
+                    tenantId, 1L, "c", 1L, "u", null, new SqlText("select 1"), 1, 5, NOW))
+                    .isInstanceOf(NexoraException.class);
+        }
     }
 
     // ──────────────────────────────────────────────── 索引 / 结构

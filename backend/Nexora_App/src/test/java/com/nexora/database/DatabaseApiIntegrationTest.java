@@ -36,9 +36,8 @@ import org.springframework.test.web.servlet.ResultActions;
  * （{@code TLS_FAILED} / {@code TIMEOUT} 两种 kind 未在本层覆盖——前者需要错误 TLS 档位的靶子、
  * 后者需要不可路由地址且拖慢套件；两者在适配器的分类单测里覆盖，此处登记为部分覆盖。）
  *
- * <h2>⚠️ 平台管理员（租户 0）→ 4xx（设计内，{@code 04} §1.0 / {@code 09} §4.2）</h2>
- * <p>这里断言的是「**不是一个成功响应**」——租户级能力在平台租户下不可用的具体码
- * （403/400）由租户上下文链路决定；M13 的同类用例（672）当时未实现，M17 补上。
+ * <h2>平台管理员（租户 0）创建连接 → 400 TENANT_REQUIRED</h2>
+ * <p>在写库前拒绝业务租户缺失，随后平台连接列表仍然可读且为空。
  */
 @DisplayName("M17 API 集成（09 §4.2 隔离 + §4.5 状态码与 16 错误码）")
 class DatabaseApiIntegrationTest extends AuthenticatedApiIntegrationTest {
@@ -534,29 +533,30 @@ class DatabaseApiIntegrationTest extends AuthenticatedApiIntegrationTest {
         }
 
         @Test
-        @DisplayName("⚠️ 平台管理员（租户 0）写：**不成功**（设计稿的「4xx」未实现——实测 500，见注释）")
-        void 平台租户写被拒() throws Exception {
-            String platformToken = 建立额外会话(0L, "PLATFORM_ADMIN");
-            // ⚠️ 实测（2026-10-13 探针）：写返回 **500** —— 库层 `tenant_id > 0` CHECK 兜底，
-            //    而「租户 0 拒绝」的平台级守卫**未实现**（M13 同类用例 672 也未实现）。
-            //    只断言「不成功」——不冻结 500 这个不佳形状：将来谁补上 4xx 守卫，本用例照样绿。
-            //    ⚠️ 也**不能**在本用例里追一个「查不到数据」的请求：这条 SQL 违例会**中止共享的
-            //    测试事务**，后续任何请求都会因 "transaction is aborted" 变成 500（实测踩过）。
-            //    「不落数据」由库层 CHECK 的语义保证（tenant_id = 0 的行**根本插不进去**）。
-            int writeStatus = performAs(platformToken, post(BASE + "/connections")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(连接体("平台租户建", RO_USER, DEMO_PASSWORD, true)))
-                    .andReturn().getResponse().getStatus();
-            assertThat(writeStatus)
-                    .as("平台租户的写必须不成功（当前由库层 CHECK 兜底，实测 " + writeStatus + "）")
-                    .isGreaterThanOrEqualTo(400);
-        }
-
-        @Test
         @DisplayName("未登录 → 401")
         void 未登录401() throws Exception {
             mockMvc.perform(get(BASE + "/connections")).andExpect(status().isUnauthorized());
         }
+    }
+
+    @Test
+    @DisplayName("平台租户创建连接：400 TENANT_REQUIRED，不写入且后续读取仍正常")
+    void 平台租户写被拒() throws Exception {
+        String platformToken = 建立额外会话(0L, "PLATFORM_ADMIN");
+        performAs(platformToken, post(BASE + "/connections")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(连接体("平台租户建", RO_USER, DEMO_PASSWORD, true)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TENANT_REQUIRED"));
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM infra.database_credential WHERE tenant_id = 0", Long.class))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT count(*) FROM infra.database_connection WHERE tenant_id = 0", Long.class))
+                .isZero();
+        performAs(platformToken, get(BASE + "/connections"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
     }
 
     @Nested

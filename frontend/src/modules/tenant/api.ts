@@ -96,9 +96,9 @@ export const tenantApi = {
   /** 查询当前会话绑定的租户。 */
   current: () => api.get<Tenant>(`${BASE}/current`),
 
-  /** 查询当前用户可访问的租户（租户切换器数据源）。 */
+  /** 查询当前账号拥有生效成员关系的业务租户。 */
   mine: () => api.get<Tenant[]>(`${BASE}/mine`),
 
-  /** 切换租户。 */
+  /** 兼容端点只确认同租户；跨租户返回 403，需重新登录。 */
   switchTo: (tenantId: number) => api.post<Tenant>(`${BASE}/switch`, { body: { tenantId } }),
 };

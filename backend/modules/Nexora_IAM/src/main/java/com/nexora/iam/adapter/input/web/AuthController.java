@@ -6,10 +6,7 @@ import com.nexora.iam.adapter.input.web.dto.ChangePasswordRequest;
 import com.nexora.iam.adapter.input.web.dto.CurrentUserResponse;
 import com.nexora.iam.adapter.input.web.dto.LoginRequest;
 import com.nexora.iam.adapter.input.web.dto.LoginResponse;
-import com.nexora.iam.adapter.input.web.dto.MenuNodeResponse;
-import com.nexora.iam.adapter.input.web.dto.RoleBriefResponse;
 import com.nexora.iam.adapter.input.web.dto.UserBriefResponse;
-import com.nexora.iam.adapter.input.web.dto.UserProfileResponse;
 import com.nexora.iam.application.AuthCommandService;
 import com.nexora.iam.application.AuthQueryService;
 import com.nexora.iam.application.command.ChangeOwnPasswordCommand;
@@ -101,15 +98,10 @@ public class AuthController {
     @Operation(summary = "当前用户")
     @GetMapping("/me")
     public Result<CurrentUserResponse> me() {
+        long tenantId = WebSupport.resolveTenantId();
         CurrentUserProfile profile =
-                authQueryService.currentProfile(
-                        WebSupport.resolveTenantId(), WebSupport.currentUserId());
-        return Result.success(
-                new CurrentUserResponse(
-                        UserProfileResponse.from(profile.user()),
-                        profile.roles().stream().map(RoleBriefResponse::from).toList(),
-                        List.copyOf(profile.permissions()),
-                        profile.menus().stream().map(MenuNodeResponse::from).toList()));
+                authQueryService.currentProfile(tenantId, WebSupport.currentUserId());
+        return Result.success(CurrentUserResponse.from(profile, tenantId));
     }
 
     /**

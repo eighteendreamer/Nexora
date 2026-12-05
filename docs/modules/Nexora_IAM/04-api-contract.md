@@ -112,6 +112,7 @@ GET /api/v1/iam/auth/me
 
 ```json
 {
+  "tenantId": 0,
   "user": { "id": 1, "username": "admin", "displayName": "平台管理员", "status": "ACTIVE" },
   "roles": [{ "code": "PLATFORM_ADMIN", "scope": "PLATFORM", "scopeId": 0 }],
   "permissions": ["organization:view", "……"],
@@ -125,6 +126,8 @@ GET /api/v1/iam/auth/me
 ```
 
 **这是前端启动时的唯一引导接口**：一次拿到身份、权限与可见菜单。
+
+`tenantId` 是服务端会话的当前租户；`0` 表示平台管理上下文，不是业务租户。前端不得用可访问租户列表首项或登录页回填值推断当前租户。登录和会话引导必须同步身份、租户、权限及菜单；引导失败时清理旧授权状态。跨租户需要重新登录目标租户账号，兼容切换端点拒绝改变账号所属租户。平台账号管理业务租户使用现有独立平台接口，不能仅通过成员关系改变账号归属或继承平台权限。
 
 ### 2.4 自助改密
 

@@ -41,6 +41,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import { useServers } from "@/modules/server/hooks/use-servers";
 
 import {
@@ -97,6 +98,8 @@ const EMPTY_FORM: ConnectionForm = {
 const READONLY_HINT = "建议为目标库准备只读账号：平台仍会强制会话只读，账号是最后一道防线。";
 
 export function ConnectionsPage() {
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const hasBusinessTenant = tenantId != null && tenantId > 0;
   const [page, setPage] = useState(1);
   const connections = useDatabaseConnections(page);
   const createConnection = useCreateConnection();
@@ -116,7 +119,7 @@ export function ConnectionsPage() {
 
   // ⚠️ 服务器下拉取「世界的事实」（M13 的「鸡生蛋」教训）：直接调 M10 的既有设施，
   //    不从本模块的连接列表派生（全新租户没有连接 → 派生会把第一个连接卡死）。
-  const serverList = useServers({ pageNumber: 1, pageSize: 100 });
+  const serverList = useServers({ pageNumber: 1, pageSize: 100 }, hasBusinessTenant);
   const servers = serverList.data?.records ?? [];
 
   const records = connections.data?.records ?? [];
@@ -133,6 +136,7 @@ export function ConnectionsPage() {
     (!editing && (form.username === "" || form.password === ""));
 
   function openCreate() {
+    if (!hasBusinessTenant) return;
     setEditing(null);
     setForm(EMPTY_FORM);
     setDialogOpen(true);
@@ -306,13 +310,22 @@ export function ConnectionsPage() {
           <h1 className="text-xl font-semibold tracking-tight">数据库连接</h1>
           <p className="text-muted-foreground text-sm">{READONLY_HINT}</p>
         </div>
-        <Can permission={DATABASE_PERMISSIONS.CONNECTION_MANAGE}>
-          <Button onClick={openCreate}>
-            <Plus className="mr-1 size-4" />
-            新建连接
-          </Button>
-        </Can>
+        {hasBusinessTenant ? (
+          <Can permission={DATABASE_PERMISSIONS.CONNECTION_MANAGE}>
+            <Button onClick={openCreate}>
+              <Plus className="mr-1 size-4" />
+              新建连接
+            </Button>
+          </Can>
+        ) : null}
       </div>
+
+      {tenantId === 0 ? (
+        <Alert>
+          <AlertTitle>数据库连接归属业务租户</AlertTitle>
+          <AlertDescription>请使用目标租户中有连接管理权限的账号登录后创建连接。</AlertDescription>
+        </Alert>
+      ) : null}
 
       {testResult ? <TestResultBanner entry={testResult} /> : null}
 
@@ -322,11 +335,13 @@ export function ConnectionsPage() {
         empty={records.length === 0}
         emptyText="还没有数据库连接（新建第一个）"
         emptyAction={
-          <Can permission={DATABASE_PERMISSIONS.CONNECTION_MANAGE}>
-            <Button size="sm" onClick={openCreate}>
-              新建连接
-            </Button>
-          </Can>
+          hasBusinessTenant ? (
+            <Can permission={DATABASE_PERMISSIONS.CONNECTION_MANAGE}>
+              <Button size="sm" onClick={openCreate}>
+                新建连接
+              </Button>
+            </Can>
+          ) : undefined
         }
         onRetry={() => void connections.refetch()}
       >

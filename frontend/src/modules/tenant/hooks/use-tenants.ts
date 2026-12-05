@@ -25,7 +25,7 @@ export const tenantKeys = {
   features: (id: number) => [...tenantKeys.all, "features", id] as const,
   members: (id: number) => [...tenantKeys.all, "members", id] as const,
   mine: () => [...tenantKeys.all, "mine"] as const,
-  current: () => [...tenantKeys.all, "current"] as const,
+  current: (tenantId: number | null) => [...tenantKeys.all, "current", tenantId] as const,
 };
 
 /** 租户列表。 */
@@ -72,12 +72,12 @@ export function useTenantMembers(id: number) {
   });
 }
 
-/** 我可访问的租户（切换器）。 */
-export function useMyTenants() {
+/** 当前业务租户；租户 ID 用来为登录后的名称查询隔离缓存。 */
+export function useCurrentTenant(tenantId: number | null) {
   return useQuery({
-    queryKey: tenantKeys.mine(),
-    queryFn: () => tenantApi.mine(),
-    staleTime: 5 * 60 * 1000,
+    queryKey: tenantKeys.current(tenantId),
+    queryFn: () => tenantApi.current(),
+    enabled: tenantId != null && tenantId > 0,
   });
 }
 
@@ -190,17 +190,6 @@ export function useRemoveMember(id: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: tenantKeys.members(id) });
       void queryClient.invalidateQueries({ queryKey: tenantKeys.detail(id) });
-    },
-  });
-}
-
-/** 切换租户。成功后全局失效——切换租户后所有数据都应重新拉取。 */
-export function useSwitchTenant() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (tenantId: number) => tenantApi.switchTo(tenantId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries();
     },
   });
 }

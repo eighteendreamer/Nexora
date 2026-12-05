@@ -112,6 +112,8 @@ export interface LoginResult {
 
 /** 当前用户（身份 + 权限 + 可见菜单）。 */
 export interface CurrentUser {
+  /** 服务端会话当前租户；0 表示平台管理上下文。 */
+  tenantId: number;
   user: UserProfile;
   roles: RoleBrief[];
   permissions: string[];

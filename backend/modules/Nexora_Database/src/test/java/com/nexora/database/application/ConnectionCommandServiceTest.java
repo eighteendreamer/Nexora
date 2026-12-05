@@ -13,6 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.security.secret.SecretCipher;
 import com.nexora.database.application.command.CreateConnectionCommand;
@@ -150,6 +151,21 @@ class ConnectionCommandServiceTest {
         assertThat(credentialCaptor.getValue().encryptedSecret()).startsWith("v1:");
         // ④ 审计（高危）
         verify(writeSupport).audit(eq(RESERVED_ID), eq("database.connection.create"), eq(true), anyString());
+    }
+
+    @Test
+    @DisplayName("平台及非法租户创建连接返回 TENANT_REQUIRED，不查询、不分配主键、不加密、不写入")
+    void createRejectsNonBusinessTenantBeforeSideEffects() {
+        for (long tenantId : new long[] {0L, -1L}) {
+            assertThatThrownBy(() -> service.create(tenantId, new CreateConnectionCommand(
+                    "主库", DatabaseKind.POSTGRESQL, "db.example.com", 5432, "shop",
+                    Map.of(), null, "nexora_ro", "plain-pw", true), "tester", NOW))
+                    .isInstanceOf(NexoraException.class)
+                    .extracting(ex -> ((NexoraException) ex).getErrorCode())
+                    .isEqualTo(ErrorCode.TENANT_REQUIRED);
+        }
+        org.mockito.Mockito.verifyNoInteractions(connectionRepository, credentialRepository,
+                secretCipher, writeSupport, serverQueryFacadeProvider);
     }
 
     @Test

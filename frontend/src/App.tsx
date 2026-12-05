@@ -65,7 +65,19 @@ function AuthenticatedApp() {
   const bootstrap = useAuthStore((state) => state.bootstrap);
 
   useEffect(() => {
+    // 业务查询键不含身份，退出原会话时必须丢弃它的查询与写操作缓存。
+    const unsubscribe = useAuthStore.subscribe((state, previous) => {
+      if (
+        previous.status === "authenticated" &&
+        (state.status !== "authenticated" ||
+          state.tenantId !== previous.tenantId ||
+          state.user?.id !== previous.user?.id)
+      ) {
+        queryClient.clear();
+      }
+    });
     void bootstrap();
+    return unsubscribe;
   }, [bootstrap]);
 
   return (

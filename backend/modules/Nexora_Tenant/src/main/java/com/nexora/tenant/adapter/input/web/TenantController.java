@@ -7,7 +7,6 @@ import com.nexora.core.common.response.Result;
 import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.security.RequiresPermission;
 import com.nexora.core.tenant.TenantContext;
-import com.nexora.core.tenant.TenantSession;
 import com.nexora.tenant.adapter.input.web.dto.ChangeTenantStatusRequest;
 import com.nexora.tenant.adapter.input.web.dto.CreateTenantRequest;
 import com.nexora.tenant.adapter.input.web.dto.SwitchTenantRequest;
@@ -250,19 +249,8 @@ public class TenantController {
     /**
      * 切换租户。
      *
-     * <p><strong>切换的是「会话中的当前租户」，不是「本请求的上下文」</strong>
-     * （{@code docs/OPEN-DECISIONS.md} O-1）。原实现写的是 {@code TenantContext}，
-     * 而那是<strong>按请求</strong>的：Web 层拦截器在请求结束时会把线程上下文恢复成
-     * 进入前的值，于是那次写入随响应一起消失——**切换看起来成功（返回 200），实际从未生效**。
-     * 它不报错，只是下一个请求又回到原租户，属于典型的静默故障。
-     *
-     * <p>改为写 {@link TenantSession} 后，切换落在跨请求存活的会话上，
-     * 后续请求由租户拦截器从会话还原，切换才真正生效。
-     *
-     * <p><strong>归属校验仍然保留在服务端</strong>：只允许切到「当前用户所属」的租户。
-     * 这是本接口在 O-1 之后<strong>更有价值</strong>的原因——此前租户由请求头自报，
-     * 客户端本就可以直接换一个头来「切换」，服务端无从校验；
-     * 现在租户以会话为准，本接口成了唯一的合法切换入口，越权判定才有意义。
+     * <p>当前 IAM 账号及角色归属单个租户，成员关系不代表目标租户身份。
+     * 兼容端点仅允许确认已绑定的当前租户，保留成员及状态校验，不变更会话。
      *
      * @param request 切换请求
      * @return 切换后的租户
@@ -272,6 +260,11 @@ public class TenantController {
     public Result<TenantResponse> switchTenant(@Valid @RequestBody SwitchTenantRequest request) {
         long target = request.tenantId();
         String userId = operatorResolver.resolve();
+        // IAM 账号和角色归属租户，成员关系不能将原账号转换成目标租户的账号。
+        if (target != TenantContext.requireId()) {
+            throw new NexoraException(TenantErrorCode.TENANT_NOT_ACCESSIBLE,
+                    "请使用目标租户账号登录；平台账号管理租户请使用平台专属入口");
+        }
 
         // 越权防护：只能切到自己所属的租户
         boolean allowed = queryService.myTenants(userId).stream()
@@ -281,7 +274,6 @@ public class TenantController {
                     TenantErrorCode.TENANT_NOT_ACCESSIBLE, "当前用户不属于租户 " + target);
         }
 
-        TenantSession.bind(userId, String.valueOf(target));
         return Result.success(TenantResponse.from(queryService.getTenant(target)));
     }
 

@@ -53,6 +53,7 @@ beforeEach(() => {
   useAuthStore.setState({
     status: "idle",
     user: null,
+    tenantId: null,
     roles: [],
     permissions: [],
     menus: [],
@@ -79,6 +80,7 @@ describe("会话层", () => {
         });
       }
       return jsonResponse({
+        tenantId: 0,
         user: { id: 1, username: "admin", displayName: "管理员", status: "ACTIVE" },
         roles: [{ code: "PLATFORM_ADMIN", scope: "PLATFORM", scopeId: 0 }],
         permissions: ["iam:user:view"],
@@ -99,6 +101,7 @@ describe("会话层", () => {
     const state = useAuthStore.getState();
     expect(state.status).toBe("authenticated");
     expect(state.permissions).toEqual(["iam:user:view"]);
+    expect(state.tenantId).toBe(0);
   });
 
   it("登录失败不留下令牌，并把错误码写进状态", async () => {
@@ -134,12 +137,56 @@ describe("会话层", () => {
     expect(state.permissions).toEqual([]);
   });
 
-  it("无本地令牌时引导直接进入未登录，不发请求", async () => {
+  it("刷新整份身份快照，替换当前租户、角色、权限及菜单", async () => {
+    setAuthToken("tok-abc");
+    useAuthStore.setState({
+      status: "authenticated",
+      tenantId: 0,
+      permissions: ["old:permission"],
+    });
+    stubFetch(() =>
+      jsonResponse({
+        tenantId: 7,
+        user: { id: 1, username: "owner", displayName: "所有者", status: "ACTIVE" },
+        roles: [{ code: "TENANT_OWNER", scope: "TENANT", scopeId: 7 }],
+        permissions: ["project:view"],
+        menus: [{ code: "project", name: "项目", path: "/projects", children: [] }],
+      }),
+    );
+    await useAuthStore.getState().refresh();
+    expect(useAuthStore.getState().tenantId).toBe(7);
+    expect(useAuthStore.getState().permissions).toEqual(["project:view"]);
+    expect(useAuthStore.getState().roles[0].code).toBe("TENANT_OWNER");
+    expect(useAuthStore.getState().menus[0].code).toBe("project");
+  });
+
+  it("刷新失败不沿用旧上下文权限，并将失败传给调用方", async () => {
+    setAuthToken("tok-abc");
+    useAuthStore.setState({
+      status: "authenticated",
+      tenantId: 0,
+      permissions: ["old:permission"],
+    });
+    stubFetch(() => errorResponse("UNAUTHORIZED", "目标租户账号不存在"));
+    await expect(useAuthStore.getState().refresh()).rejects.toThrow();
+    expect(useAuthStore.getState().status).toBe("anonymous");
+    expect(useAuthStore.getState().tenantId).toBeNull();
+    expect(useAuthStore.getState().permissions).toEqual([]);
+    expect(getAuthToken()).toBeNull();
+  });
+
+  it("无本地令牌时引导清除旧身份和权限，不发请求", async () => {
+    sessionStorage.removeItem("nexora.iam.token");
+    setAuthToken("old-token");
+    useAuthStore.setState({ tenantId: 7, permissions: ["old:permission"] });
     const calls = stubFetch(() => jsonResponse(null));
 
     await useAuthStore.getState().bootstrap();
 
     expect(calls).toHaveLength(0);
     expect(useAuthStore.getState().status).toBe("anonymous");
+    expect(useAuthStore.getState().tenantId).toBeNull();
+    expect(useAuthStore.getState().permissions).toEqual([]);
+    expect(getAuthToken()).toBeNull();
   });
 });

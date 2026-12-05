@@ -1,6 +1,7 @@
 package com.nexora.database.domain.model;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.database.domain.DatabaseErrorCode;
 import java.time.Instant;
 
@@ -70,7 +71,7 @@ public class QueryHistoryEntry {
             Long elapsedMillis,
             Instant createdAt) {
         this.id = null;
-        this.tenantId = tenantId;
+        this.tenantId = TenantContext.requireBusinessId(tenantId);
         this.connectionId = requirePositive(connectionId, "连接");
         this.connectionNameSnapshot = requireText(connectionNameSnapshot, "连接名快照");
         this.userId = requirePositive(userId, "用户");

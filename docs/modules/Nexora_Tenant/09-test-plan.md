@@ -204,7 +204,9 @@
 | `GET_tenants_无权限应返回FORBIDDEN` | 权限链路 |
 | `POST_disable_无confirmed应返回CONFIRMATION_REQUIRED` | 高危操作管控 |
 | `GET_tenants_id_不存在应返回TENANT_NOT_FOUND` | 错误码 |
-| `POST_switch_不属于该租户应返回TENANT_NOT_ACCESSIBLE` | 越权防护 |
+| `POST_switch_跨租户应返回TENANT_NOT_ACCESSIBLE` | 平台及业务账号跨租户均为 403，即使已是目标成员；原会话、`/auth/me`、原权限均保留 |
+| `POST_switch_同租户可确认` | 同租户有生效成员关系时保持 200，不变更会话 |
+| `GET_auth_me_返回真实租户` | 平台为 0、业务租户为正数，与请求头无关 |
 
 ### 3.5 事件测试
 
@@ -250,15 +252,15 @@
  → 修改配置 tenant.profile.timezone
  → 开启开关 server-terminal
  → 添加成员
- → 以该成员身份登录
- → 通过租户切换器切到 acme
+ → 为 acme 创建并授权业务租户账号
+ → 以 acme 账号登录，验证顶栏当前租户
  → 验证配置与开关生效
  → 平台管理员禁用租户
  → 验证该租户成员访问被拒绝
 ```
 
-**关键断言**：切换租户后，页面数据必须完全切换（不残留上一租户数据）。
-这是多租户前端最典型的 bug。
+**关键断言**：顶栏与 `/auth/me.tenantId` 一致；跨租户请求被拒后会话、身份和权限均不变。
+重新登录其他租户账号后不得展示前一身份的缓存数据。
 
 ---
 

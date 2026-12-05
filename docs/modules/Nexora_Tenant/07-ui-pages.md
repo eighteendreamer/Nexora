@@ -55,7 +55,7 @@ frontend/src/modules/tenant/
 |---|---|---|
 | `/system/tenants` | 租户列表 | `PLATFORM_ADMIN` |
 | `/system/tenants/:id` | 租户详情（4 个 Tab） | `PLATFORM_ADMIN` 或本租户成员 |
-| —（顶栏组件） | 租户切换器 | 所有已登录用户 |
+| —（顶栏组件） | 当前租户上下文 | 所有已登录用户 |
 
 > §34 未单列「租户管理」页面。本模块将其归入**系统**分区，
 > 因为它是平台级配置，与「Users / Roles / Modules / Settings」同级。
@@ -151,16 +151,13 @@ frontend/src/modules/tenant/
 - 若目标是最后一个 OWNER，后端返回 `TENANT_LAST_OWNER`，
   前端在移除按钮上直接禁用并提示，避免无谓请求
 
-### 4.4 租户切换器 `TenantSwitcher`
+### 4.4 顶栏租户上下文 `TenantSwitcher`
 
 位置：顶栏右侧（`Sidebar` 折叠态时仍可见）。
 
-- 当前租户以 `Button` + `ChevronDown` 展示
-- 点击展开 `Command` 组件（支持键盘搜索）
-- 列表来自 `GET /api/v1/tenants/mine`
-- 选中后调用 `POST /api/v1/tenants/switch`，成功后**整页数据失效**
-  （`queryClient.invalidateQueries()`），避免残留上一个租户的缓存数据
-- 仅有一个租户时不展示切换器，直接显示租户名
+- 以 `/iam/auth/me.tenantId` 识别当前上下文；`0` 显示「平台管理」。
+- 对业务租户，使用 `/tenants/current` 获取名称，响应 ID 匹配后才显示名称。
+- 不从成员列表推测当前租户，不提供跨租户下拉；访问其他租户需要用目标租户账号重新登录。
 
 ---
 
@@ -217,7 +214,7 @@ export const TENANT_PERMISSIONS = {
 | 配置项显示来源 | `GET /settings/{key}/resolved` 的 `source` |
 | 开关显示来源 | `GET /features/{featureKey}/resolved` 的 `source` |
 | 编码不可修改 | `PATCH /tenants/{id}` 不接受 `code` 字段 |
-| 切换租户后刷新数据 | `POST /tenants/switch` 后全局失效缓存 |
+| 当前上下文与账号归属一致 | `/iam/auth/me.tenantId` + `/tenants/current`；跨租户重新登录 |
 | 错误提示带 traceId | §45 响应体的 `traceId` |
 
 ---
@@ -229,5 +226,5 @@ export const TENANT_PERMISSIONS = {
 | D29 | 新建租户形态 | Dialog | 独立页面 |
 | D30 | 租户管理入口位置 | 系统分区 `/system/tenants` | 独立「平台管理」分区 |
 | D31 | 无权限时按钮处理 | 不渲染 | 渲染但禁用并提示 |
-| D32 | 切换租户后的数据刷新 | 全局失效 | 仅失效租户相关 query |
+| D32 | 退出或改变认证身份时的缓存 | 清空原会话的 QueryClient 缓存 | 不复用原缓存 |
 | D33 | 是否提供租户自助注册 | 不提供（平台创建） | 提供注册入口 |

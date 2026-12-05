@@ -71,6 +71,21 @@ public final class TenantContext {
         }
     }
 
+    /**
+     * 校验并返回业务租户标识，不改变当前线程上下文。
+     *
+     * <p>平台保留租户 0 仍可用于平台接口与空列表读取，不能作为租户专属资产的归属。
+     *
+     * @param tenantId 待校验的业务租户
+     * @return 正数业务租户标识
+     */
+    public static long requireBusinessId(long tenantId) {
+        if (tenantId <= 0) {
+            throw new NexoraException(ErrorCode.TENANT_REQUIRED, "请先使用业务租户账号操作租户专属数据");
+        }
+        return tenantId;
+    }
+
     /** 清理当前线程绑定，避免线程复用导致串租户。 */
     public static void clear() {
         HOLDER.remove();

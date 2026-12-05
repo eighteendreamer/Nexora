@@ -4,6 +4,7 @@ import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.security.secret.SecretCipher;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.database.application.command.CreateConnectionCommand;
 import com.nexora.database.application.command.UpdateConnectionCommand;
 import com.nexora.database.domain.DatabaseErrorCode;
@@ -99,6 +100,7 @@ public class ConnectionCommandService {
     @Transactional
     public DatabaseConnection create(
             long tenantId, CreateConnectionCommand command, String operator, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         // ⚠️ 高危动作：缺 confirmed → 平台码 428（不是 400）。
         CommandSupport.requireConfirmed(command.confirmed(), "新建数据库连接（平台将用它连接目标库）");
         if (command.kind() == null) {

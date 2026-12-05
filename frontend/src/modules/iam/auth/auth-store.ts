@@ -26,6 +26,8 @@ export type AuthStatus = "idle" | "loading" | "authenticated" | "anonymous";
 interface AuthState {
   status: AuthStatus;
   user: UserProfile | null;
+  /** 只从 /auth/me 获取，不从可访问租户列表推测。 */
+  tenantId: number | null;
   roles: RoleBrief[];
   permissions: string[];
   menus: MenuNode[];
@@ -34,6 +36,8 @@ interface AuthState {
   login: (payload: LoginPayload, tenantId: string) => Promise<void>;
   logout: () => Promise<void>;
   bootstrap: () => Promise<void>;
+  /** 切换上下文后刷新整份服务端授权快照，失败时清理旧会话。 */
+  refresh: () => Promise<void>;
 }
 
 function readStoredToken(): string | null {
@@ -57,9 +61,10 @@ function writeStoredToken(token: string | null): void {
   }
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   status: "idle",
   user: null,
+  tenantId: null,
   roles: [],
   permissions: [],
   menus: [],
@@ -83,6 +88,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({
         status: "authenticated",
         user: me.user,
+        tenantId: me.tenantId,
         roles: me.roles,
         permissions: me.permissions,
         menus: me.menus,
@@ -94,6 +100,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       set({
         status: "anonymous",
         user: null,
+        tenantId: null,
         roles: [],
         permissions: [],
         menus: [],
@@ -114,6 +121,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({
       status: "anonymous",
       user: null,
+      tenantId: null,
       roles: [],
       permissions: [],
       menus: [],
@@ -124,33 +132,54 @@ export const useAuthStore = create<AuthState>((set) => ({
   async bootstrap() {
     const token = readStoredToken();
     if (token === null) {
-      set({ status: "anonymous" });
-      return;
-    }
-    setAuthToken(token);
-    set({ status: "loading" });
-    try {
-      const me = await iamApi.me();
-      set({
-        status: "authenticated",
-        user: me.user,
-        roles: me.roles,
-        permissions: me.permissions,
-        menus: me.menus,
-        error: null,
-      });
-    } catch {
-      // 令牌过期或被踢：清掉，回到未登录
       setAuthToken(null);
-      writeStoredToken(null);
       set({
         status: "anonymous",
         user: null,
+        tenantId: null,
         roles: [],
         permissions: [],
         menus: [],
         error: null,
       });
+      return;
+    }
+    setAuthToken(token);
+    try {
+      await get().refresh();
+    } catch {
+      // refresh 已清理旧会话；引导时交由登录路由展示。
+    }
+  },
+
+  async refresh() {
+    // 先移除旧授权，避免切换期间仍按旧租户权限渲染。
+    set({ status: "loading", tenantId: null, user: null, roles: [], permissions: [], menus: [] });
+    try {
+      const me = await iamApi.me();
+      set({
+        status: "authenticated",
+        user: me.user,
+        tenantId: me.tenantId,
+        roles: me.roles,
+        permissions: me.permissions,
+        menus: me.menus,
+        error: null,
+      });
+    } catch (error) {
+      // 授权快照刷新失败：不继续沿用旧租户的身份和权限。
+      setAuthToken(null);
+      writeStoredToken(null);
+      set({
+        status: "anonymous",
+        user: null,
+        tenantId: null,
+        roles: [],
+        permissions: [],
+        menus: [],
+        error: error instanceof Error ? error.message : "刷新当前身份失败，请重新登录",
+      });
+      throw error;
     }
   },
 }));

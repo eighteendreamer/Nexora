@@ -1,6 +1,7 @@
 package com.nexora.database.domain.model;
 
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.database.domain.DatabaseErrorCode;
 import java.time.Instant;
 import java.util.regex.Pattern;
@@ -80,7 +81,7 @@ public class DatabaseCredential {
             String operator,
             Instant now) {
         this.id = null;
-        this.tenantId = tenantId;
+        this.tenantId = TenantContext.requireBusinessId(tenantId);
         this.connectionId = requireConnectionId(connectionId);
         this.username = requireUsername(username);
         this.encryptedSecret = requireSecret(encryptedSecret);
