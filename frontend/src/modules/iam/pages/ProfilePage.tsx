@@ -6,14 +6,16 @@
  * <p>改密成功后后端会**强制失效该用户其它会话**，因此这里提示用户需要重新登录——
  * 如果不说，用户会在下一个请求莫名其妙地 401。
  */
+import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
 import { useMutation } from "@tanstack/react-query";
 import { usePermission } from "@/app/permissions/permission-context";
 import { FormDialog } from "@/components/form/form-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -62,56 +64,98 @@ export function ProfilePage() {
         </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">身份</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          {user ? (
-            <div className="flex items-center gap-3">
-              <span className="font-medium">{user.displayName}</span>
-              <span className="font-mono text-xs text-muted-foreground">{user.username}</span>
-              <UserStatusBadge status={user.status} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">账号身份</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              {user ? (
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div
+                    aria-hidden="true"
+                    className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+                  >
+                    {user.displayName.slice(0, 1) || user.username.slice(0, 1).toUpperCase()}
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-base font-semibold text-foreground">
+                        {user.displayName}
+                      </span>
+                      <UserStatusBadge status={user.status} />
+                    </div>
+                    <p className="truncate font-mono text-xs text-muted-foreground">
+                      @{user.username}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">未登录。</p>
+              )}
+
+              <div className="space-y-1.5 sm:border-l sm:pl-6">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <ShieldCheck className="size-3.5" />
+                  生效角色（{roles.length}）
+                </p>
+                {roles.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">暂无角色</p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {roles.map((role) => (
+                      <div
+                        key={`${role.code}-${role.scopeId}`}
+                        className="inline-flex items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-1"
+                      >
+                        <span className="font-mono text-xs font-medium">{role.code}</span>
+                        <RoleScopeBadge scope={role.scope} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
-          ) : (
-            <p className="text-muted-foreground">未登录。</p>
-          )}
+          </CardContent>
+        </Card>
 
-          <div>
-            <p className="text-xs text-muted-foreground">生效角色</p>
-            {roles.length === 0 ? (
-              <p className="text-muted-foreground">暂无角色</p>
-            ) : (
-              <ul className="mt-1 space-y-1">
-                {roles.map((role) => (
-                  <li key={`${role.code}-${role.scopeId}`} className="flex items-center gap-2">
-                    <span className="font-mono text-xs">{role.code}</span>
-                    <RoleScopeBadge scope={role.scope} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div>
-            <p className="text-xs text-muted-foreground">生效权限点（{permissions.length} 项）</p>
-            <EffectivePermissionViewer permissions={permissions} catalog={permissionCatalog.data} />
-          </div>
-        </CardContent>
-      </Card>
+        <Card className="flex flex-col justify-between">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">账号安全</CardTitle>
+            <CardDescription className="text-xs">
+              修改密码后你在其它设备上的会话会立即失效
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+              <KeyRound className="size-3.5" />
+              修改密码
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void logout()}>
+              <LogOut className="size-3.5" />
+              退出登录
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">安全</CardTitle>
+        <CardHeader className="pb-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <CardTitle className="text-sm">生效权限点</CardTitle>
+              <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">
+                {permissions.length} 项
+              </Badge>
+            </div>
+            <CardDescription className="text-xs">
+              由生效角色聚合生成，按业务模块与子资源归类展示
+            </CardDescription>
+          </div>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" onClick={() => setOpen(true)}>
-            修改密码
-          </Button>
-          <Button variant="ghost" onClick={() => void logout()}>
-            退出登录
-          </Button>
-          <p className="text-xs text-muted-foreground">修改密码后你在其它设备上的会话会立即失效</p>
+        <CardContent>
+          <EffectivePermissionViewer permissions={permissions} catalog={permissionCatalog.data} />
         </CardContent>
       </Card>
 

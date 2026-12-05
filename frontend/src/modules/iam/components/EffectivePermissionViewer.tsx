@@ -24,11 +24,13 @@ export interface EffectivePermissionViewerProps {
   permissions: readonly string[];
   /** 可选后端权限点注册表，用于补充中文说明与高危标记。 */
   catalog?: readonly Permission[];
+  className?: string;
 }
 
 export function EffectivePermissionViewer({
   permissions,
   catalog,
+  className,
 }: EffectivePermissionViewerProps) {
   const [query, setQuery] = useState("");
   const [highRiskOnly, setHighRiskOnly] = useState(false);
@@ -111,11 +113,11 @@ export function EffectivePermissionViewer({
       : filteredGroups.filter((group) => group.moduleKey === effectiveSelectedModule);
 
   if (totalCount === 0) {
-    return <p className="mt-1 text-sm text-muted-foreground">暂无权限</p>;
+    return <p className="text-sm text-muted-foreground">暂无权限</p>;
   }
 
   return (
-    <div className="mt-2 overflow-hidden rounded-lg border bg-background">
+    <div className={cn("overflow-hidden rounded-lg border bg-background", className)}>
       {/* 顶栏：搜索 + 高危筛选 + 汇总 */}
       <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-2">
         <div className="relative min-w-48 flex-1">
@@ -176,7 +178,7 @@ export function EffectivePermissionViewer({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col sm:h-[420px] sm:flex-row">
+        <div className="flex flex-col sm:h-[480px] sm:flex-row">
           {/* 左侧模块索引 */}
           <div
             role="tablist"
