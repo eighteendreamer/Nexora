@@ -155,6 +155,10 @@ public class AuditArchiveService {
      */
     public AuditArchiveBatch verify(long batchId, String operator) {
         AuditArchiveBatch batch = requireBatch(batchId);
+        // 先过状态机再做文件 I/O（与 detach / purge 同序）：
+        // 若批次已处于 DETACHED / VERIFIED / PENDING / 终态，状态机拒绝不得改写批次为 FAILED，
+        // 否则会掩盖「分区已摘除（DETACHED）」这一不可逆事实（BUG-01）。
+        AuditArchiveBatch verifiedTarget = batch.verified(operator);
         AuditArchiveBatch verified;
         try {
             AuditArchiveStore.ArchiveFile file =
@@ -169,7 +173,7 @@ public class AuditArchiveService {
                                 + " 实际："
                                 + file.checksum());
             }
-            verified = batchRepository.save(batch.verified(operator));
+            verified = batchRepository.save(verifiedTarget);
         } catch (NexoraException | DataAccessException | UncheckedIOException ex) {
             batchRepository.save(batch.failed(ex.getMessage(), operator));
             throw ex;
