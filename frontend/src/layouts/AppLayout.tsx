@@ -241,8 +241,6 @@ export function AppLayout() {
 }
 
 function renderNavNodes(nodes: readonly NavTreeNode[], depth: number) {
-  const hasSiblingFolders = nodes.some((node) => node.type === "folder");
-
   return nodes.map((node) => {
     if (node.type === "folder") {
       return (
@@ -264,7 +262,6 @@ function renderNavNodes(nodes: readonly NavTreeNode[], depth: number) {
         path={node.item.to}
         name={node.label}
         icon={node.item.icon}
-        alignWithFolders={hasSiblingFolders}
         renderItem={({ className, children, isSelected }) => (
           <Link
             to={node.item.to}

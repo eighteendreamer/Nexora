@@ -234,13 +234,12 @@ function PermissionTreeFolder({
 }) {
   const isExpanded = expandedSet.has(node.id);
   const FolderGraphic = isExpanded ? FolderOpenIcon : FolderIcon;
-  const hasSiblingFolders = node.children.some((child) => child.type === "folder");
 
   return (
     <Collapsible
       open={isExpanded}
       onOpenChange={() => onToggle(node.id)}
-      className={cn("group/folder", depth === 0 && "mb-1")}
+      className={cn(depth === 0 && "mb-1")}
     >
       <CollapsibleTrigger asChild>
         <Button
@@ -258,7 +257,12 @@ function PermissionTreeFolder({
                 : "text-xs font-medium text-muted-foreground",
           )}
         >
-          <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-data-[state=open]/folder:rotate-90" />
+          <ChevronRightIcon
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150",
+              isExpanded && "rotate-90",
+            )}
+          />
           <FolderGraphic className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{node.label}</span>
           {node.code ? (
@@ -286,14 +290,13 @@ function PermissionTreeFolder({
       <CollapsibleContent>
         <div
           role="group"
-          className="ml-3.5 mt-0.5 flex flex-col gap-0.5 border-l border-border/75 pl-2.5"
+          className="ml-3.5 mt-0.5 flex flex-col gap-0.5 border-l border-border/75 pl-3"
         >
           {node.children.map((child) => (
             <PermissionTreeBranch
               key={child.id}
               node={child}
               depth={depth + 1}
-              alignWithFolders={hasSiblingFolders}
               expandedSet={expandedSet}
               onToggle={onToggle}
             />
@@ -307,13 +310,11 @@ function PermissionTreeFolder({
 function PermissionTreeBranch({
   node,
   depth,
-  alignWithFolders,
   expandedSet,
   onToggle,
 }: {
   node: PermissionTreeNode;
   depth: number;
-  alignWithFolders: boolean;
   expandedSet: ReadonlySet<string>;
   onToggle: (id: string) => void;
 }) {
@@ -327,16 +328,10 @@ function PermissionTreeBranch({
       />
     );
   }
-  return <PermissionTreeLeaf node={node} alignWithFolders={alignWithFolders} />;
+  return <PermissionTreeLeaf node={node} />;
 }
 
-function PermissionTreeLeaf({
-  node,
-  alignWithFolders,
-}: {
-  node: PermissionTreeLeafNode;
-  alignWithFolders: boolean;
-}) {
+function PermissionTreeLeaf({ node }: { node: PermissionTreeLeafNode }) {
   const { item } = node;
   const Icon = item.highRisk ? ShieldAlert : KeyRound;
 
@@ -346,7 +341,6 @@ function PermissionTreeLeaf({
       aria-selected={false}
       className="flex items-start gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-muted/50"
     >
-      {alignWithFolders ? <span className="size-3.5 shrink-0" aria-hidden="true" /> : null}
       <Icon
         className={cn(
           "mt-0.5 size-3.5 shrink-0",

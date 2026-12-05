@@ -147,7 +147,12 @@ function FileTreeFolder({
             triggerClassName,
           )}
         >
-          <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-data-[state=open]/folder:rotate-90" />
+          <ChevronRightIcon
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150",
+              isExpanded && "rotate-90",
+            )}
+          />
           <Icon className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{name}</span>
           {badge !== undefined ? (

@@ -217,11 +217,12 @@ export function buildPermissionTree(
       : groups;
 
     const moduleNodes: PermissionTreeFolderNode[] = sortedGroups.map((group) => {
-      const children: PermissionTreeNode[] = [];
+      const directLeaves: PermissionTreeLeafNode[] = [];
+      const subFolders: PermissionTreeFolderNode[] = [];
 
       for (const sub of group.subGroups) {
         if (sub.rawKey !== null && sub.items.length >= 2) {
-          children.push({
+          subFolders.push({
             type: "folder",
             id: `sub:${group.moduleKey}:${sub.rawKey}`,
             kind: "subResource",
@@ -237,7 +238,7 @@ export function buildPermissionTree(
           });
         } else {
           for (const item of sub.items) {
-            children.push({
+            directLeaves.push({
               type: "permission",
               id: `perm:${item.code}`,
               item,
@@ -245,6 +246,9 @@ export function buildPermissionTree(
           }
         }
       }
+
+      // 直属权限统一排在前面、二级子目录统一排在后面，避免收起子目录后其下方兄弟权限看起来像子项
+      const children: PermissionTreeNode[] = [...directLeaves, ...subFolders];
 
       return {
         type: "folder",

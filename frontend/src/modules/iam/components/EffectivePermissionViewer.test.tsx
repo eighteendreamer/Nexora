@@ -92,6 +92,35 @@ describe("EffectivePermissionViewer（权限树）", () => {
     }
   });
 
+  it("直属权限统一排在子目录之前，且折叠态子节点箭头不随父目录展开误旋转", () => {
+    const codes = [
+      "project:archive",
+      "project:member:view",
+      "project:member:manage",
+      "project:milestone:manage",
+      "project:view-config:manage",
+    ];
+    const tree = buildPermissionTree(codes);
+    const projectNode = tree[0].children[0];
+    expect(projectNode.type).toBe("folder");
+    if (projectNode.type === "folder") {
+      // 所有直属权限在最前，子目录「成员」在最后
+      expect(projectNode.children.map((c) => c.type)).toEqual([
+        "permission",
+        "permission",
+        "permission",
+        "folder",
+      ]);
+    }
+
+    render(<EffectivePermissionViewer permissions={codes} />);
+    // 顶层「我的工作」默认展开，其下「项目」默认收起：验证「项目」的箭头不含 rotate-90
+    const projectTrigger = screen.getByRole("treeitem", { name: /项目/ });
+    expect(projectTrigger.getAttribute("aria-expanded")).toBe("false");
+    const chevron = projectTrigger.querySelector("svg");
+    expect(chevron?.getAttribute("class") ?? "").not.toContain("rotate-90");
+  });
+
   it("支持折叠展开、全部展开/收起、关键词自动展开和高危筛选", () => {
     render(<EffectivePermissionViewer permissions={SAMPLE_CODES} catalog={SAMPLE_CATALOG} />);
 
