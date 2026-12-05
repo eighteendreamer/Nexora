@@ -99,6 +99,7 @@ public class SshTransport implements ServerTransport {
 
     private final ServerSecretPort secretPort;
     private final ServerCredentialRepository credentialRepository;
+    private final ServerOutboundPolicy outboundPolicy;
 
     private SshClient client;
 
@@ -107,11 +108,15 @@ public class SshTransport implements ServerTransport {
      *
      * @param secretPort           凭据加解密端口（**取明文的唯一入口**）
      * @param credentialRepository 凭据仓储（查类型）
+     * @param outboundPolicy       出站地址守卫（SEC-01：防受限 SSRF 与 DNS 重绑定）
      */
     public SshTransport(
-            ServerSecretPort secretPort, ServerCredentialRepository credentialRepository) {
+            ServerSecretPort secretPort,
+            ServerCredentialRepository credentialRepository,
+            ServerOutboundPolicy outboundPolicy) {
         this.secretPort = secretPort;
         this.credentialRepository = credentialRepository;
+        this.outboundPolicy = outboundPolicy;
     }
 
     /**
@@ -230,8 +235,10 @@ public class SshTransport implements ServerTransport {
         //    旧写法的问题：`client.connect(...).verify(...).getSession()` 是一个链式表达式，
         //    `verify` 抛异常时 `session` 变量**还没被赋值**，`try-with-resources`
         //    根本没进（调用方那层的 try 也没拿到 session）⇒ TCP 与 sshd 子进程都不关。
+        // SEC-01：先经出站策略一次性解析并校验全部 IP，再用已校验的 IP 直连（阻断私网/元数据 SSRF 与 DNS 重绑定）
+        String validatedHost = outboundPolicy.resolveAndValidate(spec.host());
         ConnectFuture future = client.connect(
-                spec.sshUser().value(), spec.host().value(), spec.port().value());
+                spec.sshUser().value(), validatedHost, spec.port().value());
         ClientSession session = null;
         boolean handedOver = false;
         try {

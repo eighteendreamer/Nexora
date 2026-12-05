@@ -5,6 +5,7 @@ import com.nexora.core.security.secret.SecretCipher;
 import com.nexora.core.security.secret.SecretCipherProperties;
 import com.nexora.server.domain.service.CommandPolicy;
 import com.nexora.server.infrastructure.ServerFileProperties;
+import com.nexora.server.infrastructure.ServerOutboundProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -53,7 +54,11 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 因此本类<strong>只声明已经存在的实现</strong>。
  */
 @Configuration(value = "serverModuleConfiguration", proxyBeanMethods = false)
-@EnableConfigurationProperties({SecretCipherProperties.class, ServerFileProperties.class})
+@EnableConfigurationProperties({
+    SecretCipherProperties.class,
+    ServerFileProperties.class,
+    ServerOutboundProperties.class
+})
 @EnableScheduling
 public class ModuleConfiguration {
 

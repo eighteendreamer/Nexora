@@ -85,7 +85,7 @@ class ServerConnectionTestReloadTest {
         when(serverRepository.updateWithVersion(any()))
                 .thenAnswer(invocation -> Optional.of(invocation.getArgument(0)));
 
-        service.testConnection(SERVER_ID);
+        ConnectionTestView view = service.testConnection(SERVER_ID);
 
         verify(guard, times(2)).requireServer(SERVER_ID);
         ArgumentCaptor<Server> captured = ArgumentCaptor.forClass(Server.class);
@@ -93,5 +93,8 @@ class ServerConnectionTestReloadTest {
         assertThat(captured.getValue().version())
                 .as("写回必须用**第二次加载**的版本；用第一次的（0）就是那个 409")
                 .isEqualTo(1L);
+        assertThat(view.elapsedMs())
+                .as("SEC-02：连接失败响应必须屏蔽精确 elapsedMs，防止时间侧信道")
+                .isZero();
     }
 }

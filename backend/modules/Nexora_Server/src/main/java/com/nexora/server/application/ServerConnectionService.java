@@ -170,7 +170,7 @@ public class ServerConnectionService {
                         + (hostKeyChanged ? "（主机密钥变更，已拒绝）" : ""));
         return new ConnectionTestView(
                 false, probe.reason() == null ? "OTHER" : probe.reason().name(),
-                null, null, elapsedMs, false, hostKeyChanged, saved.version());
+                null, null, 0L, false, hostKeyChanged, saved.version());
     }
 
     // ────────────────────────────────────────────────────────────

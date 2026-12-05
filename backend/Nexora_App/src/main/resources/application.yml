@@ -148,6 +148,13 @@ nexora:
       # 配置提供的密码不会被打印到日志（日志只说明来源），写进仓库才是真正的泄露。
       admin-password: ${NEXORA_IAM_BOOTSTRAP_ADMIN_PASSWORD:}
 
+  # 服务器 SSH 出站安全策略（SEC-01：默认拒绝私网 / 回环 / 云元数据段，防受限 SSRF）
+  # 如部署需管理内网或本机服务器，可通过 allowed-cidrs 显式放行指定网段（如 10.0.0.0/8,127.0.0.1/32）。
+  server:
+    outbound:
+      block-private-addresses: ${NEXORA_SERVER_OUTBOUND_BLOCK_PRIVATE:true}
+      allowed-cidrs: ${NEXORA_SERVER_OUTBOUND_ALLOWED_CIDRS:}
+
   modules:
     tenant:
       artifact: Nexora_Tenant

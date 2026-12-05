@@ -207,7 +207,7 @@ export function ServerDetailPage() {
                 }`
               : `连接失败：${
                   testResult.reason ? FAILURE_REASON_LABELS[testResult.reason] : "未知原因"
-                }（耗时 ${testResult.elapsedMs} ms）`}
+                }${testResult.elapsedMs > 0 ? `（耗时 ${testResult.elapsedMs} ms）` : ""}`}
           </AlertDescription>
         </Alert>
       ) : null}
