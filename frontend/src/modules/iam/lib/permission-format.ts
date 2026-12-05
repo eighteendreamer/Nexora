@@ -107,6 +107,261 @@ export interface PermissionModuleGroup {
   subGroups: PermissionSubGroup[];
 }
 
+export interface PermissionTreeLeafNode {
+  type: "permission";
+  id: string;
+  item: FormattedPermissionItem;
+}
+
+export interface PermissionTreeFolderNode {
+  type: "folder";
+  id: string;
+  kind: "domain" | "module" | "subResource";
+  label: string;
+  code?: string;
+  totalCount: number;
+  highRiskCount: number;
+  children: PermissionTreeNode[];
+}
+
+export type PermissionTreeNode = PermissionTreeFolderNode | PermissionTreeLeafNode;
+
+interface DomainRule {
+  key: string;
+  label: string;
+  modules: readonly string[];
+}
+
+/** 业务域归类（顺序与侧边栏导航树保持一致）。 */
+const DOMAIN_RULES: readonly DomainRule[] = [
+  {
+    key: "work",
+    label: "我的工作",
+    modules: ["project", "requirement", "task", "testcase"],
+  },
+  {
+    key: "delivery",
+    label: "研发交付",
+    modules: ["ci", "deployment", "artifact", "database", "report"],
+  },
+  {
+    key: "ops",
+    label: "运维观测",
+    modules: ["server", "resource", "monitor", "log"],
+  },
+  {
+    key: "platform",
+    label: "平台管理",
+    modules: [
+      "tenant",
+      "organization",
+      "iam",
+      "system",
+      "audit",
+      "notification",
+      "storage",
+      "billing",
+      "ai",
+      "plugin",
+    ],
+  },
+];
+
+function domainKeyOfModule(moduleKey: string): string {
+  const hit = DOMAIN_RULES.find((rule) => rule.modules.includes(moduleKey));
+  return hit ? hit.key : "other";
+}
+
+/**
+ * 将模块分组整理为「业务域 → 模块 → 子资源（≥2项）→ 权限点」权限树。
+ *
+ * 只有 1 条权限的子资源直接拍平到所属模块下，避免出现「点开目录里面只有一项」的冗余层级。
+ */
+export function buildPermissionTree(
+  codes: readonly string[],
+  catalog?: readonly Permission[],
+): PermissionTreeFolderNode[] {
+  const moduleGroups = groupEffectivePermissions(codes, catalog);
+  const byDomain = new Map<string, PermissionModuleGroup[]>();
+
+  for (const group of moduleGroups) {
+    const domainKey = domainKeyOfModule(group.moduleKey);
+    const list = byDomain.get(domainKey) ?? [];
+    list.push(group);
+    byDomain.set(domainKey, list);
+  }
+
+  const orderedDomains: Array<{ key: string; label: string; moduleOrder?: readonly string[] }> = [
+    ...DOMAIN_RULES.map((rule) => ({
+      key: rule.key,
+      label: rule.label,
+      moduleOrder: rule.modules,
+    })),
+    { key: "other", label: "其他" },
+  ];
+
+  const roots: PermissionTreeFolderNode[] = [];
+
+  for (const domain of orderedDomains) {
+    const groups = byDomain.get(domain.key);
+    if (!groups || groups.length === 0) {
+      continue;
+    }
+
+    const sortedGroups = domain.moduleOrder
+      ? [...groups].sort((a, b) => {
+          const ia = domain.moduleOrder!.indexOf(a.moduleKey);
+          const ib = domain.moduleOrder!.indexOf(b.moduleKey);
+          return ia - ib;
+        })
+      : groups;
+
+    const moduleNodes: PermissionTreeFolderNode[] = sortedGroups.map((group) => {
+      const children: PermissionTreeNode[] = [];
+
+      for (const sub of group.subGroups) {
+        if (sub.rawKey !== null && sub.items.length >= 2) {
+          children.push({
+            type: "folder",
+            id: `sub:${group.moduleKey}:${sub.rawKey}`,
+            kind: "subResource",
+            label: sub.label,
+            code: sub.rawKey,
+            totalCount: sub.items.length,
+            highRiskCount: sub.items.filter((item) => item.highRisk).length,
+            children: sub.items.map((item) => ({
+              type: "permission",
+              id: `perm:${item.code}`,
+              item,
+            })),
+          });
+        } else {
+          for (const item of sub.items) {
+            children.push({
+              type: "permission",
+              id: `perm:${item.code}`,
+              item,
+            });
+          }
+        }
+      }
+
+      return {
+        type: "folder",
+        id: `module:${group.moduleKey}`,
+        kind: "module",
+        label: group.moduleLabel,
+        code: group.moduleKey,
+        totalCount: group.totalCount,
+        highRiskCount: group.highRiskCount,
+        children,
+      };
+    });
+
+    roots.push({
+      type: "folder",
+      id: `domain:${domain.key}`,
+      kind: "domain",
+      label: domain.label,
+      totalCount: moduleNodes.reduce((sum, node) => sum + node.totalCount, 0),
+      highRiskCount: moduleNodes.reduce((sum, node) => sum + node.highRiskCount, 0),
+      children: moduleNodes,
+    });
+  }
+
+  return roots;
+}
+
+/** 收集树中所有文件夹节点 ID（用于全部展开与搜索命中自动展开）。 */
+export function collectPermissionFolderIds(nodes: readonly PermissionTreeNode[]): string[] {
+  const ids: string[] = [];
+  for (const node of nodes) {
+    if (node.type === "folder") {
+      ids.push(node.id);
+      ids.push(...collectPermissionFolderIds(node.children));
+    }
+  }
+  return ids;
+}
+
+/** 按关键词与高危条件过滤权限树，自动剪枝空目录并重算计数。 */
+export function filterPermissionTree(
+  roots: readonly PermissionTreeFolderNode[],
+  keyword: string,
+  highRiskOnly: boolean,
+): PermissionTreeFolderNode[] {
+  const normalized = keyword.trim().toLowerCase();
+
+  function filterFolder(
+    folder: PermissionTreeFolderNode,
+    ancestorMatched: boolean,
+  ): PermissionTreeFolderNode | null {
+    const selfMatched =
+      normalized.length > 0 &&
+      (folder.label.toLowerCase().includes(normalized) ||
+        (folder.code?.toLowerCase().includes(normalized) ?? false));
+    const branchMatched = ancestorMatched || selfMatched;
+
+    const nextChildren: PermissionTreeNode[] = [];
+    for (const child of folder.children) {
+      if (child.type === "folder") {
+        const filteredChild = filterFolder(child, branchMatched);
+        if (filteredChild) {
+          nextChildren.push(filteredChild);
+        }
+      } else {
+        const item = child.item;
+        if (highRiskOnly && !item.highRisk) {
+          continue;
+        }
+        if (
+          !normalized ||
+          branchMatched ||
+          item.code.toLowerCase().includes(normalized) ||
+          item.subResourceLabel.toLowerCase().includes(normalized) ||
+          (item.description?.toLowerCase().includes(normalized) ?? false)
+        ) {
+          nextChildren.push(child);
+        }
+      }
+    }
+
+    if (nextChildren.length === 0) {
+      return null;
+    }
+
+    let totalCount = 0;
+    let highRiskCount = 0;
+    for (const child of nextChildren) {
+      if (child.type === "folder") {
+        totalCount += child.totalCount;
+        highRiskCount += child.highRiskCount;
+      } else {
+        totalCount += 1;
+        if (child.item.highRisk) {
+          highRiskCount += 1;
+        }
+      }
+    }
+
+    return {
+      ...folder,
+      totalCount,
+      highRiskCount,
+      children: nextChildren,
+    };
+  }
+
+  const result: PermissionTreeFolderNode[] = [];
+  for (const root of roots) {
+    const filtered = filterFolder(root, false);
+    if (filtered) {
+      result.push(filtered);
+    }
+  }
+  return result;
+}
+
 /** 将扁平权限码列表整理为「模块 → 子资源 → 权限点」结构。 */
 export function groupEffectivePermissions(
   codes: readonly string[],

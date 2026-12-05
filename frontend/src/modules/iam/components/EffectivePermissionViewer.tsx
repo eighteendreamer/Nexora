@@ -1,23 +1,38 @@
 /**
- * 生效权限点结构化查看器（用于「我的资料」等只读权限展示场景）。
+ * 生效权限树查看器（用于「我的资料」等只读权限展示场景）。
  *
- * 将扁平的 `module[:subResource]:action` 权限码按模块与子资源分层归组，
- * 支持按权限码 / 模块名 / 中文说明实时检索，以及按高危权限筛选。
- * 当调用方具备 `iam:role:view` 时可传入后端权限注册表（`catalog`）补充中文说明与高危标记；
- * 无目录时退化为基于权限码本身的结构化展示，不触发额外接口请求。
+ * 复用 shadcn/ui Radix `Collapsible` 树形视觉语法，将扁平权限码组织为：
+ * 「业务域（我的工作 / 研发交付 / 运维观测 / 平台管理）→ 模块 → 子资源（≥2 项）→ 权限点」
+ * 四级可折叠权限树，支持关键词实时检索、高危过滤与一键展开/收起。
  */
-import { Search, ShieldAlert, X } from "lucide-react";
+import {
+  ChevronRightIcon,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FolderIcon,
+  FolderOpenIcon,
+  KeyRound,
+  Search,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-import { groupEffectivePermissions } from "../lib/permission-format";
+import {
+  buildPermissionTree,
+  collectPermissionFolderIds,
+  filterPermissionTree,
+  type PermissionTreeFolderNode,
+  type PermissionTreeLeafNode,
+  type PermissionTreeNode,
+} from "../lib/permission-format";
 import type { Permission } from "../types";
-
-const ALL_MODULES = "__ALL__";
 
 export interface EffectivePermissionViewerProps {
   /** 当前用户生效的权限点编码列表。 */
@@ -34,83 +49,73 @@ export function EffectivePermissionViewer({
 }: EffectivePermissionViewerProps) {
   const [query, setQuery] = useState("");
   const [highRiskOnly, setHighRiskOnly] = useState(false);
-  const [selectedModule, setSelectedModule] = useState<string>(ALL_MODULES);
 
-  const allGroups = useMemo(
-    () => groupEffectivePermissions(permissions, catalog),
-    [permissions, catalog],
+  const fullTree = useMemo(() => buildPermissionTree(permissions, catalog), [permissions, catalog]);
+
+  // 默认只展开第一个顶层业务域（与侧边栏保持一致），避免一屏堆满
+  const defaultExpandedIds = useMemo(
+    () => (fullTree.length > 0 ? [fullTree[0].id] : []),
+    [fullTree],
   );
+  const [manualExpanded, setManualExpanded] = useState<Set<string> | null>(null);
 
   const totalCount = useMemo(
-    () => allGroups.reduce((sum, group) => sum + group.totalCount, 0),
-    [allGroups],
+    () => fullTree.reduce((sum, domain) => sum + domain.totalCount, 0),
+    [fullTree],
+  );
+
+  const totalModuleCount = useMemo(
+    () => fullTree.reduce((sum, domain) => sum + domain.children.length, 0),
+    [fullTree],
   );
 
   const totalHighRiskCount = useMemo(
-    () => allGroups.reduce((sum, group) => sum + group.highRiskCount, 0),
-    [allGroups],
+    () => fullTree.reduce((sum, domain) => sum + domain.highRiskCount, 0),
+    [fullTree],
   );
 
-  const filteredGroups = useMemo(() => {
-    const keyword = query.trim().toLowerCase();
-    return allGroups
-      .map((group) => {
-        const moduleMatched =
-          keyword.length > 0 &&
-          (group.moduleKey.toLowerCase().includes(keyword) ||
-            group.moduleLabel.toLowerCase().includes(keyword));
+  const isFiltering = query.trim().length > 0 || highRiskOnly;
 
-        const nextSubGroups = group.subGroups
-          .map((sub) => {
-            const matchedItems = sub.items.filter((item) => {
-              if (highRiskOnly && !item.highRisk) {
-                return false;
-              }
-              if (!keyword || moduleMatched) {
-                return true;
-              }
-              return (
-                item.code.toLowerCase().includes(keyword) ||
-                item.subResourceLabel.toLowerCase().includes(keyword) ||
-                (item.description?.toLowerCase().includes(keyword) ?? false)
-              );
-            });
-            return { ...sub, items: matchedItems };
-          })
-          .filter((sub) => sub.items.length > 0);
-
-        const nextTotal = nextSubGroups.reduce((sum, sub) => sum + sub.items.length, 0);
-        const nextHighRisk = nextSubGroups.reduce(
-          (sum, sub) => sum + sub.items.filter((item) => item.highRisk).length,
-          0,
-        );
-
-        return {
-          ...group,
-          totalCount: nextTotal,
-          highRiskCount: nextHighRisk,
-          subGroups: nextSubGroups,
-        };
-      })
-      .filter((group) => group.totalCount > 0);
-  }, [allGroups, query, highRiskOnly]);
-
-  const filteredTotalCount = useMemo(
-    () => filteredGroups.reduce((sum, group) => sum + group.totalCount, 0),
-    [filteredGroups],
+  const visibleTree = useMemo(
+    () => (isFiltering ? filterPermissionTree(fullTree, query, highRiskOnly) : fullTree),
+    [fullTree, isFiltering, query, highRiskOnly],
   );
 
-  // 如果当前选中的模块在筛选结果里为空，自动回退到「全部模块」，避免误以为没有命中结果
-  const effectiveSelectedModule =
-    selectedModule !== ALL_MODULES &&
-    filteredGroups.some((group) => group.moduleKey === selectedModule)
-      ? selectedModule
-      : ALL_MODULES;
+  const visibleCount = useMemo(
+    () => visibleTree.reduce((sum, domain) => sum + domain.totalCount, 0),
+    [visibleTree],
+  );
 
-  const visibleGroups =
-    effectiveSelectedModule === ALL_MODULES
-      ? filteredGroups
-      : filteredGroups.filter((group) => group.moduleKey === effectiveSelectedModule);
+  const allVisibleFolderIds = useMemo(() => collectPermissionFolderIds(visibleTree), [visibleTree]);
+
+  // 检索或高危筛选生效时默认自动展开全部命中分支，清空筛选后恢复手动折叠态
+  const expandedSet = useMemo(() => {
+    if (isFiltering) {
+      return new Set(allVisibleFolderIds);
+    }
+    return manualExpanded ?? new Set(defaultExpandedIds);
+  }, [isFiltering, allVisibleFolderIds, manualExpanded, defaultExpandedIds]);
+
+  const toggleFolder = (id: string) => {
+    const base = new Set(expandedSet);
+    if (base.has(id)) {
+      base.delete(id);
+    } else {
+      base.add(id);
+    }
+    setManualExpanded(base);
+  };
+
+  const expandAll = () => {
+    setManualExpanded(new Set(allVisibleFolderIds));
+  };
+
+  const collapseAll = () => {
+    setManualExpanded(new Set());
+  };
+
+  const allExpanded =
+    allVisibleFolderIds.length > 0 && allVisibleFolderIds.every((id) => expandedSet.has(id));
 
   if (totalCount === 0) {
     return <p className="text-sm text-muted-foreground">暂无权限</p>;
@@ -118,7 +123,7 @@ export function EffectivePermissionViewer({
 
   return (
     <div className={cn("overflow-hidden rounded-lg border bg-background", className)}>
-      {/* 顶栏：搜索 + 高危筛选 + 汇总 */}
+      {/* 顶栏：搜索 + 高危筛选 + 全部展开/收起 + 汇总 */}
       <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-2">
         <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -154,15 +159,37 @@ export function EffectivePermissionViewer({
           </Button>
         ) : null}
 
+        {!isFiltering ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={allExpanded ? collapseAll : expandAll}
+            className="h-8 gap-1 text-xs"
+          >
+            {allExpanded ? (
+              <>
+                <ChevronsDownUp className="size-3.5" />
+                全部收起
+              </>
+            ) : (
+              <>
+                <ChevronsUpDown className="size-3.5" />
+                全部展开
+              </>
+            )}
+          </Button>
+        ) : null}
+
         <span className="ml-auto text-xs text-muted-foreground">
-          {filteredTotalCount === totalCount
-            ? `共 ${totalCount} 项 · ${allGroups.length} 个模块`
-            : `命中 ${filteredTotalCount} / ${totalCount} 项 · ${filteredGroups.length} 个模块`}
+          {visibleCount === totalCount
+            ? `共 ${totalCount} 项 · ${totalModuleCount} 个模块`
+            : `命中 ${visibleCount} / ${totalCount} 项`}
         </span>
       </div>
 
-      {/* 主体：左侧模块目录 + 右侧结构化权限明细 */}
-      {filteredGroups.length === 0 ? (
+      {/* 权限树主体 */}
+      {visibleTree.length === 0 ? (
         <div className="flex h-40 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
           <p>没有匹配的权限点</p>
           <Button
@@ -178,155 +205,171 @@ export function EffectivePermissionViewer({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col sm:h-[480px] sm:flex-row">
-          {/* 左侧模块索引 */}
-          <div
-            role="tablist"
-            aria-label="按模块筛选权限"
-            className="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/15 p-2 sm:w-52 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto sm:border-r sm:border-b-0"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveSelectedModule === ALL_MODULES}
-              onClick={() => setSelectedModule(ALL_MODULES)}
-              className={cn(
-                "flex shrink-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors sm:w-full",
-                effectiveSelectedModule === ALL_MODULES
-                  ? "bg-primary font-medium text-primary-foreground"
-                  : "text-foreground/80 hover:bg-accent hover:text-foreground",
-              )}
-            >
-              <span className="truncate">全部模块</span>
-              <span
-                className={cn(
-                  "shrink-0 rounded px-1.5 py-0.5 text-[11px] tabular-nums",
-                  effectiveSelectedModule === ALL_MODULES
-                    ? "bg-primary-foreground/15 text-primary-foreground"
-                    : "bg-muted text-muted-foreground",
-                )}
-              >
-                {filteredTotalCount}
-              </span>
-            </button>
-
-            <div className="my-1 hidden border-t sm:block" />
-
-            {filteredGroups.map((group) => {
-              const active = effectiveSelectedModule === group.moduleKey;
-              return (
-                <button
-                  key={group.moduleKey}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setSelectedModule(group.moduleKey)}
-                  className={cn(
-                    "flex shrink-0 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors sm:w-full",
-                    active
-                      ? "bg-primary font-medium text-primary-foreground"
-                      : "text-foreground/80 hover:bg-accent hover:text-foreground",
-                  )}
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate">{group.moduleLabel}</span>
-                    <span
-                      className={cn(
-                        "hidden truncate font-mono text-[10px] sm:inline",
-                        active ? "text-primary-foreground/75" : "text-muted-foreground/75",
-                      )}
-                    >
-                      {group.moduleKey}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1">
-                    {group.highRiskCount > 0 ? (
-                      <span
-                        title={`包含 ${group.highRiskCount} 项高危权限`}
-                        className={cn(
-                          "size-1.5 rounded-full",
-                          active ? "bg-primary-foreground" : "bg-destructive",
-                        )}
-                      />
-                    ) : null}
-                    <span
-                      className={cn(
-                        "rounded px-1.5 py-0.5 text-[11px] tabular-nums",
-                        active
-                          ? "bg-primary-foreground/15 text-primary-foreground"
-                          : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      {group.totalCount}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 右侧权限明细 */}
-          <div className="min-w-0 flex-1 space-y-5 overflow-y-auto p-3.5">
-            {visibleGroups.map((group) => (
-              <section key={group.moduleKey} className="space-y-2.5">
-                <div className="flex items-center gap-2 border-b pb-1.5">
-                  <h3 className="text-xs font-semibold text-foreground">{group.moduleLabel}</h3>
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {group.moduleKey}
-                  </span>
-                  <Badge variant="secondary" className="ml-auto h-5 px-1.5 text-[11px] font-normal">
-                    {group.totalCount} 项
-                  </Badge>
-                </div>
-
-                <div className="space-y-3">
-                  {group.subGroups.map((sub) => {
-                    // 当模块下只有一个「基础」分组时不重复展示二级小标题
-                    const showSubHeading = group.subGroups.length > 1 || sub.rawKey !== null;
-                    return (
-                      <div key={sub.key} className="space-y-1.5">
-                        {showSubHeading ? (
-                          <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-                            <span>{sub.label}</span>
-                            {sub.rawKey ? (
-                              <span className="font-mono text-[10px] opacity-75">{sub.rawKey}</span>
-                            ) : null}
-                          </div>
-                        ) : null}
-
-                        <div className="grid grid-cols-1 gap-1.5 lg:grid-cols-2">
-                          {sub.items.map((item) => (
-                            <div
-                              key={item.code}
-                              className="flex items-start justify-between gap-2 rounded-md border bg-card/60 px-2.5 py-1.5"
-                            >
-                              <div className="min-w-0">
-                                <p className="truncate font-mono text-xs font-medium text-foreground">
-                                  {item.code}
-                                </p>
-                                {item.description ? (
-                                  <p className="mt-0.5 text-xs text-muted-foreground">
-                                    {item.description}
-                                  </p>
-                                ) : null}
-                              </div>
-                              {item.highRisk ? (
-                                <Badge variant="destructive" className="shrink-0 text-[10px]">
-                                  高危
-                                </Badge>
-                              ) : null}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          </div>
+        <div
+          role="tree"
+          aria-label="生效权限树"
+          className="max-h-[520px] space-y-1 overflow-y-auto p-2.5"
+        >
+          {visibleTree.map((domainNode) => (
+            <PermissionTreeFolder
+              key={domainNode.id}
+              node={domainNode}
+              depth={0}
+              expandedSet={expandedSet}
+              onToggle={toggleFolder}
+            />
+          ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function PermissionTreeFolder({
+  node,
+  depth,
+  expandedSet,
+  onToggle,
+}: {
+  node: PermissionTreeFolderNode;
+  depth: number;
+  expandedSet: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+}) {
+  const isExpanded = expandedSet.has(node.id);
+  const FolderGraphic = isExpanded ? FolderOpenIcon : FolderIcon;
+  const hasSiblingFolders = node.children.some((child) => child.type === "folder");
+
+  return (
+    <Collapsible
+      open={isExpanded}
+      onOpenChange={() => onToggle(node.id)}
+      className={cn("group/folder", depth === 0 && "mb-1")}
+    >
+      <CollapsibleTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          role="treeitem"
+          aria-expanded={isExpanded}
+          className={cn(
+            "h-8 w-full justify-start gap-1.5 rounded-md px-2 transition-colors hover:bg-accent hover:text-foreground aria-expanded:bg-transparent aria-expanded:hover:bg-accent",
+            depth === 0
+              ? "text-xs font-semibold text-foreground"
+              : depth === 1
+                ? "text-[13px] font-medium text-foreground/90"
+                : "text-xs font-medium text-muted-foreground",
+          )}
+        >
+          <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 group-data-[state=open]/folder:rotate-90" />
+          <FolderGraphic className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{node.label}</span>
+          {node.code ? (
+            <span className="truncate font-mono text-[11px] font-normal text-muted-foreground/80">
+              {node.code}
+            </span>
+          ) : null}
+
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            {node.highRiskCount > 0 ? (
+              <span
+                title={`包含 ${node.highRiskCount} 项高危权限`}
+                className="inline-flex items-center gap-1 rounded bg-destructive/10 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
+              >
+                高危 {node.highRiskCount}
+              </span>
+            ) : null}
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-normal tabular-nums text-muted-foreground">
+              {node.totalCount} 项
+            </span>
+          </span>
+        </Button>
+      </CollapsibleTrigger>
+
+      <CollapsibleContent>
+        <div
+          role="group"
+          className="ml-3.5 mt-0.5 flex flex-col gap-0.5 border-l border-border/75 pl-2.5"
+        >
+          {node.children.map((child) => (
+            <PermissionTreeBranch
+              key={child.id}
+              node={child}
+              depth={depth + 1}
+              alignWithFolders={hasSiblingFolders}
+              expandedSet={expandedSet}
+              onToggle={onToggle}
+            />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function PermissionTreeBranch({
+  node,
+  depth,
+  alignWithFolders,
+  expandedSet,
+  onToggle,
+}: {
+  node: PermissionTreeNode;
+  depth: number;
+  alignWithFolders: boolean;
+  expandedSet: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+}) {
+  if (node.type === "folder") {
+    return (
+      <PermissionTreeFolder
+        node={node}
+        depth={depth}
+        expandedSet={expandedSet}
+        onToggle={onToggle}
+      />
+    );
+  }
+  return <PermissionTreeLeaf node={node} alignWithFolders={alignWithFolders} />;
+}
+
+function PermissionTreeLeaf({
+  node,
+  alignWithFolders,
+}: {
+  node: PermissionTreeLeafNode;
+  alignWithFolders: boolean;
+}) {
+  const { item } = node;
+  const Icon = item.highRisk ? ShieldAlert : KeyRound;
+
+  return (
+    <div
+      role="treeitem"
+      aria-selected={false}
+      className="flex items-start gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-muted/50"
+    >
+      {alignWithFolders ? <span className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+      <Icon
+        className={cn(
+          "mt-0.5 size-3.5 shrink-0",
+          item.highRisk ? "text-destructive" : "text-muted-foreground/80",
+        )}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2.5">
+        <span className="flex shrink-0 items-center gap-1.5">
+          <span className="font-mono font-medium text-foreground">{item.code}</span>
+          {item.highRisk ? (
+            <Badge variant="destructive" className="h-4 px-1 text-[10px]">
+              高危
+            </Badge>
+          ) : null}
+        </span>
+        {item.description ? (
+          <span className="text-muted-foreground">{item.description}</span>
+        ) : null}
+      </div>
     </div>
   );
 }

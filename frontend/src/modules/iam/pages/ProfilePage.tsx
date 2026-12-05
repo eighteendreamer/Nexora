@@ -150,7 +150,7 @@ export function ProfilePage() {
               </Badge>
             </div>
             <CardDescription className="text-xs">
-              由生效角色聚合生成，按业务模块与子资源归类展示
+              由生效角色聚合生成，按业务域 → 模块 → 子资源以权限树展示
             </CardDescription>
           </div>
         </CardHeader>

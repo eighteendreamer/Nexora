@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { groupEffectivePermissions } from "../lib/permission-format";
+import { buildPermissionTree, groupEffectivePermissions } from "../lib/permission-format";
 import type { Permission } from "../types";
 import { EffectivePermissionViewer } from "./EffectivePermissionViewer";
 
@@ -60,52 +60,78 @@ const SAMPLE_CATALOG: Permission[] = [
   },
 ];
 
-describe("EffectivePermissionViewer", () => {
-  it("groupEffectivePermissions 按模块与子资源正确分层，基础权限排在最前", () => {
+describe("EffectivePermissionViewer（权限树）", () => {
+  it("buildPermissionTree 按业务域 → 模块 → 子资源（≥2项）→ 权限点构建四级树", () => {
     const groups = groupEffectivePermissions(SAMPLE_CODES, SAMPLE_CATALOG);
     expect(groups.map((g) => g.moduleKey)).toEqual(["iam", "server", "testcase"]);
 
-    const server = groups.find((g) => g.moduleKey === "server")!;
-    expect(server.moduleLabel).toBe("服务器");
-    expect(server.totalCount).toBe(4);
-    expect(server.highRiskCount).toBe(2);
-    expect(server.subGroups.map((s) => s.rawKey)).toEqual([null, "credential"]);
-    expect(server.subGroups[0].items.map((i) => i.code)).toEqual([
-      "server:terminal",
-      "server:view",
-    ]);
-    expect(server.subGroups[1].label).toBe("凭据");
+    const tree = buildPermissionTree(SAMPLE_CODES, SAMPLE_CATALOG);
+    expect(tree.map((d) => d.id)).toEqual(["domain:work", "domain:ops", "domain:platform"]);
+
+    const opsDomain = tree.find((d) => d.id === "domain:ops")!;
+    const serverNode = opsDomain.children[0];
+    expect(serverNode.type).toBe("folder");
+    if (serverNode.type === "folder") {
+      expect(serverNode.label).toBe("服务器");
+      expect(serverNode.totalCount).toBe(4);
+      expect(serverNode.highRiskCount).toBe(2);
+      // 2 个基础权限直接为叶子，credential 有 2 项折叠为三级子目录
+      expect(serverNode.children.map((c) => c.type)).toEqual([
+        "permission",
+        "permission",
+        "folder",
+      ]);
+    }
+
+    // iam 下 user 与 role 各只有 1 项，不包单节点冗余目录，直接作为叶子
+    const platformDomain = tree.find((d) => d.id === "domain:platform")!;
+    const iamNode = platformDomain.children[0];
+    expect(iamNode.type).toBe("folder");
+    if (iamNode.type === "folder") {
+      expect(iamNode.children.every((c) => c.type === "permission")).toBe(true);
+    }
   });
 
-  it("支持按左侧模块切换、关键字检索和高危筛选", () => {
+  it("支持折叠展开、全部展开/收起、关键词自动展开和高危筛选", () => {
     render(<EffectivePermissionViewer permissions={SAMPLE_CODES} catalog={SAMPLE_CATALOG} />);
 
-    // 汇总信息与中文说明展示
+    // 汇总信息与顶层业务域展示（默认仅展开第一个业务域「我的工作」）
     expect(screen.getByText("共 7 项 · 3 个模块")).toBeTruthy();
-    expect(screen.getByText("打开交互式 SSH 终端")).toBeTruthy();
+    expect(screen.getByText("我的工作")).toBeTruthy();
+    expect(screen.getByText("运维观测")).toBeTruthy();
+    expect(screen.queryByText("server:terminal")).toBeNull();
 
-    // 切换到「服务器」模块后仅显示服务器权限
-    fireEvent.click(screen.getByRole("tab", { name: /服务器/ }));
+    // 点击「全部展开」后各级权限与说明全部可见
+    fireEvent.click(screen.getByRole("button", { name: /全部展开/ }));
     expect(screen.getByText("server:terminal")).toBeTruthy();
-    expect(screen.queryByText("iam:role:manage")).toBeNull();
+    expect(screen.getByText("打开交互式 SSH 终端")).toBeTruthy();
+    expect(screen.getByText("server:credential:rotate")).toBeTruthy();
 
-    // 开启「仅看高危」过滤
+    // 点击「全部收起」收起全部树节点
+    fireEvent.click(screen.getByRole("button", { name: /全部收起/ }));
+    expect(screen.queryByText("server:terminal")).toBeNull();
+
+    // 开启「仅看高危」自动展开命中分支且过滤掉非高危项
     fireEvent.click(screen.getByRole("button", { name: /仅看高危/ }));
     expect(screen.getByText("server:terminal")).toBeTruthy();
+    expect(screen.getByText("iam:role:manage")).toBeTruthy();
     expect(screen.queryByText("server:view")).toBeNull();
 
-    // 关闭高危筛选并用中文说明检索其他模块（自动回退展示命中结果）
+    // 关闭高危筛选并用中文说明搜索，自动展开对应分支
     fireEvent.click(screen.getByRole("button", { name: /仅看高危/ }));
     fireEvent.change(screen.getByLabelText("搜索生效权限点"), { target: { value: "管理角色" } });
     expect(screen.getByText("iam:role:manage")).toBeTruthy();
     expect(screen.queryByText("server:terminal")).toBeNull();
   });
 
-  it("无后端权限目录时仍能按模块结构化展示，不渲染高危筛选按钮", () => {
+  it("无后端权限目录时仍能展示权限树，不渲染高危筛选按钮", () => {
     render(<EffectivePermissionViewer permissions={["project:view", "project:create"]} />);
 
     expect(screen.getByText("共 2 项 · 1 个模块")).toBeTruthy();
-    expect(screen.getByText("project:view")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /仅看高危/ })).toBeNull();
+
+    // 默认展开「我的工作」，点开「项目」即可看到权限叶子
+    fireEvent.click(screen.getByRole("treeitem", { name: /项目/ }));
+    expect(screen.getByText("project:view")).toBeTruthy();
   });
 });
