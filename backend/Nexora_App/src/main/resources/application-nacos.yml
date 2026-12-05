@@ -1,5 +1,6 @@
 # Nacos 3 接入配置（实施文档 §39）
-# 启用方式：--spring.profiles.active=nacos（或 SPRING_PROFILES_ACTIVE=nacos）
+# 已通过 application.yml 的 spring.profiles.default=nacos 默认启用；
+# 若显式指定了其它 profile（如 prod），需一并包含 nacos（--spring.profiles.active=prod,nacos）。
 #
 # 边界说明（实施文档 §39）：Nacos 只负责 Service Discovery 与 Configuration。
 # 第一阶段是模块化单体，不要为了「看起来微服务化」而把内部模块大量注册上去。

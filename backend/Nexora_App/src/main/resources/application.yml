@@ -9,6 +9,11 @@ server:
 spring:
   application:
     name: nexora
+  profiles:
+    # 默认激活 nacos profile，启动时自动接入 Nacos 3 服务发现与配置中心（见 application-nacos.yml）。
+    # 集成测试通过 @ActiveProfiles("integration") 显式指定 profile，不触发默认项，免受外部 Nacos 影响；
+    # 本地无 Nacos 需临时跳过时，可传 --spring.profiles.active=local（或任意非 nacos profile）。
+    default: nacos
   datasource:
     # 直连本机已有环境（用户决策：不另起 docker-compose）
     url: jdbc:postgresql://${NEXORA_DB_HOST:127.0.0.1}:${NEXORA_DB_PORT:5432}/${NEXORA_DB_NAME:nexora}
@@ -40,7 +45,8 @@ spring:
     out-of-order: true
   cloud:
     nacos:
-      # Nacos 默认关闭，本地无 Nacos 时不影响启动；需要时用 nacos profile 打开
+      # 基础配置保留关闭态供非 nacos profile（如 integration 测试）兜底；
+      # 默认运行态由上方 spring.profiles.default=nacos 激活 application-nacos.yml 启用。
       discovery:
         enabled: false
         server-addr: ${NEXORA_NACOS_ADDR:127.0.0.1:8848}
