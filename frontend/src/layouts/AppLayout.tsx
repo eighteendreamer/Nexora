@@ -9,12 +9,19 @@
  *   <li>展开状态持久化到 `localStorage`，路由跳转时自动展开当前页面的祖先目录。</li>
  * </ul>
  */
-import { ChevronRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { buildNavTree, findNavTrail, type NavTreeNode } from "@/app/nav-groups";
 import { useModules } from "@/app/use-modules";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ui/file-tree";
 import { InboxBell } from "@/modules/notification";
 import { TenantSwitcher } from "@/modules/tenant/components/TenantSwitcher";
@@ -159,19 +166,22 @@ export function AppLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
-          <div className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-            {breadcrumbs.map((label, index) => {
-              const isLast = index === breadcrumbs.length - 1;
-              return (
+          <Breadcrumb aria-label="当前位置" className="min-w-0 overflow-hidden">
+            <BreadcrumbList className="flex-nowrap">
+              {breadcrumbs.map((label, index) => (
                 <Fragment key={`${label}-${index}`}>
-                  {index > 0 ? <ChevronRight className="size-3.5 shrink-0 opacity-50" /> : null}
-                  <span className={isLast ? "truncate font-medium text-foreground" : "truncate"}>
-                    {label}
-                  </span>
+                  {index > 0 ? <BreadcrumbSeparator className="shrink-0" /> : null}
+                  <BreadcrumbItem className="min-w-0">
+                    {index === breadcrumbs.length - 1 ? (
+                      <BreadcrumbPage className="truncate">{label}</BreadcrumbPage>
+                    ) : (
+                      <span className="truncate">{label}</span>
+                    )}
+                  </BreadcrumbItem>
                 </Fragment>
-              );
-            })}
-          </div>
+              ))}
+            </BreadcrumbList>
+          </Breadcrumb>
 
           <div className="relative ml-auto">
             <button
