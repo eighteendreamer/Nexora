@@ -12,8 +12,13 @@ import com.nexora.requirement.domain.model.CommentContent;
 import com.nexora.requirement.domain.model.RequirementComment;
 import com.nexora.requirement.domain.repository.RequirementCommentRepository;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -38,14 +43,18 @@ import org.springframework.stereotype.Repository;
 public class RequirementCommentRepositoryImpl implements RequirementCommentRepository {
 
     private final RequirementCommentMapper requirementCommentMapper;
+    private final JdbcTemplate jdbcTemplate;
 
     /**
      * 构造仓储实现。
      *
      * @param requirementCommentMapper 评论 Mapper
+     * @param jdbcTemplate             JDBC 模板（用于 GROUP BY 批量聚合计数）
      */
-    public RequirementCommentRepositoryImpl(RequirementCommentMapper requirementCommentMapper) {
+    public RequirementCommentRepositoryImpl(
+            RequirementCommentMapper requirementCommentMapper, JdbcTemplate jdbcTemplate) {
         this.requirementCommentMapper = requirementCommentMapper;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
@@ -101,6 +110,31 @@ public class RequirementCommentRepositoryImpl implements RequirementCommentRepos
                 .map(RequirementCommentRepositoryImpl::toDomain)
                 .toList();
         return new PageSlice<>(comments, page.getTotalRow(), pageNumber, pageSize);
+    }
+
+    @Override
+    public Map<Long, Long> countByRequirements(long tenantId, Collection<Long> requirementIds) {
+        if (requirementIds == null || requirementIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(requirementIds.size(), "?"));
+        Object[] args = new Object[requirementIds.size() + 1];
+        args[0] = tenantId;
+        int idx = 1;
+        for (Long id : requirementIds) {
+            args[idx++] = id;
+        }
+        Map<Long, Long> counts = new LinkedHashMap<>();
+        jdbcTemplate.query(
+                "SELECT requirement_id, COUNT(*) AS cnt FROM project.requirement_comment"
+                        + " WHERE tenant_id = ? AND deleted_at IS NULL"
+                        + " AND requirement_id IN (" + placeholders + ")"
+                        + " GROUP BY requirement_id",
+                rs -> {
+                    counts.put(rs.getLong("requirement_id"), rs.getLong("cnt"));
+                },
+                args);
+        return counts;
     }
 
     private static RequirementCommentEntity toEntity(RequirementComment comment) {

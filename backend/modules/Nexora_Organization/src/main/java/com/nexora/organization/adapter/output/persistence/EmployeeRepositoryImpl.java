@@ -22,6 +22,7 @@ import com.nexora.organization.domain.model.Phone;
 import com.nexora.organization.domain.repository.EmployeeQuery;
 import com.nexora.organization.domain.repository.EmployeeRepository;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
@@ -81,6 +82,19 @@ public class EmployeeRepositoryImpl implements EmployeeRepository {
                 .and(EMPLOYEE_ENTITY.TENANT_ID.eq(tenantId));
         return Optional.ofNullable(employeeMapper.selectOneByQuery(wrapper))
                 .map(EmployeeRepositoryImpl::toDomain);
+    }
+
+    @Override
+    public List<Employee> findByTenantAndIds(long tenantId, Collection<Long> employeeIds) {
+        if (employeeIds == null || employeeIds.isEmpty()) {
+            return List.of();
+        }
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(EMPLOYEE_ENTITY.TENANT_ID.eq(tenantId))
+                .and(EMPLOYEE_ENTITY.ID.in(employeeIds));
+        return employeeMapper.selectListByQuery(wrapper).stream()
+                .map(EmployeeRepositoryImpl::toDomain)
+                .toList();
     }
 
     @Override

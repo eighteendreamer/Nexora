@@ -4,6 +4,8 @@ import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.organization.domain.model.Organization;
 import com.nexora.organization.domain.model.OrganizationCode;
 import com.nexora.organization.domain.model.OrganizationStatus;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -39,6 +41,15 @@ public interface OrganizationRepository {
      * @return 企业，不存在或不属于该租户时为空
      */
     Optional<Organization> findById(long tenantId, long organizationId);
+
+    /**
+     * 按租户与主键集合批量查询企业（消除跨模块列表页 N+1）。
+     *
+     * @param tenantId        租户标识
+     * @param organizationIds 企业标识集合，为空时返回空列表
+     * @return 企业列表（仅含属于该租户的记录）
+     */
+    List<Organization> findByIds(long tenantId, Collection<Long> organizationIds);
 
     /**
      * 按租户与编码查询。

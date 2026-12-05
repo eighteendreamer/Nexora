@@ -4,7 +4,9 @@ import com.nexora.project.domain.model.MemberLeftReason;
 import com.nexora.project.domain.model.MemberStatus;
 import com.nexora.project.domain.model.ProjectMember;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -98,6 +100,17 @@ public interface ProjectMemberRepository {
      * @return 成员数
      */
     long countByProject(long tenantId, long projectId, MemberStatus status);
+
+    /**
+     * 按项目批量统计成员数（单次 {@code GROUP BY project_id}，消除项目列表 N+1）。
+     *
+     * @param tenantId   租户标识
+     * @param projectIds 项目标识集合，为空时返回空映射
+     * @param status     成员状态筛选，可为 {@code null}
+     * @return 项目标识 → 成员数（无成员的项目不出现在映射中）
+     */
+    Map<Long, Long> countByProjects(
+            long tenantId, Collection<Long> projectIds, MemberStatus status);
 
     /**
      * 保存成员（不存在则插入，存在则更新）。

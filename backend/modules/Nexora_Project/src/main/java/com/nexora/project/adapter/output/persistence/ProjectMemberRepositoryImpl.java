@@ -12,9 +12,14 @@ import com.nexora.project.domain.model.ProjectMember;
 import com.nexora.project.domain.model.ProjectRole;
 import com.nexora.project.domain.repository.ProjectMemberRepository;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -63,14 +68,18 @@ public class ProjectMemberRepositoryImpl implements ProjectMemberRepository {
                     .thenComparing(ProjectMember::id);
 
     private final ProjectMemberMapper projectMemberMapper;
+    private final JdbcTemplate jdbcTemplate;
 
     /**
      * 构造仓储实现。
      *
      * @param projectMemberMapper 成员 Mapper
+     * @param jdbcTemplate        JDBC 模板（用于 GROUP BY 批量聚合计数）
      */
-    public ProjectMemberRepositoryImpl(ProjectMemberMapper projectMemberMapper) {
+    public ProjectMemberRepositoryImpl(
+            ProjectMemberMapper projectMemberMapper, JdbcTemplate jdbcTemplate) {
         this.projectMemberMapper = projectMemberMapper;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
@@ -141,6 +150,37 @@ public class ProjectMemberRepositoryImpl implements ProjectMemberRepository {
             wrapper.and(PROJECT_MEMBER_ENTITY.MEMBER_STATUS.eq(status.name()));
         }
         return projectMemberMapper.selectCountByQuery(wrapper);
+    }
+
+    @Override
+    public Map<Long, Long> countByProjects(
+            long tenantId, Collection<Long> projectIds, MemberStatus status) {
+        if (projectIds == null || projectIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(projectIds.size(), "?"));
+        StringBuilder sql = new StringBuilder(
+                "SELECT project_id, COUNT(*) AS cnt FROM project.project_member"
+                        + " WHERE tenant_id = ? AND project_id IN (" + placeholders + ")");
+        Object[] args = new Object[projectIds.size() + (status == null ? 1 : 2)];
+        args[0] = tenantId;
+        int idx = 1;
+        for (Long id : projectIds) {
+            args[idx++] = id;
+        }
+        if (status != null) {
+            sql.append(" AND member_status = ?");
+            args[idx] = status.name();
+        }
+        sql.append(" GROUP BY project_id");
+        Map<Long, Long> counts = new LinkedHashMap<>();
+        jdbcTemplate.query(
+                sql.toString(),
+                rs -> {
+                    counts.put(rs.getLong("project_id"), rs.getLong("cnt"));
+                },
+                args);
+        return counts;
     }
 
     @Override

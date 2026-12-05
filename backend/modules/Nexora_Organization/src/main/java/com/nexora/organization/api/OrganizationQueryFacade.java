@@ -1,6 +1,9 @@
 package com.nexora.organization.api;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -111,4 +114,46 @@ public interface OrganizationQueryFacade {
      * @return 在职返回 {@code true}；不存在时返回 {@code false}
      */
     boolean isActiveEmployee(long tenantId, long employeeId);
+
+    /**
+     * 按标识集合批量解析企业名称（消除跨模块列表页 N+1，不含跨租户记录）。
+     *
+     * @param tenantId        租户标识
+     * @param organizationIds 企业标识集合，为空时返回空映射
+     * @return 企业标识 → 企业名称
+     */
+    default Map<Long, String> findOrganizationNamesByIds(
+            long tenantId, Collection<Long> organizationIds) {
+        if (organizationIds == null || organizationIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> result = new LinkedHashMap<>();
+        for (Long id : organizationIds) {
+            if (id != null && !result.containsKey(id)) {
+                findOrganization(tenantId, id).ifPresent(org -> result.put(id, org.name()));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 按标识集合批量解析员工姓名（消除跨模块列表页 N+1，不附带部门路径查询）。
+     *
+     * @param tenantId    租户标识
+     * @param employeeIds 员工标识集合，为空时返回空映射
+     * @return 员工标识 → 员工姓名
+     */
+    default Map<Long, String> findEmployeeNamesByIds(
+            long tenantId, Collection<Long> employeeIds) {
+        if (employeeIds == null || employeeIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> result = new LinkedHashMap<>();
+        for (Long id : employeeIds) {
+            if (id != null && !result.containsKey(id)) {
+                findEmployee(tenantId, id).ifPresent(emp -> result.put(id, emp.name()));
+            }
+        }
+        return result;
+    }
 }

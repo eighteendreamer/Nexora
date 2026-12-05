@@ -55,11 +55,8 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link #degradations()} 给出，由控制器放进 {@code Result}（响应级，见
  * {@code com.nexora.core.common.response.Result} 的类注释）。
  *
- * <p><strong>派生计数的代价</strong>：{@code memberCount} / {@code cycleCount} /
- * {@code milestoneCount} 是子查询聚合（契约 §2.2）。仓储接口只提供
- * {@code countByProject}（成员）与 {@code findByProject}（迭代 / 里程碑），
- * 因此后两者按列表加载后取 {@code size()}——列表页 20 行会产生约 40 次额外查询。
- * 这是「不改动持久化层」约束下的已知代价，待仓储补聚合查询后应收敛为子查询。
+ * <p><strong>派生计数与名称批量解析</strong>：{@code memberCount} / {@code cycleCount} /
+ * {@code milestoneCount} 与企业/负责人名称统一按页内 ID 集合批量聚合查询，避免 N+1。
  */
 @Service
 public class ProjectQueryService {
@@ -288,26 +285,38 @@ public class ProjectQueryService {
      */
     private List<ProjectListView> toViews(
             long tenantId, List<Project> projects, Map<Long, ProjectRole> knownRoles) {
-        Map<Long, ProjectRole> roles = knownRoles;
-        if (roles == null) {
-            roles = new HashMap<>();
-            for (Project project : projects) {
-                roles.put(project.id(), guard.actualRoleOf(project.id()));
+        if (projects.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ProjectRole> roles = knownRoles != null ? knownRoles : guard.actualRoles();
+        Set<Long> projectIds = new LinkedHashSet<>(projects.size());
+        Set<Long> orgIds = new LinkedHashSet<>();
+        Set<Long> leadIds = new LinkedHashSet<>();
+        for (Project project : projects) {
+            projectIds.add(project.id());
+            orgIds.add(project.organizationId());
+            if (project.leadEmployeeId() != null) {
+                leadIds.add(project.leadEmployeeId());
             }
         }
-        List<ProjectListView> views = new ArrayList<>(projects.size());
-        // 治理者是**用户级事实**（只看数据范围，与具体项目无关），因此循环外取一次即可。
-        // 放在循环里逐项调用虽然结果相同，但会让读者以为它「可能因项目而异」。
+        Map<Long, String> orgNames = organizationAdapter.findOrganizationNamesQuietly(tenantId, orgIds);
+        Map<Long, String> leadNames = organizationAdapter.findEmployeeNamesQuietly(tenantId, leadIds);
+        Map<Long, Long> memberCounts =
+                memberRepository.countByProjects(tenantId, projectIds, MemberStatus.ACTIVE);
+        Map<Long, Long> cycleCounts = cycleRepository.countByProjects(tenantId, projectIds);
+        Map<Long, Long> milestoneCounts = milestoneRepository.countByProjects(tenantId, projectIds);
         boolean governor = guard.governor();
+        List<ProjectListView> views = new ArrayList<>(projects.size());
         for (Project project : projects) {
+            long pid = project.id();
             views.add(ProjectListView.of(
                     project,
-                    resolveOrganizationName(tenantId, project.organizationId()),
-                    resolveEmployeeName(tenantId, project.leadEmployeeId()),
-                    memberRepository.countByProject(tenantId, project.id(), MemberStatus.ACTIVE),
-                    cycleRepository.findByProject(tenantId, project.id()).size(),
-                    milestoneRepository.findByProject(tenantId, project.id()).size(),
-                    roles.get(project.id()),
+                    orgNames.get(project.organizationId()),
+                    project.leadEmployeeId() == null ? null : leadNames.get(project.leadEmployeeId()),
+                    memberCounts.getOrDefault(pid, 0L),
+                    cycleCounts.getOrDefault(pid, 0L),
+                    milestoneCounts.getOrDefault(pid, 0L),
+                    roles.get(pid),
                     governor));
         }
         return views;
@@ -339,19 +348,6 @@ public class ProjectQueryService {
                 member.joinedAt(),
                 member.leftAt(),
                 member.leftReason() == null ? null : member.leftReason().name());
-    }
-
-    /**
-     * 解析企业名（组织模块不可用时为 {@code null} 并记 WARN）。
-     *
-     * @param tenantId       租户标识
-     * @param organizationId 企业标识
-     * @return 企业名，解析不到时为 {@code null}
-     */
-    private String resolveOrganizationName(long tenantId, long organizationId) {
-        return organizationAdapter.findOrganizationQuietly(tenantId, organizationId)
-                .map(organization -> organization.name())
-                .orElse(null);
     }
 
     /**

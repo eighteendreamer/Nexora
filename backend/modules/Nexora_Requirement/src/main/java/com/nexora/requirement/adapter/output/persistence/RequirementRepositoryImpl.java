@@ -22,7 +22,10 @@ import com.nexora.requirement.domain.model.RequirementVisibility;
 import com.nexora.requirement.domain.repository.RequirementRepository;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -257,6 +260,30 @@ public class RequirementRepositoryImpl implements RequirementRepository {
                 .where(REQUIREMENT_ENTITY.TENANT_ID.eq(tenantId))
                 .and(REQUIREMENT_ENTITY.PARENT_ID.eq(parentId));
         return (int) requirementMapper.selectCountByQuery(wrapper);
+    }
+
+    @Override
+    public Map<Long, Integer> countChildrenByParents(long tenantId, Collection<Long> parentIds) {
+        if (parentIds == null || parentIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(parentIds.size(), "?"));
+        Object[] args = new Object[parentIds.size() + 1];
+        args[0] = tenantId;
+        int idx = 1;
+        for (Long id : parentIds) {
+            args[idx++] = id;
+        }
+        Map<Long, Integer> counts = new LinkedHashMap<>();
+        jdbcTemplate.query(
+                "SELECT parent_id, COUNT(*) AS cnt FROM project.requirement"
+                        + " WHERE tenant_id = ? AND parent_id IN (" + placeholders + ")"
+                        + " GROUP BY parent_id",
+                rs -> {
+                    counts.put(rs.getLong("parent_id"), rs.getInt("cnt"));
+                },
+                args);
+        return counts;
     }
 
     @Override

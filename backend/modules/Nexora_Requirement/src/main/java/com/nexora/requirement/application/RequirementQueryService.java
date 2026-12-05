@@ -65,14 +65,9 @@ import org.springframework.transaction.annotation.Transactional;
  *           「这个项目不归你」读成「这个项目还没有需求」</td></tr>
  * </table>
  *
- * <p><strong>已知代价：列表页的派生计数与姓名是 N+1</strong>。
- * 契约 §3.2 要求 {@code childCount} / {@code commentCount} / {@code projectName} /
- * {@code ownerName}。项目名走 M06 的 {@code findAllByIds} <strong>一次</strong>补齐；
- * 但子需求数（{@code countChildren}）、评论数（仓储只有分页接口，取 {@code total}）、
- * 负责人姓名（M02 未提供批量接口）都只能逐行查——一页 20 行会产生约 60 次额外查询。
- * 这是「不改动持久化层、不改动 M02 契约」约束下的已知代价，
- * 待仓储补聚合查询、M02 补批量接口后应收敛（与 M06 的 {@code ProjectQueryService}
- * 记录迭代 / 里程碑计数的代价同一性质）。
+ * <p><strong>列表页批量聚合</strong>：{@code projectName} / {@code ownerName} /
+ * {@code childCount} / {@code commentCount} 统一按页内 ID 集合一次批量解析或
+ * {@code GROUP BY} 聚合，避免 N+1 查询。
  */
 @Service
 public class RequirementQueryService {
@@ -336,19 +331,30 @@ public class RequirementQueryService {
         if (items.isEmpty()) {
             return new PageSlice<>(List.of(), slice.total(), slice.pageNumber(), slice.pageSize());
         }
+        Set<Long> requirementIds = new LinkedHashSet<>(items.size());
         Set<Long> projectIds = new LinkedHashSet<>();
+        Set<Long> ownerIds = new LinkedHashSet<>();
         for (Requirement requirement : items) {
+            requirementIds.add(requirement.id());
             if (requirement.projectId() != null) {
                 projectIds.add(requirement.projectId());
             }
+            if (requirement.ownerEmployeeId() != null) {
+                ownerIds.add(requirement.ownerEmployeeId());
+            }
         }
-        // 项目名一次批量解析（不是 N+1）；M06 不可用时为空映射，
-        // 于是 projectName 为 null 且响应里带 degradations
+        // 项目名、负责人姓名、子需求数、评论数均一次批量查询（消除 N+1）
         Map<Long, String> projectNames = projectAdapter.projectNames(tenantId, projectIds);
+        Map<Long, String> ownerNames = organizationAdapter.findEmployeeNamesQuietly(tenantId, ownerIds);
+        Map<Long, Integer> childCounts =
+                requirementRepository.countChildrenByParents(tenantId, requirementIds);
+        Map<Long, Long> commentCounts =
+                commentRepository.countByRequirements(tenantId, requirementIds);
         List<RequirementSummaryView> views = new ArrayList<>(items.size());
         for (Requirement requirement : items) {
+            long reqId = requirement.id();
             views.add(new RequirementSummaryView(
-                    requirement.id(),
+                    reqId,
                     requirement.code().value(),
                     requirement.title().value(),
                     requirement.status().name(),
@@ -358,12 +364,11 @@ public class RequirementQueryService {
                     requirement.projectId() == null
                             ? null : projectNames.get(requirement.projectId()),
                     requirement.ownerEmployeeId(),
-                    nameOfEmployee(tenantId, requirement.ownerEmployeeId()),
+                    requirement.ownerEmployeeId() == null
+                            ? null : ownerNames.get(requirement.ownerEmployeeId()),
                     requirement.dueDate(),
-                    requirementRepository.countChildren(tenantId, requirement.id()),
-                    commentRepository
-                            .listByRequirement(tenantId, requirement.id(), 1, 1)
-                            .total(),
+                    childCounts.getOrDefault(reqId, 0),
+                    commentCounts.getOrDefault(reqId, 0L),
                     requirement.updatedAt()));
         }
         return new PageSlice<>(views, slice.total(), slice.pageNumber(), slice.pageSize());

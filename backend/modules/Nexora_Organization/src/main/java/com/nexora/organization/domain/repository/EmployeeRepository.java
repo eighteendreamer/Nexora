@@ -3,6 +3,7 @@ package com.nexora.organization.domain.repository;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.organization.domain.model.Employee;
 import com.nexora.organization.domain.model.EmployeeNo;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,6 +48,17 @@ public interface EmployeeRepository {
      * @return 员工，不存在时为空
      */
     Optional<Employee> findByTenantAndId(long tenantId, long employeeId);
+
+    /**
+     * 按租户与主键集合批量查询员工（不限定企业，消除跨模块列表页姓名解析 N+1）。
+     *
+     * <p>与 {@link #findByTenantAndId(long, long)} 同一边界：强制携带 {@code tenantId}。
+     *
+     * @param tenantId    租户标识
+     * @param employeeIds 员工标识集合，为空时返回空列表
+     * @return 员工列表
+     */
+    List<Employee> findByTenantAndIds(long tenantId, Collection<Long> employeeIds);
 
     /**
      * 按租户与账号标识查询员工档案。

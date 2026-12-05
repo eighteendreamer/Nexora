@@ -13,9 +13,14 @@ import com.nexora.organization.domain.repository.DepartmentRepository;
 import com.nexora.organization.domain.repository.EmployeeDepartmentRepository;
 import com.nexora.organization.domain.repository.EmployeeRepository;
 import com.nexora.organization.domain.repository.OrganizationRepository;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -113,6 +118,48 @@ public class OrganizationQueryFacadeImpl implements OrganizationQueryFacade {
                 .findByTenantAndId(tenantId, employeeId)
                 .map(employee -> employee.getStatus() == EmployeeStatus.ACTIVE)
                 .orElse(false);
+    }
+
+    @Override
+    public Map<Long, String> findOrganizationNamesByIds(
+            long tenantId, Collection<Long> organizationIds) {
+        Set<Long> uniqueIds = filterNonNull(organizationIds);
+        if (uniqueIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = new LinkedHashMap<>();
+        for (Organization organization : organizationRepository.findByIds(tenantId, uniqueIds)) {
+            names.put(organization.getId(), organization.getName().value());
+        }
+        return names;
+    }
+
+    @Override
+    public Map<Long, String> findEmployeeNamesByIds(
+            long tenantId, Collection<Long> employeeIds) {
+        Set<Long> uniqueIds = filterNonNull(employeeIds);
+        if (uniqueIds.isEmpty()) {
+            return Map.of();
+        }
+        // 只取员工表本身，刻意不走 toEmployeeSnapshot（避免为展示姓名触发主部门与路径的额外 N+1 查询）
+        Map<Long, String> names = new LinkedHashMap<>();
+        for (Employee employee : employeeRepository.findByTenantAndIds(tenantId, uniqueIds)) {
+            names.put(employee.getId(), employee.getName().value());
+        }
+        return names;
+    }
+
+    private static Set<Long> filterNonNull(Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> unique = new LinkedHashSet<>();
+        for (Long id : ids) {
+            if (id != null) {
+                unique.add(id);
+            }
+        }
+        return unique;
     }
 
     // ------------------------------------------------------------ 内部

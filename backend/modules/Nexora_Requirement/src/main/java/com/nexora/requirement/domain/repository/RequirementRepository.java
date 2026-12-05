@@ -9,6 +9,7 @@ import com.nexora.requirement.domain.model.RequirementVisibility;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -169,6 +170,15 @@ public interface RequirementRepository {
      * @return 子需求数
      */
     int countChildren(long tenantId, long parentId);
+
+    /**
+     * 按父需求批量统计直接子需求数（单次 {@code GROUP BY parent_id}，消除列表页 N+1）。
+     *
+     * @param tenantId  租户标识
+     * @param parentIds 父需求标识集合，为空时返回空映射
+     * @return 父需求标识 → 直接子需求数
+     */
+    Map<Long, Integer> countChildrenByParents(long tenantId, Collection<Long> parentIds);
 
     /**
      * 未终态的直接子需求（完成父需求前的校验用）。

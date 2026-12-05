@@ -8,7 +8,9 @@ import com.nexora.organization.api.EmployeeSnapshot;
 import com.nexora.organization.api.OrganizationQueryFacade;
 import com.nexora.organization.api.OrganizationSnapshot;
 import com.nexora.project.domain.ProjectErrorCode;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -185,6 +187,62 @@ public class OrganizationFacadeAdapter {
             log.warn("查询企业失败，降级为空（租户 {}，企业 {}）", tenantId, organizationId, failure);
             recordReadFailure("组织模块本次查询企业失败，企业名暂时无法解析");
             return Optional.empty();
+        }
+    }
+
+    /**
+     * 批量解析企业名称（读路径用，消除项目列表 N+1；不可用时返回空映射并记降级）。
+     *
+     * @param tenantId        租户标识
+     * @param organizationIds 企业标识集合
+     * @return 企业标识 → 企业名称
+     */
+    public Map<Long, String> findOrganizationNamesQuietly(
+            long tenantId, Collection<Long> organizationIds) {
+        if (organizationIds == null || organizationIds.isEmpty()) {
+            return Map.of();
+        }
+        OrganizationQueryFacade facade = facadeProvider.getIfAvailable();
+        if (facade == null) {
+            log.warn("组织模块不可用，{} 个企业的名称无法批量解析（租户 {}）",
+                    organizationIds.size(), tenantId);
+            return Map.of();
+        }
+        try {
+            return facade.findOrganizationNamesByIds(tenantId, organizationIds);
+        } catch (DataAccessException failure) {
+            log.warn("批量查询企业名称失败，降级为空（租户 {}，数量 {}）",
+                    tenantId, organizationIds.size(), failure);
+            recordReadFailure("组织模块本次查询企业失败，企业名暂时无法解析");
+            return Map.of();
+        }
+    }
+
+    /**
+     * 批量解析员工姓名（读路径用，消除项目列表 N+1；不可用时返回空映射并记降级）。
+     *
+     * @param tenantId    租户标识
+     * @param employeeIds 员工标识集合
+     * @return 员工标识 → 员工姓名
+     */
+    public Map<Long, String> findEmployeeNamesQuietly(
+            long tenantId, Collection<Long> employeeIds) {
+        if (employeeIds == null || employeeIds.isEmpty()) {
+            return Map.of();
+        }
+        OrganizationQueryFacade facade = facadeProvider.getIfAvailable();
+        if (facade == null) {
+            log.warn("组织模块不可用，{} 名员工的姓名无法批量解析（租户 {}）",
+                    employeeIds.size(), tenantId);
+            return Map.of();
+        }
+        try {
+            return facade.findEmployeeNamesByIds(tenantId, employeeIds);
+        } catch (DataAccessException failure) {
+            log.warn("批量查询员工姓名失败，降级为空（租户 {}，数量 {}）",
+                    tenantId, employeeIds.size(), failure);
+            recordReadFailure("组织模块本次查询员工失败，员工姓名暂时无法解析");
+            return Map.of();
         }
     }
 

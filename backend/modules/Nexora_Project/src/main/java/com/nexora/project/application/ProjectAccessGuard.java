@@ -353,15 +353,25 @@ public class ProjectAccessGuard {
      * @return 项目角色；不是成员或成员已 {@code INACTIVE} 时为空
      */
     public ProjectRole actualRoleOf(long projectId) {
+        return actualRoles().get(projectId);
+    }
+
+    /**
+     * 一次查询当前用户在租户内全部 {@code ACTIVE} 项目角色（消除列表页 N+1）。
+     *
+     * @return 项目标识 → 项目角色
+     */
+    public Map<Long, ProjectRole> actualRoles() {
         Optional<String> userId = currentUserIdValue();
         if (userId.isEmpty()) {
-            return null;
+            return Map.of();
         }
-        return memberRepository.findByUser(tenantId(), userId.get(), MemberStatus.ACTIVE).stream()
-                .filter(member -> member.projectId() == projectId)
-                .map(ProjectMember::role)
-                .findFirst()
-                .orElse(null);
+        Map<Long, ProjectRole> roles = new LinkedHashMap<>();
+        for (ProjectMember member : memberRepository.findByUser(
+                tenantId(), userId.get(), MemberStatus.ACTIVE)) {
+            roles.putIfAbsent(member.projectId(), member.role());
+        }
+        return roles;
     }
 
     /**

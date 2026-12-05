@@ -12,6 +12,7 @@ import com.nexora.organization.domain.model.OrganizationCode;
 import com.nexora.organization.domain.model.OrganizationName;
 import com.nexora.organization.domain.model.OrganizationStatus;
 import com.nexora.organization.domain.repository.OrganizationRepository;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
@@ -54,6 +55,19 @@ public class OrganizationRepositoryImpl implements OrganizationRepository {
                 .and(ORGANIZATION_ENTITY.TENANT_ID.eq(tenantId));
         return Optional.ofNullable(organizationMapper.selectOneByQuery(wrapper))
                 .map(OrganizationRepositoryImpl::toDomain);
+    }
+
+    @Override
+    public List<Organization> findByIds(long tenantId, Collection<Long> organizationIds) {
+        if (organizationIds == null || organizationIds.isEmpty()) {
+            return List.of();
+        }
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ORGANIZATION_ENTITY.TENANT_ID.eq(tenantId))
+                .and(ORGANIZATION_ENTITY.ID.in(organizationIds));
+        return organizationMapper.selectListByQuery(wrapper).stream()
+                .map(OrganizationRepositoryImpl::toDomain)
+                .toList();
     }
 
     @Override

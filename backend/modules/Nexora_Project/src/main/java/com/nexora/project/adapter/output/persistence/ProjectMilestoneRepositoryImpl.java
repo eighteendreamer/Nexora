@@ -8,8 +8,13 @@ import com.nexora.project.adapter.output.persistence.mapper.ProjectMilestoneMapp
 import com.nexora.project.domain.model.MilestoneStatus;
 import com.nexora.project.domain.model.ProjectMilestone;
 import com.nexora.project.domain.repository.ProjectMilestoneRepository;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -27,14 +32,18 @@ import org.springframework.stereotype.Repository;
 public class ProjectMilestoneRepositoryImpl implements ProjectMilestoneRepository {
 
     private final ProjectMilestoneMapper projectMilestoneMapper;
+    private final JdbcTemplate jdbcTemplate;
 
     /**
      * 构造仓储实现。
      *
      * @param projectMilestoneMapper 里程碑 Mapper
+     * @param jdbcTemplate           JDBC 模板（用于 GROUP BY 批量聚合计数）
      */
-    public ProjectMilestoneRepositoryImpl(ProjectMilestoneMapper projectMilestoneMapper) {
+    public ProjectMilestoneRepositoryImpl(
+            ProjectMilestoneMapper projectMilestoneMapper, JdbcTemplate jdbcTemplate) {
         this.projectMilestoneMapper = projectMilestoneMapper;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
@@ -48,6 +57,30 @@ public class ProjectMilestoneRepositoryImpl implements ProjectMilestoneRepositor
         return projectMilestoneMapper.selectListByQuery(wrapper).stream()
                 .map(ProjectMilestoneRepositoryImpl::toDomain)
                 .toList();
+    }
+
+    @Override
+    public Map<Long, Long> countByProjects(long tenantId, Collection<Long> projectIds) {
+        if (projectIds == null || projectIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(projectIds.size(), "?"));
+        Object[] args = new Object[projectIds.size() + 1];
+        args[0] = tenantId;
+        int idx = 1;
+        for (Long id : projectIds) {
+            args[idx++] = id;
+        }
+        Map<Long, Long> counts = new LinkedHashMap<>();
+        jdbcTemplate.query(
+                "SELECT project_id, COUNT(*) AS cnt FROM project.project_milestone"
+                        + " WHERE tenant_id = ? AND project_id IN (" + placeholders + ")"
+                        + " GROUP BY project_id",
+                rs -> {
+                    counts.put(rs.getLong("project_id"), rs.getLong("cnt"));
+                },
+                args);
+        return counts;
     }
 
     @Override

@@ -3,6 +3,8 @@ package com.nexora.requirement.domain.repository;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.requirement.domain.model.RequirementComment;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -61,4 +63,13 @@ public interface RequirementCommentRepository {
      */
     PageSlice<RequirementComment> listByRequirement(
             long tenantId, long requirementId, int pageNumber, int pageSize);
+
+    /**
+     * 按需求批量统计未软删除评论数（单次 {@code GROUP BY requirement_id}，消除列表页 N+1）。
+     *
+     * @param tenantId       租户标识
+     * @param requirementIds 需求标识集合，为空时返回空映射
+     * @return 需求标识 → 评论数
+     */
+    Map<Long, Long> countByRequirements(long tenantId, Collection<Long> requirementIds);
 }

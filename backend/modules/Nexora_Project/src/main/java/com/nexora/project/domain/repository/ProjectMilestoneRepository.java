@@ -1,7 +1,9 @@
 package com.nexora.project.domain.repository;
 
 import com.nexora.project.domain.model.ProjectMilestone;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -22,6 +24,15 @@ public interface ProjectMilestoneRepository {
      * @return 里程碑列表
      */
     List<ProjectMilestone> findByProject(long tenantId, long projectId);
+
+    /**
+     * 按项目批量统计里程碑数（单次 {@code GROUP BY project_id}，消除项目列表加载全量实体与 N+1）。
+     *
+     * @param tenantId   租户标识
+     * @param projectIds 项目标识集合，为空时返回空映射
+     * @return 项目标识 → 里程碑数
+     */
+    Map<Long, Long> countByProjects(long tenantId, Collection<Long> projectIds);
 
     /**
      * 按标识查询（必须带项目标识）。

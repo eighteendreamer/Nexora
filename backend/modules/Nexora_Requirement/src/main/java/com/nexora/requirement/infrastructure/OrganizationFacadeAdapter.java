@@ -8,7 +8,9 @@ import com.nexora.organization.api.DepartmentSnapshot;
 import com.nexora.organization.api.EmployeeSnapshot;
 import com.nexora.organization.api.OrganizationQueryFacade;
 import com.nexora.requirement.domain.RequirementErrorCode;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -202,6 +204,37 @@ public class OrganizationFacadeAdapter {
                     IMPACT_EMPLOYEE_READ_FAILED,
                     "组织模块本次查询员工失败，员工姓名暂时无法解析（显示为 #<员工id>）"));
             return Optional.empty();
+        }
+    }
+
+    /**
+     * 批量解析员工姓名（读路径用，消除需求列表 N+1；不可用时返回空映射并记降级）。
+     *
+     * @param tenantId    租户标识
+     * @param employeeIds 员工标识集合
+     * @return 员工标识 → 员工姓名
+     */
+    public Map<Long, String> findEmployeeNamesQuietly(
+            long tenantId, Collection<Long> employeeIds) {
+        if (employeeIds == null || employeeIds.isEmpty()) {
+            return Map.of();
+        }
+        OrganizationQueryFacade facade = facadeProvider.getIfAvailable();
+        if (facade == null) {
+            log.warn("组织模块不可用，{} 名员工的姓名无法批量解析（租户 {}）",
+                    employeeIds.size(), tenantId);
+            return Map.of();
+        }
+        try {
+            return facade.findEmployeeNamesByIds(tenantId, employeeIds);
+        } catch (DataAccessException failure) {
+            log.warn("批量查询员工姓名失败，降级为空（租户 {}，数量 {}）",
+                    tenantId, employeeIds.size(), failure);
+            DegradationCollector.record(Degradation.of(
+                    DEPENDENCY,
+                    IMPACT_EMPLOYEE_READ_FAILED,
+                    "组织模块本次查询员工失败，员工姓名暂时无法解析（显示为 #<员工id>）"));
+            return Map.of();
         }
     }
 
