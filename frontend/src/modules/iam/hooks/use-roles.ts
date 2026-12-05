@@ -40,10 +40,11 @@ export function useRoleDetail(roleId: number) {
 }
 
 /** 权限点（只读）。 */
-export function usePermissions(resource?: string) {
+export function usePermissions(resource?: string, enabled = true) {
   return useQuery({
     queryKey: roleKeys.permissions(resource),
     queryFn: () => iamApi.permissions(resource),
+    enabled,
   });
 }
 

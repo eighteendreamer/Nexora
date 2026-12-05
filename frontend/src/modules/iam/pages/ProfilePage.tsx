@@ -10,6 +10,7 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { useMutation } from "@tanstack/react-query";
+import { usePermission } from "@/app/permissions/permission-context";
 import { FormDialog } from "@/components/form/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,8 +19,11 @@ import { Label } from "@/components/ui/label";
 
 import { iamApi } from "../api";
 import { useAuthStore } from "../auth/auth-store";
+import { EffectivePermissionViewer } from "../components/EffectivePermissionViewer";
 import { RoleScopeBadge } from "../components/RoleScopeBadge";
 import { UserStatusBadge } from "../components/UserStatusBadge";
+import { usePermissions } from "../hooks/use-roles";
+import { IAM_PERMISSIONS } from "../permissions";
 
 const changeSchema = z
   .object({
@@ -39,6 +43,9 @@ export function ProfilePage() {
   const roles = useAuthStore((state) => state.roles);
   const permissions = useAuthStore((state) => state.permissions);
   const logout = useAuthStore((state) => state.logout);
+  const { can } = usePermission();
+  const canReadPermissionCatalog = can(IAM_PERMISSIONS.ROLE_VIEW);
+  const permissionCatalog = usePermissions(undefined, canReadPermissionCatalog);
   const [open, setOpen] = useState(false);
 
   const changePassword = useMutation({
@@ -88,20 +95,7 @@ export function ProfilePage() {
 
           <div>
             <p className="text-xs text-muted-foreground">生效权限点（{permissions.length} 项）</p>
-            {permissions.length === 0 ? (
-              <p className="text-muted-foreground">暂无权限</p>
-            ) : (
-              <div className="mt-1 flex flex-wrap gap-1">
-                {permissions.map((code) => (
-                  <span
-                    key={code}
-                    className="rounded border px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
-                  >
-                    {code}
-                  </span>
-                ))}
-              </div>
-            )}
+            <EffectivePermissionViewer permissions={permissions} catalog={permissionCatalog.data} />
           </div>
         </CardContent>
       </Card>
