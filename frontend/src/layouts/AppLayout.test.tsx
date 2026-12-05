@@ -1,6 +1,6 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Circle } from "lucide-react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModuleNavItem } from "@/app/module-registry";
@@ -15,6 +15,7 @@ vi.mock("@/modules/tenant/components/TenantSwitcher", () => ({ TenantSwitcher: (
 const navItems: ModuleNavItem[] = [
   { to: "/system/iam/users", label: "用户账号", icon: Circle },
   { to: "/system/iam/roles", label: "角色权限", icon: Circle },
+  { to: "/organizations", label: "企业管理", icon: Circle },
   { to: "/projects", label: "项目", icon: Circle },
 ];
 
@@ -24,10 +25,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function RouteProbe() {
+  const location = useLocation();
+  return <output data-testid="pathname">{location.pathname}</output>;
+}
+
 function renderAt(path: string) {
   render(
     <MemoryRouter initialEntries={[path]}>
       <AppLayout />
+      <RouteProbe />
     </MemoryRouter>,
   );
   return screen.getByRole("navigation", { name: "当前位置" });
@@ -35,7 +42,7 @@ function renderAt(path: string) {
 
 describe("顶栏 shadcn Breadcrumb", () => {
   it("用有序列表保留三级菜单，并标记最后一级为当前页", () => {
-    const breadcrumb = renderAt("/system/iam/users/1");
+    const breadcrumb = renderAt("/system/iam/users");
     expect(breadcrumb).toHaveAttribute("data-slot", "breadcrumb");
     const list = within(breadcrumb).getByRole("list");
     expect(
@@ -51,8 +58,40 @@ describe("顶栏 shadcn Breadcrumb", () => {
     for (const separator of breadcrumb.querySelectorAll("[data-slot=breadcrumb-separator]")) {
       expect(separator).toHaveAttribute("aria-hidden", "true");
     }
-    // 分组没有路由，不能为了样式生成无效链接。
     expect(breadcrumb.querySelectorAll("a")).toHaveLength(0);
+  });
+
+  it("点击平台分组可选择企业页面，路由实际切换", async () => {
+    const breadcrumb = renderAt("/system/iam/users/1");
+    fireEvent.pointerDown(within(breadcrumb).getByRole("button", { name: /平台管理/ }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    const platformMenu = await screen.findByRole("menu");
+    expect(within(platformMenu).getByRole("menuitem", { name: /企业管理/ })).toHaveAttribute(
+      "href",
+      "/organizations",
+    );
+
+    expect(within(platformMenu).queryByRole("menuitem", { name: /项目/ })).not.toBeInTheDocument();
+    fireEvent.click(within(platformMenu).getByRole("menuitem", { name: /企业管理/ }));
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/organizations");
+  });
+
+  it("身份与权限只提供本组页面，点击角色权限完成路由切换", async () => {
+    const breadcrumb = renderAt("/system/iam/users/1");
+    fireEvent.pointerDown(within(breadcrumb).getByRole("button", { name: /身份与权限/ }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    const iamMenu = await screen.findByRole("menu");
+    expect(within(iamMenu).getByRole("menuitem", { name: /角色权限/ })).toHaveAttribute(
+      "href",
+      "/system/iam/roles",
+    );
+    expect(within(iamMenu).queryByRole("menuitem", { name: /企业管理/ })).not.toBeInTheDocument();
+    fireEvent.click(within(iamMenu).getByRole("menuitem", { name: /角色权限/ }));
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/system/iam/roles");
   });
 
   it("两级菜单只显示一个分隔符", () => {
@@ -63,6 +102,10 @@ describe("顶栏 shadcn Breadcrumb", () => {
         .map((item) => item.textContent),
     ).toEqual(["我的工作", "项目"]);
     expect(breadcrumb.querySelectorAll("[data-slot=breadcrumb-separator]")).toHaveLength(1);
+    const link = within(breadcrumb).getByRole("link", { name: "项目" });
+    expect(link).toHaveAttribute("href", "/projects");
+    fireEvent.click(link);
+    expect(screen.getByTestId("pathname")).toHaveTextContent("/projects");
     expect(within(breadcrumb).getByText("项目")).toHaveAttribute("aria-current", "page");
   });
 
