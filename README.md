@@ -14,18 +14,17 @@
 
 | 阶段 | 范围 | 状态 |
 |---|---|---|
-| P0 | M00 基础工程 ～ M05 审计 | 已完成（前后端） |
-| P1 | M06 项目 ～ M11 资源发现 | 已完成（前后端） |
-| P2 | M19 对象存储、M20 通知 | 已完成 |
-| P2 | M12 监控 | 进行中（后端主链路已交付，前端未提交） |
-| P2 | M13 日志 ～ M18 报表 | 未开始（仅 Maven 骨架） |
-| P3 | M21 计费 / M22 AI / M23 插件 | 未开始 |
+| P0 | M00 基础工程 ～ M05 审计 | ✅ 已完成（前后端） |
+| P1 | M06 项目 ～ M11 资源发现 | ✅ 已完成（前后端） |
+| P2 | M12 监控 ～ M20 通知 | ✅ 已完成（前后端） |
+| P3 | M21 计费 / M22 AI / M23 插件 | ✅ 已完成（前后端） |
 
-- 已交付模块：**14 个**（M00～M11、M19、M20）；M12 进行中。
-- 后端 Maven 模块 **25 个**（+ 父 POM，reactor 共 26）；其中 **9 个**（M13～M18、M21～M23）只有 `package-info.java`，是占位骨架。
-- 前端模块目录 **14 个**，其中 **13 个**已登记进 `frontend/src/app/module-registry.ts`（`storage` 只有 api/组件/hooks，尚未接路由与菜单）。
+- 已交付模块：**24 / 24**（M00 + M01～M23 全部具备 9–10 份设计文档、后端、前端与测试）。
+- 后端 Maven 模块 **25 个**（+ 父 POM，reactor 共 26），已全部实现，不再存在空骨架模块。
+- 前端模块目录 **23 个**，其中 **22 个**已登记进 `frontend/src/app/module-registry.ts`（`storage` 提供上传/下载 API、hooks 与组件供其他模块复用，无独立顶栏菜单）。
+- **v1 明确未覆盖的能力边界**：M15 真机 SSH 成功路径（缺实机密钥）、M21 真实第三方支付渠道（v1 仅 `MANUAL`）、M23 运行时装载外部插件包（v1 仅插件登记与治理启停，未引入 PF4J）。
 
-> 「已完成」的**验证深度不一致**，务必先看 `docs/HANDOFF.md` 第三节「可信度分级」再决定信任到什么程度。
+> 「已完成」的**验证深度不一致**，务必先看 `docs/PROGRESS.md` 与 `docs/HANDOFF.md` 第三节「可信度分级」再决定信任到什么程度。
 
 ---
 
@@ -44,15 +43,17 @@
 | Flyway | 随 Boot | 迁移，`out-of-order: true` |
 | Redis | — | **只用于两处**：M10 终端票据（`RedisTerminalTicketStore`）、M04 系统缓存（`SysRedisCache`） |
 | Sa-Token | 1.46.0 | 会话与权限拦截，`token-name: nexora-token` |
-| Nacos | 默认关闭 | `nacos` profile 才启用（本机无 Nacos 不影响启动） |
+| Nacos | 3.x（默认启用） | 通过 `application.yml` 的 `spring.profiles.default=nacos` 默认激活 `application-nacos.yml`；`integration` 等显式 profile 不触发 |
 | springdoc / OpenAPI | 3.0.3 | `/v3/api-docs`、`/swagger-ui.html` |
 | Apache MINA SSHD | 2.18.0 | M10 服务器连接与在线终端 |
-| AWS SDK v2 | 2.46.7 | M19 S3 兼容对象存储 |
+| AWS SDK v2 | 2.46.7 | M19 S3 兼容对象存储（规避 MinIO AGPL） |
+| JSqlParser / MariaDB Driver | 5.4 / 3.5.10 | M17 只读 SQL 语义校验与 MySQL 协议驱动（规避 GPLv2） |
+| Jackson 3 YAML | 3.1.5 | M14 CI/CD 流水线 YAML 解析 |
 | ArchUnit | 1.5.0 | 分层与模块边界规则 |
 | Checkstyle | 10.21.0 | 行数门禁（Controller ≤ 300 / Service ≤ 500）等 |
 | Testcontainers | — | 集成测试起 `postgres:18` |
 
-**PF4J 尚未引入**：`Nexora_Plugin_API`（M23）目前只有 `package-info.java`，全仓无 `pf4j` 依赖。计划里的「插件架构」现阶段只是**边界预留**。
+**PF4J 尚未引入**：`Nexora_Plugin_API`（M23）已交付插件登记、扩展点目录与治理启停，但全仓刻意不引入 `pf4j`（JDK 21 已废弃 `SecurityManager`，v1 不在同 JVM 装载外部代码）。
 
 ### 前端
 
@@ -116,14 +117,17 @@ Flyway 建 8 个逻辑 Schema（`V1__init_schemas.sql`）：`core` / `project` /
 
 | 段 | 模块 | 段 | 模块 |
 |---|---|---|---|
-| V1xx | M01 租户 | V900～V903 | M09 用例 |
-| V2xx | M02 组织 | V1000～V1004 | M10 服务器 |
-| V3xx | M03 IAM | V1100～V1101 | M11 资源 |
-| V4xx | M04 系统 | V1200 | M12 监控 |
-| V5xx | M05 审计 | V1900～V1901 | M19 存储 |
-| V6xx | M06 项目 | V2000～V2002 | M20 通知 |
-| V7xx | M07 需求 | | |
-| V8xx | M08 任务 | | |
+| V1xx | M01 租户 | V1200–V1201 | M12 监控 |
+| V2xx | M02 组织 | V1300 | M13 日志 |
+| V300–V303 | M03 IAM | V1400–V1401 | M14 CI/CD |
+| V400–V404 | M04 系统 | V1500 | M15 部署 |
+| V500–V511 | M05 审计 | V1600 | M16 制品 |
+| V600–V602 | M06 项目 | V1700 | M17 数据库 |
+| V700–V703 | M07 需求 | V1800 | M18 报表 |
+| V800–V803 | M08 任务 | V1900–V1901 | M19 存储 |
+| V900–V903 | M09 用例 | V2000–V2004 | M20 通知 |
+| V1000–V1004 | M10 服务器 | V2100 | M21 计费 |
+| V1100–V1102 | M11 资源 | V2200 / V2300 | M22 AI / M23 插件 |
 
 因为分段，「某模块后补一条迁移」的版本号必然小于已应用的其它模块迁移，所以 **`spring.flyway.out-of-order: true` 是必需的**：关掉它会让已迁到 V4xx 的环境在下次启动时校验失败直接起不来（各模块迁移之间无先后依赖）。
 
@@ -138,41 +142,39 @@ Flyway 建 8 个逻辑 Schema（`V1__init_schemas.sql`）：`core` / `project` /
 
 ---
 
-## 四、模块清单与规模（按代码实测，统计于 2026-10-12）
+## 四、模块清单与规模（按代码实测，统计于 2026-12-05）
 
-> 数字会随代码变化，需要重跑时用的命令：
-> `find backend/modules/<X>/src/main/java -name '*.java' | wc -l`、
-> `grep -rE '@(Get|Post|Put|Patch|Delete)Mapping' backend/modules/<X>/src/main/java | wc -l`。
+> 统计口径：`git ls-files <模块>/src/main/java/*.java`、Controller 类数、`@(Get|Post|Put|Patch|Delete)Mapping` 命中数、`db/migration/*.sql` 版本号、`frontend/src/modules/<模块>/*` 文件数。
 
 | 模块 | 编号 | Java 类 | Controller | HTTP 端点 | 迁移 | 前端目录 | 状态 |
 |---|---|---|---|---|---|---|---|
 | Nexora_Tenant | M01 | 81 | 3 | 21 | V100 | 10 文件 | 已交付 |
-| Nexora_Organization | M02 | 187 | 7 | 40 | V200 | 32 | 已交付 |
-| Nexora_IAM | M03 | 167 | 6 | 26 | V300–V301 | 20 | 已交付 |
-| Nexora_System | M04 | 175 | 9 | 34 | V400–V404 | 24 | 已交付 |
-| Nexora_Audit | M05 | 68 | 3 | 14 | V500–V503 | 29 | 已交付 |
-| Nexora_Project | M06 | 175 | 9 | 39 | V600–V602 | 53 | 已交付 |
-| Nexora_Requirement | M07 | 173 | 10 | 32 | V700–V703 | 62 | 已交付 |
-| Nexora_Task | M08 | 214 | 10 | 35 | V800–V802 | 70 | 已交付 |
-| Nexora_TestCase | M09 | 186 | 6 | 35 | V900–V903 | 33 | 已交付 |
-| Nexora_Server | M10 | 177 | 6 | 32 | V1000–V1004 | 34 | 已交付 |
-| Nexora_Resource | M11 | 105 | 5 | 17 | V1100–V1101 | 30 | 已交付 |
-| Nexora_Monitor | M12 | 99 | 4 | 15 | V1200 | 8（未提交） | 进行中 |
-| Nexora_Log | M13 | 1 | 0 | 0 | — | — | 骨架 |
-| Nexora_CICD | M14 | 1 | 0 | 0 | — | — | 骨架 |
-| Nexora_Deployment | M15 | 1 | 0 | 0 | — | — | 骨架 |
-| Nexora_Artifact | M16 | 1 | 0 | 0 | — | — | 骨架 |
-| Nexora_Database | M17 | 1 | 0 | 0 | — | — | 骨架 |
-| Nexora_Report | M18 | 1 | 0 | 0 | — | — | 骨架 |
-| Nexora_Storage | M19 | 57 | 1 | 10 | V1900–V1901 | 10（未接路由） | 后端完成 |
-| Nexora_Notification | M20 | 115 | 5 | 16 | V2000–V2002 | 21 | 已交付 |
-| Nexora_Billing | M21 | 1 | 0 | 0 | — | — | 骨架 |
-| Nexora_AI | M22 | 1 | 0 | 0 | — | — | 骨架 |
-| Nexora_Plugin_API | M23 | 1 | 0 | 0 | — | — | 骨架 |
-| Nexora_Core | M00 | 56 | — | — | — | — | 已交付 |
+| Nexora_Organization | M02 | 178 | 7 | 40 | V200 | 32 | 已交付 |
+| Nexora_IAM | M03 | 170 | 7 | 28 | V300–V303 | 21 | 已交付 |
+| Nexora_System | M04 | 173 | 9 | 34 | V400–V404 | 24 | 已交付 |
+| Nexora_Audit | M05 | 62 | 3 | 14 | V500–V511 | 28 | 已交付 |
+| Nexora_Project | M06 | 166 | 9 | 39 | V600–V602 | 56 | 已交付 |
+| Nexora_Requirement | M07 | 169 | 10 | 32 | V700–V703 | 64 | 已交付 |
+| Nexora_Task | M08 | 208 | 10 | 35 | V800–V803 | 73 | 已交付 |
+| Nexora_TestCase | M09 | 178 | 6 | 35 | V900–V903 | 38 | 已交付 |
+| Nexora_Server | M10 | 175 | 6 | 32 | V1000–V1004 | 34 | 已交付 |
+| Nexora_Resource | M11 | 95 | 5 | 17 | V1100–V1102 | 30 | 已交付 |
+| Nexora_Monitor | M12 | 100 | 5 | 16 | V1200–V1201 | 29 | 已交付 |
+| Nexora_Log | M13 | 89 | 3 | 9 | V1300 | 18 | 已交付 |
+| Nexora_CICD | M14 | 134 | 7 | 25 | V1400–V1401 | 26 | 已交付 |
+| Nexora_Deployment | M15 | 78 | 4 | 18 | V1500 | 20 | 已交付（v1 未跑真机 SSH 成功路径） |
+| Nexora_Artifact | M16 | 52 | 3 | 12 | V1600 | 17 | 已交付 |
+| Nexora_Database | M17 | 76 | 4 | 12 | V1700 | 16 | 已交付 |
+| Nexora_Report | M18 | 48 | 4 | 20 | V1800 | 17 | 已交付 |
+| Nexora_Storage | M19 | 45 | 1 | 10 | V1900–V1901 | 10（组件/API 复用） | 已交付 |
+| Nexora_Notification | M20 | 99 | 5 | 16 | V2000–V2004 | 22 | 已交付 |
+| Nexora_Billing | M21 | 79 | 6 | 23 | V2100 | 16 | 已交付（v1 仅 `MANUAL` 渠道） |
+| Nexora_AI | M22 | 70 | 6 | 15 | V2200 | 19 | 已交付 |
+| Nexora_Plugin_API | M23 | 30 | 2 | 9 | V2300 | 15 | 已交付（v1 仅登记/治理，不装载代码） |
+| Nexora_Core | M00 | 51 | — | — | — | — | 已交付 |
 | Nexora_App | M00 | 3 | 1 | 2 | V1 | — | 已交付 |
 
-14 个模块有完整设计文档（`docs/modules/Nexora_*/`，`00-scope` ～ `09-test-plan` 共 9～10 份）。
+全部 23 个业务/核心/插件模块均具备完整设计文档（`docs/modules/Nexora_*/`，`00-scope` ～ `09-test-plan` 共 9～10 份）。
 
 ---
 
@@ -197,7 +199,9 @@ Flyway 建 8 个逻辑 Schema（`V1__init_schemas.sql`）：`core` / `project` /
 | `NEXORA_SERVER_PORT` | `8086` | 否 | 8080/8081 已被本机容器占用 |
 | `NEXORA_DB_HOST` / `PORT` / `NAME` / `USER` / `PASSWORD` | `127.0.0.1` / `5432` / `nexora` / `postgres` / `postgres` | 否 | 直连本机已有环境，项目**不另起 docker-compose** |
 | `NEXORA_REDIS_HOST` / `PORT` | `127.0.0.1` / `6379` | 否 | |
-| `NEXORA_NACOS_ADDR` | `127.0.0.1:8848` | 否 | 仅 `nacos` profile 生效 |
+| `NEXORA_NACOS_ADDR` | `127.0.0.1:8848` | 否 | 默认由 `spring.profiles.default=nacos` 启用；可配 `NEXORA_NACOS_USERNAME` / `NEXORA_NACOS_PASSWORD` |
+| `NEXORA_SERVER_OUTBOUND_BLOCK_PRIVATE` | `true` | 否 | M10 SSH 出站默认拦截私网/回环/元数据段（SEC-01） |
+| `NEXORA_SERVER_OUTBOUND_ALLOWED_CIDRS` | 空 | 否 | M10 显式放行的私网/本机 CIDR 白名单（逗号分隔，如 `10.0.0.0/8,127.0.0.1/32`） |
 | `NEXORA_API_TARGET`（前端 dev） | `http://127.0.0.1:8086` | 否 | Vite 代理目标 |
 | `VITE_PERMISSION_MODE`（前端） | `strict` | 否 | `permissive` 可临时放开前端权限判定 |
 | `VITE_NOTIFICATION_POLL_MS`（前端） | 内置 | 否 | 收件箱轮询间隔 |

@@ -3,18 +3,18 @@
 > **本文只记录，不改代码。** 统一修的时候按编号逐条处理。
 > 判定与证据都在这里；探测器在 `scripts/qa/`，**探测器红 ≠ 缺陷**（见 §五）。
 
-**状态**：进行中。安全 ✅ 第一轮 / 性能 ⏳ / UI 布局 ⏳
+**状态**：第一轮已识别 5 项缺陷（SEC-01/02、PERF-01/02、BUG-01）均已于 2026-12-05 修复并补齐单测/架构守卫。
 
 ---
 
 ## 一、结论速览
 
-| 类别 | 已测 | 缺陷 | 观察项 | 未测 |
+| 类别 | 已测 | 缺陷（已修复） | 观察项 | 未测 |
 |---|---|---|---|---|
-| 安全（SEC） | 37 项 + 高危面 4 项 | **2**（SEC-01/02） | 4 | 上传 / 细粒度越权 / 状态机 / 审计完整性 |
-| 性能（PERF） | 9 端点 + 并发 | **2**（PERF-01/02） | 1（对照组说明） | 长稳压测 / 万级数据 / 写路径 |
-| 功能（BUG） | O-11 落地顺带 | **1**（BUG-01） | 1（OBS-4） | 归档全流程 |
-| UI 布局（UI） | 0 | — | — | 全部 |
+| 安全（SEC） | 37 项 + 高危面 4 项 | **2 → ✅ 已修复**（SEC-01/02，`2823ed7a`） | 4 | 上传 / 细粒度越权 / 状态机 / 审计完整性 |
+| 性能（PERF） | 9 端点 + 并发 | **2 → ✅ 已修复**（PERF-01/02，`6731c6e6`） | 1（对照组说明） | 长稳压测 / 万级数据 / 写路径 |
+| 功能（BUG） | O-11 落地顺带 | **1 → ✅ 已修复**（BUG-01，`37ea30a3`） | 1（OBS-4） | 归档全流程 |
+| UI 布局（UI） | P0/P1/P2 已落地 | — | — | 见 `docs/UI-LAYOUT-REDESIGN.md` |
 
 **当前判断**：
 - 安全：横向越权、凭据泄露、注入、路径穿越、登录锁定**六类 0 缺陷**；
@@ -72,7 +72,9 @@
 | **命令注入** | ❌ **不成立** | `LogCommandBuilder.fileSection()` 第一行就是 `String path = shellQuote(source.logPath().value());`，`shellQuote` 是标准 POSIX 单引号转义（`'` → `'\''`）。`logPath` 塞 `; rm -rf /` 只会变成一个文件名 |
 | **日志采集读本机文件** | ❌ **不成立** | 采集走 `ServerExecAdapter` → M10 的 `ServerExecutionFacade`，即**在目标服务器上执行**（SSH）。不是平台自己读本地文件 |
 
-#### SEC-01　`host` 不限制内网/元数据地址 ⇒ 受限 SSRF · P2
+#### SEC-01　`host` 不限制内网/元数据地址 ⇒ 受限 SSRF · P2（✅ 已修复 `2823ed7a`）
+
+> **修复落点（2026-12-05）**：新增 `ServerOutboundProperties`（`nexora.server.outbound.block-private-addresses=true` + 可配 `allowed-cidrs` 白名单）与 `ServerOutboundPolicy`（复用 Core `HostResolver` + `OutboundAddressPolicy`，一次解析并校验全部 IP，直连已校验 IP 阻断 DNS 重绑定），在 `SshTransport.openSession` 建立 TCP 连接前拦截；单测 `ServerOutboundPolicyTest` 覆盖 13 组场景。
 
 `HostAddress` 只做格式校验（IPv4/IPv6/域名正则），**没有任何内网/元数据黑名单**。
 设计注释里明确知道这个风险（`HostAddress.java:17`：「用户填 `169.254.169.254` 就能让平台去访问它」），
@@ -91,7 +93,9 @@
 **危害形态**：攻击面是**SSH 协议**（不是任意 HTTP），所以拿不到云元数据内容 ——
 但足以做**内网主机/端口探测**（见 SEC-02）。前提是攻击者是**已认证的租户用户**。
 
-#### SEC-02　`elapsedMs` 构成时间侧信道 · P2
+#### SEC-02　`elapsedMs` 构成时间侧信道 · P2（✅ 已修复 `2823ed7a`）
+
+> **修复落点（2026-12-05）**：`ServerConnectionService.testConnection` 对失败探测响应统一返回 `elapsedMs = 0L`（服务端审计日志仍保留真实耗时），前端 `ServerDetailPage.tsx` 在失败且 `elapsedMs <= 0` 时不渲染耗时；单测 `ServerConnectionTestReloadTest` 补齐断言。
 
 `ConnectionTestResponse` 的 `reason` 字段**统一是 `OTHER`**（这是好设计 —— 不泄露具体错误类型），
 但它同时返回 **`elapsedMs`**，而实测这个值能清楚区分三类结果：
@@ -177,6 +181,10 @@
 default 里调）。已改为 `console.log` 输出，**不复用这轮的 0 值**。
 
 
+### 3.2 PERF-01　项目列表 N+1（每行 5 次查询）· P1（✅ 已修复 `6731c6e6`）
+
+> **修复落点（2026-12-05）**：`OrganizationQueryFacade` 新增企业/员工名称批量解析（`findOrganizationNamesByIds` / `findEmployeeNamesByIds`）；`ProjectMemberRepository` / `ProjectCycleRepository` / `ProjectMilestoneRepository` 新增 `GROUP BY project_id` 批量计数；`ProjectAccessGuard.actualRoles()` 单次查出角色映射；`ProjectQueryService.toViews` 全量切为批量查询，单测 `ProjectQueryServiceBatchTest` 验证不触发逐行查询。
+
 `backend/modules/Nexora_Project/src/main/java/com/nexora/project/application/ProjectQueryService.java`
 `toViews()`（约 297-315 行）在 `for (Project project : projects)` 里逐行调用：
 
@@ -198,7 +206,9 @@ default 里调）。已改为 `console.log` 输出，**不复用这轮的 0 值*
 - `findByProject(...).size()` 一律换成 `countByProject(...)` —— 即使不做批量，
   这一步也能省掉「查全量」。
 
-### 3.3 PERF-02　需求列表 N+1（每行 3 次查询）· P1
+### 3.3 PERF-02　需求列表 N+1（每行 3 次查询）· P1（✅ 已修复 `6731c6e6`）
+
+> **修复落点（2026-12-05）**：`RequirementRepository.countChildrenByParents` 与 `RequirementCommentRepository.countByRequirements` 新增 `GROUP BY` 批量计数，`RequirementQueryService.page` 复用 M02 批量员工姓名接口，单测 `RequirementQueryServiceBatchTest` 验证不触发逐行查询。
 
 `backend/modules/Nexora_Requirement/.../RequirementQueryService.java` `page()`（约 356-372 行）：
 
@@ -232,7 +242,9 @@ default 里调）。已改为 `console.log` 输出，**不复用这轮的 0 值*
 
 ## 四之二、功能缺陷（BUG）—— O-11 落地时顺带挖到的
 
-### BUG-01　归档批次把「操作被拒绝」记成 `FAILED`，丢掉了「已 detach」这个事实 · P1
+### BUG-01　归档批次把「操作被拒绝」记成 `FAILED`，丢掉了「已 detach」这个事实 · P1（✅ 已修复 `37ea30a3`）
+
+> **修复落点（2026-12-05）**：`AuditArchiveService.verify` 将状态机校验 `batch.verified(operator)` 前置到文件 I/O 与 `try/catch` 之前（与 `detach`/`purge` 同序），非 `EXPORTED` 批次被拒时不触达存储、不改写原状态；单测 `AuditArchiveServiceTest` 覆盖 `DETACHED`/`PENDING`/`VERIFIED` 拒绝与 `EXPORTED` 真实校验失败记 `FAILED`。
 
 **怎么发现的**：O-11 的 Q9 要放宽 `ck_audit_log_time_order`，V510 只对父表做了
 `DROP + ADD CONSTRAINT`，结果发现 `audit.audit_log_2026_09` 仍是 5 分钟。
