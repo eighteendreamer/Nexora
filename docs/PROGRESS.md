@@ -6,6 +6,14 @@
 
 **最后更新**：2026-12-06
 
+### 2026-12-06：第四阶段 企业级工作台、研发双向溯源、实体深化与 DevOps 项目闭环
+
+- **全站工作台首页与待办/告警/动态聚合（`84b320b3`）**：升级 `/`（并兼容 `/dashboard` 路由）全站工作台首页，落地实施文档 §34「工作台 / Dashboard + Todo + Recent Activity」，聚合展示当前活跃项目、我的待办任务（按在职员工解析）、触发中告警与近期审计动态；登录默认落点调整为 `/`；清零 `ui-page-inventory.test.ts` 的未实现页面清单（87/87 全落地）；新增 `WorkbenchPage.test.tsx`。
+- **项目跨模块研发统计与需求双向溯源（`d21d7cb1`）**：`Nexora_Task`（`GET /api/v1/tasks`）与 `Nexora_TestCase`（`GET /api/v1/testcases`）新增可选 `requirementId` 筛选；`Nexora_Project` 概览页新增跨模块「研发交付统计」卡片（需求/任务/缺陷/测试用例总数与直达链接）；`Nexora_Requirement` 详情页新增「关联溯源」Tab（`RequirementTraceabilityPanel.tsx`），双向展示需求关联的研发任务与测试用例。
+- **企业 / 项目 / 测试用例企业级实体字段扩充（`aaddeed1`）**：`Nexora_Organization`（`V202`）扩充企业 `legal_name`、`credit_code`、`website`、`address`、`contact_name`；`Nexora_Project`（`V603`）扩充 `project_type`（`SCRUM`/`KANBAN`/`WATERFALL`）、`health_status`（`ON_TRACK`/`AT_RISK`/`OFF_TRACK`）、`repo_url`；`Nexora_TestCase`（`V905`）扩充 `case_type`（`FUNCTIONAL`/`API`/`PERFORMANCE`/`SMOKE`）、`automation_status`（`MANUAL`/`AUTOMATED`）；三模块全栈契约与前端读写表单/详情展示同步贯通。
+- **DevOps 资源归属项目与员工直绑登录账号（`7a32c2a0`）**：`Nexora_CICD`（`V1402` 流水线）、`Nexora_Deployment`（`V1501` 部署目标）、`Nexora_Artifact`（`V1601` 制品仓库）新增 `project_id` 软引用与索引，前端补齐所属项目下拉选择器与列表项目名称直达链接；`Nexora_Organization` 员工更新接口与详情页支持管理员直接绑定/更换/解绑登录账号（校验租户内唯一占用并写入审计）。
+- **验证**：前端 `npm run lint`（0 errors）、`npm run typecheck`（0 errors）、`npm run test`（139/139 文件、1,046 项测试全绿，含全部 `guard/` 守卫）与 `npm run build` 全部通过；JDK 21 Maven 后端 7 个变更模块（`Nexora_Organization`、`Nexora_Project`、`Nexora_Task`、`Nexora_TestCase`、`Nexora_CICD`、`Nexora_Deployment`、`Nexora_Artifact`）全部 Checkstyle 0 违规与单测通过，`Nexora_App` 262/262 项架构/Spring Modulith/契约/端点冻结/密钥卫生守卫全绿。未执行真实浏览器端到端手工联调。
+
 ### 2026-12-06：第三阶段 P2 企业级深度能力与实体字段扩展
 
 - **AI 真实表结构上下文与模型编辑（`da5a9e41`）**：`Nexora_Database` 在 `DatabaseQueryFacade` 新增 `describeSchema(tenantId, connectionId)` 只读表结构摘要接口（白名单查询 `information_schema.columns`，隔离系统 schema 与连接超时控制）；`Nexora_AI` 将真实 schema 上下文注入 AI SQL 与报表起草提示词，并在 AI 概览页补齐模型配置编辑弹窗。
