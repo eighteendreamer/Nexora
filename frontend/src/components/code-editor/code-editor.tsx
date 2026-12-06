@@ -29,7 +29,7 @@
  * ⚠️ 行号栏的**内边距放在被平移的内层**（不是外层）：外层的裁剪发生在 padding 边
  * —— 若 padding 留在外层，平移后第一行会从 padding 区域漏出来。
  */
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 /** 行高（px）—— 行号栏与 textarea 必须同值（Tailwind `leading-5` = 1.25rem = 20px）。 */
 const LINE_HEIGHT_PX = 20;
@@ -91,6 +91,34 @@ export function CodeEditor({
 
   const lineCount = useMemo(() => value.split("\n").length, [value]);
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Tab" || disabled) {
+      return;
+    }
+    event.preventDefault();
+    const target = event.currentTarget;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    if (!event.shiftKey) {
+      const next = `${value.slice(0, start)}  ${value.slice(end)}`;
+      onChange(next);
+      requestAnimationFrame(() => {
+        target.selectionStart = start + 2;
+        target.selectionEnd = start + 2;
+      });
+      return;
+    }
+    const lineStart = value.lastIndexOf("\n", start - 1) + 1;
+    if (value.slice(lineStart, lineStart + 2) === "  ") {
+      const next = `${value.slice(0, lineStart)}${value.slice(lineStart + 2)}`;
+      onChange(next);
+      requestAnimationFrame(() => {
+        target.selectionStart = Math.max(lineStart, start - 2);
+        target.selectionEnd = Math.max(lineStart, end - 2);
+      });
+    }
+  };
+
   return (
     <div className={`flex overflow-hidden rounded-md border ${className ?? ""}`} style={style}>
       {/* 行号栏（⚠️ `select-none` + `font-mono` 同行 —— TD-15 守卫扫的就是这一行） */}
@@ -120,6 +148,7 @@ export function CodeEditor({
         disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={handleKeyDown}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
       />
     </div>

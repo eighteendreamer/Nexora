@@ -29,12 +29,25 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 import { ConfigOriginBadge } from "../components/ConfigOriginBadge";
 import { ConfigValueEditor } from "../components/ConfigValueEditor";
 import { useConfigList, useResetConfig, useSetConfig } from "../hooks/use-configs";
 import { SYSTEM_PERMISSIONS } from "../permissions";
-import { SENSITIVE_MASK, VAULT_REFERENCE_PREFIX, type SystemConfig } from "../types";
+import {
+  CONFIG_VALUE_TYPES,
+  SENSITIVE_MASK,
+  VAULT_REFERENCE_PREFIX,
+  type ConfigValueType,
+  type SystemConfig,
+} from "../types";
 
 const configSchema = z.object({
   value: z.string().min(1, "请填写配置值").max(4096, "配置值不能超过 4096 个字符"),
@@ -42,6 +55,20 @@ const configSchema = z.object({
 });
 
 type ConfigFormValues = z.infer<typeof configSchema>;
+
+const createConfigSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .min(1, "请填写配置键")
+    .max(128, "配置键不能超过 128 个字符")
+    .regex(/^[a-z0-9][a-z0-9._-]*$/, "配置键需以小写字母或数字开头，仅含小写字母、数字、点、下划线或连字符"),
+  valueType: z.enum(CONFIG_VALUE_TYPES),
+  value: z.string().min(1, "请填写配置值").max(4096, "配置值不能超过 4096 个字符"),
+  description: z.string().max(512, "说明不能超过 512 个字符"),
+});
+
+type CreateConfigFormValues = z.infer<typeof createConfigSchema>;
 
 /** 一个命名空间下的配置项。 */
 interface ConfigGroup {
@@ -197,8 +224,100 @@ function ConfigFormDialog({
   );
 }
 
+function CreateConfigDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+  const setConfig = useSetConfig();
+  return (
+    <FormDialog<CreateConfigFormValues>
+      open
+      onOpenChange={onOpenChange}
+      title="新建系统参数"
+      schema={createConfigSchema}
+      defaultValues={{ key: "", valueType: "STRING", value: "", description: "" }}
+      submitText="创建"
+      submitting={setConfig.isPending}
+      error={setConfig.error}
+      onSubmit={(values) => {
+        setConfig.mutate(
+          {
+            key: values.key.trim(),
+            payload: {
+              value: values.value,
+              valueType: values.valueType,
+              description: values.description.trim() || undefined,
+            },
+          },
+          { onSuccess: () => onOpenChange(false) },
+        );
+      }}
+    >
+      {(form) => (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="create-config-key">配置键 *</Label>
+            <Input
+              id="create-config-key"
+              placeholder="例如 storage.upload.max-size"
+              className="font-mono text-xs"
+              {...form.register("key")}
+            />
+            {form.formState.errors.key ? (
+              <p className="text-xs text-destructive">{form.formState.errors.key.message}</p>
+            ) : null}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="create-config-type">值类型</Label>
+            <Select
+              value={form.watch("valueType")}
+              onValueChange={(value) => {
+                const nextType = value as ConfigValueType;
+                form.setValue("valueType", nextType);
+                if (nextType === "BOOLEAN" && form.getValues("value") === "") {
+                  form.setValue("value", "true");
+                }
+              }}
+            >
+              <SelectTrigger id="create-config-type" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CONFIG_VALUE_TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {type}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="create-config-value">配置值 *</Label>
+            <ConfigValueEditor
+              id="create-config-value"
+              valueType={form.watch("valueType")}
+              value={form.watch("value")}
+              onChange={(value) => form.setValue("value", value, { shouldValidate: false })}
+              disabled={false}
+              sensitive={false}
+            />
+            {form.formState.errors.value ? (
+              <p className="text-xs text-destructive">{form.formState.errors.value.message}</p>
+            ) : null}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="create-config-desc">说明</Label>
+            <Input id="create-config-desc" placeholder="可选说明" {...form.register("description")} />
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
 export function ConfigPage() {
   const [prefix, setPrefix] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<SystemConfig | null>(null);
   const [resetting, setResetting] = useState<SystemConfig | null>(null);
 
@@ -278,7 +397,12 @@ export function ConfigPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold tracking-tight">系统参数</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold tracking-tight">系统参数</h1>
+        <Can permission={SYSTEM_PERMISSIONS.CONFIG_MANAGE}>
+          <Button onClick={() => setCreateOpen(true)}>新建参数</Button>
+        </Can>
+      </div>
 
       <div className="flex items-center gap-3">
         <Input
@@ -324,6 +448,16 @@ export function ConfigPage() {
           ))}
         </div>
       </DataState>
+
+      {createOpen ? (
+        <CreateConfigDialog
+          onOpenChange={(open) => {
+            if (!open) {
+              setCreateOpen(false);
+            }
+          }}
+        />
+      ) : null}
 
       {editing ? (
         <ConfigFormDialog

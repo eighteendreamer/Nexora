@@ -43,6 +43,7 @@ import { ServerCredentialDialog } from "../components/ServerCredentialDialog";
 import { ServerEnvironmentBadge } from "../components/ServerEnvironmentBadge";
 import { ServerFormDialog } from "../components/ServerFormDialog";
 import { ServerGroupSelect } from "../components/ServerGroupSelect";
+import { ServerGroupTagDialog } from "../components/ServerGroupTagDialog";
 import { ServerStatusBadge } from "../components/ServerStatusBadge";
 import { useServers } from "../hooks/use-servers";
 import { SERVER_PATHS } from "../lib/server-paths";
@@ -81,6 +82,15 @@ export function ServerListPage() {
   const [pageNumber, setPageNumber] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [credentialOpen, setCredentialOpen] = useState(false);
+  const [groupTagOpen, setGroupTagOpen] = useState(false);
+
+  const canManageGroupOrTag =
+    can(SERVER_PERMISSIONS.GROUP_CREATE) ||
+    can(SERVER_PERMISSIONS.GROUP_UPDATE) ||
+    can(SERVER_PERMISSIONS.GROUP_DELETE) ||
+    can(SERVER_PERMISSIONS.TAG_CREATE) ||
+    can(SERVER_PERMISSIONS.TAG_UPDATE) ||
+    can(SERVER_PERMISSIONS.TAG_DELETE);
 
   const query: ServerListQuery = {
     pageNumber,
@@ -100,6 +110,11 @@ export function ServerListPage() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">服务器</h1>
         <div className="flex gap-2">
+          {canManageGroupOrTag ? (
+            <Button variant="outline" onClick={() => setGroupTagOpen(true)}>
+              分组与标签
+            </Button>
+          ) : null}
           <Can permission={SERVER_PERMISSIONS.CREDENTIAL_VIEW}>
             <Button variant="outline" onClick={() => setCredentialOpen(true)}>
               凭据管理
@@ -265,6 +280,19 @@ export function ServerListPage() {
           canRetire={can(SERVER_PERMISSIONS.CREDENTIAL_RETIRE)}
         />
       </Can>
+
+      {canManageGroupOrTag ? (
+        <ServerGroupTagDialog
+          open={groupTagOpen}
+          onOpenChange={setGroupTagOpen}
+          canCreateGroup={can(SERVER_PERMISSIONS.GROUP_CREATE)}
+          canUpdateGroup={can(SERVER_PERMISSIONS.GROUP_UPDATE)}
+          canDeleteGroup={can(SERVER_PERMISSIONS.GROUP_DELETE)}
+          canCreateTag={can(SERVER_PERMISSIONS.TAG_CREATE)}
+          canUpdateTag={can(SERVER_PERMISSIONS.TAG_UPDATE)}
+          canDeleteTag={can(SERVER_PERMISSIONS.TAG_DELETE)}
+        />
+      ) : null}
     </div>
   );
 }
