@@ -6,6 +6,15 @@
 
 **最后更新**：2026-12-06
 
+### 2026-12-06：第三阶段 P2 企业级深度能力与实体字段扩展
+
+- **AI 真实表结构上下文与模型编辑（`da5a9e41`）**：`Nexora_Database` 在 `DatabaseQueryFacade` 新增 `describeSchema(tenantId, connectionId)` 只读表结构摘要接口（白名单查询 `information_schema.columns`，隔离系统 schema 与连接超时控制）；`Nexora_AI` 将真实 schema 上下文注入 AI SQL 与报表起草提示词，并在 AI 概览页补齐模型配置编辑弹窗。
+- **对象存储独立管理页与制品清理直达（`42deae44`）**：新建 `Nexora_Storage` 独立前端模块与 `/storage` 页面（支持状态筛选、拖拽上传、预签名下载、对象核验与二次确认删除），接入侧栏导航与权限守卫，并在 `Nexora_Artifact` 制品详情与仓库页打通对象存储清理直达链接。
+- **缺陷与需求企业级字段扩充及任务字段清空（`3c47cdb9`）**：`Nexora_Task` 新增 `V804` 迁移扩充 `severity`、`resolution`、`environment`、`reproductionSteps`、`storyPoints` 并补齐 `PATCH /tasks/{id}` 的 `clear*` 显式清空标志；`Nexora_Requirement` 新增 `V704` 迁移扩充 `acceptanceCriteria`、`storyPoints` 及对应 `clear*` 清空标志；前后端表单与详情页同步贯通。
+- **平台/运维实体字段扩充与监控按机告警范围（`50ed9ef0`）**：`Nexora_Tenant`（`V101`）扩充联系人/邮箱/电话/行业/备注；`Nexora_Organization`（`V201`）员工扩充雇佣类型、工作地与直属上级（校验同租户同企业且不可自指，支持清空）；`Nexora_Server`（`V1005`）扩充内网 IP、云厂商/机房、地域/可用区与资产负责人；`Nexora_Monitor`（`V1202`）为告警规则新增 `serverId` 按单机生效范围（`AlertEvaluationService` 指定机器时不扫全租户）与 `runbookUrl` 应急处置手册链接。
+- **测试用例执行轮次与失败一键提 Bug 闭环（`00bb7a9c`）**：`Nexora_TestCase` 新增 `V904` 迁移（`project.test_run` 与 `project.test_run_item`）及 `TestRunController` 5 条端点（创建/列表/详情/记录执行结果与缺陷关联/完结轮次），更新 `EndpointCountFrozenGuardTest` 冻结总数 `513 → 518`；前端在测试项目详情页挂载「执行轮次」Tab 与 `/test-runs/:runId` 详情页，支持通过/失败/阻塞/跳过标记、实际结果记录及失败用例「一键提 Bug」（自动创建 `Nexora_Task` 缺陷并回填 `defectTaskId`）。
+- **验证**：前端 `npm run lint`（0 errors）、`npm run typecheck`（0 errors）、`npm run test`（138/138 文件、1,044 项测试全绿，含全部 `guard/` 守卫与 `jsx-text-hygiene`）与 `npm run build` 全部通过；JDK 21 Maven 后端 9 个变更模块（`Nexora_Tenant`、`Nexora_Organization`、`Nexora_Requirement`、`Nexora_Task`、`Nexora_TestCase`、`Nexora_Server`、`Nexora_Monitor`、`Nexora_Database`、`Nexora_AI`）全部 Checkstyle 0 违规与单测通过，`Nexora_App` 262/262 项架构/Spring Modulith/契约/端点冻结/密钥卫生守卫全绿。未执行真实浏览器端到端手工联调。
+
 ### 2026-12-06：第二阶段 P1 可用性跃升（消灭手填 ID / 手写 JSON 与主流程闭环）
 
 - **运维 / 报表 / AI / 制品选择器与编辑删除闭环（`c20440e9`）**：`Nexora_Deployment` 部署目标、`Nexora_Monitor` 探测项改为下拉选择服务器并解析真实名称；`Nexora_Report` 数据集/图表/看板全部消灭手填 `connectionId`、`datasetId` 与逗号分隔 `chartIds`（改交互式多选 + 上下排序），并补齐数据集编辑、图表编辑/删除与看板编辑/删除闭环；`Nexora_AI` 智能 SQL 提案改下拉选库连接并解析名称；`Nexora_Artifact` 制品登记来源构建改为下拉选 CI 运行记录。
