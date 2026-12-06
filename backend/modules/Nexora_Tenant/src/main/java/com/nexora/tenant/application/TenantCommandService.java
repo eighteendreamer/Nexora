@@ -156,6 +156,7 @@ public class TenantCommandService {
         }
         tenantRepository.save(tenant);
         publish(tenant.pullDomainEvents());
+        audit("tenant.update", String.valueOf(tenantId), false, "name=" + tenant.getName().value());
         return tenant;
     }
 
@@ -321,6 +322,11 @@ public class TenantCommandService {
         }
         memberRepository.save(member);
         publish(member.pullDomainEvents());
+        audit(
+                "tenant.member.add",
+                tenantId + ":" + command.userId(),
+                memberType == MemberType.OWNER,
+                "memberType=" + memberType);
         return member;
     }
 
@@ -340,12 +346,18 @@ public class TenantCommandService {
         MemberType newType = MemberType.valueOf(command.memberType());
         TenantMember member = requireMember(tenantId, userId);
 
+        boolean wasOwner = member.isOwner();
         boolean remainsOwner = newType == MemberType.OWNER;
-        ownershipPolicy.assertOwnerRetained(tenantId, member.isOwner(), remainsOwner);
+        ownershipPolicy.assertOwnerRetained(tenantId, wasOwner, remainsOwner);
 
         member.changeType(newType, operatorId);
         memberRepository.save(member);
         publish(member.pullDomainEvents());
+        audit(
+                "tenant.member.update_type",
+                tenantId + ":" + userId,
+                wasOwner || remainsOwner,
+                "memberType=" + newType);
         return member;
     }
 
@@ -368,6 +380,11 @@ public class TenantCommandService {
         member.remove(command.reason(), operatorId);
         memberRepository.save(member);
         publish(member.pullDomainEvents());
+        audit(
+                "tenant.member.remove",
+                tenantId + ":" + userId,
+                true,
+                command.reason() == null ? "" : command.reason());
     }
 
     // ------------------------------------------------------------ 内部

@@ -288,18 +288,31 @@ export function ServerCredentialDialog({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2">
+              <div className={type === "SSH_KEY" ? "w-full space-y-2" : "space-y-2"}>
                 <Label htmlFor="credential-plaintext">
-                  {type === "SSH_KEY" ? "私钥内容" : "密码"}
+                  {type === "SSH_KEY" ? "私钥内容（PEM 格式，保留换行）" : "密码"}
                 </Label>
-                <Input
-                  id="credential-plaintext"
-                  type="password"
-                  value={plaintext}
-                  className="w-64"
-                  autoComplete="new-password"
-                  onChange={(event) => setPlaintext(event.target.value)}
-                />
+                {type === "SSH_KEY" ? (
+                  <textarea
+                    id="credential-plaintext"
+                    rows={5}
+                    value={plaintext}
+                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                    onChange={(event) => setPlaintext(event.target.value)}
+                  />
+                ) : (
+                  <Input
+                    id="credential-plaintext"
+                    type="password"
+                    value={plaintext}
+                    className="w-64"
+                    autoComplete="new-password"
+                    onChange={(event) => setPlaintext(event.target.value)}
+                  />
+                )}
               </div>
             </div>
             {type === "SSH_KEY" ? (

@@ -29,6 +29,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
 import { DataState } from "@/components/data-state";
+import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,6 +95,7 @@ export function ServerDetailPage() {
   const credentialMutation = useAssignCredential();
   const confirmHostKeyMutation = useConfirmHostKey(serverId);
 
+  const [restartOpen, setRestartOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [hostKeyOpen, setHostKeyOpen] = useState(false);
   const [fingerprint, setFingerprint] = useState("");
@@ -165,7 +167,7 @@ export function ServerDetailPage() {
             <Button
               variant="destructive"
               disabled={restartMutation.isPending}
-              onClick={() => restartMutation.mutate(true)}
+              onClick={() => setRestartOpen(true)}
             >
               重启
             </Button>
@@ -355,6 +357,27 @@ export function ServerDetailPage() {
       <Can permission={SERVER_PERMISSIONS.VIEW}>
         <ServerCommandPanel serverId={serverId} />
       </Can>
+
+      <ConfirmDialog
+        open={restartOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            restartMutation.reset();
+            setRestartOpen(false);
+          }
+        }}
+        title="重启服务器"
+        description={`将通过 SSH 向服务器「${data.name}」（${data.host}）下发重启指令，运行中的服务会中断。`}
+        destructive
+        confirmText="确认重启"
+        submitting={restartMutation.isPending}
+        error={restartMutation.error}
+        onConfirm={() => {
+          restartMutation.mutate(true, {
+            onSuccess: () => setRestartOpen(false),
+          });
+        }}
+      />
 
       <ServerDeleteDialog
         open={deleteOpen}

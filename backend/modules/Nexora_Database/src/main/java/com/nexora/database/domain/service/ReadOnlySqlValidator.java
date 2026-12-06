@@ -13,11 +13,14 @@ import net.sf.jsqlparser.statement.StmtFeature;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
 import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.Join;
 import net.sf.jsqlparser.statement.select.OrderByElement;
-import net.sf.jsqlparser.statement.select.SelectItem;
+import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.SelectItem;
+import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.WithItem;
 
 /**
@@ -296,18 +299,24 @@ public final class ReadOnlySqlValidator {
 
         private Violation violation;
 
-        /** 内层 SelectVisitor：进入子查询后继续扫它的表达式。 */
+        /** 内层 SelectVisitor：进入子查询后继续扫它的表达式与集合操作分支。 */
         private final net.sf.jsqlparser.statement.select.SelectVisitor<Void> innerSelectVisitor =
                 new net.sf.jsqlparser.statement.select.SelectVisitorAdapter<>() {
                     @Override
                     public <S> Void visit(PlainSelect inner, S context) {
-                        scanExpression(inner.getWhere(), context);
-                        scanExpression(inner.getHaving(), context);
-                        if (inner.getSelectItems() != null) {
-                            for (SelectItem<?> item : inner.getSelectItems()) {
-                                scanExpression(item.getExpression(), context);
-                            }
-                        }
+                        scan(inner);
+                        return null;
+                    }
+
+                    @Override
+                    public <S> Void visit(SetOperationList setOpList, S context) {
+                        scan(setOpList);
+                        return null;
+                    }
+
+                    @Override
+                    public <S> Void visit(ParenthesedSelect parenthesed, S context) {
+                        scan(parenthesed);
                         return null;
                     }
                 };
@@ -340,12 +349,35 @@ public final class ReadOnlySqlValidator {
                     };
         }
 
-        /** 遍历一条语句里所有可能出现表达式的位置。 */
+        /** 遍历一条语句里所有可能出现表达式的位置（含 UNION/INTERSECT/EXCEPT 与派生表子查询）。 */
         void scan(Select select) {
-            if (!(select.getSelectBody() instanceof PlainSelect plain)) {
+            if (select == null || violation != null) {
                 return;
             }
-            if (select.getPlainSelect() != null && plain.getOracleHint() != null) {
+            if (select instanceof SetOperationList setOp) {
+                if (setOp.getSelects() != null) {
+                    for (Select branch : setOp.getSelects()) {
+                        scan(branch);
+                        if (violation != null) {
+                            return;
+                        }
+                    }
+                }
+                if (setOp.getOrderByElements() != null) {
+                    for (OrderByElement element : setOp.getOrderByElements()) {
+                        scanExpression(element.getExpression(), null);
+                    }
+                }
+                return;
+            }
+            if (select instanceof ParenthesedSelect parenthesed) {
+                scan(parenthesed.getSelect());
+                return;
+            }
+            if (!(select instanceof PlainSelect plain)) {
+                return;
+            }
+            if (plain.getOracleHint() != null) {
                 violation = new Violation(
                         RULE_SESSION_SIDE_EFFECT,
                         "含语句级提示（optimizer hint）—— 它可以让超时等兜底失效");
@@ -356,6 +388,7 @@ public final class ReadOnlySqlValidator {
                     scanExpression(item.getExpression(), null);
                 }
             }
+            scanFromItem(plain.getFromItem());
             scanExpression(plain.getWhere(), null);
             scanExpression(plain.getHaving(), null);
             if (plain.getGroupBy() != null) {
@@ -368,6 +401,7 @@ public final class ReadOnlySqlValidator {
             }
             if (plain.getJoins() != null) {
                 for (Join join : plain.getJoins()) {
+                    scanFromItem(join.getRightItem());
                     // ⚠️⚠️ **`getOnExpression()` 在「没有 ON 子句」时会抛
                     //    `IndexOutOfBoundsException`**（jsqlparser 5.4 的 `Join` 里
                     //    它取的是 `onExpressions.get(0)`，而列表为空）——
@@ -377,6 +411,12 @@ public final class ReadOnlySqlValidator {
                     //      `CROSS JOIN`、`JOIN … USING (…)`）。
                     scanExpression(safeOnExpression(join), null);
                 }
+            }
+        }
+
+        private void scanFromItem(FromItem fromItem) {
+            if (fromItem instanceof Select subSelect) {
+                scan(subSelect);
             }
         }
 
@@ -420,6 +460,18 @@ public final class ReadOnlySqlValidator {
     private static Violation checkLockAndFile(Select select) {
         if (select.getForClause() != null || select.getForMode() != null) {
             return new Violation(RULE_LOCK_OR_FILE, "锁定子句（FOR UPDATE / FOR SHARE）");
+        }
+        if (select instanceof SetOperationList setOp && setOp.getSelects() != null) {
+            for (Select branch : setOp.getSelects()) {
+                Violation v = checkLockAndFile(branch);
+                if (v != null) {
+                    return v;
+                }
+            }
+            return null;
+        }
+        if (select instanceof ParenthesedSelect parenthesed && parenthesed.getSelect() != null) {
+            return checkLockAndFile(parenthesed.getSelect());
         }
         if (select instanceof PlainSelect plain) {
             if (plain.getForUpdateTable() != null || plain.isNoWait() || plain.isSkipLocked()) {

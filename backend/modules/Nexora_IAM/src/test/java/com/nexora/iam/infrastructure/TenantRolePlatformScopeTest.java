@@ -250,4 +250,30 @@ class TenantRolePlatformScopeTest {
                         + "下次有人写 @RequiresPermission(\"ai:manage\") 会得到一个永远 403 的端点")
                 .doesNotContain("ai:manage");
     }
+
+    @Test
+    @DisplayName("⚠️ 租户角色不得越权持有 billing:manage/payment/invoice 或 plugin:manage（仅保留只读）")
+    void 租户角色仅持有计费与插件只读() {
+        Set<String> synthetic = new LinkedHashSet<>(
+                List.of(
+                        "billing:view",
+                        "billing:manage",
+                        "billing:invoice",
+                        "billing:payment",
+                        "plugin:view",
+                        "plugin:manage"));
+
+        for (String roleCode : TENANT_ROLE_CODES) {
+            Set<String> held = BuiltInRoleProvisioner
+                    .resolvePermissions(definition(roleCode), synthetic).stream()
+                    .map(PermissionCode::value)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+            assertThat(held)
+                    .as("%s 应保留计费与插件只读入口", roleCode)
+                    .contains("billing:view", "plugin:view");
+            assertThat(held)
+                    .as("%s 不得持有平台级计费写/收款与插件写权限", roleCode)
+                    .doesNotContain("billing:manage", "billing:invoice", "billing:payment", "plugin:manage");
+        }
+    }
 }

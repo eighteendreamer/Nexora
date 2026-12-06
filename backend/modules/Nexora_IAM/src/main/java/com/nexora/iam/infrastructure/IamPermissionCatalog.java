@@ -445,30 +445,19 @@ public final class IamPermissionCatalog {
                     //   只表现为「租户所有者/管理员进不去报表页、所有接口 403」，且无从排查。
                     // ⚠️ 这是**第九次**。报表是**数据消费域**，与 database:（取数能力）并列而不重叠。
                     "report:",
-                    // M21 Nexora_Billing 交付时新增（Nexora_Billing/05-permission-matrix.md §二 第 2 处）：
-                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
-                    //   只表现为「租户所有者/管理员进不去计费页、所有接口 403」，且无从排查。
-                    // ⚠️ 这是**第十次**。计费是**商业域**，与 report:（数据消费）并列而不重叠。
-                    "billing:",
+                    // M21 Nexora_Billing：租户仅授予只读（billing:view），防止越权修改平台级商品价目表、
+                    // 自建折扣券或手工确认到账（billing:manage / billing:invoice / billing:payment 仅归平台运营）。
+                    "billing:view",
                     // M22 Nexora_AI 交付时新增（Nexora_AI/05-permission-matrix.md §二 第 2 处）：
-                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
-                    //   只表现为「租户所有者/管理员进不去 AI 页、所有接口 403」，且无从排查。
-                    // ⚠️ 这是**第十一次**。
                     // ⚠️⚠️ **2026-10-31 更正（O-58）：本处原为前缀 `"ai:"`，已改为三个精确编码。**
-                    //   给前缀的后果不是「进不去」，而是**反过来**——租户所有者静默获得
-                    //   `ai:manage`，能改平台级 provider 的 baseUrl（= 全部租户的数据外发）。
-                    //   `ai:view` / `ai:invoke` / `ai:sql:execute` 仍归租户：它们是
-                    //   「用平台配好的模型处理**自己的**数据」，与「配置发给谁」是两回事。
                     //   平台级的那一个（`ai:platform:manage`）**故意不出现在本清单里**。
                     //   守卫：`TenantRolePlatformScopeTest`（成对：不许有平台级 + 仍要有这三个）。
                     "ai:view",
                     "ai:invoke",
                     "ai:sql:execute",
-                    // M23 Nexora_Plugin_API 交付时新增（Nexora_Plugin/05-permission-matrix.md §二 第 2 处）：
-                    // ⚠️ 与上面全族同一坑 —— 漏掉这一处**不报错**，
-                    //   只表现为「租户所有者/管理员进不去插件页、所有接口 403」，且无从排查。
-                    // ⚠️ 这是**第十二次**。插件是**平台治理域**，与 billing:/ai:（商业与智能）并列而不重叠。
-                    "plugin:");
+                    // M23 Nexora_Plugin_API：插件登记为平台全局表（tenant_id = 0），租户仅授予只读 plugin:view，
+                    // 禁止通过前缀放大获得 plugin:manage。
+                    "plugin:view");
 
     /**
      * 租户所有者额外获得的数据外带能力。

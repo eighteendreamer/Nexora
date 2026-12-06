@@ -185,11 +185,34 @@ public class RoleAssignmentCommandService {
      */
     @Transactional
     public void revoke(long tenantId, long assignmentId, String operatorId) {
+        revokeForUser(tenantId, null, assignmentId, operatorId);
+    }
+
+    /**
+     * 按路径用户校验并撤销角色分配（防止路径 {@code userId} 与 {@code assignmentId} 不匹配时的越权撤销）。
+     *
+     * @param tenantId     租户标识
+     * @param userId       路径中的目标用户标识
+     * @param assignmentId 分配标识
+     * @param operatorId   操作人
+     */
+    @Transactional
+    public void revoke(long tenantId, long userId, long assignmentId, String operatorId) {
+        revokeForUser(tenantId, userId, assignmentId, operatorId);
+    }
+
+    private void revokeForUser(
+            long tenantId, Long expectedUserId, long assignmentId, String operatorId) {
         UserRole assignment = userRoleRepository
                 .findById(tenantId, assignmentId)
                 .orElseThrow(() -> new NexoraException(
                         IamErrorCode.IAM_ASSIGNMENT_NOT_FOUND,
                         "角色分配不存在，id=" + assignmentId));
+        if (expectedUserId != null && assignment.userId() != expectedUserId) {
+            throw new NexoraException(
+                    IamErrorCode.IAM_ASSIGNMENT_NOT_FOUND,
+                    "角色分配不存在，id=" + assignmentId);
+        }
         userRoleRepository.delete(tenantId, assignmentId);
         eventPublisher.publishEvent(RoleRevokedEvent.of(
                 tenantId, assignment.userId(), assignment.roleId(), assignment.scopeId()));

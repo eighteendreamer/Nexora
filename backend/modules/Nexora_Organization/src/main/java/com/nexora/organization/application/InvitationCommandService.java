@@ -5,6 +5,7 @@ import com.nexora.core.audit.AuditEventPublisher;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.security.CurrentOperatorResolver;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.organization.application.command.AcceptInvitationCommand;
 import com.nexora.organization.application.command.SendInvitationCommand;
 import com.nexora.organization.domain.OrganizationErrorCode;
@@ -205,6 +206,11 @@ public class InvitationCommandService {
                 .findByToken(command.token())
                 .orElseThrow(() -> new NexoraException(
                         OrganizationErrorCode.INVITATION_NOT_FOUND, "邀请令牌无效或已被清理"));
+        long currentTenantId = TenantContext.requireId();
+        if (currentTenantId != invitation.getTenantId()) {
+            throw new NexoraException(
+                    OrganizationErrorCode.INVITATION_NOT_FOUND, "邀请令牌无效或已被清理");
+        }
         invitation.accept(acceptedUserId, operatorId);
 
         // ⚠️⚠️ **条件更新立刻做**（邀请自身的状态跃迁先于员工侧写入 —— 与聚合的校验顺序一致）。

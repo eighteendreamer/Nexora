@@ -38,14 +38,17 @@ public class TenantMemberController {
     private final TenantCommandService commandService;
     private final TenantQueryService queryService;
     private final CurrentOperatorResolver operatorResolver;
+    private final TenantScopeGuard scopeGuard;
 
     public TenantMemberController(
             TenantCommandService commandService,
             TenantQueryService queryService,
-            CurrentOperatorResolver operatorResolver) {
+            CurrentOperatorResolver operatorResolver,
+            TenantScopeGuard scopeGuard) {
         this.commandService = commandService;
         this.queryService = queryService;
         this.operatorResolver = operatorResolver;
+        this.scopeGuard = scopeGuard;
     }
 
     /**
@@ -58,6 +61,7 @@ public class TenantMemberController {
     @RequiresPermission("tenant:member:view")
     @GetMapping
     public Result<List<MemberResponse>> list(@PathVariable long tenantId) {
+        scopeGuard.requireAccessible(tenantId);
         return Result.success(queryService.listMembers(tenantId).stream()
                 .map(MemberResponse::from)
                 .toList());
@@ -75,6 +79,7 @@ public class TenantMemberController {
     @PostMapping
     public Result<MemberResponse> add(
             @PathVariable long tenantId, @Valid @RequestBody AddMemberRequest request) {
+        scopeGuard.requireAccessible(tenantId);
         return Result.success(MemberResponse.from(commandService.addMember(
                 tenantId,
                 new AddTenantMemberCommand(request.userId(), request.memberType()),
@@ -96,6 +101,7 @@ public class TenantMemberController {
             @PathVariable long tenantId,
             @PathVariable String userId,
             @Valid @RequestBody UpdateMemberRequest request) {
+        scopeGuard.requireAccessible(tenantId);
         return Result.success(MemberResponse.from(commandService.updateMemberType(
                 tenantId,
                 userId,
@@ -118,6 +124,7 @@ public class TenantMemberController {
             @PathVariable long tenantId,
             @PathVariable String userId,
             @RequestParam(defaultValue = "") String reason) {
+        scopeGuard.requireAccessible(tenantId);
         commandService.removeMember(
                 tenantId, userId, new RemoveTenantMemberCommand(reason), operatorResolver.resolve());
         return Result.success();

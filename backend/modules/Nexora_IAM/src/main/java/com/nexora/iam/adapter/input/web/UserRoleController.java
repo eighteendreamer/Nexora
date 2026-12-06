@@ -107,7 +107,7 @@ public class UserRoleController {
             @PathVariable long userId,
             @PathVariable long assignmentId) {
         commandService.revoke(
-                WebSupport.resolveTenantId(), assignmentId, operatorResolver.resolve());
+                WebSupport.resolveTenantId(), userId, assignmentId, operatorResolver.resolve());
         return Result.success(null);
     }
 }
