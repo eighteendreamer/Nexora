@@ -3,6 +3,7 @@ package com.nexora.cicd.application;
 import com.nexora.cicd.domain.CiErrorCode;
 import com.nexora.cicd.domain.model.CiSecret;
 import com.nexora.cicd.domain.model.CiVariable;
+import com.nexora.cicd.domain.model.GitRepository;
 import com.nexora.cicd.domain.model.PipelineDefinition;
 import com.nexora.cicd.domain.model.PipelineRevision;
 import com.nexora.cicd.domain.model.PipelineRun;
@@ -10,6 +11,7 @@ import com.nexora.cicd.domain.model.VariableKey;
 import com.nexora.cicd.domain.model.VariableValue;
 import com.nexora.cicd.domain.repository.CiSecretRepository;
 import com.nexora.cicd.domain.repository.CiVariableRepository;
+import com.nexora.cicd.domain.repository.GitRepositoryRepository;
 import com.nexora.cicd.domain.repository.PipelineRevisionRepository;
 import com.nexora.cicd.domain.service.PipelineYamlParser;
 import com.nexora.core.common.exception.NexoraException;
@@ -49,24 +51,29 @@ public class RunContextLoader {
 
     private final PipelineRevisionRepository revisionRepository;
 
+    private final GitRepositoryRepository gitRepositoryRepository;
+
     private final SecretCipher secretCipher;
 
     /**
      * 构造。
      *
-     * @param variableRepository  变量仓储
-     * @param secretRepository    秘密仓储
-     * @param revisionRepository  修订仓储（定义快照）
-     * @param secretCipher        解密（执行期注入秘密）
+     * @param variableRepository      变量仓储
+     * @param secretRepository        秘密仓储
+     * @param revisionRepository      修订仓储（定义快照）
+     * @param gitRepositoryRepository 仓库仓储（注入仓库 URL / 分支等运行时变量）
+     * @param secretCipher            解密（执行期注入秘密）
      */
     public RunContextLoader(
             CiVariableRepository variableRepository,
             CiSecretRepository secretRepository,
             PipelineRevisionRepository revisionRepository,
+            GitRepositoryRepository gitRepositoryRepository,
             SecretCipher secretCipher) {
         this.variableRepository = variableRepository;
         this.secretRepository = secretRepository;
         this.revisionRepository = revisionRepository;
+        this.gitRepositoryRepository = gitRepositoryRepository;
         this.secretCipher = secretCipher;
     }
 
@@ -109,6 +116,45 @@ public class RunContextLoader {
                     "修订 YAML 无法解析（pipeline {}，修订 {}）", run.pipelineId(), run.revisionNo(), unparsable);
             return Optional.empty();
         }
+    }
+
+    /**
+     * 装载本次运行绑定的 Git 仓库元数据（未绑定或已被软删时为空）。
+     *
+     * @param run 运行记录
+     * @return Git 仓库
+     */
+    public Optional<GitRepository> loadRepository(PipelineRun run) {
+        if (run.repositoryId() <= 0) {
+            return Optional.empty();
+        }
+        return gitRepositoryRepository.findById(run.tenantId(), run.repositoryId());
+    }
+
+    /**
+     * 装载本次运行的全部注入变量：内置运行时与 Git 仓库上下文打底 → 租户级 → pipeline 级 → 本次覆盖。
+     *
+     * @param run        运行记录
+     * @param repository 已装载的 Git 仓库（可为空）
+     * @param override   本次覆盖（已校验）
+     * @return 合并后的变量
+     */
+    public Map<String, String> loadVariables(
+            PipelineRun run, Optional<GitRepository> repository, Map<String, String> override) {
+        Map<String, String> merged = new LinkedHashMap<>();
+        merged.put("CI_RUN_ID", String.valueOf(run.id()));
+        merged.put("CI_PIPELINE_ID", String.valueOf(run.pipelineId()));
+        merged.put("CI_REVISION_NO", String.valueOf(run.revisionNo()));
+        repository.ifPresent(repo -> {
+            merged.put("GIT_REPO_URL", repo.repoUrl().value());
+            merged.put("GIT_BRANCH", repo.defaultBranch().value());
+            merged.put("GIT_PROVIDER", repo.providerKind().name());
+            if (repo.checkoutSecretKey() != null && !repo.checkoutSecretKey().isBlank()) {
+                merged.put("GIT_CHECKOUT_SECRET_KEY", repo.checkoutSecretKey());
+            }
+        });
+        merged.putAll(loadVariables(run.tenantId(), run.pipelineId(), override));
+        return merged;
     }
 
     /**

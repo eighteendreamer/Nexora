@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -203,5 +204,23 @@ class NotificationFacadeImplSendByEventTest {
         EventSendResult result = facade.sendByEvent(TENANT, EVENT, Map.of());
 
         assertThat(result).isNotNull();
+    }
+
+    @Test
+    @DisplayName("传入 channelsOverride 时优先使用调用方指定的渠道（如告警规则渠道）")
+    void channelsOverrideTakesPrecedenceOverWorkflowChannels() {
+        when(workflowRepository.findByEventCode(eq(TENANT), any(EventCode.class)))
+                .thenReturn(Optional.of(workflow(List.of(7L), true)));
+        when(operatorResolver.resolve()).thenReturn("system");
+        stubSendSuccess(201L);
+
+        EventSendResult result = facade.sendByEvent(
+                TENANT, EVENT, Map.of("ruleName", "CPU High"), List.of("IN_APP", "WEBHOOK"));
+
+        assertThat(result.status()).isEqualTo(EventSendResult.Status.SENT);
+        ArgumentCaptor<NotificationRequest> captor =
+                ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(dispatchService).send(eq(TENANT), eq("system"), captor.capture());
+        assertThat(captor.getValue().channels()).containsExactly("IN_APP", "WEBHOOK");
     }
 }

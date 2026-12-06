@@ -37,6 +37,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useArtifacts } from "@/modules/artifact/hooks/use-artifact";
 
 import { ReleaseStatusBadge } from "../components/ReleaseStatusBadge";
 import {
@@ -77,12 +78,14 @@ export function ReleasesPage() {
   const environments = useEnvironments();
   // 目标下拉：取大页（数量级小）—— 与环境筛选无关（用户可能按目标筛而环境留空）
   const targets = useTargets(null, 1);
+  const availableArtifacts = useArtifacts({ status: "AVAILABLE", expired: false }, 1);
   const releases = useReleases({ environmentId, targetId, status }, page, (rows) =>
     rows.some((release) => isActiveStatus(release.status)) ? DEPLOY_RELEASE_REFETCH_MS : false,
   );
   const createRelease = useCreateRelease();
 
   const records = releases.data?.records ?? [];
+  const artifactOptions = availableArtifacts.data?.records ?? [];
 
   const targetOptions = targets.data?.data?.records ?? [];
   const environmentOptions = environments.data ?? [];
@@ -329,10 +332,44 @@ export function ReleasesPage() {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="release-artifact-select">选择已登记制品（可选）</Label>
+              <Select
+                value={
+                  artifactOptions.some((a) => a.artifactRef === form.watch("artifactRef"))
+                    ? form.watch("artifactRef")
+                    : "__custom__"
+                }
+                onValueChange={(value) => {
+                  if (value === "__custom__") {
+                    return;
+                  }
+                  const chosen = artifactOptions.find((a) => a.artifactRef === value);
+                  form.setValue("artifactRef", value);
+                  if (chosen && form.getValues("versionLabel").trim() === "") {
+                    form.setValue("versionLabel", chosen.version);
+                  }
+                }}
+              >
+                <SelectTrigger id="release-artifact-select" className="w-full">
+                  <SelectValue placeholder="从制品库选择，或在下方手动填写" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__custom__">手动填写或留空</SelectItem>
+                  {artifactOptions.map((artifact) => (
+                    <SelectItem key={artifact.id} value={artifact.artifactRef}>
+                      {(artifact.repositoryName ?? `仓库 #${artifact.repositoryId}`)} · v
+                      {artifact.version} ({artifact.artifactRef})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="release-artifact">制品引用（可空）</Label>
               <Input
                 id="release-artifact"
-                placeholder="harbor.example.com/app:1.2.3"
+                placeholder="harbor.example.com/app:1.2.3 或从上方制品库选择"
                 {...form.register("artifactRef")}
               />
             </div>

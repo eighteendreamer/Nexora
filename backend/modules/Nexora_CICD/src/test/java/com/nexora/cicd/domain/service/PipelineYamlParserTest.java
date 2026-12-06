@@ -202,19 +202,22 @@ class PipelineYamlParserTest {
         }
 
         @Test
-        void 代价_无空格的与与号会被拒() {
-            // ⚠️ hit 代价（误拒边界）：`&&b` 的第二段形如 `&b` → 预检命中。
-            // 用户改写为带空格的 `&& b` 即可——报错消息带行号与 token，指向明确。
-            assertCode(
-                    "stages:\n  - name: build\n    steps:\n      - name: s\n        run: a&&b\n",
-                    CiErrorCode.CI_YAML_FORBIDDEN_SYNTAX);
+        void 放行_无空格的与与号() {
+            PipelineDefinition definition =
+                    parser.parse(
+                            "stages:\n  - name: build\n    steps:\n      - name: s\n        run: a&&b\n");
+
+            assertThat(definition.stages().get(0).steps().get(0).run()).isEqualTo("a&&b");
         }
 
         @Test
-        void 代价_URL里的参数与号会被拒() {
-            assertCode(
-                    "stages:\n  - name: build\n    steps:\n      - name: s\n        run: curl http://x?a=1&b=2\n",
-                    CiErrorCode.CI_YAML_FORBIDDEN_SYNTAX);
+        void 放行_URL里的参数与号() {
+            PipelineDefinition definition =
+                    parser.parse(
+                            "stages:\n  - name: build\n    steps:\n      - name: s\n        run: curl http://x?a=1&b=2\n");
+
+            assertThat(definition.stages().get(0).steps().get(0).run())
+                    .isEqualTo("curl http://x?a=1&b=2");
         }
     }
 

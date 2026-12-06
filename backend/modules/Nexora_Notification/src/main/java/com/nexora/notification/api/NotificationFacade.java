@@ -88,4 +88,23 @@ public interface NotificationFacade {
      * @return 结果（⚠️ <strong>永远非空</strong>）
      */
     EventSendResult sendByEvent(long tenantId, String eventCode, java.util.Map<String, String> variables);
+
+    /**
+     * 按事件码发送，并允许调用方指定本次投递渠道覆盖（例如告警规则自身配置的通知渠道）。
+     *
+     * <p>当 {@code channelsOverride} 为空或 {@code null} 时回落到工作流默认渠道。
+     *
+     * @param tenantId         租户标识（必须 &gt; 0）
+     * @param eventCode        事件码
+     * @param variables        模板变量
+     * @param channelsOverride 可选渠道覆盖列表（如 {@code ["IN_APP", "EMAIL"]}）
+     * @return 结果（永远非空）
+     */
+    default EventSendResult sendByEvent(
+            long tenantId,
+            String eventCode,
+            java.util.Map<String, String> variables,
+            java.util.List<String> channelsOverride) {
+        return sendByEvent(tenantId, eventCode, variables);
+    }
 }

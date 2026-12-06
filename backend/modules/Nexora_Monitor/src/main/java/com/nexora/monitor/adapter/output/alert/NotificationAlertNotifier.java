@@ -61,7 +61,11 @@ public class NotificationAlertNotifier implements AlertNotifier {
         String eventCode =
                 kind == AlertEventKind.FIRED ? EVENT_ALERT_FIRED : EVENT_ALERT_RESOLVED;
         EventSendResult result =
-                notificationFacade.sendByEvent(rule.tenantId(), eventCode, variablesOf(rule, alert, kind));
+                notificationFacade.sendByEvent(
+                        rule.tenantId(),
+                        eventCode,
+                        variablesOf(rule, alert, kind),
+                        rule.channels());
         if (result.deliveredSomething()) {
             return new NotifyOutcome(true, null);
         }

@@ -53,10 +53,12 @@ public final class PipelineYamlParser {
     /**
      * 预检模式（三层防护①）。
      *
-     * <p>⚠️ 只匹配「token 起点像引用」的形态：{@code *} / {@code &} 后必须紧跟字母或下划线——
-     * {@code ls *.txt}（星号后是点）与 {@code &&}（第二个字符仍是 &）因此放行。
+     * <p>只在 YAML 节点/值起点（行首、空白、冒号、连字符、流式集合分隔符后）拦截
+     * {@code *alias} / {@code &anchor} / {@code !!tag}，避免误拒脚本内的 {@code a&&b}
+     * 与 URL 查询串 {@code ?a=1&b=2}。
      */
-    private static final Pattern FORBIDDEN = Pattern.compile("(\\*[A-Za-z_]|&[A-Za-z_]|!!)");
+    private static final Pattern FORBIDDEN =
+            Pattern.compile("(?:^|[\\s:\\-,\\[\\{])(\\*[A-Za-z_]|&[A-Za-z_]|!!)");
 
     /** 异常链上找根因的深度上限（防病态环链）。 */
     private static final int CAUSE_DEPTH_LIMIT = 8;

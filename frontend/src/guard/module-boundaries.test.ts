@@ -36,6 +36,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "audit -> iam": "审计日志要显示操作人姓名（M05 → M03）",
   "database -> iam": "用认证会话的租户 ID 判断是否提供创建业务连接入口（M17 → M03）",
   "database -> server": "库连接的可达性检查复用服务器的连接能力（M17 → M10）",
+  "deployment -> artifact": "新建发布单支持从制品库选择已登记制品引用（M15 → M16）",
   "deployment -> iam": "发布单要显示审批人姓名（M15 → M03）",
   "deployment -> server": "部署目标表单选择服务器需读服务器列表（M15 → M10）",
   "iam -> organization": "用户授予企业/部门级角色与数据范围需读企业与部门目录（M03 → M02）",

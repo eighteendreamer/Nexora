@@ -55,7 +55,10 @@ public class NotificationAlertNotifier implements LogAlertNotifierPort {
     public NotifyOutcome notify(LogRule rule, LogAlert alert, EventKind kind, Instant now) {
         String eventCode = kind == EventKind.FIRED ? EVENT_ALERT_FIRED : EVENT_ALERT_RESOLVED;
         EventSendResult result = notificationFacade.sendByEvent(
-                rule.tenantId(), eventCode, variablesOf(rule, alert, kind));
+                rule.tenantId(),
+                eventCode,
+                variablesOf(rule, alert, kind),
+                rule.channels());
         if (result.deliveredSomething()) {
             return NotifyOutcome.ok();
         }

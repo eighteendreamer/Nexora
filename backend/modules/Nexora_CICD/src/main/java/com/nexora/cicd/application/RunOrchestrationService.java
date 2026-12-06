@@ -2,6 +2,7 @@ package com.nexora.cicd.application;
 
 import com.nexora.cicd.domain.CiErrorCode;
 import com.nexora.cicd.domain.model.CiPipeline;
+import com.nexora.cicd.domain.model.GitRepository;
 import com.nexora.cicd.domain.model.PipelineDefinition;
 import com.nexora.cicd.domain.model.PipelineRun;
 import com.nexora.cicd.domain.model.RunLogKind;
@@ -318,8 +319,9 @@ public class RunOrchestrationService {
                 finished = true;
                 return;
             }
-            // 注入面：变量（租户级 + pipeline 级 + 本次覆盖）、秘密（解密）
-            Map<String, String> variables = contextLoader.loadVariables(tenantId, run.pipelineId(), override);
+            // 注入面：运行时与 Git 仓库元数据 + 变量（租户级 + pipeline 级 + 本次覆盖）、秘密（解密）
+            Optional<GitRepository> repository = contextLoader.loadRepository(run);
+            Map<String, String> variables = contextLoader.loadVariables(run, repository, override);
             Map<String, String> secrets;
             try {
                 secrets = contextLoader.loadSecrets(tenantId, run.pipelineId());
@@ -331,10 +333,14 @@ public class RunOrchestrationService {
             }
 
             RunLogWriter segments = new RunLogWriter(runLogRepository, tenantId, runId);
+            String repoSummary = repository
+                    .map(repo -> "，仓库=" + repo.name().value()
+                            + "（" + repo.repoUrl().value() + "@" + repo.defaultBranch().value() + "）")
+                    .orElse("");
             segments.write(
                     RunLogKind.RUN_META, null,
                     "运行开始（pipeline=" + run.pipelineNameSnapshot() + "，修订 #" + run.revisionNo()
-                            + "，执行器 #" + run.runnerServerId() + "）", false);
+                            + "，执行器 #" + run.runnerServerId() + repoSummary + "）", false);
 
             for (PipelineDefinition.Stage stage : definition.stages()) {
                 for (PipelineDefinition.Step step : stage.steps()) {

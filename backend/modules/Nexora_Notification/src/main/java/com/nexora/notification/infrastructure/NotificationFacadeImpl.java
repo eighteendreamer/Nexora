@@ -72,6 +72,15 @@ public class NotificationFacadeImpl implements NotificationFacade {
     @Override
     public EventSendResult sendByEvent(
             long tenantId, String eventCode, Map<String, String> variables) {
+        return sendByEvent(tenantId, eventCode, variables, null);
+    }
+
+    @Override
+    public EventSendResult sendByEvent(
+            long tenantId,
+            String eventCode,
+            Map<String, String> variables,
+            List<String> channelsOverride) {
         // ── ① 工作流（三种「根本没试」的结果在这一段全部返回）────────────
         NotificationWorkflow workflow = workflowRepository
                 .findByEventCode(tenantId, new EventCode(eventCode))
@@ -92,8 +101,9 @@ public class NotificationFacadeImpl implements NotificationFacade {
 
         // ── ② 扇出（⚠️ 一个收件人失败**不中止**其余）────────────────────
         String operator = operatorResolver.resolve();
-        List<String> channels =
-                workflow.channels().stream().map(NotificationChannel::name).toList();
+        List<String> channels = (channelsOverride != null && !channelsOverride.isEmpty())
+                ? List.copyOf(channelsOverride)
+                : workflow.channels().stream().map(NotificationChannel::name).toList();
         List<Long> notificationIds = new ArrayList<>(workflow.recipientUserIds().size());
         int failed = 0;
         for (Long recipientUserId : workflow.recipientUserIds()) {
