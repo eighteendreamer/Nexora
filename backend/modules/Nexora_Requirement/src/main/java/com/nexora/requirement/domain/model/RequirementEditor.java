@@ -30,6 +30,7 @@ import java.util.Set;
  * @param dueDate          新截止日期，可为 {@code null}
  * @param requirementType  新类型，可为 {@code null}
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record RequirementEditor(
         Set<String> presentFields,
         String title,
@@ -37,7 +38,8 @@ public record RequirementEditor(
         String priority,
         Long ownerEmployeeId,
         LocalDate dueDate,
-        RequirementType requirementType) {
+        RequirementType requirementType,
+        Long projectId) {
 
     /** 字段名：标题。 */
     public static final String FIELD_TITLE = "title";
@@ -57,8 +59,24 @@ public record RequirementEditor(
     /** 字段名：需求类型。 */
     public static final String FIELD_REQUIREMENT_TYPE = "requirementType";
 
+    /** 字段名：所属项目（仅允许为未关联项目的 DRAFT 草稿绑定）。 */
+    public static final String FIELD_PROJECT_ID = "projectId";
+
     public RequirementEditor {
         presentFields = presentFields == null ? Set.of() : Set.copyOf(presentFields);
+    }
+
+    /** 兼容不含 projectId 的旧构造。 */
+    public RequirementEditor(
+            Set<String> presentFields,
+            String title,
+            String description,
+            String priority,
+            Long ownerEmployeeId,
+            LocalDate dueDate,
+            RequirementType requirementType) {
+        this(presentFields, title, description, priority, ownerEmployeeId, dueDate,
+                requirementType, null);
     }
 
     /**

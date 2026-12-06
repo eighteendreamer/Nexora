@@ -449,6 +449,8 @@ export interface RequirementUpdateDraft {
   dueDate: string;
   clearDueDate: boolean;
   requirementType: string;
+  /** 草稿绑定所属项目（仅未关联项目的 DRAFT 草稿可提交）。 */
+  projectId?: number | null;
 }
 
 /**
@@ -479,7 +481,7 @@ export function buildUpdatePayload(
   original: Pick<
     RequirementDetail,
     "description" | "priority" | "ownerEmployeeId" | "dueDate" | "requirementType"
-  >,
+  > & { projectId?: number | null },
   version: number,
 ): UpdateRequirementPayload {
   const payload: UpdateRequirementPayload = {
@@ -487,6 +489,14 @@ export function buildUpdatePayload(
     requirementType: draft.requirementType,
     version,
   };
+
+  if (
+    original.projectId === null &&
+    draft.projectId !== undefined &&
+    draft.projectId !== null
+  ) {
+    payload.projectId = draft.projectId;
+  }
 
   // 正文
   const description = draft.description.trim();

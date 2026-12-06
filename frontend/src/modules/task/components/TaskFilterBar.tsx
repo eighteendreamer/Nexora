@@ -60,6 +60,8 @@ export interface TaskFilterBarProps {
   onReset: () => void;
   /** 结果总数。 */
   total: number;
+  /** 是否显示「关键字」搜索（看板暂不支持）。 */
+  showKeyword?: boolean;
   /** 是否显示「项目」筛选（任务池为真；项目内列表的项目由路径决定）。 */
   showProject?: boolean;
   /** 是否显示「迭代」筛选（项目内页面为真）。 */
@@ -94,6 +96,7 @@ export function TaskFilterBar({
   onQuery,
   onReset,
   total,
+  showKeyword = true,
   showProject = false,
   showCycle = false,
   showDueBefore = false,
@@ -170,6 +173,23 @@ export function TaskFilterBar({
         </>
       }
     >
+      {showKeyword ? (
+        <FilterField label="关键字" htmlFor="task-filter-keyword">
+          <Input
+            id="task-filter-keyword"
+            value={draft.keyword}
+            placeholder="标题关键字"
+            className="h-8 w-44"
+            onChange={(event) => onChange({ ...draft, keyword: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                onQuery();
+              }
+            }}
+          />
+        </FilterField>
+      ) : null}
+
       <FilterField label="状态" htmlFor="task-filter-status">
         <Select
           value={draft.status === "" ? ALL : draft.status}

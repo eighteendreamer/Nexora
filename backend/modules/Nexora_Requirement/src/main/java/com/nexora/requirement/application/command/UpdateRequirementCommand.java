@@ -47,13 +47,29 @@ public record UpdateRequirementCommand(
         Long ownerEmployeeId,
         LocalDate dueDate,
         String requirementType,
-        Long version) {
+        Long version,
+        Long projectId) {
 
     /**
      * 构造命令并归一 {@code presentFields}。
      */
     public UpdateRequirementCommand {
         presentFields = presentFields == null ? Set.of() : Set.copyOf(presentFields);
+    }
+
+    /** 兼容不含 projectId 的旧构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateRequirementCommand(
+            Set<String> presentFields,
+            String title,
+            String description,
+            String priority,
+            Long ownerEmployeeId,
+            LocalDate dueDate,
+            String requirementType,
+            Long version) {
+        this(presentFields, title, description, priority, ownerEmployeeId, dueDate,
+                requirementType, version, null);
     }
 
     /**
@@ -65,6 +81,6 @@ public record UpdateRequirementCommand(
     public RequirementEditor toEditor(RequirementType parsedType) {
         return new RequirementEditor(
                 presentFields, title, description, priority, ownerEmployeeId, dueDate,
-                parsedType);
+                parsedType, projectId);
     }
 }

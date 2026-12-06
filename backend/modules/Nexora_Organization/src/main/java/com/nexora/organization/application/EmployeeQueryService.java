@@ -24,6 +24,7 @@ import com.nexora.organization.domain.repository.TeamRepository;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -88,6 +89,23 @@ public class EmployeeQueryService {
             int pageNumber,
             int pageSize) {
         return employeeRepository.page(tenantId, organizationId, query, pageNumber, pageSize);
+    }
+
+    /**
+     * 按当前租户与账号标识查询登录用户的员工档案。
+     *
+     * <p>用于研发协作模块（任务池「我负责的 / 我提的」、工时登记等）在无特定企业或项目上下文时
+     * 解析当前操作人的员工标识；账号未绑定员工时返回空。
+     *
+     * @param tenantId 租户标识
+     * @param userId   账号标识
+     * @return 员工档案，未绑定时为空
+     */
+    public Optional<Employee> findEmployeeByUserId(long tenantId, String userId) {
+        if (userId == null || userId.isBlank()) {
+            return Optional.empty();
+        }
+        return employeeRepository.findByUserId(tenantId, userId.trim());
     }
 
     /**

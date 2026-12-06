@@ -17,6 +17,7 @@
  *    跳过去只会得到 404。第一阶段先在本页把配置的可读形式展示出来。
  */
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
@@ -55,7 +56,41 @@ function summarizeFilter(filter: Record<string, unknown> | null): string {
   return entries.map((row) => `${row.key} = ${row.value}`).join(" · ");
 }
 
+/** 按视图布局与筛选条件拼出目标路由，直接打开对应的看板或任务列表。 */
+function buildViewTargetUrl(projectId: number, view: ProjectSavedView): string {
+  const entries = toFilterEntries(view.filter);
+  const params = new URLSearchParams();
+  if (view.layout === "BOARD") {
+    for (const { key, value } of entries) {
+      if (key === "cycleId" || key === "cycle") {
+        params.set("cycle", value);
+      } else if (key === "assigneeEmployeeId" || key === "assignee") {
+        params.set("assignee", value);
+      }
+    }
+    const qs = params.toString();
+    return qs ? `/projects/${projectId}/board?${qs}` : `/projects/${projectId}/board`;
+  }
+
+  params.set("project", String(projectId));
+  for (const { key, value } of entries) {
+    if (key === "status") {
+      params.set("status", value);
+    } else if (key === "taskType" || key === "type") {
+      params.set("type", value);
+    } else if (key === "assigneeEmployeeId" || key === "assignee") {
+      params.set("assignee", value);
+    } else if (key === "keyword") {
+      params.set("keyword", value);
+    } else if (key === "dueBefore") {
+      params.set("dueBefore", value);
+    }
+  }
+  return `/tasks?${params.toString()}`;
+}
+
 export function ProjectViewPage() {
+  const navigate = useNavigate();
   const { project, myRole, governor, archived } = useProjectContext();
   const currentUserId = useAuthStore((state) => state.user?.id);
   const currentUserIdText = currentUserId === undefined ? undefined : String(currentUserId);
@@ -145,8 +180,15 @@ export function ProjectViewPage() {
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <Button variant="outline" size="sm" onClick={() => setOpening(view)}>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => void navigate(buildViewTargetUrl(project.id, view))}
+                    >
                       打开
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setOpening(view)}>
+                      配置
                     </Button>
                     <Can permission={PROJECT_PERMISSIONS.VIEW_CONFIG_MANAGE}>
                       <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>

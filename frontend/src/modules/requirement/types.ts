@@ -955,6 +955,8 @@ export interface UpdateRequirementPayload {
   dueDate?: string;
   clearDueDate?: boolean;
   requirementType?: string;
+  /** 仅允许为未关联项目的 DRAFT 草稿绑定所属项目。 */
+  projectId?: number;
   /** 乐观锁，必填。 */
   version: number;
 }

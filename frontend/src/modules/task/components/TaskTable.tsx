@@ -57,6 +57,10 @@ export interface TaskTableProps {
   emptyAction?: ReactNode;
   /** 是否显示「项目」列（任务池为真）。 */
   showProject?: boolean;
+  /** 项目名称映射（解析 `projectId -> 名称`，缺省时退化为 `项目 #ID`）。 */
+  projectNameMap?: ReadonlyMap<number, string>;
+  /** 员工名称映射（解析 `assigneeEmployeeId -> 姓名`，缺省时退化为 `员工 #ID`）。 */
+  employeeNameMap?: ReadonlyMap<number, string>;
   /** 判定「今天」的基准时刻（测试用；透传给 `TaskDueDateCell`）。 */
   now?: Date;
 }
@@ -70,6 +74,8 @@ export function TaskTable({
   emptyText,
   emptyAction,
   showProject = false,
+  projectNameMap,
+  employeeNameMap,
   now,
 }: TaskTableProps) {
   const priorities = useTaskPriorities();
@@ -100,14 +106,17 @@ export function TaskTable({
     columns.push({
       key: "project",
       header: "项目",
-      headClassName: "w-24",
-      cell: (row) => (
-        // 列表响应**不含 `projectName`**（与 M07 不同）：显示标识而不是空着，
-        // 让用户至少知道去哪个项目找它。
-        <span className="font-mono text-xs text-muted-foreground" title="列表接口只返回项目标识">
-          项目 #{row.projectId}
-        </span>
-      ),
+      headClassName: "w-36",
+      cell: (row) => {
+        const projectName = projectNameMap?.get(row.projectId);
+        return projectName ? (
+          <span className="block max-w-36 truncate text-sm" title={projectName}>
+            {projectName}
+          </span>
+        ) : (
+          <span className="font-mono text-xs text-muted-foreground">项目 #{row.projectId}</span>
+        );
+      },
     });
   }
 
@@ -139,11 +148,17 @@ export function TaskTable({
     {
       key: "assignee",
       header: "负责人",
-      cell: (row) => (
-        <span className="text-sm text-muted-foreground" title="列表接口只返回员工标识">
-          {displayEmployeeName(row.assigneeEmployeeId)}
-        </span>
-      ),
+      cell: (row) => {
+        const resolvedName =
+          row.assigneeEmployeeId !== null
+            ? (employeeNameMap?.get(row.assigneeEmployeeId) ?? null)
+            : null;
+        return (
+          <span className="text-sm text-muted-foreground">
+            {displayEmployeeName(row.assigneeEmployeeId, resolvedName)}
+          </span>
+        );
+      },
     },
     {
       key: "dueDate",

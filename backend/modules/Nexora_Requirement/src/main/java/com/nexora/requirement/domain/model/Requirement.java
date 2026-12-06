@@ -676,8 +676,24 @@ public record Requirement(
             newType = editor.requirementType();
         }
 
+        Long newProjectId = projectId;
+        if (editor.isPresent(RequirementEditor.FIELD_PROJECT_ID)
+                && !Objects.equals(editor.projectId(), projectId)) {
+            if (status != RequirementStatus.DRAFT || projectId != null || editor.projectId() == null) {
+                throw new NexoraException(
+                        ErrorCode.BAD_REQUEST,
+                        "仅支持为未关联项目的草稿需求绑定所属项目");
+            }
+            changes.add(new ChangeSet.FieldChange(
+                    RequirementEditor.FIELD_PROJECT_ID,
+                    null,
+                    String.valueOf(editor.projectId())));
+            newProjectId = editor.projectId();
+        }
+
         return mutate(
-                builder.title(new RequirementTitle(newTitle))
+                builder.projectId(newProjectId)
+                        .title(new RequirementTitle(newTitle))
                         .description(newDescription)
                         .priority(newPriority)
                         .ownerEmployeeId(newOwner)
@@ -907,6 +923,11 @@ public record Requirement(
             this.createdBy = source.createdBy();
             this.updatedAt = source.updatedAt();
             this.updatedBy = source.updatedBy();
+        }
+
+        Builder projectId(Long value) {
+            this.projectId = value;
+            return this;
         }
 
         Builder status(RequirementStatus value) {

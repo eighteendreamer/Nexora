@@ -20,6 +20,7 @@ import { organizationKeys } from "./use-organizations";
 
 export const employeeKeys = {
   all: ["employee"] as const,
+  me: () => [...employeeKeys.all, "me"] as const,
   lists: (organizationId: number) => [...employeeKeys.all, "list", organizationId] as const,
   list: (organizationId: number, params: EmployeeListParams) =>
     [...employeeKeys.lists(organizationId), params] as const,
@@ -31,6 +32,17 @@ export const employeeKeys = {
   teams: (organizationId: number, employeeId: number) =>
     [...employeeKeys.detail(organizationId, employeeId), "teams"] as const,
 };
+
+/** 当前登录用户在当前租户下的员工档案（未绑定时返回 null）。 */
+export function useMyEmployee(enabled = true) {
+  return useQuery({
+    queryKey: employeeKeys.me(),
+    queryFn: () => organizationApi.myEmployee(),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
 
 /** 员工列表。 */
 export function useEmployeeList(organizationId: number, params: EmployeeListParams) {

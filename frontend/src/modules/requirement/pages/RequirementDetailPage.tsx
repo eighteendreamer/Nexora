@@ -1,6 +1,6 @@
-import { ArrowLeft, History, Move } from "lucide-react";
+import { ArrowLeft, History, ListPlus, Move } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
@@ -26,6 +26,7 @@ import { RequirementPriorityBadge } from "../components/RequirementPriorityBadge
 import { RequirementProjectLink } from "../components/RequirementProjectLink";
 import { RequirementRoleGuard } from "../components/RequirementRoleGuard";
 import { RequirementSkeleton } from "../components/RequirementSkeleton";
+import { RequirementSplitTaskDialog } from "../components/RequirementSplitTaskDialog";
 import { RequirementStatusBadge } from "../components/RequirementStatusBadge";
 import { RequirementTypeBadge } from "../components/RequirementTypeBadge";
 import { useRequirementAttachments } from "../hooks/use-requirement-attachments";
@@ -89,6 +90,10 @@ export function RequirementDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [createChildOpen, setCreateChildOpen] = useState(false);
+  const [splitTaskOpen, setSplitTaskOpen] = useState(false);
+  const [createdTask, setCreatedTask] = useState<{ id: number; code: string; title: string } | null>(
+    null,
+  );
   /** 移动成功后如实反馈影响面（后端返回的 `affectedDescendants`）。 */
   const [movedCount, setMovedCount] = useState<number | null>(null);
 
@@ -221,6 +226,25 @@ export function RequirementDetailPage() {
         </Alert>
       ) : null}
 
+      {createdTask !== null ? (
+        <Alert>
+          <AlertTitle>已拆分为研发任务</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              已创建任务 <strong>{createdTask.code}</strong>「{createdTask.title}」并自动关联当前需求。
+            </span>
+            <div className="flex items-center gap-2">
+              <Button variant="default" size="sm" asChild>
+                <Link to={`/tasks/${createdTask.id}`}>查看任务</Link>
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setCreatedTask(null)}>
+                关闭
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       {requirement.status === "REJECTED" && requirement.rejectReason !== null ? (
         <Alert variant="destructive">
           <AlertTitle>这条需求被驳回</AlertTitle>
@@ -289,6 +313,33 @@ export function RequirementDetailPage() {
               >
                 <Move />
                 移动需求
+              </Button>
+            )}
+          </RequirementRoleGuard>
+        </Can>
+
+        <Can permission="task:create">
+          <RequirementRoleGuard
+            atLeast="MEMBER"
+            role={requirement.myRole}
+            asGovernor={requirement.asGovernor}
+          >
+            {() => (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={readOnly || requirement.projectId === null}
+                title={
+                  readOnly
+                    ? "已完成或已取消的需求不能再拆分任务"
+                    : requirement.projectId === null
+                      ? "请先在「编辑基本信息」中绑定所属项目后再拆分任务"
+                      : "基于当前需求创建一个项目任务并自动关联"
+                }
+                onClick={() => setSplitTaskOpen(true)}
+              >
+                <ListPlus />
+                拆分为任务
               </Button>
             )}
           </RequirementRoleGuard>
@@ -413,6 +464,13 @@ export function RequirementDetailPage() {
         onRefresh={refresh}
         refreshing={query.isFetching}
         onMoved={setMovedCount}
+      />
+
+      <RequirementSplitTaskDialog
+        open={splitTaskOpen}
+        onOpenChange={setSplitTaskOpen}
+        requirement={requirement}
+        onCreated={(task) => setCreatedTask({ id: task.id, code: task.code, title: task.title })}
       />
 
       {/* 权限不足时的可读说明：整页不空白，也不让用户对着一堆消失的按钮猜测 */}

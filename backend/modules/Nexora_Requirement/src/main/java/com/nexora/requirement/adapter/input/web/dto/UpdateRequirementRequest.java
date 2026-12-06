@@ -63,7 +63,26 @@ public record UpdateRequirementRequest(
         Boolean clearDueDate,
         String requirementType,
         @NotNull(message = "更新需求必须提供 version（乐观锁）")
-        Long version) {
+        Long version,
+        Long projectId) {
+
+    /** 兼容不含 projectId 的旧构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateRequirementRequest(
+            String title,
+            String description,
+            Boolean clearDescription,
+            String priority,
+            Boolean clearPriority,
+            Long ownerEmployeeId,
+            Boolean clearOwner,
+            LocalDate dueDate,
+            Boolean clearDueDate,
+            String requirementType,
+            Long version) {
+        this(title, description, clearDescription, priority, clearPriority, ownerEmployeeId,
+                clearOwner, dueDate, clearDueDate, requirementType, version, null);
+    }
 
     /**
      * 转成应用层命令（含「哪些字段被显式提供」的集合）。
@@ -82,6 +101,7 @@ public record UpdateRequirementRequest(
         add(presentFields, RequirementEditor.FIELD_DUE_DATE,
                 dueDate != null || cleared(clearDueDate));
         add(presentFields, RequirementEditor.FIELD_REQUIREMENT_TYPE, requirementType != null);
+        add(presentFields, RequirementEditor.FIELD_PROJECT_ID, projectId != null);
         return new UpdateRequirementCommand(
                 presentFields,
                 title,
@@ -90,7 +110,8 @@ public record UpdateRequirementRequest(
                 cleared(clearOwner) ? null : ownerEmployeeId,
                 cleared(clearDueDate) ? null : dueDate,
                 requirementType,
-                version);
+                version,
+                projectId);
     }
 
     /**

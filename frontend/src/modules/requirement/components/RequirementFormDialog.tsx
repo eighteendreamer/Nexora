@@ -252,8 +252,10 @@ function RequirementFormBody({
     defaultValues: requirement === null ? EMPTY_VALUES : toFormValues(requirement),
   });
 
-  // 负责人候选企业：编辑时按需求所属项目解析，创建时按选中的项目解析
-  const effectiveProjectId = editing ? (requirement?.projectId ?? null) : projectId;
+  // 负责人候选企业：允许未关联项目的草稿在编辑时绑定项目，因此统一按当前选择的 projectId 解析
+  const canBindDraftProject =
+    editing && requirement !== null && requirement.status === "DRAFT" && requirement.projectId === null;
+  const effectiveProjectId = editing && !canBindDraftProject ? (requirement?.projectId ?? null) : projectId;
   const selectedProject = visibleProjects.projects.find(
     (project) => project.id === effectiveProjectId,
   );
@@ -314,6 +316,7 @@ function RequirementFormBody({
             dueDate: values.dueDate,
             clearDueDate: values.clearDueDate,
             requirementType: values.requirementType,
+            projectId: canBindDraftProject ? projectId : undefined,
           },
           requirement,
           overrideVersion ?? requirement.version,
@@ -430,7 +433,7 @@ function RequirementFormBody({
 
       <div className="space-y-2">
         <Label htmlFor="requirement-project">项目</Label>
-        {editing ? (
+        {editing && !canBindDraftProject ? (
           <Input
             id="requirement-project"
             readOnly
@@ -439,7 +442,7 @@ function RequirementFormBody({
               requirement?.projectId ?? null,
               requirement?.projectName ?? null,
             )}
-            title="更新接口不接受 projectId：换项目会改变需求的可见性归属，需要独立的高危动作"
+            title="已关联项目的需求不可通过基本信息编辑更换所属项目"
           />
         ) : (
           <Select
@@ -459,15 +462,18 @@ function RequirementFormBody({
             </SelectContent>
           </Select>
         )}
-        {!editing && visibleProjects.possiblyTruncated ? (
+        {(!editing || canBindDraftProject) && visibleProjects.possiblyTruncated ? (
           <p className="text-xs text-muted-foreground">
             仅显示最近更新的前 {visibleProjects.projects.length} 个项目
           </p>
         ) : null}
-        {!editing && selectedProjectRoleInsufficient ? (
+        {(!editing || canBindDraftProject) && selectedProjectRoleInsufficient ? (
           <p className="text-xs text-destructive">
-            你在「{selectedProject?.name}」里不是成员（或只有查看权限），后端会拒绝创建
-            （需求创建要求项目成员及以上）。请换一个项目，或先让项目负责人把你加为成员。
+            你在「{selectedProject?.name}」里不是成员（或只有查看权限），
+            {editing
+              ? "后端会拒绝绑定该项目（需要项目成员及以上）。"
+              : "后端会拒绝创建（需求创建要求项目成员及以上）。"}
+            请换一个项目，或先让项目负责人把你加为成员。
           </p>
         ) : null}
       </div>

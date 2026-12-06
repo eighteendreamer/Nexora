@@ -32,24 +32,23 @@
  * （`status: "ACTIVE"`、`page: 1`、`pageSize: 100`），TanStack Query 会复用
  * 同一份缓存——同一个页面上两者不会各发一次请求。
  */
-import { useMemberList } from "@/modules/project/hooks/use-project-members";
-
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
+import { useMyEmployee } from "@/modules/organization/hooks/use-employees";
+import { useMemberList } from "@/modules/project/hooks/use-project-members";
 
 /** 成员候选集上限（与 `TaskAssigneeSelect` 一致，用于共享缓存）。 */
 const MEMBER_LIMIT = 100;
 
 /** {@link useCurrentEmployeeId} 的返回值。 */
 export interface CurrentEmployee {
-  /** 当前用户在本项目里的员工标识；`null` 表示未知（不可解析或不在成员里）。 */
+  /** 当前用户的员工标识；`null` 表示未知（尚未绑定或加载失败）。 */
   employeeId: number | null;
   /** 是否仍在解析。 */
   loading: boolean;
   /**
    * 是否**有能力**解析。
    *
-   * 为 `false` 时调用方应禁用「我负责的 / 我提的」并显示 {@link reason}
-   * ——而不是把它们渲染成可点但永远筛不出东西的按钮。
+   * 为 `false` 时调用方应禁用「我负责的 / 我提的」并显示 {@link reason}。
    */
   resolvable: boolean;
   /** 不可解析 / 未匹配到时的说明文案。 */
@@ -57,58 +56,59 @@ export interface CurrentEmployee {
 }
 
 /**
- * 解析「我是这个项目里的哪个员工」。
+ * 解析当前登录用户的员工标识。
  *
- * @param projectId 项目标识；`null` 表示没有项目上下文（任务池），此时不可解析
+ * 优先调用 `GET /organizations/employees/me` 直接按会话账号解析（跨项目任务池也可直接生效），
+ * 若接口不可用且存在项目上下文则回退到项目成员列表匹配。
+ *
+ * @param projectId 可选项目标识，用作回退匹配上下文
  */
 export function useCurrentEmployeeId(projectId: number | null): CurrentEmployee {
   const user = useAuthStore((state) => state.user);
   const userId = user === null ? null : String(user.id);
 
-  const enabled = projectId !== null && Number.isFinite(projectId) && projectId > 0;
+  const myEmployee = useMyEmployee(user !== null);
 
-  const members = useMemberList(projectId ?? 0, {
+  const hasProject = projectId !== null && Number.isFinite(projectId) && projectId > 0;
+  const members = useMemberList(hasProject ? projectId : 0, {
     status: "ACTIVE",
     page: 1,
     pageSize: MEMBER_LIMIT,
   });
 
-  if (!enabled) {
+  if (myEmployee.data !== undefined && myEmployee.data !== null) {
     return {
-      employeeId: null,
+      employeeId: myEmployee.data.id,
       loading: false,
-      resolvable: false,
-      reason:
-        "「我负责的 / 我提的」需要先知道你是哪个员工，而任务池跨多个项目、无法一次确定。" +
-        "请先按「项目」筛选，或改用「负责人」选择器。",
+      resolvable: true,
+      reason: "",
     };
   }
 
-  if (members.isLoading) {
+  if (hasProject) {
+    const mine = (members.data?.records ?? []).find((member) => member.userId === userId);
+    if (mine !== undefined) {
+      return { employeeId: mine.employeeId, loading: false, resolvable: true, reason: "" };
+    }
+  }
+
+  if (myEmployee.isLoading || (hasProject && members.isLoading)) {
     return { employeeId: null, loading: true, resolvable: true, reason: "正在解析你的员工身份…" };
   }
 
-  if (members.isError) {
+  if (myEmployee.isError && (!hasProject || members.isError)) {
     return {
       employeeId: null,
       loading: false,
       resolvable: false,
-      reason: "项目成员加载失败（M06 可能不可用），暂时无法确定你的员工身份。",
+      reason: "员工身份解析失败，暂时无法使用「我负责的 / 我提的」。",
     };
   }
 
-  const rows = members.data?.records ?? [];
-  const mine = rows.find((member) => member.userId === userId);
-
-  if (mine === undefined) {
-    return {
-      employeeId: null,
-      loading: false,
-      resolvable: false,
-      reason:
-        "你不在这个项目的成员列表里（或账号尚未绑定员工），因此「我负责的 / 我提的」无法使用。",
-    };
-  }
-
-  return { employeeId: mine.employeeId, loading: false, resolvable: true, reason: "" };
+  return {
+    employeeId: null,
+    loading: false,
+    resolvable: false,
+    reason: "当前账号尚未在当前租户下绑定员工档案，请先完成入职或员工关联。",
+  };
 }

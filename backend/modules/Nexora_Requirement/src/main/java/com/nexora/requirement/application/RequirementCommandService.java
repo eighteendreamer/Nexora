@@ -16,6 +16,7 @@ import com.nexora.requirement.domain.model.RequirementCode;
 import com.nexora.requirement.domain.model.RequirementEditor;
 import com.nexora.requirement.domain.model.RequirementMutation;
 import com.nexora.requirement.domain.model.RequirementPriority;
+import com.nexora.requirement.domain.model.RequirementStatus;
 import com.nexora.requirement.domain.model.RequirementTemplate;
 import com.nexora.requirement.domain.model.RequirementTitle;
 import com.nexora.requirement.domain.model.RequirementType;
@@ -277,6 +278,24 @@ public class RequirementCommandService {
                 guard.requireWritableRequirement(requirementId, ProjectRole.MEMBER);
         Requirement requirement = access.requirement();
         writeSupport.requireVersion(requirement, command.version());
+
+        if (command.presentFields().contains(RequirementEditor.FIELD_PROJECT_ID)
+                && !Objects.equals(command.projectId(), requirement.projectId())) {
+            if (requirement.status() != RequirementStatus.DRAFT
+                    || requirement.projectId() != null
+                    || command.projectId() == null) {
+                throw new NexoraException(
+                        ErrorCode.BAD_REQUEST,
+                        "仅支持为未关联项目的草稿需求绑定所属项目");
+            }
+            if (requirement.parentId() != null
+                    || requirementRepository.countChildren(tenantId, requirementId) > 0) {
+                throw new NexoraException(
+                        ErrorCode.BAD_REQUEST,
+                        "存在层级关联的草稿需求不可直接变更所属项目");
+            }
+            guard.requireProjectCreatable(command.projectId());
+        }
 
         boolean ownerProvided =
                 command.presentFields().contains(RequirementEditor.FIELD_OWNER_EMPLOYEE_ID);

@@ -184,7 +184,10 @@ export function formatFileSize(bytes: number): string {
  * 这与 M07 的降级显示是同一判据，只是 M08 的**正常情况**也是如此
  * ——这是 M08 相对 M07 的一处接口能力缺口，如实记录在 `types.ts` 里。
  */
-export function displayEmployeeName(id: number | null): string {
+export function displayEmployeeName(id: number | null, name?: string | null): string {
+  if (name !== undefined && name !== null && name.trim() !== "") {
+    return name;
+  }
   return id === null ? "—" : `员工 #${id}`;
 }
 

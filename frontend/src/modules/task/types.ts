@@ -994,6 +994,8 @@ export interface TaskListParams {
   taskType?: string;
   assigneeEmployeeId?: number;
   reporterEmployeeId?: number;
+  /** 标题关键字（大小写不敏感）。 */
+  keyword?: string;
   /** `YYYY-MM-DD` 上界。 */
   dueBefore?: string;
   page: number;
@@ -1006,6 +1008,8 @@ export interface ProjectTaskListParams {
   taskType?: string;
   assigneeEmployeeId?: number;
   cycleId?: number;
+  /** 标题关键字（大小写不敏感）。 */
+  keyword?: string;
   page: number;
   pageSize: number;
 }
@@ -1016,6 +1020,8 @@ export interface ProjectIssueListParams {
   taskType?: string;
   status?: string;
   assigneeEmployeeId?: number;
+  /** 标题关键字（大小写不敏感）。 */
+  keyword?: string;
   page: number;
   pageSize: number;
 }
@@ -1217,6 +1223,8 @@ export interface ReplaceTaskCustomFieldValuesPayload {
  * 前端必须跟住各自的写法。
  */
 export interface TaskFilterDraft {
+  /** 标题关键字；空串表示不筛选。 */
+  keyword: string;
   /** 单值；空串表示不筛选。 */
   status: string;
   /** 单值；空串表示不筛选。 */
@@ -1238,6 +1246,7 @@ export interface TaskFilterDraft {
 /** 空筛选草稿。 */
 export function emptyTaskFilterDraft(): TaskFilterDraft {
   return {
+    keyword: "",
     status: "",
     taskType: "",
     assigneeEmployeeId: undefined,
@@ -1252,6 +1261,7 @@ export function emptyTaskFilterDraft(): TaskFilterDraft {
 /** 筛选草稿是否含任何条件（决定空态显示「清空筛选」还是「新建任务」）。 */
 export function hasTaskFilters(draft: TaskFilterDraft): boolean {
   return (
+    draft.keyword.trim() !== "" ||
     draft.status !== "" ||
     draft.taskType !== "" ||
     draft.assigneeEmployeeId !== undefined ||

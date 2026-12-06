@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useMemberList } from "@/modules/project/hooks/use-project-members";
 import { useProjectContext } from "@/modules/project/project-context";
 
 import { TaskEmptyState } from "../components/TaskEmptyState";
@@ -85,10 +86,27 @@ export function ProjectIssueListPage() {
     setDraft(parseIssueSearch(new URLSearchParams(search)).draft);
   }, [search]);
 
+  const members = useMemberList(project.id, {
+    status: "ACTIVE",
+    page: 1,
+    pageSize: 100,
+  });
+
+  const employeeNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const member of members.data?.records ?? []) {
+      if (member.employeeName) {
+        map.set(member.employeeId, member.employeeName);
+      }
+    }
+    return map;
+  }, [members.data]);
+
   const query = useProjectIssueList(project.id, {
     taskType: applied.draft.taskType,
     status: applied.draft.status,
     assigneeEmployeeId: applied.draft.assigneeEmployeeId,
+    keyword: applied.draft.keyword,
     page: applied.page,
     pageSize: applied.pageSize,
   });
@@ -207,6 +225,7 @@ export function ProjectIssueListPage() {
               createDisabledReason={archived ? archivedReason : undefined}
             />
           }
+          employeeNameMap={employeeNameMap}
         />
       )}
 
@@ -252,6 +271,7 @@ function parseIssueSearch(params: URLSearchParams): IssueSearch {
 
   return {
     draft: {
+      keyword: params.get("keyword") ?? "",
       status: rawStatus,
       taskType,
       assigneeEmployeeId: parseOptionalNumber(params.get("assignee")),
@@ -269,6 +289,9 @@ function parseIssueSearch(params: URLSearchParams): IssueSearch {
 /** 把筛选条件与分页写回查询串（空值一律不写，保持可分享链接干净）。 */
 function buildIssueSearch(draft: TaskFilterDraft, page: number, pageSize: number): URLSearchParams {
   const params = new URLSearchParams();
+  if (draft.keyword.trim() !== "") {
+    params.set("keyword", draft.keyword.trim());
+  }
   if (draft.taskType !== "") {
     params.set("type", draft.taskType);
   }

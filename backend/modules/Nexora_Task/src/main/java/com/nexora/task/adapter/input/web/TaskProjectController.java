@@ -82,6 +82,7 @@ public class TaskProjectController {
      * @param pageSize           每页条数（上限 100）
      * @return 分页结果
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     @Operation(summary = "查询项目内任务列表")
     @RequiresPermission("task:view")
     @GetMapping("/tasks")
@@ -91,6 +92,7 @@ public class TaskProjectController {
             @RequestParam(required = false) String taskType,
             @RequestParam(required = false) Long assigneeEmployeeId,
             @RequestParam(required = false) Long cycleId,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int pageNumber,
             @RequestParam(defaultValue = "20") int pageSize) {
         PageSlice<TaskSummaryView> slice = queryService.projectTasks(
@@ -99,6 +101,7 @@ public class TaskProjectController {
                 TaskWebSupport.typesOf(taskType),
                 assigneeEmployeeId,
                 cycleId,
+                keyword,
                 pageNumber,
                 pageSize);
         return Result.success(
@@ -124,6 +127,7 @@ public class TaskProjectController {
      * @param pageSize           每页条数（上限 100）
      * @return 分页结果
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     @Operation(summary = "查询缺陷列表")
     @RequiresPermission("task:view")
     @GetMapping("/issues")
@@ -132,6 +136,7 @@ public class TaskProjectController {
             @RequestParam(required = false) String taskType,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Long assigneeEmployeeId,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int pageNumber,
             @RequestParam(defaultValue = "20") int pageSize) {
         PageSlice<TaskSummaryView> slice = queryService.issues(
@@ -139,6 +144,7 @@ public class TaskProjectController {
                 TaskWebSupport.typeOf(taskType),
                 TaskWebSupport.statusesOf(status),
                 assigneeEmployeeId,
+                keyword,
                 pageNumber,
                 pageSize);
         return Result.success(

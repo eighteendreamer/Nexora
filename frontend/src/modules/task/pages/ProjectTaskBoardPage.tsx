@@ -160,6 +160,7 @@ export function ProjectTaskBoardPage() {
         onQuery={() => apply(draft)}
         onReset={reset}
         total={total}
+        showKeyword={false}
         showCycle
         scopeProjectId={project.id}
       />
@@ -234,6 +235,7 @@ function parseOptionalNumber(value: string | null): number | undefined {
 function parseBoardSearch(params: URLSearchParams): BoardSearch {
   return {
     draft: {
+      keyword: "",
       status: "",
       taskType: "",
       assigneeEmployeeId: parseOptionalNumber(params.get("assignee")),

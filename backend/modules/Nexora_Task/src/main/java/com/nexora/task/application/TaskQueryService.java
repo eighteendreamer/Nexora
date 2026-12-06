@@ -124,10 +124,43 @@ public class TaskQueryService {
             LocalDate dueBefore,
             int pageNumber,
             int pageSize) {
+        return list(
+                statuses, types, assigneeEmployeeId, reporterEmployeeId,
+                projectId, null, dueBefore, pageNumber, pageSize);
+    }
+
+    /**
+     * 任务池列表（跨项目，支持按标题关键字搜索）。
+     *
+     * @param statuses           状态筛选（单个），可为 {@code null}
+     * @param types              类型筛选（单个），可为 {@code null}
+     * @param assigneeEmployeeId 负责人筛选，可为 {@code null}
+     * @param reporterEmployeeId 报告人筛选，可为 {@code null}
+     * @param projectId          项目筛选，可为 {@code null}
+     * @param keyword            标题关键字（大小写不敏感），可为 {@code null}
+     * @param dueBefore          到期日上界，可为 {@code null}
+     * @param pageNumber         页码，从 1 开始
+     * @param pageSize           每页条数（上限 100）
+     * @return 任务分页
+     * @throws NexoraException 分页参数越界（400）
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    @Transactional(readOnly = true)
+    public PageSlice<TaskSummaryView> list(
+            List<TaskStatus> statuses,
+            List<TaskType> types,
+            Long assigneeEmployeeId,
+            Long reporterEmployeeId,
+            Long projectId,
+            String keyword,
+            LocalDate dueBefore,
+            int pageNumber,
+            int pageSize) {
         long tenantId = guard.tenantId();
         TaskQuery query = new TaskQuery(
                 statuses, types, List.of(), assigneeEmployeeId, reporterEmployeeId,
-                projectId, null, null, dueBefore, null, false, pageNumber, pageSize);
+                projectId, null, normalizeKeyword(keyword), dueBefore, null, false,
+                pageNumber, pageSize);
         if (!projectAdapter.available()) {
             // 读降级：拿不到可见范围时返回空列表（方向指向「看得少」），
             // 而不是抛 503——跨项目列表「空」是一个合法结果，且契约 §1.7 明确
@@ -166,10 +199,41 @@ public class TaskQueryService {
             Long cycleId,
             int pageNumber,
             int pageSize) {
+        return projectTasks(
+                projectId, statuses, types, assigneeEmployeeId, cycleId,
+                null, pageNumber, pageSize);
+    }
+
+    /**
+     * 项目内任务列表（支持按标题关键字搜索）。
+     *
+     * @param projectId          项目标识
+     * @param statuses           状态筛选（单个），可为 {@code null}
+     * @param types              类型筛选（单个），可为 {@code null}
+     * @param assigneeEmployeeId 负责人筛选，可为 {@code null}
+     * @param cycleId            迭代筛选，可为 {@code null}
+     * @param keyword            标题关键字（大小写不敏感），可为 {@code null}
+     * @param pageNumber         页码，从 1 开始
+     * @param pageSize           每页条数（上限 100）
+     * @return 任务分页
+     * @throws NexoraException 项目模块不可用（503）／项目不存在或不可见（404）／分页参数越界（400）
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    @Transactional(readOnly = true)
+    public PageSlice<TaskSummaryView> projectTasks(
+            long projectId,
+            List<TaskStatus> statuses,
+            List<TaskType> types,
+            Long assigneeEmployeeId,
+            Long cycleId,
+            String keyword,
+            int pageNumber,
+            int pageSize) {
         guard.requireProjectReadable(projectId);
         TaskQuery query = new TaskQuery(
                 statuses, types, List.of(), assigneeEmployeeId, null,
-                projectId, cycleId, null, null, null, false, pageNumber, pageSize);
+                projectId, cycleId, normalizeKeyword(keyword), null, null, false,
+                pageNumber, pageSize);
         return page(guard.tenantId(), query, guard.visibility());
     }
 
@@ -203,11 +267,38 @@ public class TaskQueryService {
             Long assigneeEmployeeId,
             int pageNumber,
             int pageSize) {
+        return issues(projectId, type, statuses, assigneeEmployeeId, null, pageNumber, pageSize);
+    }
+
+    /**
+     * 缺陷列表（支持按标题关键字搜索）。
+     *
+     * @param projectId          项目标识
+     * @param type               在四类里再筛一类，可为 {@code null}
+     * @param statuses           状态筛选（单个），可为 {@code null}
+     * @param assigneeEmployeeId 负责人筛选，可为 {@code null}
+     * @param keyword            标题关键字（大小写不敏感），可为 {@code null}
+     * @param pageNumber         页码，从 1 开始
+     * @param pageSize           每页条数（上限 100）
+     * @return 任务分页
+     * @throws NexoraException 项目模块不可用（503）／项目不存在或不可见（404）／分页参数越界（400）
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    @Transactional(readOnly = true)
+    public PageSlice<TaskSummaryView> issues(
+            long projectId,
+            TaskType type,
+            List<TaskStatus> statuses,
+            Long assigneeEmployeeId,
+            String keyword,
+            int pageNumber,
+            int pageSize) {
         guard.requireProjectReadable(projectId);
         List<TaskType> types = issueTypes(type);
         TaskQuery query = new TaskQuery(
                 statuses, types, List.of(), assigneeEmployeeId, null,
-                projectId, null, null, null, null, false, pageNumber, pageSize);
+                projectId, null, normalizeKeyword(keyword), null, null, false,
+                pageNumber, pageSize);
         return page(guard.tenantId(), query, guard.visibility());
     }
 
@@ -317,5 +408,13 @@ public class TaskQueryService {
             }
         }
         return types;
+    }
+
+    private static String normalizeKeyword(String keyword) {
+        if (keyword == null) {
+            return null;
+        }
+        String trimmed = keyword.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

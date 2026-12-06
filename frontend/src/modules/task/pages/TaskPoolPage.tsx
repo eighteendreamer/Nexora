@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useMemberList } from "@/modules/project/hooks/use-project-members";
 
 import { TaskDegradationNotice } from "../components/TaskDegradationNotice";
 import { TaskEmptyState } from "../components/TaskEmptyState";
@@ -101,6 +102,30 @@ export function TaskPoolPage() {
    */
   const currentEmployee = useCurrentEmployeeId(applied.draft.projectId ?? null);
 
+  const selectedProjectMembers = useMemberList(applied.draft.projectId ?? 0, {
+    status: "ACTIVE",
+    page: 1,
+    pageSize: 100,
+  });
+
+  const projectNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const project of visibleProjects.projects) {
+      map.set(project.id, `${project.code} · ${project.name}`);
+    }
+    return map;
+  }, [visibleProjects.projects]);
+
+  const employeeNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const member of selectedProjectMembers.data?.records ?? []) {
+      if (member.employeeName) {
+        map.set(member.employeeId, member.employeeName);
+      }
+    }
+    return map;
+  }, [selectedProjectMembers.data]);
+
   /**
    * URL 变化时把草稿同步回来（浏览器前进 / 后退，以及点「查询」之后的归一）。
    *
@@ -140,6 +165,7 @@ export function TaskPoolPage() {
     taskType: applied.draft.taskType,
     assigneeEmployeeId: effectiveAssigneeId,
     reporterEmployeeId: effectiveReporterId,
+    keyword: applied.draft.keyword,
     dueBefore: applied.draft.dueBefore,
     page: applied.page,
     pageSize: applied.pageSize,
@@ -258,6 +284,8 @@ export function TaskPoolPage() {
             />
           }
           showProject
+          projectNameMap={projectNameMap}
+          employeeNameMap={employeeNameMap}
         />
       )}
 
@@ -302,6 +330,7 @@ function parsePoolSearch(params: URLSearchParams): PoolSearch {
 
   return {
     draft: {
+      keyword: params.get("keyword") ?? "",
       status,
       taskType,
       assigneeEmployeeId: parseOptionalNumber(params.get("assignee")),
@@ -324,6 +353,9 @@ function parsePoolSearch(params: URLSearchParams): PoolSearch {
  */
 function buildPoolSearch(draft: TaskFilterDraft, page: number, pageSize: number): URLSearchParams {
   const params = new URLSearchParams();
+  if (draft.keyword.trim() !== "") {
+    params.set("keyword", draft.keyword.trim());
+  }
   if (draft.status !== "") {
     params.set("status", draft.status);
   }

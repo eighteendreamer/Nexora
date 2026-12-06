@@ -103,6 +103,7 @@ public class TaskController {
      * @param pageSize           每页条数（上限 100）
      * @return 分页结果
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     @Operation(summary = "查询任务池列表")
     @RequiresPermission("task:view")
     @GetMapping
@@ -112,6 +113,7 @@ public class TaskController {
             @RequestParam(required = false) String taskType,
             @RequestParam(required = false) Long assigneeEmployeeId,
             @RequestParam(required = false) Long reporterEmployeeId,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate dueBefore,
             @RequestParam(defaultValue = "1") int pageNumber,
@@ -122,6 +124,7 @@ public class TaskController {
                 assigneeEmployeeId,
                 reporterEmployeeId,
                 projectId,
+                keyword,
                 dueBefore,
                 pageNumber,
                 pageSize);
