@@ -46,6 +46,7 @@ import { usePermission } from "@/app/permissions/permission-context";
 import {
   MONITOR_PAGE_SIZE,
   useAcknowledgeAlert,
+  useAlertEvents,
   useAlerts,
   useSilenceAlert,
   type AlertFilters,
@@ -53,7 +54,14 @@ import {
 import { describeMonitorError } from "../lib/monitor-error-messages";
 import { ALERT_STATE_LABELS, formatDateTime, SEVERITY_LABELS } from "../lib/monitor-display";
 import { MONITOR_PERMISSIONS } from "../permissions";
-import type { Alert, AlertSeverity, AlertState } from "../types";
+import type { Alert, AlertEventType, AlertSeverity, AlertState } from "../types";
+
+const ALERT_EVENT_LABELS: Record<AlertEventType, { label: string; tone: string }> = {
+  FIRED: { label: "触发告警", tone: "bg-destructive/15 text-destructive" },
+  RESOLVED: { label: "恢复正常", tone: "bg-emerald-500/15 text-emerald-700" },
+  ACKNOWLEDGED: { label: "人工确认", tone: "bg-blue-500/15 text-blue-700" },
+  SILENCED: { label: "设置静默", tone: "bg-amber-500/15 text-amber-700" },
+};
 
 /** 筛选下拉里的「全部」。 */
 const ALL = "ALL";
@@ -70,12 +78,14 @@ export function AlertsPage() {
   const [ackTarget, setAckTarget] = useState<Alert | null>(null);
   const [silenceTarget, setSilenceTarget] = useState<Alert | null>(null);
   const [silenceMinutes, setSilenceMinutes] = useState("60");
+  const [historyTarget, setHistoryTarget] = useState<Alert | null>(null);
 
   const filters: AlertFilters = {
     state: state === ALL ? undefined : state,
     severity: severity === ALL ? undefined : severity,
   };
   const alerts = useAlerts(filters, page);
+  const historyEvents = useAlertEvents(historyTarget?.id ?? null);
   const acknowledge = useAcknowledgeAlert();
   const silence = useSilenceAlert();
 
@@ -146,7 +156,7 @@ export function AlertsPage() {
     {
       key: "actions",
       header: "操作",
-      headClassName: "w-44",
+      headClassName: "w-56",
       cell: (alert) => (
         <div className="flex items-center gap-2">
           <Button
@@ -169,6 +179,9 @@ export function AlertsPage() {
             }}
           >
             静默
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setHistoryTarget(alert)}>
+            轨迹
           </Button>
         </div>
       ),
@@ -309,6 +322,62 @@ export function AlertsPage() {
               }}
             >
               {silence.isPending ? "处理中…" : "静默"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 告警历史轨迹 */}
+      <Dialog
+        open={historyTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setHistoryTarget(null);
+          }
+        }}
+      >
+        <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              告警历史轨迹：{historyTarget?.ruleName ?? (historyTarget ? `#${historyTarget.ruleId}` : "")}
+            </DialogTitle>
+            <DialogDescription>对象：{historyTarget?.subjectKey ?? "—"}</DialogDescription>
+          </DialogHeader>
+          {historyEvents.isLoading ? (
+            <p className="text-muted-foreground text-sm">正在加载历史事件…</p>
+          ) : historyEvents.isError ? (
+            <p className="text-destructive text-sm">{describeMonitorError(historyEvents.error)}</p>
+          ) : (historyEvents.data?.length ?? 0) === 0 ? (
+            <p className="text-muted-foreground text-sm">暂无状态流转或人工处置记录。</p>
+          ) : (
+            <ol className="space-y-3">
+              {(historyEvents.data ?? []).map((event) => {
+                const badge = ALERT_EVENT_LABELS[event.eventType];
+                return (
+                  <li key={event.id} className="space-y-1 rounded-md border p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`rounded px-2 py-0.5 font-medium ${badge.tone}`}>
+                        {badge.label}
+                      </span>
+                      <span className="text-muted-foreground font-mono">
+                        {formatDateTime(event.occurredAt)}
+                      </span>
+                    </div>
+                    <div className="text-foreground">
+                      {event.detail ?? `${event.fromState ?? "—"} → ${event.toState}`}
+                    </div>
+                    <div className="text-muted-foreground">
+                      状态：{event.fromState ?? "—"} → {event.toState}
+                      {event.operator ? ` · 操作人：${event.operator}` : ""}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setHistoryTarget(null)}>
+              关闭
             </Button>
           </DialogFooter>
         </DialogContent>

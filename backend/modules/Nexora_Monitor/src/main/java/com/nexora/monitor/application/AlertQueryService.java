@@ -1,15 +1,20 @@
 package com.nexora.monitor.application;
 
+import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.pagination.PageSlice;
 import com.nexora.core.tenant.TenantContext;
+import com.nexora.monitor.domain.MonitorErrorCode;
 import com.nexora.monitor.domain.model.Alert;
+import com.nexora.monitor.domain.model.AlertEvent;
 import com.nexora.monitor.domain.model.AlertRule;
 import com.nexora.monitor.domain.model.AlertSeverity;
 import com.nexora.monitor.domain.model.AlertState;
+import com.nexora.monitor.domain.repository.AlertEventRepository;
 import com.nexora.monitor.domain.repository.AlertRepository;
 import com.nexora.monitor.domain.repository.AlertRuleRepository;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -25,17 +30,23 @@ public class AlertQueryService {
 
     private final AlertRepository alertRepository;
     private final AlertRuleRepository ruleRepository;
+    private final AlertEventRepository alertEventRepository;
 
-    /**
-     * 构造。
-     *
-     * @param alertRepository 告警仓储
-     * @param ruleRepository  规则仓储
-     */
+    /** 兼容旧两参构造。 */
     public AlertQueryService(
             AlertRepository alertRepository, AlertRuleRepository ruleRepository) {
+        this(alertRepository, ruleRepository, null);
+    }
+
+    /** 完整构造（含告警历史事件仓储）。 */
+    @Autowired
+    public AlertQueryService(
+            AlertRepository alertRepository,
+            AlertRuleRepository ruleRepository,
+            AlertEventRepository alertEventRepository) {
         this.alertRepository = alertRepository;
         this.ruleRepository = ruleRepository;
+        this.alertEventRepository = alertEventRepository;
     }
 
     /**
@@ -61,6 +72,23 @@ public class AlertQueryService {
                 .toList();
         return new PageSlice<>(
                 views, alertRepository.countByTenant(tenantId, state, severity), page, pageSize);
+    }
+
+    /**
+     * 查询单条告警的历史状态流转与人工处置轨迹（按时间倒序）。
+     *
+     * @param alertId 告警标识
+     * @param limit   最大条数（1–200）
+     * @return 历史事件列表
+     */
+    public List<AlertEvent> listEvents(long alertId, int limit) {
+        long tenantId = TenantContext.requireId();
+        alertRepository.findById(tenantId, alertId).orElseThrow(() -> new NexoraException(
+                MonitorErrorCode.MONITOR_ALERT_NOT_FOUND, "告警不存在：" + alertId));
+        if (alertEventRepository == null) {
+            return List.of();
+        }
+        return alertEventRepository.findRecentByAlert(tenantId, alertId, limit);
     }
 
     /**

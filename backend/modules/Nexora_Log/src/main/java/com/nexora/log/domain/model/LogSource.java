@@ -5,6 +5,8 @@ import com.nexora.core.common.exception.NexoraException;
 import com.nexora.log.domain.LogErrorCode;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 
 /**
  * 日志源聚合根（{@code 02-domain-model.md} §三）—— 本模块<strong>唯一自己定义「读什么」</strong>的地方。
@@ -40,6 +42,9 @@ public class LogSource {
     /** 采集间隔上限（秒）—— 防「一天一次」失去意义。 */
     public static final int MAX_INTERVAL_SECONDS = 3600;
 
+    /** 多行合并正则长度上限（与库层 {@code varchar(256)} 一致）。 */
+    public static final int MULTILINE_PATTERN_MAX_LENGTH = 256;
+
     private Long id;
     private final long tenantId;
     private final long serverId;
@@ -49,6 +54,7 @@ public class LogSource {
     private LogPath logPath;
     private ContainerName containerName;
     private int intervalSeconds;
+    private String multilinePattern;
     private boolean enabled;
     private long version;
     private String createdBy;
@@ -74,6 +80,17 @@ public class LogSource {
             long tenantId, long serverId, String name, SourceKind kind,
             UnitName unitName, LogPath logPath, ContainerName containerName,
             int intervalSeconds, String operator, Instant now) {
+        this(
+                tenantId, serverId, name, kind, unitName, logPath, containerName,
+                intervalSeconds, null, operator, now);
+    }
+
+    /** 新建（含可选多行合并正则）。 */
+    @SuppressWarnings("ParameterNumber")
+    public LogSource(
+            long tenantId, long serverId, String name, SourceKind kind,
+            UnitName unitName, LogPath logPath, ContainerName containerName,
+            int intervalSeconds, String multilinePattern, String operator, Instant now) {
         if (tenantId <= 0 || serverId <= 0) {
             throw new NexoraException(ErrorCode.BAD_REQUEST, "租户与服务器标识必须为正");
         }
@@ -86,6 +103,7 @@ public class LogSource {
         this.logPath = logPath;
         this.containerName = containerName;
         this.intervalSeconds = requireInterval(intervalSeconds);
+        this.multilinePattern = normalizeMultilinePattern(multilinePattern);
         this.enabled = true;
         this.version = 0L;
         this.createdBy = operator;
@@ -94,35 +112,28 @@ public class LogSource {
         this.updatedAt = now;
     }
 
-    /**
-     * 从持久化恢复。
-     *
-     * @param id              标识
-     * @param tenantId        租户标识
-     * @param serverId        服务器标识
-     * @param name            源名
-     * @param kind            类型
-     * @param unitName        单元名（可空）
-     * @param logPath         路径（可空）
-     * @param containerName   容器名（可空）
-     * @param intervalSeconds 采集间隔
-     * @param enabled         是否启用
-     * @param version         乐观锁版本
-     * @param createdBy       创建人
-     * @param createdAt       创建时刻
-     * @param updatedBy       更新人
-     * @param updatedAt       更新时刻
-     * @return 聚合
-     */
+    /** 从持久化恢复（兼容旧签名）。 */
     @SuppressWarnings("ParameterNumber")
     public static LogSource restore(
             Long id, long tenantId, long serverId, String name, SourceKind kind,
             UnitName unitName, LogPath logPath, ContainerName containerName,
             int intervalSeconds, boolean enabled, long version,
             String createdBy, Instant createdAt, String updatedBy, Instant updatedAt) {
+        return restore(
+                id, tenantId, serverId, name, kind, unitName, logPath, containerName,
+                intervalSeconds, null, enabled, version, createdBy, createdAt, updatedBy, updatedAt);
+    }
+
+    /** 从持久化恢复（含多行合并正则）。 */
+    @SuppressWarnings("ParameterNumber")
+    public static LogSource restore(
+            Long id, long tenantId, long serverId, String name, SourceKind kind,
+            UnitName unitName, LogPath logPath, ContainerName containerName,
+            int intervalSeconds, String multilinePattern, boolean enabled, long version,
+            String createdBy, Instant createdAt, String updatedBy, Instant updatedAt) {
         LogSource source = new LogSource(
                 tenantId, serverId, name, kind, unitName, logPath, containerName,
-                intervalSeconds, createdBy, createdAt);
+                intervalSeconds, multilinePattern, createdBy, createdAt);
         source.id = id;
         source.enabled = enabled;
         source.version = version;
@@ -150,12 +161,21 @@ public class LogSource {
     public void update(
             String newName, UnitName newUnitName, LogPath newLogPath, ContainerName newContainerName,
             Integer newInterval, Boolean newEnabled, String operator, Instant now) {
+        update(
+                newName, newUnitName, newLogPath, newContainerName,
+                newInterval, null, false, newEnabled, operator, now);
+    }
+
+    /** 改配置（支持更新或清空多行合并正则）。 */
+    @SuppressWarnings("ParameterNumber")
+    public void update(
+            String newName, UnitName newUnitName, LogPath newLogPath, ContainerName newContainerName,
+            Integer newInterval, String newMultilinePattern, boolean clearMultilinePattern,
+            Boolean newEnabled, String operator, Instant now) {
         if (newName != null) {
             this.name = requireName(newName);
         }
         if (newUnitName != null || newLogPath != null || newContainerName != null) {
-            // ⚠️ 配置字段的修改同样必须「与 kind 恰好匹配」——把「意图改的字段」与
-            //    当前 kind 比对；不同 kind 的字段传进来 = 形状非法（不是「顺手改掉」）。
             UnitName nextUnit = newUnitName != null ? newUnitName : this.unitName;
             LogPath nextPath = newLogPath != null ? newLogPath : this.logPath;
             ContainerName nextContainer =
@@ -167,6 +187,11 @@ public class LogSource {
         }
         if (newInterval != null) {
             this.intervalSeconds = requireInterval(newInterval);
+        }
+        if (clearMultilinePattern) {
+            this.multilinePattern = null;
+        } else if (newMultilinePattern != null) {
+            this.multilinePattern = normalizeMultilinePattern(newMultilinePattern);
         }
         if (newEnabled != null) {
             this.enabled = newEnabled;
@@ -230,6 +255,26 @@ public class LogSource {
         return seconds;
     }
 
+    /** 校验并规范化多行合并正则（null 或全空白返回 null）。 */
+    public static String normalizeMultilinePattern(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > MULTILINE_PATTERN_MAX_LENGTH) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "多行合并正则不能超过 " + MULTILINE_PATTERN_MAX_LENGTH + " 个字符");
+        }
+        try {
+            Pattern.compile(trimmed);
+        } catch (PatternSyntaxException ex) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST, "多行合并正则语法非法：" + ex.getDescription());
+        }
+        return trimmed;
+    }
+
     // ── 只读访问 ──────────────────────────────────────────────
 
     /** @return 标识（未持久化时为 {@code null}） */
@@ -275,6 +320,11 @@ public class LogSource {
     /** @return 采集间隔（秒） */
     public int intervalSeconds() {
         return intervalSeconds;
+    }
+
+    /** @return 可选多行合并正则（可空） */
+    public String multilinePattern() {
+        return multilinePattern;
     }
 
     /** @return 是否启用 */

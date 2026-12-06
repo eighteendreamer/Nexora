@@ -2,14 +2,18 @@ package com.nexora.monitor.application;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.monitor.domain.model.Alert;
+import com.nexora.monitor.domain.model.AlertEvent;
+import com.nexora.monitor.domain.model.AlertEventType;
 import com.nexora.monitor.domain.model.AlertRule;
 import com.nexora.monitor.domain.model.AlertSource;
+import com.nexora.monitor.domain.model.AlertState;
 import com.nexora.monitor.domain.model.ConditionOutcome;
 import com.nexora.monitor.domain.model.MetricKind;
 import com.nexora.monitor.domain.model.MetricValue;
 import com.nexora.monitor.domain.model.ProbeResult;
 import com.nexora.monitor.domain.port.AlertNotifier;
 import com.nexora.monitor.domain.port.MetricQueryPort;
+import com.nexora.monitor.domain.repository.AlertEventRepository;
 import com.nexora.monitor.domain.repository.AlertRepository;
 import com.nexora.monitor.domain.repository.AlertRuleRepository;
 import com.nexora.monitor.domain.repository.ProbeRepository;
@@ -20,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
@@ -74,17 +79,9 @@ public class AlertEvaluationService {
     private final ProbeResultRepository probeResultRepository;
     private final MetricQueryPort metricQueryPort;
     private final AlertNotifier notifier;
+    private final AlertEventRepository alertEventRepository;
 
-    /**
-     * 构造。
-     *
-     * @param ruleRepository       规则仓储
-     * @param alertRepository      告警仓储
-     * @param probeRepository      探测项仓储
-     * @param probeResultRepository 探测记录仓储
-     * @param metricQueryPort      指标读取端口
-     * @param notifier             告警投递端口
-     */
+    /** 兼容单测的六参构造（不记录事件历史）。 */
     public AlertEvaluationService(
             AlertRuleRepository ruleRepository,
             AlertRepository alertRepository,
@@ -92,12 +89,28 @@ public class AlertEvaluationService {
             ProbeResultRepository probeResultRepository,
             MetricQueryPort metricQueryPort,
             AlertNotifier notifier) {
+        this(
+                ruleRepository, alertRepository, probeRepository, probeResultRepository,
+                metricQueryPort, notifier, null);
+    }
+
+    /** 完整构造（含告警历史事件仓储）。 */
+    @Autowired
+    public AlertEvaluationService(
+            AlertRuleRepository ruleRepository,
+            AlertRepository alertRepository,
+            ProbeRepository probeRepository,
+            ProbeResultRepository probeResultRepository,
+            MetricQueryPort metricQueryPort,
+            AlertNotifier notifier,
+            AlertEventRepository alertEventRepository) {
         this.ruleRepository = ruleRepository;
         this.alertRepository = alertRepository;
         this.probeRepository = probeRepository;
         this.probeResultRepository = probeResultRepository;
         this.metricQueryPort = metricQueryPort;
         this.notifier = notifier;
+        this.alertEventRepository = alertEventRepository;
     }
 
     /**
@@ -211,6 +224,7 @@ public class AlertEvaluationService {
             //    既省一次 UPDATE，也避免把版本号白白推高（那会让用户的编辑冲突）。
             return 0;
         }
+        AlertState previousState = alert.state();
         alert.transitionTo(decision.nextState(), decision.nextConsecutiveBreaches(), now);
         Alert saved = alertRepository.updateWithVersion(alert).orElse(null);
         if (saved == null) {
@@ -218,9 +232,32 @@ public class AlertEvaluationService {
             return 0;
         }
         if (decision.notifyFired() || decision.notifyResolved()) {
+            recordTransitionEvent(rule, saved, previousState, decision, now);
             notify(rule, saved, decision, now);
         }
         return 1;
+    }
+
+    private void recordTransitionEvent(
+            AlertRule rule, Alert saved, AlertState previousState,
+            AlertRuleEvaluator.Decision decision, Instant now) {
+        if (alertEventRepository == null || saved.id() == null) {
+            return;
+        }
+        AlertEventType eventType = decision.notifyFired()
+                ? AlertEventType.FIRED
+                : AlertEventType.RESOLVED;
+        String detail = decision.notifyFired()
+                ? "规则「" + rule.name() + "」连续触发，告警进入 FIRING"
+                : "规则「" + rule.name() + "」恢复正常，告警进入 RESOLVED";
+        try {
+            alertEventRepository.insert(new AlertEvent(
+                    null, saved.tenantId(), saved.id(), saved.ruleId(), saved.subjectKey(),
+                    eventType, previousState.name(), saved.state().name(),
+                    "system:monitor", detail, now));
+        } catch (DataAccessException ex) {
+            LOG.warn("记录告警历史事件失败（alertId={}, type={}）：{}", saved.id(), eventType, ex.getMessage());
+        }
     }
 
     /**

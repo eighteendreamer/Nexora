@@ -68,6 +68,7 @@ interface SourceForm {
   logPath: string;
   containerName: string;
   intervalSeconds: number;
+  multilinePattern: string;
   enabled: boolean;
 }
 
@@ -81,6 +82,7 @@ function emptyForm(): SourceForm {
     logPath: "",
     containerName: "",
     intervalSeconds: 60,
+    multilinePattern: "",
     enabled: true,
   };
 }
@@ -95,6 +97,7 @@ function formOf(source: LogSource): SourceForm {
     logPath: source.logPath ?? "",
     containerName: source.containerName ?? "",
     intervalSeconds: source.intervalSeconds,
+    multilinePattern: source.multilinePattern ?? "",
     enabled: source.enabled,
   };
 }
@@ -147,6 +150,7 @@ export function SourcesPage() {
 
   /** 提交前的请求体（⚠️ 按 kind 恰好填一个）。 */
   function payloadOf(formValue: SourceForm, confirmed: boolean): SaveLogSourcePayload {
+    const trimmedPattern = formValue.multilinePattern.trim();
     return {
       serverId: formValue.serverId ?? undefined,
       name: formValue.name,
@@ -155,6 +159,10 @@ export function SourcesPage() {
       logPath: formValue.kind === "FILE" ? formValue.logPath : null,
       containerName: formValue.kind === "DOCKER" ? formValue.containerName : null,
       intervalSeconds: formValue.intervalSeconds,
+      ...(trimmedPattern !== "" ? { multilinePattern: trimmedPattern } : {}),
+      ...(trimmedPattern === "" && editing?.multilinePattern != null
+        ? { clearMultilinePattern: true }
+        : {}),
       enabled: formValue.enabled,
       confirmed,
     };
@@ -190,9 +198,16 @@ export function SourcesPage() {
       key: "target",
       header: "配置",
       cell: (source) => (
-        <code className="text-xs">
-          {source.unitName ?? source.logPath ?? source.containerName ?? "—"}
-        </code>
+        <div className="space-y-0.5">
+          <code className="text-xs">
+            {source.unitName ?? source.logPath ?? source.containerName ?? "—"}
+          </code>
+          {source.multilinePattern ? (
+            <div className="text-muted-foreground font-mono text-[11px]" title="多行合并首行正则">
+              多行：{source.multilinePattern}
+            </div>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -417,6 +432,15 @@ export function SourcesPage() {
                 onChange={(event) =>
                   setForm({ ...form, intervalSeconds: Number(event.target.value) })
                 }
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="source-multiline">多行合并正则（可选）</Label>
+              <Input
+                id="source-multiline"
+                placeholder="例如 ^\d{4}-\d{2}-\d{2}"
+                value={form.multilinePattern}
+                onChange={(event) => setForm({ ...form, multilinePattern: event.target.value })}
               />
             </div>
             {editing ? (

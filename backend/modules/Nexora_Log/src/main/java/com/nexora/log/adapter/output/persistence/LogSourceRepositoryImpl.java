@@ -157,7 +157,8 @@ public class LogSourceRepositoryImpl implements LogSourceRepository {
                 entity.getLogPath() == null ? null : new LogPath(entity.getLogPath()),
                 entity.getContainerName() == null ? null : new ContainerName(
                         entity.getContainerName()),
-                entity.getIntervalSeconds(), Boolean.TRUE.equals(entity.getEnabled()),
+                entity.getIntervalSeconds(), entity.getMultilinePattern(),
+                Boolean.TRUE.equals(entity.getEnabled()),
                 entity.getVersion(), entity.getCreatedBy(), entity.getCreatedAt(),
                 entity.getUpdatedBy(), entity.getUpdatedAt());
     }
@@ -180,6 +181,7 @@ public class LogSourceRepositoryImpl implements LogSourceRepository {
         entity.setContainerName(
                 source.containerName() == null ? null : source.containerName().value());
         entity.setIntervalSeconds(source.intervalSeconds());
+        entity.setMultilinePattern(source.multilinePattern());
         entity.setEnabled(source.enabled());
         entity.setVersion(source.version());
         entity.setCreatedBy(source.createdBy());

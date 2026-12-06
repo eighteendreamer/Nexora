@@ -5,8 +5,12 @@ import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.tenant.TenantContext;
 import com.nexora.monitor.domain.MonitorErrorCode;
 import com.nexora.monitor.domain.model.Alert;
+import com.nexora.monitor.domain.model.AlertEvent;
+import com.nexora.monitor.domain.model.AlertEventType;
+import com.nexora.monitor.domain.repository.AlertEventRepository;
 import com.nexora.monitor.domain.repository.AlertRepository;
 import java.time.Instant;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -38,21 +42,27 @@ public class AlertCommandService {
     private final AlertRepository alertRepository;
     private final MonitorWriteSupport writeSupport;
     private final CurrentOperatorResolver operatorResolver;
+    private final AlertEventRepository alertEventRepository;
 
-    /**
-     * 构造。
-     *
-     * @param alertRepository  告警仓储
-     * @param writeSupport     审计载体
-     * @param operatorResolver 当前操作人解析器（Core）
-     */
+    /** 兼容旧三参构造。 */
     public AlertCommandService(
             AlertRepository alertRepository,
             MonitorWriteSupport writeSupport,
             CurrentOperatorResolver operatorResolver) {
+        this(alertRepository, writeSupport, operatorResolver, null);
+    }
+
+    /** 完整构造（含告警历史事件仓储）。 */
+    @Autowired
+    public AlertCommandService(
+            AlertRepository alertRepository,
+            MonitorWriteSupport writeSupport,
+            CurrentOperatorResolver operatorResolver,
+            AlertEventRepository alertEventRepository) {
         this.alertRepository = alertRepository;
         this.writeSupport = writeSupport;
         this.operatorResolver = operatorResolver;
+        this.alertEventRepository = alertEventRepository;
     }
 
     /**
@@ -65,8 +75,12 @@ public class AlertCommandService {
      */
     public Alert silence(long id, int minutes) {
         Alert alert = requireAlert(id);
-        alert.silence(minutes, Instant.now());
-        return persist(alert, "silence minutes=" + minutes);
+        Instant now = Instant.now();
+        String operator = operatorResolver.resolve();
+        alert.silence(minutes, now);
+        Alert saved = persist(alert, "silence minutes=" + minutes);
+        recordActionEvent(saved, AlertEventType.SILENCED, operator, "静默 " + minutes + " 分钟", now);
+        return saved;
     }
 
     /**
@@ -80,8 +94,22 @@ public class AlertCommandService {
      */
     public Alert acknowledge(long id) {
         Alert alert = requireAlert(id);
-        alert.acknowledge(operatorResolver.resolve(), Instant.now());
-        return persist(alert, "acknowledge");
+        Instant now = Instant.now();
+        String operator = operatorResolver.resolve();
+        alert.acknowledge(operator, now);
+        Alert saved = persist(alert, "acknowledge");
+        recordActionEvent(saved, AlertEventType.ACKNOWLEDGED, operator, "已确认知悉该告警", now);
+        return saved;
+    }
+
+    private void recordActionEvent(
+            Alert saved, AlertEventType eventType, String operator, String detail, Instant now) {
+        if (alertEventRepository == null || saved.id() == null) {
+            return;
+        }
+        alertEventRepository.insert(new AlertEvent(
+                null, saved.tenantId(), saved.id(), saved.ruleId(), saved.subjectKey(),
+                eventType, saved.state().name(), saved.state().name(), operator, detail, now));
     }
 
     /**

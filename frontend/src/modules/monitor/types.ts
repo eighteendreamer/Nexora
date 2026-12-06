@@ -140,6 +140,23 @@ export interface Alert {
   version: number;
 }
 
+/** 告警历史事件类型。 */
+export type AlertEventType = "FIRED" | "RESOLVED" | "ACKNOWLEDGED" | "SILENCED";
+
+/** 告警历史事件（端点 13：GET /monitor/alerts/{id}/events）。 */
+export interface AlertEvent {
+  id: number;
+  alertId: number;
+  ruleId: number;
+  subjectKey: string;
+  eventType: AlertEventType;
+  fromState: string | null;
+  toState: string;
+  operator: string | null;
+  detail: string | null;
+  occurredAt: string;
+}
+
 /** 告警规则（端点 13 / 14）。 */
 export interface AlertRule {
   id: number;

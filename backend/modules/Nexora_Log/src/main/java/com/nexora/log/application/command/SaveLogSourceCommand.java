@@ -27,7 +27,27 @@ public record SaveLogSourceCommand(
         String logPath,
         String containerName,
         Integer intervalSeconds,
+        String multilinePattern,
+        Boolean clearMultilinePattern,
         Boolean enabled,
         Long version,
         Boolean confirmed) {
+
+    /** 兼容旧签名的十参构造。 */
+    @SuppressWarnings("ParameterNumber")
+    public SaveLogSourceCommand(
+            Long serverId,
+            String name,
+            SourceKind kind,
+            String unitName,
+            String logPath,
+            String containerName,
+            Integer intervalSeconds,
+            Boolean enabled,
+            Long version,
+            Boolean confirmed) {
+        this(
+                serverId, name, kind, unitName, logPath, containerName,
+                intervalSeconds, null, null, enabled, version, confirmed);
+    }
 }

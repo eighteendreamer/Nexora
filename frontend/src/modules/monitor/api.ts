@@ -29,6 +29,7 @@ import { api, type PageResult } from "@/lib/api-client";
 
 import type {
   Alert,
+  AlertEvent,
   AlertRule,
   AlertSeverity,
   AlertState,
@@ -163,6 +164,10 @@ export const monitorApi = {
 
   /** 端点 12：确认（⚠️ 它**不**改变通知行为 —— 沉默期外仍会通知）。 */
   acknowledgeAlert: (id: number) => api.post<Alert>(`/monitor/alerts/${id}/ack`),
+
+  /** 告警历史轨迹（按时间倒序）。 */
+  alertEvents: (id: number, limit = 50) =>
+    api.get<AlertEvent[]>(`/monitor/alerts/${id}/events`, { query: { limit } }),
 
   // ── 规则（3 个）────────────────────────────────────────────────
 

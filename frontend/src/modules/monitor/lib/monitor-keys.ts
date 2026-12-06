@@ -35,6 +35,9 @@ export const monitorKeys = {
   alerts: (state: string | undefined, severity: string | undefined, page: number) =>
     [...monitorKeys.all, "alerts", state ?? "", severity ?? "", page] as const,
 
+  /** 单条告警历史轨迹。 */
+  alertEvents: (alertId: number) => [...monitorKeys.all, "alert-events", alertId] as const,
+
   /** 规则列表。 */
   rules: (page: number, pageSize: number) => [...monitorKeys.all, "rules", page, pageSize] as const,
 

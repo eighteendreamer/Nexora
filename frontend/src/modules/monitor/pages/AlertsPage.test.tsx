@@ -11,6 +11,7 @@ import { AlertsPage } from "./AlertsPage";
 
 const mocks = vi.hoisted(() => ({
   useAlerts: vi.fn(),
+  useAlertEvents: vi.fn(),
   useAcknowledgeAlert: vi.fn(),
   useSilenceAlert: vi.fn(),
   acknowledgeMutate: vi.fn(),
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../hooks/use-monitor", () => ({
   MONITOR_PAGE_SIZE: 20,
   useAlerts: mocks.useAlerts,
+  useAlertEvents: mocks.useAlertEvents,
   useAcknowledgeAlert: mocks.useAcknowledgeAlert,
   useSilenceAlert: mocks.useSilenceAlert,
 }));
@@ -89,6 +91,12 @@ describe("AlertsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.useAlerts.mockReturnValue(alertResult());
+    mocks.useAlertEvents.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
     mocks.useAcknowledgeAlert.mockReturnValue({
       isPending: false,
       error: null,

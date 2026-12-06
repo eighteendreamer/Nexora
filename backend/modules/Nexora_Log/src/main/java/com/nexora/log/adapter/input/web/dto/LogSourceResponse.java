@@ -33,6 +33,7 @@ public record LogSourceResponse(
         String logPath,
         String containerName,
         int intervalSeconds,
+        String multilinePattern,
         boolean enabled,
         long version,
         CursorSummary cursor) {
@@ -77,7 +78,8 @@ public record LogSourceResponse(
                 source.unitName() == null ? null : source.unitName().value(),
                 source.logPath() == null ? null : source.logPath().value(),
                 source.containerName() == null ? null : source.containerName().value(),
-                source.intervalSeconds(), source.enabled(), source.version(),
+                source.intervalSeconds(), source.multilinePattern(),
+                source.enabled(), source.version(),
                 CursorSummary.from(view.cursor()));
     }
 }

@@ -66,8 +66,9 @@ class RouteRegistrationTest {
             "PATCH /api/v1/monitor/probes/{id}",
             "POST /api/v1/monitor/probes/{id}/run",
             "GET /api/v1/monitor/probes/{id}/results",
-            // 告警（3）
+            // 告警（4：含历史事件轨迹）
             "GET /api/v1/monitor/alerts",
+            "GET /api/v1/monitor/alerts/{id}/events",
             "POST /api/v1/monitor/alerts/{id}/silence",
             "POST /api/v1/monitor/alerts/{id}/ack",
             // 规则（3：§二 把 14 与 PATCH 合并计数）
@@ -101,7 +102,7 @@ class RouteRegistrationTest {
             "POST /api/v1/monitor/rules", "PATCH /api/v1/monitor/rules/{id}");
 
     @Test
-    @DisplayName("⚠️ 路由**恰好**是已实现的那 16 条（加端点时必须回来改这里）")
+    @DisplayName("⚠️ 路由**恰好**是已实现的那 17 条（加端点时必须回来改这里）")
     void routesAreExactlyAsImplemented() {
         assertThat(collectRoutes()).isEqualTo(EXPECTED_ROUTES);
     }
@@ -156,7 +157,7 @@ class RouteRegistrationTest {
     void scanIsNotEmpty() {
         // ⚠️ `MEMORY.md` 2.1：包名/类名写错时 `noClasses()` 式空匹配与「规则成立」
         //    输出**完全一样** → 每条守卫都要配一条非空断言。
-        assertThat(collectRoutes()).as("扫不到路由说明本类的 CONTROLLERS 写错了").hasSize(16);
+        assertThat(collectRoutes()).as("扫不到路由说明本类的 CONTROLLERS 写错了").hasSize(17);
     }
 
     @Test

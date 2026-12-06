@@ -40,6 +40,7 @@ export interface LogSource {
   logPath: string | null;
   containerName: string | null;
   intervalSeconds: number;
+  multilinePattern?: string | null;
   enabled: boolean;
   version: number;
   cursor: CursorSummary | null;
@@ -118,6 +119,8 @@ export interface SaveLogSourcePayload {
   logPath?: string | null;
   containerName?: string | null;
   intervalSeconds?: number;
+  multilinePattern?: string | null;
+  clearMultilinePattern?: boolean;
   enabled?: boolean | null;
   version?: number;
   /** ⚠️ 高危 —— 必须显式带 `true`，否则后端 428。 */

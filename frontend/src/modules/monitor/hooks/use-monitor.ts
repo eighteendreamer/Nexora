@@ -169,6 +169,15 @@ export function useAlerts(
   });
 }
 
+/** 单条告警历史事件轨迹。 */
+export function useAlertEvents(alertId: number | null) {
+  return useQuery({
+    queryKey: monitorKeys.alertEvents(alertId ?? 0),
+    queryFn: () => monitorApi.alertEvents(alertId!),
+    enabled: alertId !== null,
+  });
+}
+
 /**
  * 规则列表（端点 13）。
  *

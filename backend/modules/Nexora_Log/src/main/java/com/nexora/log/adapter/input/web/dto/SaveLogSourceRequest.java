@@ -36,9 +36,29 @@ public record SaveLogSourceRequest(
         String logPath,
         String containerName,
         Integer intervalSeconds,
+        String multilinePattern,
+        Boolean clearMultilinePattern,
         Boolean enabled,
         Long version,
         Boolean confirmed) {
+
+    /** 兼容旧签名的十参构造。 */
+    @SuppressWarnings("ParameterNumber")
+    public SaveLogSourceRequest(
+            Long serverId,
+            String name,
+            String kind,
+            String unitName,
+            String logPath,
+            String containerName,
+            Integer intervalSeconds,
+            Boolean enabled,
+            Long version,
+            Boolean confirmed) {
+        this(
+                serverId, name, kind, unitName, logPath, containerName,
+                intervalSeconds, null, null, enabled, version, confirmed);
+    }
 
     /**
      * 转命令（{@code kind} 字符串 → 枚举；非法值 → 400）。
@@ -48,7 +68,7 @@ public record SaveLogSourceRequest(
     public SaveLogSourceCommand toCommand() {
         return new SaveLogSourceCommand(
                 serverId, name, parseKind(kind), unitName, logPath, containerName,
-                intervalSeconds, enabled, version, confirmed);
+                intervalSeconds, multilinePattern, clearMultilinePattern, enabled, version, confirmed);
     }
 
     /**

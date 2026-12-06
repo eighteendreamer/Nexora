@@ -8,6 +8,8 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -42,6 +44,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Component("logReadAssembler")
 public class LogReadAssembler {
 
+    /** 单条合并后日志的最大字符上限（防异常正则把整批日志无界拼成单行）。 */
+    static final int MAX_MULTILINE_CHARS = 16 * 1024;
+
     private final JsonMapper jsonMapper;
 
     /**
@@ -75,11 +80,61 @@ public class LogReadAssembler {
     public Assembly assemble(
             LogSource source, String cursor, LogCompositeParser.SectionResult section,
             Instant now) {
-        return switch (source.kind()) {
+        Assembly raw = switch (source.kind()) {
             case FILE -> assembleFile(source, cursor, section, now);
             case SYSTEMD -> assembleSystemd(source, cursor, section);
             case DOCKER -> assembleDocker(source, cursor, section);
         };
+        if (source.multilinePattern() == null || raw.lines().size() <= 1) {
+            return raw;
+        }
+        return new Assembly(
+                foldMultiline(raw.lines(), source.multilinePattern()),
+                raw.nextCursor(),
+                raw.malformedLines());
+    }
+
+    /**
+     * 按首行正则合并多行日志（例如 Java/Python/Go 异常堆栈续行）。
+     *
+     * <p>命中正则的行开启新日志条目，未命中的续行用换行符追加至前一条日志，
+     * 并在超过 {@value #MAX_MULTILINE_CHARS} 字符时强制截断开启新条以保障内存有界。
+     *
+     * @param lines       已解析的原始日志行
+     * @param patternText 首行匹配正则
+     * @return 合并后的日志行列表
+     */
+    static List<LogLine> foldMultiline(List<LogLine> lines, String patternText) {
+        if (lines.size() <= 1 || patternText == null || patternText.isBlank()) {
+            return lines;
+        }
+        Pattern startPattern;
+        try {
+            startPattern = Pattern.compile(patternText);
+        } catch (PatternSyntaxException ignored) {
+            return lines;
+        }
+        List<LogLine> folded = new ArrayList<>();
+        LogLine first = lines.get(0);
+        Instant currentTimestamp = first.timestamp();
+        long currentSourceId = first.sourceId();
+        StringBuilder buffer = new StringBuilder(first.line());
+
+        for (int i = 1; i < lines.size(); i++) {
+            LogLine next = lines.get(i);
+            boolean startsNewEntry = startPattern.matcher(next.line()).find();
+            boolean exceedsCap = buffer.length() + 1 + next.line().length() > MAX_MULTILINE_CHARS;
+            if (startsNewEntry || exceedsCap) {
+                folded.add(new LogLine(currentTimestamp, buffer.toString(), currentSourceId));
+                currentTimestamp = next.timestamp();
+                currentSourceId = next.sourceId();
+                buffer = new StringBuilder(next.line());
+            } else {
+                buffer.append('\n').append(next.line());
+            }
+        }
+        folded.add(new LogLine(currentTimestamp, buffer.toString(), currentSourceId));
+        return folded;
     }
 
     /**

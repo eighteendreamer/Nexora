@@ -50,6 +50,9 @@ public class LogSourceEntity {
     /** 采集间隔（秒） */
     private Integer intervalSeconds;
 
+    /** 可选多行合并正则 */
+    private String multilinePattern;
+
     /** 是否启用 */
     private Boolean enabled;
 
@@ -156,6 +159,16 @@ public class LogSourceEntity {
     /** @param intervalSeconds 采集间隔（秒） */
     public void setIntervalSeconds(Integer intervalSeconds) {
         this.intervalSeconds = intervalSeconds;
+    }
+
+    /** @return 多行合并正则 */
+    public String getMultilinePattern() {
+        return multilinePattern;
+    }
+
+    /** @param multilinePattern 多行合并正则 */
+    public void setMultilinePattern(String multilinePattern) {
+        this.multilinePattern = multilinePattern;
     }
 
     /** @return 是否启用 */

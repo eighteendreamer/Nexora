@@ -98,7 +98,7 @@ public class LogSourceCommandService {
                 tenantId, command.serverId(), command.name(), command.kind(),
                 unitNameOrNull(command.unitName()), logPathOrNull(command.logPath()),
                 containerNameOrNull(command.containerName()), command.intervalSeconds(),
-                operator, now);
+                command.multilinePattern(), operator, now);
         LogSource saved = sourceRepository.insert(source);
         // ⚠️ 初始游标行随源创建 —— 源列表因此能显示「从未成功采集」（而不是缺行）。
         cursorRepository.upsert(new SourceCursor(saved, now));
@@ -133,9 +133,12 @@ public class LogSourceCommandService {
                     "日志源不可更换服务器（游标与历史日志都绑定在原服务器上）——请新建一条并停用旧的");
         }
         requireVersion(command.version(), source.version());
+        boolean clearMultiline = Boolean.TRUE.equals(command.clearMultilinePattern())
+                || (command.multilinePattern() != null && command.multilinePattern().isBlank());
         source.update(
                 command.name(), unitNameOrNull(command.unitName()), logPathOrNull(command.logPath()),
                 containerNameOrNull(command.containerName()), command.intervalSeconds(),
+                clearMultiline ? null : command.multilinePattern(), clearMultiline,
                 command.enabled(), operator, now);
         LogSource saved = writeSupport.updateSource(source);
         writeSupport.audit(sourceId, "log.source.update", true,

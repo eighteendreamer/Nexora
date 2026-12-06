@@ -4,6 +4,7 @@ import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.common.response.PageResult;
 import com.nexora.core.common.response.Result;
 import com.nexora.core.security.RequiresPermission;
+import com.nexora.monitor.adapter.input.web.dto.AlertEventResponse;
 import com.nexora.monitor.adapter.input.web.dto.AlertResponse;
 import com.nexora.monitor.adapter.input.web.dto.SilenceAlertRequest;
 import com.nexora.monitor.application.AlertCommandService;
@@ -14,6 +15,7 @@ import com.nexora.monitor.domain.model.AlertState;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -117,6 +119,23 @@ public class MonitorAlertController {
     @Operation(summary = "确认「我看到了」（⚠️ 它**不**改变通知行为）")
     public Result<AlertResponse> acknowledge(@PathVariable long id) {
         return Result.success(AlertResponse.from(alertCommandService.acknowledge(id), null));
+    }
+
+    /**
+     * 告警历史轨迹（端点 13：按发生时刻倒序返回 FIRED / RESOLVED / ACKNOWLEDGED / SILENCED）。
+     *
+     * @param id    告警标识
+     * @param limit 最大返回条数（默认 50，上限 200）
+     * @return 历史事件列表
+     */
+    @GetMapping("/{id}/events")
+    @RequiresPermission("monitor:view")
+    @Operation(summary = "告警历史事件轨迹（触发 / 恢复 / 确认 / 静默）")
+    public Result<List<AlertEventResponse>> events(
+            @PathVariable long id, @RequestParam(defaultValue = "50") int limit) {
+        return Result.success(alertQueryService.listEvents(id, limit).stream()
+                .map(AlertEventResponse::from)
+                .toList());
     }
 
     /**
