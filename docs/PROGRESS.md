@@ -6,6 +6,13 @@
 
 **最后更新**：2026-12-06
 
+### 2026-12-06：第一阶段 P0 止血修复（安全隔离、核心逻辑缺陷与前端闭环）
+
+- **安全隔离与高危操作防护（`f2804da2`、`7b2b864f`）**：`Nexora_Tenant` 成员接口补齐 `TenantScopeGuard` 跨租户防越权与写审计；`Nexora_IAM` 收紧 `TENANT_COMMON_CROSS` 避免租户角色越权获得 `billing:manage` / `plugin:manage` 并校验角色撤销路径 `userId`；`Nexora_Organization` 接受邀请强制校验租户一致；`Nexora_Database` 修复 R7/R5 只读 SQL 校验在 `UNION` / 派生表 / 子查询下的系统表绕过；`Nexora_Server` 重启按钮加二次确认框、SSH 私钥改为多行文本域。
+- **后端核心逻辑与稳定性修复（`2ada52e6`、`5aa4db74`）**：`Nexora_Log` 绑定独立调度线程池并按 `intervalSeconds` 限频拉取；`Nexora_Notification` 补齐 `log.alert.fired/resolved` 预置模板与工作流、SMTP 认证/TLS-SSL 自动推导及前端收件人/用户名表单；`Nexora_Report` 修复 SQL 参数词法扫描（跳过字符串与 `::type` 转换）、去除末尾分号、修复 KPI 标签及多维折线/柱状图；`Nexora_Billing` 修复优惠券核销计数未落库；`Nexora_Project` 修复 `status=ALL` 筛选项失效与视图编辑表单重置清空筛选条件；`Nexora_CICD` / `Nexora_Deployment` 补齐重启孤儿活跃任务恢复、手动回滚取上一成功版本、待审批取消与回滚权限对齐及 Webhook 分支输入防截断。
+- **核心阻断前端闭环（`5548da35`、`99a739ee`）**：`Nexora_TestCase` 补齐新建测试项目弹窗、统一翻页 `ListPagination` 及附件直传 M19 `FileDropzone` + `PATCH confirm` 闭环；`Nexora_Server` 详情页挂载编辑弹窗并接通标签实时替换；`Nexora_Billing` 打通套餐订阅/切换、已支付账单退款面板（修复行内退款已退额硬编码为 0）及账单状态筛选前后端透传；`Nexora_Tenant` / `Nexora_IAM` 在租户详情成员页接入平台级 `POST /iam/platform/tenants/{tenantId}/users` 开通租户账号并同步成员列表。
+- **验证**：JDK 21 Maven 25 个子模块全量单测与 Checkstyle 0 违规通过，`Nexora_App` 262 项架构/契约/密钥卫生测试（含 `SecretHygieneGuardTest`）通过；前端 `npm run lint`（0 errors）、`npm run typecheck`、`npm run test`（135/135 文件、1,039 项测试全绿）与 `npm run build` 全部通过。未执行真实浏览器端到端手工联调。
+
 ### 2026-12-06：Nexora_Frontend 面包屑交互精简
 
 - 按用户反馈移除父级分组下拉菜单、展开箭头及其候选页面收集逻辑，保留基础 Breadcrumb 文字路径与分隔符，不再重复侧栏导航。
