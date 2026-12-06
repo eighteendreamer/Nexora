@@ -226,6 +226,27 @@ export function boardColumnLabel(column: TaskBoardColumn): string {
   return TASK_STATUS_LABELS[column];
 }
 
+/** 看板四列之间允许的拖拽流转边（严格对齐后端 TaskStatusPolicy）。 */
+const ALLOWED_BOARD_DROPS: Readonly<Record<string, readonly TaskBoardColumn[]>> = {
+  TODO: ["IN_PROGRESS"],
+  IN_PROGRESS: ["REVIEW"],
+  REVIEW: ["DONE", "IN_PROGRESS"],
+  DONE: [],
+};
+
+/** 判断任务是否可从当前状态拖拽流转到目标看板列。 */
+export function canDropTaskOnColumn(fromStatus: string, targetColumn: TaskBoardColumn): boolean {
+  if (fromStatus === targetColumn) {
+    return false;
+  }
+  return (ALLOWED_BOARD_DROPS[fromStatus] ?? []).includes(targetColumn);
+}
+
+/** 判断处于该状态的任务是否存在至少一条合法的看板拖拽目标列。 */
+export function hasBoardDropTargets(fromStatus: string): boolean {
+  return (ALLOWED_BOARD_DROPS[fromStatus]?.length ?? 0) > 0;
+}
+
 // ------------------------------------------------------------ 降级显示
 
 /**

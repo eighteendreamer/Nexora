@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { MarkdownEditor } from "@/components/markdown-editor/markdown-editor";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -48,7 +49,6 @@ import {
 import { TaskAssigneeSelect } from "./TaskAssigneeSelect";
 import { TaskCycleSelect } from "./TaskCycleSelect";
 import { TaskParentSelect } from "./TaskParentSelect";
-import { TaskTextarea } from "./TaskTextarea";
 
 /**
  * 任务创建 / 编辑对话框（**Dialog 而不是页面**）。
@@ -372,11 +372,12 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
 
       <div className="space-y-2">
         <Label htmlFor="task-description">描述</Label>
-        <TaskTextarea
+        <MarkdownEditor
           id="task-description"
-          {...form.register("description")}
-          className="min-h-32"
-          placeholder="背景、复现步骤、验收标准……"
+          value={form.watch("description")}
+          onChange={(next) => form.setValue("description", next, { shouldValidate: true })}
+          minHeightClass="min-h-32"
+          placeholder="背景、复现步骤、验收标准……（支持 Markdown 与预览）"
         />
         {errors.description ? (
           <p className="text-xs text-destructive">{errors.description.message}</p>
@@ -663,10 +664,11 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
 
       <div className="space-y-2">
         <Label htmlFor="task-reproduction-steps">复现步骤</Label>
-        <TaskTextarea
+        <MarkdownEditor
           id="task-reproduction-steps"
-          {...form.register("reproductionSteps")}
-          className="min-h-24"
+          value={form.watch("reproductionSteps")}
+          onChange={(next) => form.setValue("reproductionSteps", next, { shouldValidate: true })}
+          minHeightClass="min-h-24"
           placeholder="1. 前置条件&#10;2. 操作步骤&#10;3. 预期与实际结果"
         />
       </div>

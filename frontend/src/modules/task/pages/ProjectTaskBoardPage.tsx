@@ -1,10 +1,23 @@
-import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
+import { usePermission } from "@/app/permissions/permission-context";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useProjectContext } from "@/modules/project/project-context";
 
+import { taskApi } from "../api";
 import { TaskBoard } from "../components/TaskBoard";
 import { TaskDegradationNotice } from "../components/TaskDegradationNotice";
 import { TaskErrorState } from "../components/TaskErrorState";
@@ -13,14 +26,19 @@ import { TaskFormDialog } from "../components/TaskFormDialog";
 import { TaskRoleGuard } from "../components/TaskRoleGuard";
 import { TaskSkeleton } from "../components/TaskSkeleton";
 import { useTaskBoard } from "../hooks/use-task-board";
-import { groupBoardTasks } from "../lib/task-format";
+import { taskKeys } from "../hooks/use-tasks";
+import { describeTaskError, groupBoardTasks } from "../lib/task-format";
 import { projectIssueListPath, projectTaskTreePath } from "../lib/task-paths";
-import { TASK_PERMISSIONS } from "../permissions";
+import { roleAtLeastOrGovernor, TASK_PERMISSIONS } from "../permissions";
 import {
   emptyTaskFilterDraft,
   hasTaskFilters,
   TASK_BOARD_PAGE_SIZE,
+  TASK_STATUS_LABELS,
+  type TaskBoardColumn,
   type TaskFilterDraft,
+  type TaskStatus,
+  type TaskSummary,
 } from "../types";
 
 /**
@@ -74,12 +92,79 @@ import {
  */
 export function ProjectTaskBoardPage() {
   const { project, myRole, governor, archived } = useProjectContext();
+  const { can } = usePermission();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.toString();
   const applied = parseBoardSearch(new URLSearchParams(search));
 
   const [draft, setDraft] = useState<TaskFilterDraft>(applied.draft);
   const [createOpen, setCreateOpen] = useState(false);
+  const [transitioningTaskId, setTransitioningTaskId] = useState<number | null>(null);
+  const [dragMessage, setDragMessage] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<TaskSummary | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+
+  const memberNames = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const member of project.members) {
+      if (member.employeeName) {
+        map.set(member.employeeId, member.employeeName);
+      }
+    }
+    return map;
+  }, [project.members]);
+
+  const canDragTransition =
+    !archived &&
+    can(TASK_PERMISSIONS.UPDATE) &&
+    roleAtLeastOrGovernor(myRole, "MEMBER", governor);
+
+  const runBoardTransition = async (
+    task: TaskSummary,
+    targetColumn: TaskBoardColumn,
+    reason?: string,
+  ) => {
+    setDragMessage(null);
+    setTransitioningTaskId(task.id);
+    try {
+      const { data: detail } = await taskApi.detail(task.id);
+      if (task.status === "TODO" && targetColumn === "IN_PROGRESS") {
+        await taskApi.start(task.id, { version: detail.version });
+      } else if (task.status === "IN_PROGRESS" && targetColumn === "REVIEW") {
+        await taskApi.submitReview(task.id, { version: detail.version });
+      } else if (task.status === "REVIEW" && targetColumn === "DONE") {
+        await taskApi.complete(task.id, { version: detail.version });
+      } else if (task.status === "REVIEW" && targetColumn === "IN_PROGRESS") {
+        await taskApi.requestChanges(task.id, {
+          version: detail.version,
+          reason: (reason ?? "").trim(),
+        });
+      }
+      await queryClient.invalidateQueries({ queryKey: taskKeys.all });
+    } catch (error) {
+      setDragMessage(describeTaskError(error));
+    } finally {
+      setTransitioningTaskId(null);
+    }
+  };
+
+  const handleDropTask = (task: TaskSummary, targetColumn: TaskBoardColumn) => {
+    if (task.status === "REVIEW" && targetColumn === "IN_PROGRESS") {
+      setRejectReason("");
+      setRejectTarget(task);
+      return;
+    }
+    void runBoardTransition(task, targetColumn);
+  };
+
+  const handleInvalidDrop = (task: TaskSummary, targetColumn: TaskBoardColumn) => {
+    const fromLabel = TASK_STATUS_LABELS[task.status as TaskStatus] ?? task.status;
+    const toLabel = TASK_STATUS_LABELS[targetColumn] ?? targetColumn;
+    setDragMessage(
+      `${task.code} 当前为「${fromLabel}」，不可直接跨步流转至「${toLabel}」，请按状态流逐列推进。`,
+    );
+  };
 
   useEffect(() => {
     setDraft(parseBoardSearch(new URLSearchParams(search)).draft);
@@ -188,6 +273,12 @@ export function ProjectTaskBoardPage() {
         </p>
       ) : null}
 
+      {dragMessage ? (
+        <Alert variant="destructive">
+          <AlertDescription>{dragMessage}</AlertDescription>
+        </Alert>
+      ) : null}
+
       {query.isError ? (
         <TaskErrorState
           error={query.error}
@@ -198,7 +289,14 @@ export function ProjectTaskBoardPage() {
         <TaskSkeleton variant="board" />
       ) : (
         <>
-          <TaskBoard groups={groups} />
+          <TaskBoard
+            groups={groups}
+            draggable={canDragTransition}
+            transitioningTaskId={transitioningTaskId}
+            memberNames={memberNames}
+            onDropTask={handleDropTask}
+            onInvalidDrop={handleInvalidDrop}
+          />
 
           {items.length === 0 ? (
             <p className="text-sm text-muted-foreground">
@@ -207,6 +305,51 @@ export function ProjectTaskBoardPage() {
           ) : null}
         </>
       )}
+
+      <Dialog
+        open={rejectTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRejectTarget(null);
+            setRejectReason("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>打回任务 · {rejectTarget?.code}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="board-reject-reason">打回理由（必填）</Label>
+            <Input
+              id="board-reject-reason"
+              placeholder="请填写打回原因，执行人将据此继续处理"
+              value={rejectReason}
+              onChange={(event) => setRejectReason(event.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectTarget(null)}>
+              取消
+            </Button>
+            <Button
+              disabled={rejectReason.trim() === "" || transitioningTaskId !== null}
+              onClick={() => {
+                if (rejectTarget === null) {
+                  return;
+                }
+                const target = rejectTarget;
+                const reason = rejectReason;
+                setRejectTarget(null);
+                setRejectReason("");
+                void runBoardTransition(target, "IN_PROGRESS", reason);
+              }}
+            >
+              确认打回
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <TaskFormDialog
         open={createOpen}

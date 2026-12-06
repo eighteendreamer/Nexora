@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { MarkdownEditor } from "@/components/markdown-editor/markdown-editor";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -46,7 +47,6 @@ import {
 
 import { RequirementOwnerPicker } from "./RequirementOwnerPicker";
 import { RequirementParentPicker } from "./RequirementParentPicker";
-import { RequirementTextarea } from "./RequirementTextarea";
 
 /**
  * 需求创建 / 编辑对话框（**Dialog 而不是页面**）。
@@ -386,11 +386,12 @@ function RequirementFormBody({
 
       <div className="space-y-2">
         <Label htmlFor="requirement-description">正文</Label>
-        <RequirementTextarea
+        <MarkdownEditor
           id="requirement-description"
-          {...form.register("description")}
-          className="min-h-32"
-          placeholder="背景、目标、验收标准……"
+          value={form.watch("description")}
+          onChange={(next) => form.setValue("description", next, { shouldValidate: true })}
+          minHeightClass="min-h-32"
+          placeholder="背景、目标、验收标准……（支持 Markdown 与预览）"
         />
         {errors.description ? (
           <p className="text-xs text-destructive">{errors.description.message}</p>
@@ -574,11 +575,12 @@ function RequirementFormBody({
 
       <div className="space-y-2">
         <Label htmlFor="requirement-acceptance-criteria">验收标准</Label>
-        <RequirementTextarea
+        <MarkdownEditor
           id="requirement-acceptance-criteria"
-          {...form.register("acceptanceCriteria")}
-          className="min-h-24"
-          placeholder="Given / When / Then 或条目化验收条件"
+          value={form.watch("acceptanceCriteria")}
+          onChange={(next) => form.setValue("acceptanceCriteria", next, { shouldValidate: true })}
+          minHeightClass="min-h-24"
+          placeholder="Given / When / Then 或条目化验收条件（支持 Markdown 清单）"
         />
         {editing ? (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
