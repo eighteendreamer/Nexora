@@ -6,6 +6,15 @@
 
 **最后更新**：2026-12-06
 
+### 2026-12-06：第二阶段 P1 可用性跃升（消灭手填 ID / 手写 JSON 与主流程闭环）
+
+- **运维 / 报表 / AI / 制品选择器与编辑删除闭环（`c20440e9`）**：`Nexora_Deployment` 部署目标、`Nexora_Monitor` 探测项改为下拉选择服务器并解析真实名称；`Nexora_Report` 数据集/图表/看板全部消灭手填 `connectionId`、`datasetId` 与逗号分隔 `chartIds`（改交互式多选 + 上下排序），并补齐数据集编辑、图表编辑/删除与看板编辑/删除闭环；`Nexora_AI` 智能 SQL 提案改下拉选库连接并解析名称；`Nexora_Artifact` 制品登记来源构建改为下拉选 CI 运行记录。
+- **平台基础组织 / IAM / 租户 / 主题闭环（`036810c2`）**：`Nexora_Organization` 员工岗位、部门负责人、企业邀请员工全部改为下拉选择器并解析姓名；`Nexora_IAM` 用户详情补齐「编辑信息」弹窗，角色授予改为自动推导 `scopeId` + 组织/部门多选复选框自动序列化 JSON；`Nexora_Tenant` 租户详情概览补齐名称与到期日编辑；`Nexora_System` 实现运行时主题 CSS 变量全局注入（保存立即生效、登录同步、退出重置）。
+- **研发协作主流程闭环（`9f4a4e1c`）**：`Nexora_Task` 端到端打通标题关键字搜索（任务池 / 项目任务 / 缺陷列表）与表格真实项目名/负责人姓名解析；`Nexora_Organization` 新增 `GET /api/v1/organizations/employees/me` 自查接口，任务池「我负责的 / 我提的」跨项目直接可用；`Nexora_Project` 视图「打开」改为按布局与筛选条件直达看板或任务池；`Nexora_Requirement` 支持未关联项目的 `DRAFT` 草稿绑定所属项目，并在需求详情页新增「拆分为任务」一键建任务并自动关联。
+- **服务器分组标签、系统参数新建与代码编辑器（`3068754a`）**：`Nexora_Server` 列表页新增分组与标签全套 CRUD 管理弹窗；`Nexora_System` 系统参数页新增「新建参数」弹窗；共享 `CodeEditor` 支持 `Tab / Shift+Tab` 两空格缩进。
+- **通知渠道透传与 DevOps 核心闭环（`1bb2fb56`、`e1ce926b`）**：`Nexora_Notification` 扩展 `NotificationFacade.sendByEvent(..., channelsOverride)`，打通 `Nexora_Monitor` 与 `Nexora_Log` 告警规则渠道透传；`Nexora_CICD` 修复 YAML 预检正则对 `a&&b` 与 URL `?a=1&b=2` 的误拒，并在运行编排中自动注入绑定 Git 仓库 URL/分支与运行元变量；`Nexora_Deployment` 新建发布单支持从 `Nexora_Artifact` 制品库下拉选择已登记制品引用并联动填充版本号。
+- **验证**：前端 `npm run lint`（0 errors）、`npm run typecheck`（0 errors）、`npm run test`（136/136 文件、1,041 项测试全绿，含所有 `guard/` 守卫）与 `npm run build` 全部通过；JDK 21 Maven 后端 `Nexora_Organization`、`Nexora_Requirement`、`Nexora_Task`、`Nexora_Notification`、`Nexora_Monitor`、`Nexora_Log`、`Nexora_CICD` 全部 Checkstyle 0 违规与单测通过，`Nexora_App` 262/262 项架构/契约/Spring Modulith/密钥卫生测试全绿。未执行真实浏览器端到端手工联调。
+
 ### 2026-12-06：第一阶段 P0 止血修复（安全隔离、核心逻辑缺陷与前端闭环）
 
 - **安全隔离与高危操作防护（`f2804da2`、`7b2b864f`）**：`Nexora_Tenant` 成员接口补齐 `TenantScopeGuard` 跨租户防越权与写审计；`Nexora_IAM` 收紧 `TENANT_COMMON_CROSS` 避免租户角色越权获得 `billing:manage` / `plugin:manage` 并校验角色撤销路径 `userId`；`Nexora_Organization` 接受邀请强制校验租户一致；`Nexora_Database` 修复 R7/R5 只读 SQL 校验在 `UNION` / 派生表 / 子查询下的系统表绕过；`Nexora_Server` 重启按钮加二次确认框、SSH 私钥改为多行文本域。
