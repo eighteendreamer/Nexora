@@ -216,6 +216,36 @@ export function TaskDetailPage() {
           <span title="后端按工时明细汇总，前端不自己求和">
             实际：{formatHoursWithUnit(task.actualHours)}
           </span>
+          {task.storyPoints != null ? <span>故事点：{task.storyPoints} SP</span> : null}
+          {task.severity ? (
+            <Badge variant="outline">
+              严重程度：
+              {
+                ({
+                  BLOCKER: "阻塞",
+                  CRITICAL: "严重",
+                  MAJOR: "主要",
+                  MINOR: "次要",
+                  TRIVIAL: "轻微",
+                }[task.severity] ?? task.severity)
+              }
+            </Badge>
+          ) : null}
+          {task.resolution ? (
+            <Badge variant="secondary">
+              结论：
+              {
+                ({
+                  FIXED: "已修复",
+                  WONT_FIX: "不予修复",
+                  DUPLICATE: "重复缺陷",
+                  CANNOT_REPRODUCE: "无法复现",
+                  BY_DESIGN: "设计如此",
+                  DONE: "已完成",
+                }[task.resolution] ?? task.resolution)
+              }
+            </Badge>
+          ) : null}
           <span>
             我的角色：
             {task.myRole ?? (task.governor ? "治理者（数据范围 ALL）" : "非成员")}
@@ -414,6 +444,23 @@ export function TaskDetailPage() {
               <p className="whitespace-pre-wrap text-sm">{task.description}</p>
             )}
           </section>
+
+          {task.environment || task.reproductionSteps ? (
+            <section className="space-y-2">
+              <h2 className="text-sm font-medium">复现信息</h2>
+              {task.environment ? (
+                <p className="text-sm">
+                  <span className="text-muted-foreground">复现环境：</span>
+                  {task.environment}
+                </p>
+              ) : null}
+              {task.reproductionSteps ? (
+                <p className="whitespace-pre-wrap rounded-md border bg-muted/30 p-3 text-sm">
+                  {task.reproductionSteps}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
 
           <section className="space-y-2">
             <h2 className="text-sm font-medium">自定义字段</h2>

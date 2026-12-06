@@ -100,6 +100,10 @@ public class RequirementEntity {
 
     private String updatedBy;
 
+    private String acceptanceCriteria;
+
+    private Integer storyPoints;
+
     public Long getId() {
         return id;
     }
@@ -306,5 +310,21 @@ public class RequirementEntity {
 
     public void setUpdatedBy(String updatedBy) {
         this.updatedBy = updatedBy;
+    }
+
+    public String getAcceptanceCriteria() {
+        return acceptanceCriteria;
+    }
+
+    public void setAcceptanceCriteria(String acceptanceCriteria) {
+        this.acceptanceCriteria = acceptanceCriteria;
+    }
+
+    public Integer getStoryPoints() {
+        return storyPoints;
+    }
+
+    public void setStoryPoints(Integer storyPoints) {
+        this.storyPoints = storyPoints;
     }
 }

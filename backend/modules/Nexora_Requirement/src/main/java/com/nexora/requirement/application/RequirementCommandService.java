@@ -204,7 +204,9 @@ public class RequirementCommandService {
         RequirementCode code = codePolicy.next(tenantId);
         Requirement draft = Requirement.createDraft(
                 tenantId, code, title, description, type, priority, command.projectId(),
-                parentId, depth, ownerEmployeeId, dueDate, operator, creatorEmployeeId);
+                parentId, depth, ownerEmployeeId, dueDate,
+                command.acceptanceCriteria(), command.storyPoints(),
+                operator, creatorEmployeeId);
         Requirement saved = requirementRepository.insert(draft);
         if (!customFields.isEmpty()) {
             customFieldService.writeValues(saved.id(), customFields);

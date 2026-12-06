@@ -124,7 +124,12 @@ public record TaskDetailResponse(
         List<TaskRequirementResponse> requirements,
         int childCount,
         long commentCount,
-        int attachmentCount) {
+        int attachmentCount,
+        String severity,
+        String resolution,
+        String environment,
+        String reproductionSteps,
+        Integer storyPoints) {
 
     /**
      * 由读模型转换。
@@ -173,6 +178,11 @@ public record TaskDetailResponse(
                 view.requirements().stream().map(TaskRequirementResponse::from).toList(),
                 view.childCount(),
                 view.commentCount(),
-                view.attachmentCount());
+                view.attachmentCount(),
+                view.severity(),
+                view.resolution(),
+                view.environment(),
+                view.reproductionSteps(),
+                view.storyPoints());
     }
 }

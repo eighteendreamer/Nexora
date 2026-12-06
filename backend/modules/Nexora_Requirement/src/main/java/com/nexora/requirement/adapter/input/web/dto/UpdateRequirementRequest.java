@@ -64,9 +64,14 @@ public record UpdateRequirementRequest(
         String requirementType,
         @NotNull(message = "更新需求必须提供 version（乐观锁）")
         Long version,
-        Long projectId) {
+        Long projectId,
+        @Size(max = 10000, message = "验收标准不能超过 10000 个字符")
+        String acceptanceCriteria,
+        Boolean clearAcceptanceCriteria,
+        Integer storyPoints,
+        Boolean clearStoryPoints) {
 
-    /** 兼容不含 projectId 的旧构造。 */
+    /** 兼容不含 projectId 与扩展字段的旧 11 参构造。 */
     @SuppressWarnings("checkstyle:ParameterNumber")
     public UpdateRequirementRequest(
             String title,
@@ -81,7 +86,28 @@ public record UpdateRequirementRequest(
             String requirementType,
             Long version) {
         this(title, description, clearDescription, priority, clearPriority, ownerEmployeeId,
-                clearOwner, dueDate, clearDueDate, requirementType, version, null);
+                clearOwner, dueDate, clearDueDate, requirementType, version, null,
+                null, null, null, null);
+    }
+
+    /** 兼容 12 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateRequirementRequest(
+            String title,
+            String description,
+            Boolean clearDescription,
+            String priority,
+            Boolean clearPriority,
+            Long ownerEmployeeId,
+            Boolean clearOwner,
+            LocalDate dueDate,
+            Boolean clearDueDate,
+            String requirementType,
+            Long version,
+            Long projectId) {
+        this(title, description, clearDescription, priority, clearPriority, ownerEmployeeId,
+                clearOwner, dueDate, clearDueDate, requirementType, version, projectId,
+                null, null, null, null);
     }
 
     /**
@@ -102,6 +128,10 @@ public record UpdateRequirementRequest(
                 dueDate != null || cleared(clearDueDate));
         add(presentFields, RequirementEditor.FIELD_REQUIREMENT_TYPE, requirementType != null);
         add(presentFields, RequirementEditor.FIELD_PROJECT_ID, projectId != null);
+        add(presentFields, RequirementEditor.FIELD_ACCEPTANCE_CRITERIA,
+                acceptanceCriteria != null || cleared(clearAcceptanceCriteria));
+        add(presentFields, RequirementEditor.FIELD_STORY_POINTS,
+                storyPoints != null || cleared(clearStoryPoints));
         return new UpdateRequirementCommand(
                 presentFields,
                 title,
@@ -111,7 +141,9 @@ public record UpdateRequirementRequest(
                 cleared(clearDueDate) ? null : dueDate,
                 requirementType,
                 version,
-                projectId);
+                projectId,
+                cleared(clearAcceptanceCriteria) ? null : acceptanceCriteria,
+                cleared(clearStoryPoints) ? null : storyPoints);
     }
 
     /**
@@ -127,6 +159,8 @@ public record UpdateRequirementRequest(
         requireExclusive(priority, clearPriority, "priority");
         requireExclusive(ownerEmployeeId, clearOwner, "ownerEmployeeId");
         requireExclusive(dueDate, clearDueDate, "dueDate");
+        requireExclusive(acceptanceCriteria, clearAcceptanceCriteria, "acceptanceCriteria");
+        requireExclusive(storyPoints, clearStoryPoints, "storyPoints");
     }
 
     /**

@@ -43,6 +43,7 @@ import java.util.Set;
  * @param dueDate             新截止日期，可为 {@code null}
  * @param estimatedHours      新预估工时，可为 {@code null}
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record TaskEditor(
         Set<String> presentFields,
         String title,
@@ -52,7 +53,12 @@ public record TaskEditor(
         Long assigneeEmployeeId,
         Long cycleId,
         LocalDate dueDate,
-        BigDecimal estimatedHours) {
+        BigDecimal estimatedHours,
+        String severity,
+        String resolution,
+        String environment,
+        String reproductionSteps,
+        Integer storyPoints) {
 
     /** 字段名：标题。 */
     public static final String FIELD_TITLE = "title";
@@ -78,8 +84,39 @@ public record TaskEditor(
     /** 字段名：预估工时。 */
     public static final String FIELD_ESTIMATED_HOURS = "estimatedHours";
 
+    /** 字段名：缺陷严重程度。 */
+    public static final String FIELD_SEVERITY = "severity";
+
+    /** 字段名：解决结论。 */
+    public static final String FIELD_RESOLUTION = "resolution";
+
+    /** 字段名：复现环境。 */
+    public static final String FIELD_ENVIRONMENT = "environment";
+
+    /** 字段名：复现步骤。 */
+    public static final String FIELD_REPRODUCTION_STEPS = "reproductionSteps";
+
+    /** 字段名：故事点。 */
+    public static final String FIELD_STORY_POINTS = "storyPoints";
+
     public TaskEditor {
         presentFields = presentFields == null ? Set.of() : Set.copyOf(presentFields);
+    }
+
+    /** 兼容旧 9 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public TaskEditor(
+            Set<String> presentFields,
+            String title,
+            String description,
+            String priority,
+            TaskType taskType,
+            Long assigneeEmployeeId,
+            Long cycleId,
+            LocalDate dueDate,
+            BigDecimal estimatedHours) {
+        this(presentFields, title, description, priority, taskType, assigneeEmployeeId,
+                cycleId, dueDate, estimatedHours, null, null, null, null, null);
     }
 
     /**

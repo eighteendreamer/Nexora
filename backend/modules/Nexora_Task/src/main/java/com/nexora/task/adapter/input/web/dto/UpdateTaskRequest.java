@@ -43,6 +43,7 @@ import java.util.Set;
  * @param cycleId        新迭代标识，可为 {@code null}（不修改）
  * @param version        乐观锁版本，必填
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record UpdateTaskRequest(
         @Size(max = 256, message = "任务标题不能超过 256 个字符")
         String title,
@@ -53,30 +54,86 @@ public record UpdateTaskRequest(
         BigDecimal estimatedHours,
         Long cycleId,
         @NotNull(message = "更新任务必须提供 version（乐观锁）")
-        Long version) {
+        Long version,
+        String severity,
+        String resolution,
+        @Size(max = 128, message = "复现环境不能超过 128 个字符")
+        String environment,
+        @Size(max = 10000, message = "复现步骤不能超过 10000 个字符")
+        String reproductionSteps,
+        Integer storyPoints,
+        Boolean clearDescription,
+        Boolean clearPriority,
+        Boolean clearDueDate,
+        Boolean clearEstimatedHours,
+        Boolean clearCycle,
+        Boolean clearSeverity,
+        Boolean clearResolution,
+        Boolean clearEnvironment,
+        Boolean clearReproductionSteps,
+        Boolean clearStoryPoints) {
+
+    /** 兼容旧 7 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateTaskRequest(
+            String title,
+            String description,
+            String priority,
+            LocalDate dueDate,
+            BigDecimal estimatedHours,
+            Long cycleId,
+            Long version) {
+        this(title, description, priority, dueDate, estimatedHours, cycleId, version,
+                null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null);
+    }
 
     /**
-     * 转成应用层命令（含「哪些字段被显式提供」的集合）。
+     * 转成应用层命令（含「哪些字段被显式提供」的集合，支持通过 clearXxx 显式置空可空字段）。
      *
      * @return 更新命令
      */
     public UpdateTaskCommand toCommand() {
         Set<String> presentFields = new LinkedHashSet<>();
         add(presentFields, TaskEditor.FIELD_TITLE, title != null);
-        add(presentFields, TaskEditor.FIELD_DESCRIPTION, description != null);
-        add(presentFields, TaskEditor.FIELD_PRIORITY, priority != null);
-        add(presentFields, TaskEditor.FIELD_DUE_DATE, dueDate != null);
-        add(presentFields, TaskEditor.FIELD_ESTIMATED_HOURS, estimatedHours != null);
-        add(presentFields, TaskEditor.FIELD_CYCLE_ID, cycleId != null);
+        add(presentFields, TaskEditor.FIELD_DESCRIPTION,
+                description != null || cleared(clearDescription));
+        add(presentFields, TaskEditor.FIELD_PRIORITY,
+                priority != null || cleared(clearPriority));
+        add(presentFields, TaskEditor.FIELD_DUE_DATE,
+                dueDate != null || cleared(clearDueDate));
+        add(presentFields, TaskEditor.FIELD_ESTIMATED_HOURS,
+                estimatedHours != null || cleared(clearEstimatedHours));
+        add(presentFields, TaskEditor.FIELD_CYCLE_ID,
+                cycleId != null || cleared(clearCycle));
+        add(presentFields, TaskEditor.FIELD_SEVERITY,
+                severity != null || cleared(clearSeverity));
+        add(presentFields, TaskEditor.FIELD_RESOLUTION,
+                resolution != null || cleared(clearResolution));
+        add(presentFields, TaskEditor.FIELD_ENVIRONMENT,
+                environment != null || cleared(clearEnvironment));
+        add(presentFields, TaskEditor.FIELD_REPRODUCTION_STEPS,
+                reproductionSteps != null || cleared(clearReproductionSteps));
+        add(presentFields, TaskEditor.FIELD_STORY_POINTS,
+                storyPoints != null || cleared(clearStoryPoints));
         return new UpdateTaskCommand(
                 presentFields,
                 title,
-                description,
-                priority,
-                dueDate,
-                estimatedHours,
-                cycleId,
-                version);
+                cleared(clearDescription) ? null : description,
+                cleared(clearPriority) ? null : priority,
+                cleared(clearDueDate) ? null : dueDate,
+                cleared(clearEstimatedHours) ? null : estimatedHours,
+                cleared(clearCycle) ? null : cycleId,
+                version,
+                cleared(clearSeverity) ? null : severity,
+                cleared(clearResolution) ? null : resolution,
+                cleared(clearEnvironment) ? null : environment,
+                cleared(clearReproductionSteps) ? null : reproductionSteps,
+                cleared(clearStoryPoints) ? null : storyPoints);
+    }
+
+    private static boolean cleared(Boolean flag) {
+        return Boolean.TRUE.equals(flag);
     }
 
     /**

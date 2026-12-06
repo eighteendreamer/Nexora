@@ -25,6 +25,7 @@ import java.time.LocalDate;
  * @param dueDate            截止日期，可为 {@code null}
  * @param estimatedHours     预估工时，可为 {@code null}（{@code [0, 10000]}）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record CreateTaskCommand(
         long projectId,
         String title,
@@ -36,5 +37,28 @@ public record CreateTaskCommand(
         Long reporterEmployeeId,
         Long cycleId,
         LocalDate dueDate,
-        BigDecimal estimatedHours) {
+        BigDecimal estimatedHours,
+        String severity,
+        String resolution,
+        String environment,
+        String reproductionSteps,
+        Integer storyPoints) {
+
+    /** 兼容旧 11 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public CreateTaskCommand(
+            long projectId,
+            String title,
+            String description,
+            String taskType,
+            String priority,
+            Long parentId,
+            Long assigneeEmployeeId,
+            Long reporterEmployeeId,
+            Long cycleId,
+            LocalDate dueDate,
+            BigDecimal estimatedHours) {
+        this(projectId, title, description, taskType, priority, parentId, assigneeEmployeeId,
+                reporterEmployeeId, cycleId, dueDate, estimatedHours, null, null, null, null, null);
+    }
 }

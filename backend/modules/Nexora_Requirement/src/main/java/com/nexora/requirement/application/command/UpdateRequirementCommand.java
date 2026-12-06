@@ -48,7 +48,9 @@ public record UpdateRequirementCommand(
         LocalDate dueDate,
         String requirementType,
         Long version,
-        Long projectId) {
+        Long projectId,
+        String acceptanceCriteria,
+        Integer storyPoints) {
 
     /**
      * 构造命令并归一 {@code presentFields}。
@@ -57,7 +59,7 @@ public record UpdateRequirementCommand(
         presentFields = presentFields == null ? Set.of() : Set.copyOf(presentFields);
     }
 
-    /** 兼容不含 projectId 的旧构造。 */
+    /** 兼容不含 projectId 与扩展字段的旧 8 参构造。 */
     @SuppressWarnings("checkstyle:ParameterNumber")
     public UpdateRequirementCommand(
             Set<String> presentFields,
@@ -69,7 +71,23 @@ public record UpdateRequirementCommand(
             String requirementType,
             Long version) {
         this(presentFields, title, description, priority, ownerEmployeeId, dueDate,
-                requirementType, version, null);
+                requirementType, version, null, null, null);
+    }
+
+    /** 兼容 9 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateRequirementCommand(
+            Set<String> presentFields,
+            String title,
+            String description,
+            String priority,
+            Long ownerEmployeeId,
+            LocalDate dueDate,
+            String requirementType,
+            Long version,
+            Long projectId) {
+        this(presentFields, title, description, priority, ownerEmployeeId, dueDate,
+                requirementType, version, projectId, null, null);
     }
 
     /**
@@ -81,6 +99,6 @@ public record UpdateRequirementCommand(
     public RequirementEditor toEditor(RequirementType parsedType) {
         return new RequirementEditor(
                 presentFields, title, description, priority, ownerEmployeeId, dueDate,
-                parsedType, projectId);
+                parsedType, projectId, acceptanceCriteria, storyPoints);
     }
 }

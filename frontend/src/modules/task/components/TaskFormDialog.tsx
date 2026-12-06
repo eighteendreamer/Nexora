@@ -35,6 +35,10 @@ import {
 import { roleAtLeast } from "../permissions";
 import {
   TASK_LIMITS,
+  TASK_RESOLUTIONS,
+  TASK_RESOLUTION_LABELS,
+  TASK_SEVERITIES,
+  TASK_SEVERITY_LABELS,
   TASK_TYPES,
   TASK_TYPE_LABELS,
   type CreateTaskPayload,
@@ -118,6 +122,18 @@ const formSchema = z.object({
   priority: z.string(),
   dueDate: z.string(),
   estimatedHours: z.string(),
+  severity: z.string(),
+  resolution: z.string(),
+  environment: z.string().max(128, "复现环境不能超过 128 个字符"),
+  reproductionSteps: z.string().max(10000, "复现步骤不能超过 10000 个字符"),
+  storyPoints: z.string(),
+  clearPriority: z.boolean(),
+  clearDueDate: z.boolean(),
+  clearEstimatedHours: z.boolean(),
+  clearCycle: z.boolean(),
+  clearSeverity: z.boolean(),
+  clearResolution: z.boolean(),
+  clearStoryPoints: z.boolean(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -131,6 +147,18 @@ const EMPTY_VALUES: FormValues = {
   priority: UNSET,
   dueDate: "",
   estimatedHours: "",
+  severity: UNSET,
+  resolution: UNSET,
+  environment: "",
+  reproductionSteps: "",
+  storyPoints: "",
+  clearPriority: false,
+  clearDueDate: false,
+  clearEstimatedHours: false,
+  clearCycle: false,
+  clearSeverity: false,
+  clearResolution: false,
+  clearStoryPoints: false,
 };
 
 /** 由任务详情构造表单默认值（编辑模式）。 */
@@ -141,6 +169,18 @@ function toFormValues(task: TaskDetail): FormValues {
     priority: task.priority ?? UNSET,
     dueDate: toDateInput(task.dueDate),
     estimatedHours: task.estimatedHours === null ? "" : String(task.estimatedHours),
+    severity: task.severity ?? UNSET,
+    resolution: task.resolution ?? UNSET,
+    environment: task.environment ?? "",
+    reproductionSteps: task.reproductionSteps ?? "",
+    storyPoints: task.storyPoints == null ? "" : String(task.storyPoints),
+    clearPriority: false,
+    clearDueDate: false,
+    clearEstimatedHours: false,
+    clearCycle: false,
+    clearSeverity: false,
+    clearResolution: false,
+    clearStoryPoints: false,
   };
 }
 
@@ -236,6 +276,18 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
             dueDate: values.dueDate,
             estimatedHours: values.estimatedHours,
             cycleId: cycleId === null ? "" : String(cycleId),
+            severity: values.severity === UNSET ? "" : values.severity,
+            resolution: values.resolution === UNSET ? "" : values.resolution,
+            environment: values.environment,
+            reproductionSteps: values.reproductionSteps,
+            storyPoints: values.storyPoints,
+            clearPriority: values.clearPriority,
+            clearDueDate: values.clearDueDate,
+            clearEstimatedHours: values.clearEstimatedHours,
+            clearCycle: values.clearCycle,
+            clearSeverity: values.clearSeverity,
+            clearResolution: values.clearResolution,
+            clearStoryPoints: values.clearStoryPoints,
           },
           task.version,
         ),
@@ -272,6 +324,27 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
       const hours = Number(estimated);
       if (Number.isFinite(hours) && hours >= 0) {
         payload.estimatedHours = hours;
+      }
+    }
+    if (values.severity !== UNSET) {
+      payload.severity = values.severity;
+    }
+    if (values.resolution !== UNSET) {
+      payload.resolution = values.resolution;
+    }
+    const environment = values.environment.trim();
+    if (environment !== "") {
+      payload.environment = environment;
+    }
+    const reproductionSteps = values.reproductionSteps.trim();
+    if (reproductionSteps !== "") {
+      payload.reproductionSteps = reproductionSteps;
+    }
+    const storyPoints = values.storyPoints.trim();
+    if (storyPoints !== "") {
+      const parsed = Number(storyPoints);
+      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 1000) {
+        payload.storyPoints = parsed;
       }
     }
 
@@ -362,6 +435,66 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
           </Select>
           {priorities.unavailable ? (
             <p className="text-xs text-muted-foreground">优先级选项加载失败</p>
+          ) : null}
+          {editing ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearPriority")} />
+              清空优先级
+            </label>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="task-severity">严重程度</Label>
+          <Select
+            value={form.watch("severity")}
+            onValueChange={(value) => form.setValue("severity", value)}
+          >
+            <SelectTrigger id="task-severity" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={UNSET}>未设置</SelectItem>
+              {TASK_SEVERITIES.map((sev) => (
+                <SelectItem key={sev} value={sev}>
+                  {TASK_SEVERITY_LABELS[sev]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {editing ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearSeverity")} />
+              清空严重程度
+            </label>
+          ) : null}
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="task-resolution">解决结论</Label>
+          <Select
+            value={form.watch("resolution")}
+            onValueChange={(value) => form.setValue("resolution", value)}
+          >
+            <SelectTrigger id="task-resolution" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={UNSET}>未设置</SelectItem>
+              {TASK_RESOLUTIONS.map((res) => (
+                <SelectItem key={res} value={res}>
+                  {TASK_RESOLUTION_LABELS[res]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {editing ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearResolution")} />
+              清空解决结论
+            </label>
           ) : null}
         </div>
       </div>
@@ -464,12 +597,24 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
           onChange={setCycleId}
           emptyOptionLabel={editing ? "不修改迭代" : "不加入迭代"}
         />
+        {editing ? (
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" {...form.register("clearCycle")} />
+            移出当前迭代
+          </label>
+        ) : null}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <div className="space-y-2">
           <Label htmlFor="task-due-date">截止日期</Label>
           <Input id="task-due-date" type="date" {...form.register("dueDate")} className="w-full" />
+          {editing ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearDueDate")} />
+              清空截止日期
+            </label>
+          ) : null}
         </div>
 
         <div className="space-y-2">
@@ -481,7 +626,49 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
             placeholder="如 8.5"
             className="w-full"
           />
+          {editing ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearEstimatedHours")} />
+              清空预估工时
+            </label>
+          ) : null}
         </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="task-story-points">故事点</Label>
+          <Input
+            id="task-story-points"
+            inputMode="numeric"
+            {...form.register("storyPoints")}
+            placeholder="如 5"
+            className="w-full"
+          />
+          {editing ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearStoryPoints")} />
+              清空故事点
+            </label>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="task-environment">复现环境</Label>
+        <Input
+          id="task-environment"
+          {...form.register("environment")}
+          placeholder="如 Production / Chrome 130 / JDK 21"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="task-reproduction-steps">复现步骤</Label>
+        <TaskTextarea
+          id="task-reproduction-steps"
+          {...form.register("reproductionSteps")}
+          className="min-h-24"
+          placeholder="1. 前置条件&#10;2. 操作步骤&#10;3. 预期与实际结果"
+        />
       </div>
 
       {mutationError !== null && mutationError !== undefined ? (

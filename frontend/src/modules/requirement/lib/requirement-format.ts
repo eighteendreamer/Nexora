@@ -451,6 +451,10 @@ export interface RequirementUpdateDraft {
   requirementType: string;
   /** 草稿绑定所属项目（仅未关联项目的 DRAFT 草稿可提交）。 */
   projectId?: number | null;
+  acceptanceCriteria?: string;
+  clearAcceptanceCriteria?: boolean;
+  storyPoints?: string;
+  clearStoryPoints?: boolean;
 }
 
 /**
@@ -481,7 +485,11 @@ export function buildUpdatePayload(
   original: Pick<
     RequirementDetail,
     "description" | "priority" | "ownerEmployeeId" | "dueDate" | "requirementType"
-  > & { projectId?: number | null },
+  > & {
+    projectId?: number | null;
+    acceptanceCriteria?: string | null;
+    storyPoints?: number | null;
+  },
   version: number,
 ): UpdateRequirementPayload {
   const payload: UpdateRequirementPayload = {
@@ -534,6 +542,33 @@ export function buildUpdatePayload(
     payload.dueDate = dueDate;
   } else if (original.dueDate !== null) {
     payload.clearDueDate = true;
+  }
+
+  // 验收标准
+  if (draft.acceptanceCriteria !== undefined || draft.clearAcceptanceCriteria) {
+    const ac = (draft.acceptanceCriteria ?? "").trim();
+    if (draft.clearAcceptanceCriteria) {
+      payload.clearAcceptanceCriteria = true;
+    } else if (ac !== "") {
+      payload.acceptanceCriteria = ac;
+    } else if (original.acceptanceCriteria != null && original.acceptanceCriteria !== "") {
+      payload.clearAcceptanceCriteria = true;
+    }
+  }
+
+  // 故事点
+  if (draft.storyPoints !== undefined || draft.clearStoryPoints) {
+    const sp = (draft.storyPoints ?? "").trim();
+    if (draft.clearStoryPoints) {
+      payload.clearStoryPoints = true;
+    } else if (sp !== "") {
+      const parsed = Number(sp);
+      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 1000) {
+        payload.storyPoints = parsed;
+      }
+    } else if (original.storyPoints != null) {
+      payload.clearStoryPoints = true;
+    }
   }
 
   return payload;

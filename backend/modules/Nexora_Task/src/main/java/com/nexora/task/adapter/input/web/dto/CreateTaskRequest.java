@@ -57,7 +57,32 @@ public record CreateTaskRequest(
         Long reporterEmployeeId,
         Long cycleId,
         LocalDate dueDate,
-        BigDecimal estimatedHours) {
+        BigDecimal estimatedHours,
+        String severity,
+        String resolution,
+        @Size(max = 128, message = "复现环境不能超过 128 个字符")
+        String environment,
+        @Size(max = 10000, message = "复现步骤不能超过 10000 个字符")
+        String reproductionSteps,
+        Integer storyPoints) {
+
+    /** 兼容旧 11 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public CreateTaskRequest(
+            Long projectId,
+            String title,
+            String description,
+            String taskType,
+            String priority,
+            Long parentId,
+            Long assigneeEmployeeId,
+            Long reporterEmployeeId,
+            Long cycleId,
+            LocalDate dueDate,
+            BigDecimal estimatedHours) {
+        this(projectId, title, description, taskType, priority, parentId, assigneeEmployeeId,
+                reporterEmployeeId, cycleId, dueDate, estimatedHours, null, null, null, null, null);
+    }
 
     /**
      * 转成应用层命令。
@@ -76,6 +101,11 @@ public record CreateTaskRequest(
                 reporterEmployeeId,
                 cycleId,
                 dueDate,
-                estimatedHours);
+                estimatedHours,
+                severity,
+                resolution,
+                environment,
+                reproductionSteps,
+                storyPoints);
     }
 }

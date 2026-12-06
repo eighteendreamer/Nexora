@@ -364,7 +364,10 @@ public class TaskQueryService {
                     workLogRepository.sumByTask(tenantId, task.id()),
                     labelRepository.labelIdsOf(tenantId, task.id()),
                     task.cycleId(),
-                    task.updatedAt()));
+                    task.updatedAt(),
+                    task.severity(),
+                    task.resolution(),
+                    task.storyPoints()));
         }
         return new PageSlice<>(views, slice.total(), slice.pageNumber(), slice.pageSize());
     }

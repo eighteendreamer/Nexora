@@ -311,7 +311,9 @@ public class RequirementQueryService {
                 !reviewPolicy.isSelfReview(requirement, actor),
                 requirement.version(),
                 requirement.createdAt(),
-                requirement.updatedAt());
+                requirement.updatedAt(),
+                requirement.acceptanceCriteria(),
+                requirement.storyPoints());
     }
 
     // ── 内部 ─────────────────────────────────────────────────────────────

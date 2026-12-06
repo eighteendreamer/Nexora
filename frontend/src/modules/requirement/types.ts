@@ -211,6 +211,8 @@ export const CHANGE_FIELD_LABELS: Record<string, string> = {
   status: "状态",
   parentId: "父需求",
   projectId: "项目",
+  acceptanceCriteria: "验收标准",
+  storyPoints: "故事点",
   customFields: "自定义字段",
 };
 
@@ -658,6 +660,8 @@ export interface RequirementDetail {
   version: number;
   createdAt: string;
   updatedAt: string;
+  acceptanceCriteria?: string | null;
+  storyPoints?: number | null;
 }
 
 /** 创建需求的响应（`RequirementCreatedResponse`，201）。 */
@@ -928,6 +932,8 @@ export interface CreateRequirementPayload {
   /** 字段标识（字符串形式的 id）→ 取值。 */
   customFields?: Record<string, string> | null;
   templateId?: number | null;
+  acceptanceCriteria?: string | null;
+  storyPoints?: number | null;
 }
 
 /**
@@ -957,6 +963,10 @@ export interface UpdateRequirementPayload {
   requirementType?: string;
   /** 仅允许为未关联项目的 DRAFT 草稿绑定所属项目。 */
   projectId?: number;
+  acceptanceCriteria?: string;
+  clearAcceptanceCriteria?: boolean;
+  storyPoints?: number;
+  clearStoryPoints?: boolean;
   /** 乐观锁，必填。 */
   version: number;
 }

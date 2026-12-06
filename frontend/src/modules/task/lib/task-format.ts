@@ -523,14 +523,29 @@ export function describeTaskError(error: unknown): string {
 export interface TaskUpdateDraft {
   title: string;
   description: string;
-  /** 优先级 code；空串表示「未设置」（**不提交**）。 */
+  /** 优先级 code；空串表示「未设置」。 */
   priority: string;
-  /** `YYYY-MM-DD`；空串表示「未设置」（**不提交**）。 */
+  /** `YYYY-MM-DD`；空串表示「未设置」。 */
   dueDate: string;
-  /** 预估工时的字符串形式；空串表示「未设置」（**不提交**）。 */
+  /** 预估工时的字符串形式；空串表示「未设置」。 */
   estimatedHours: string;
-  /** 迭代标识的字符串形式；空串表示「未设置」（**不提交**）。 */
+  /** 迭代标识的字符串形式；空串表示「未设置」。 */
   cycleId: string;
+  severity?: string;
+  resolution?: string;
+  environment?: string;
+  reproductionSteps?: string;
+  storyPoints?: string;
+  clearDescription?: boolean;
+  clearPriority?: boolean;
+  clearDueDate?: boolean;
+  clearEstimatedHours?: boolean;
+  clearCycle?: boolean;
+  clearSeverity?: boolean;
+  clearResolution?: boolean;
+  clearEnvironment?: boolean;
+  clearReproductionSteps?: boolean;
+  clearStoryPoints?: boolean;
 }
 
 /**
@@ -562,22 +577,30 @@ export function buildUpdatePayload(draft: TaskUpdateDraft, version: number): Upd
   const payload: UpdateTaskPayload = { title: draft.title.trim(), version };
 
   const description = draft.description.trim();
-  if (description !== "") {
+  if (draft.clearDescription) {
+    payload.clearDescription = true;
+  } else if (description !== "") {
     payload.description = description;
   }
 
   const priority = draft.priority.trim();
-  if (priority !== "") {
+  if (draft.clearPriority) {
+    payload.clearPriority = true;
+  } else if (priority !== "") {
     payload.priority = priority;
   }
 
   const dueDate = fromDateInput(draft.dueDate);
-  if (dueDate !== undefined) {
+  if (draft.clearDueDate) {
+    payload.clearDueDate = true;
+  } else if (dueDate !== undefined) {
     payload.dueDate = dueDate;
   }
 
   const estimated = draft.estimatedHours.trim();
-  if (estimated !== "") {
+  if (draft.clearEstimatedHours) {
+    payload.clearEstimatedHours = true;
+  } else if (estimated !== "") {
     const hours = Number(estimated);
     if (Number.isFinite(hours) && hours >= 0) {
       payload.estimatedHours = hours;
@@ -585,10 +608,50 @@ export function buildUpdatePayload(draft: TaskUpdateDraft, version: number): Upd
   }
 
   const cycleId = draft.cycleId.trim();
-  if (cycleId !== "") {
+  if (draft.clearCycle) {
+    payload.clearCycle = true;
+  } else if (cycleId !== "") {
     const parsed = Number(cycleId);
     if (Number.isFinite(parsed) && parsed > 0) {
       payload.cycleId = parsed;
+    }
+  }
+
+  const severity = (draft.severity ?? "").trim();
+  if (draft.clearSeverity) {
+    payload.clearSeverity = true;
+  } else if (severity !== "") {
+    payload.severity = severity;
+  }
+
+  const resolution = (draft.resolution ?? "").trim();
+  if (draft.clearResolution) {
+    payload.clearResolution = true;
+  } else if (resolution !== "") {
+    payload.resolution = resolution;
+  }
+
+  const environment = (draft.environment ?? "").trim();
+  if (draft.clearEnvironment) {
+    payload.clearEnvironment = true;
+  } else if (environment !== "") {
+    payload.environment = environment;
+  }
+
+  const reproductionSteps = (draft.reproductionSteps ?? "").trim();
+  if (draft.clearReproductionSteps) {
+    payload.clearReproductionSteps = true;
+  } else if (reproductionSteps !== "") {
+    payload.reproductionSteps = reproductionSteps;
+  }
+
+  const storyPoints = (draft.storyPoints ?? "").trim();
+  if (draft.clearStoryPoints) {
+    payload.clearStoryPoints = true;
+  } else if (storyPoints !== "") {
+    const parsed = Number(storyPoints);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 1000) {
+      payload.storyPoints = parsed;
     }
   }
 

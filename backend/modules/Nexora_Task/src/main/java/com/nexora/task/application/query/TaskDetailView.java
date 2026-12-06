@@ -77,6 +77,7 @@ import java.util.List;
  * @param commentCount          评论数（含软删除）
  * @param attachmentCount       附件数
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record TaskDetailView(
         long id,
         long tenantId,
@@ -117,5 +118,62 @@ public record TaskDetailView(
         List<TaskRequirementView> requirements,
         int childCount,
         long commentCount,
-        int attachmentCount) {
+        int attachmentCount,
+        String severity,
+        String resolution,
+        String environment,
+        String reproductionSteps,
+        Integer storyPoints) {
+
+    /** 兼容旧 40 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public TaskDetailView(
+            long id,
+            long tenantId,
+            long projectId,
+            String code,
+            String title,
+            String description,
+            String taskType,
+            String status,
+            String priority,
+            Long parentId,
+            String path,
+            int depth,
+            Long assigneeEmployeeId,
+            Long reporterEmployeeId,
+            Long cycleId,
+            LocalDate dueDate,
+            BigDecimal estimatedHours,
+            BigDecimal actualHours,
+            Instant completedAt,
+            Instant cancelledAt,
+            String cancelledReason,
+            Instant reopenedAt,
+            String reopenReason,
+            Instant verifiedAt,
+            Long verifiedByEmployeeId,
+            long version,
+            Instant createdAt,
+            String createdBy,
+            Instant updatedAt,
+            String updatedBy,
+            List<String> allowedActions,
+            boolean governor,
+            String myRole,
+            boolean projectWritable,
+            boolean assigneeActive,
+            List<TaskLabelView> labels,
+            List<TaskRequirementView> requirements,
+            int childCount,
+            long commentCount,
+            int attachmentCount) {
+        this(id, tenantId, projectId, code, title, description, taskType, status, priority,
+                parentId, path, depth, assigneeEmployeeId, reporterEmployeeId, cycleId, dueDate,
+                estimatedHours, actualHours, completedAt, cancelledAt, cancelledReason, reopenedAt,
+                reopenReason, verifiedAt, verifiedByEmployeeId, version, createdAt, createdBy,
+                updatedAt, updatedBy, allowedActions, governor, myRole, projectWritable,
+                assigneeActive, labels, requirements, childCount, commentCount, attachmentCount,
+                null, null, null, null, null);
+    }
 }

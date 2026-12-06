@@ -100,5 +100,52 @@ public record RequirementDetailView(
         boolean canReview,
         long version,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String acceptanceCriteria,
+        Integer storyPoints) {
+
+    /** 兼容旧 34 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public RequirementDetailView(
+            Long id,
+            String code,
+            String title,
+            String description,
+            String status,
+            String requirementType,
+            String priority,
+            String priorityLabel,
+            Long projectId,
+            String projectName,
+            Long parentId,
+            String path,
+            int depth,
+            Long ownerEmployeeId,
+            String ownerName,
+            LocalDate dueDate,
+            String createdBy,
+            Long createdByEmployeeId,
+            String createdByName,
+            Instant submittedAt,
+            Instant approvedAt,
+            String rejectReason,
+            Instant completedAt,
+            Instant cancelledAt,
+            String cancelledReason,
+            java.util.Map<String, String> customFields,
+            List<RequirementCustomFieldDefinitionView> customFieldDefinitions,
+            List<String> allowedActions,
+            String myRole,
+            boolean asGovernor,
+            boolean canReview,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, code, title, description, status, requirementType, priority, priorityLabel,
+                projectId, projectName, parentId, path, depth, ownerEmployeeId, ownerName,
+                dueDate, createdBy, createdByEmployeeId, createdByName, submittedAt, approvedAt,
+                rejectReason, completedAt, cancelledAt, cancelledReason, customFields,
+                customFieldDefinitions, allowedActions, myRole, asGovernor, canReview, version,
+                createdAt, updatedAt, null, null);
+    }
 }

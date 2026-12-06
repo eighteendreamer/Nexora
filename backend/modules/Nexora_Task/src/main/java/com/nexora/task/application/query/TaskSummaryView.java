@@ -31,6 +31,7 @@ import java.util.List;
  * @param cycleId            迭代标识，可为 {@code null}
  * @param updatedAt          更新时间
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record TaskSummaryView(
         long id,
         String code,
@@ -45,5 +46,29 @@ public record TaskSummaryView(
         BigDecimal actualHours,
         List<Long> labelIds,
         Long cycleId,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String severity,
+        String resolution,
+        Integer storyPoints) {
+
+    /** 兼容旧 14 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public TaskSummaryView(
+            long id,
+            String code,
+            long projectId,
+            String title,
+            String taskType,
+            String status,
+            String priority,
+            Long assigneeEmployeeId,
+            LocalDate dueDate,
+            BigDecimal estimatedHours,
+            BigDecimal actualHours,
+            List<Long> labelIds,
+            Long cycleId,
+            Instant updatedAt) {
+        this(id, code, projectId, title, taskType, status, priority, assigneeEmployeeId, dueDate,
+                estimatedHours, actualHours, labelIds, cycleId, updatedAt, null, null, null);
+    }
 }

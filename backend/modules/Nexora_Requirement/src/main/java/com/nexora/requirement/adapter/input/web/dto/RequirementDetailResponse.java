@@ -100,7 +100,9 @@ public record RequirementDetailResponse(
         boolean canReview,
         long version,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String acceptanceCriteria,
+        Integer storyPoints) {
 
     /**
      * 由读模型转换。
@@ -145,6 +147,8 @@ public record RequirementDetailResponse(
                 view.canReview(),
                 view.version(),
                 view.createdAt(),
-                view.updatedAt());
+                view.updatedAt(),
+                view.acceptanceCriteria(),
+                view.storyPoints());
     }
 }

@@ -213,6 +213,40 @@ export function supportsVerification(taskType: string): boolean {
 
 // ------------------------------------------------------------ 优先级
 
+/** 缺陷严重程度全集（5 个）。 */
+export const TASK_SEVERITIES = ["BLOCKER", "CRITICAL", "MAJOR", "MINOR", "TRIVIAL"] as const;
+
+export type TaskSeverity = (typeof TASK_SEVERITIES)[number];
+
+export const TASK_SEVERITY_LABELS: Record<TaskSeverity, string> = {
+  BLOCKER: "阻塞",
+  CRITICAL: "严重",
+  MAJOR: "主要",
+  MINOR: "次要",
+  TRIVIAL: "轻微",
+};
+
+/** 解决结论全集（6 个）。 */
+export const TASK_RESOLUTIONS = [
+  "FIXED",
+  "WONT_FIX",
+  "DUPLICATE",
+  "CANNOT_REPRODUCE",
+  "BY_DESIGN",
+  "DONE",
+] as const;
+
+export type TaskResolution = (typeof TASK_RESOLUTIONS)[number];
+
+export const TASK_RESOLUTION_LABELS: Record<TaskResolution, string> = {
+  FIXED: "已修复",
+  WONT_FIX: "不予修复",
+  DUPLICATE: "重复缺陷",
+  CANNOT_REPRODUCE: "无法复现",
+  BY_DESIGN: "设计如此",
+  DONE: "已完成",
+};
+
 /**
  * 优先级所在的字典类型编码（M04 的内置字典，M08 不新增）。
  *
@@ -287,6 +321,11 @@ export const TASK_CHANGE_FIELD_LABELS: Record<string, string> = {
   dueDate: "截止日期",
   estimatedHours: "预估工时",
   actualHours: "实际工时",
+  severity: "严重程度",
+  resolution: "解决结论",
+  environment: "复现环境",
+  reproductionSteps: "复现步骤",
+  storyPoints: "故事点",
   labels: "标签",
   requirements: "关联需求",
   customFields: "自定义字段",
@@ -666,6 +705,9 @@ export interface TaskSummary {
   labelIds: number[];
   cycleId: number | null;
   updatedAt: string;
+  severity?: string | null;
+  resolution?: string | null;
+  storyPoints?: number | null;
 }
 
 /**
@@ -743,6 +785,11 @@ export interface TaskDetail {
   childCount: number;
   commentCount: number;
   attachmentCount: number;
+  severity?: string | null;
+  resolution?: string | null;
+  environment?: string | null;
+  reproductionSteps?: string | null;
+  storyPoints?: number | null;
 }
 
 /**
@@ -1069,6 +1116,11 @@ export interface CreateTaskPayload {
   /** `YYYY-MM-DD`。 */
   dueDate?: string;
   estimatedHours?: number;
+  severity?: string;
+  resolution?: string;
+  environment?: string;
+  reproductionSteps?: string;
+  storyPoints?: number;
 }
 
 /**
@@ -1092,6 +1144,21 @@ export interface UpdateTaskPayload {
   estimatedHours?: number;
   cycleId?: number;
   version: number;
+  severity?: string;
+  resolution?: string;
+  environment?: string;
+  reproductionSteps?: string;
+  storyPoints?: number;
+  clearDescription?: boolean;
+  clearPriority?: boolean;
+  clearDueDate?: boolean;
+  clearEstimatedHours?: boolean;
+  clearCycle?: boolean;
+  clearSeverity?: boolean;
+  clearResolution?: boolean;
+  clearEnvironment?: boolean;
+  clearReproductionSteps?: boolean;
+  clearStoryPoints?: boolean;
 }
 
 /** 变更任务类型的请求体（**高危，`confirmed` 必填**）。 */

@@ -94,6 +94,7 @@ import java.util.function.Consumer;
  * @param updatedAt              更新时间
  * @param updatedBy              更新人（账号标识），可为 {@code null}
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record Task(
         Long id,
         long tenantId,
@@ -123,10 +124,32 @@ public record Task(
         Instant createdAt,
         String createdBy,
         Instant updatedAt,
-        String updatedBy) {
+        String updatedBy,
+        String severity,
+        String resolution,
+        String environment,
+        String reproductionSteps,
+        Integer storyPoints) {
 
     /** 描述最大长度，与库层 {@code task.description varchar(20000)} 一致。 */
     public static final int MAX_DESCRIPTION_LENGTH = 20000;
+
+    /** 复现环境最大长度。 */
+    public static final int MAX_ENVIRONMENT_LENGTH = 128;
+
+    /** 复现步骤最大长度。 */
+    public static final int MAX_REPRODUCTION_STEPS_LENGTH = 10000;
+
+    /** 故事点上限。 */
+    public static final int MAX_STORY_POINTS = 1000;
+
+    /** 允许的缺陷严重程度。 */
+    public static final Set<String> ALLOWED_SEVERITIES =
+            Set.of("BLOCKER", "CRITICAL", "MAJOR", "MINOR", "TRIVIAL");
+
+    /** 允许的解决结论。 */
+    public static final Set<String> ALLOWED_RESOLUTIONS =
+            Set.of("FIXED", "WONT_FIX", "DUPLICATE", "CANNOT_REPRODUCE", "BY_DESIGN", "DONE");
 
     /** 变更记录里的状态字段名（命令服务据此把 change_type 映射为 {@code STATUS}）。 */
     private static final String FIELD_STATUS = "status";
@@ -268,6 +291,55 @@ public record Task(
             throw new NexoraException(
                     TaskErrorCode.TASK_VERSION_CONFLICT, "乐观锁版本不能为负数：" + version);
         }
+        severity = normalizeOption(severity, ALLOWED_SEVERITIES, "缺陷严重程度");
+        resolution = normalizeOption(resolution, ALLOWED_RESOLUTIONS, "解决结论");
+        environment = normalizeBounded(environment, MAX_ENVIRONMENT_LENGTH, "复现环境");
+        reproductionSteps = normalizeBounded(
+                reproductionSteps, MAX_REPRODUCTION_STEPS_LENGTH, "复现步骤");
+        if (storyPoints != null && (storyPoints < 0 || storyPoints > MAX_STORY_POINTS)) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "故事点必须在 0 到 " + MAX_STORY_POINTS + " 之间，实际：" + storyPoints);
+        }
+    }
+
+    /** 兼容旧 29 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public Task(
+            Long id,
+            long tenantId,
+            long projectId,
+            TaskCode code,
+            TaskTitle title,
+            String description,
+            TaskType taskType,
+            TaskStatus status,
+            TaskPriority priority,
+            Long parentId,
+            TaskPath path,
+            int depth,
+            Long assigneeEmployeeId,
+            Long reporterEmployeeId,
+            Long cycleId,
+            LocalDate dueDate,
+            BigDecimal estimatedHours,
+            Instant completedAt,
+            Instant cancelledAt,
+            String cancelledReason,
+            Instant reopenedAt,
+            String reopenReason,
+            Instant verifiedAt,
+            Long verifiedByEmployeeId,
+            long version,
+            Instant createdAt,
+            String createdBy,
+            Instant updatedAt,
+            String updatedBy) {
+        this(id, tenantId, projectId, code, title, description, taskType, status, priority,
+                parentId, path, depth, assigneeEmployeeId, reporterEmployeeId, cycleId, dueDate,
+                estimatedHours, completedAt, cancelledAt, cancelledReason, reopenedAt,
+                reopenReason, verifiedAt, verifiedByEmployeeId, version, createdAt, createdBy,
+                updatedAt, updatedBy, null, null, null, null, null);
     }
 
     /**
@@ -300,6 +372,7 @@ public record Task(
      * @param createdByEmployeeId  创建人员工标识，可为 {@code null}
      * @return 新任务
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public static Task create(
             long tenantId,
             long projectId,
@@ -315,6 +388,36 @@ public record Task(
             Long cycleId,
             LocalDate dueDate,
             BigDecimal estimatedHours,
+            String createdBy,
+            Long createdByEmployeeId) {
+        return create(
+                tenantId, projectId, code, title, description, taskType, priority, parentId, depth,
+                assigneeEmployeeId, reporterEmployeeId, cycleId, dueDate, estimatedHours,
+                null, null, null, null, null, createdBy, createdByEmployeeId);
+    }
+
+    /** 创建任务（含缺陷属性与故事点）。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static Task create(
+            long tenantId,
+            long projectId,
+            TaskCode code,
+            TaskTitle title,
+            String description,
+            TaskType taskType,
+            TaskPriority priority,
+            Long parentId,
+            int depth,
+            Long assigneeEmployeeId,
+            Long reporterEmployeeId,
+            Long cycleId,
+            LocalDate dueDate,
+            BigDecimal estimatedHours,
+            String severity,
+            String resolution,
+            String environment,
+            String reproductionSteps,
+            Integer storyPoints,
             String createdBy,
             Long createdByEmployeeId) {
         Instant now = Instant.now();
@@ -348,7 +451,12 @@ public record Task(
                 now,
                 createdBy,
                 now,
-                createdBy);
+                createdBy,
+                severity,
+                resolution,
+                environment,
+                reproductionSteps,
+                storyPoints);
     }
 
     /**
@@ -375,7 +483,8 @@ public record Task(
                 priority, parentId, newPath, depth, assigneeEmployeeId, reporterEmployeeId,
                 cycleId, dueDate, estimatedHours, completedAt, cancelledAt, cancelledReason,
                 reopenedAt, reopenReason, verifiedAt, verifiedByEmployeeId, version,
-                createdAt, createdBy, updatedAt, updatedBy);
+                createdAt, createdBy, updatedAt, updatedBy,
+                severity, resolution, environment, reproductionSteps, storyPoints);
     }
 
     // ── 7 态流转（每个方法：先校验状态 → 再校验其它不变式 → 最后产生副作用）──────
@@ -678,6 +787,51 @@ public record Task(
             }
         }
 
+        if (editor.isPresent(TaskEditor.FIELD_SEVERITY)) {
+            String candidate = normalizeOption(editor.severity(), ALLOWED_SEVERITIES, "缺陷严重程度");
+            if (!Objects.equals(candidate, severity)) {
+                changes.add(new ChangeSet.FieldChange(TaskEditor.FIELD_SEVERITY, severity, candidate));
+                builder.severity(candidate);
+            }
+        }
+
+        if (editor.isPresent(TaskEditor.FIELD_RESOLUTION)) {
+            String candidate = normalizeOption(editor.resolution(), ALLOWED_RESOLUTIONS, "解决结论");
+            if (!Objects.equals(candidate, resolution)) {
+                changes.add(new ChangeSet.FieldChange(TaskEditor.FIELD_RESOLUTION, resolution, candidate));
+                builder.resolution(candidate);
+            }
+        }
+
+        if (editor.isPresent(TaskEditor.FIELD_ENVIRONMENT)) {
+            String candidate = normalizeBounded(
+                    editor.environment(), MAX_ENVIRONMENT_LENGTH, "复现环境");
+            if (!Objects.equals(candidate, environment)) {
+                changes.add(new ChangeSet.FieldChange(
+                        TaskEditor.FIELD_ENVIRONMENT, environment, candidate));
+                builder.environment(candidate);
+            }
+        }
+
+        if (editor.isPresent(TaskEditor.FIELD_REPRODUCTION_STEPS)) {
+            String candidate = normalizeBounded(
+                    editor.reproductionSteps(), MAX_REPRODUCTION_STEPS_LENGTH, "复现步骤");
+            if (!Objects.equals(candidate, reproductionSteps)) {
+                changes.add(new ChangeSet.FieldChange(
+                        TaskEditor.FIELD_REPRODUCTION_STEPS, null, null));
+                builder.reproductionSteps(candidate);
+            }
+        }
+
+        if (editor.isPresent(TaskEditor.FIELD_STORY_POINTS)
+                && !Objects.equals(editor.storyPoints(), storyPoints)) {
+            changes.add(new ChangeSet.FieldChange(
+                    TaskEditor.FIELD_STORY_POINTS,
+                    storyPoints == null ? null : String.valueOf(storyPoints),
+                    editor.storyPoints() == null ? null : String.valueOf(editor.storyPoints())));
+            builder.storyPoints(editor.storyPoints());
+        }
+
         return mutate(builder.updatedAt(now).updatedBy(operator), changes);
     }
 
@@ -818,6 +972,32 @@ public record Task(
         }
     }
 
+    private static String normalizeOption(String raw, Set<String> allowed, String field) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!allowed.contains(normalized)) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    field + "取值非法：" + raw + "（允许值：" + String.join(", ", allowed) + "）");
+        }
+        return normalized;
+    }
+
+    private static String normalizeBounded(String raw, int maxLength, String field) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > maxLength) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    field + "长度不能超过 " + maxLength + "，实际：" + trimmed.length());
+        }
+        return trimmed;
+    }
+
     /**
      * 用 {@link Builder} 应用变更并打包变更集。
      *
@@ -893,6 +1073,11 @@ public record Task(
         private String createdBy;
         private Instant updatedAt;
         private String updatedBy;
+        private String severity;
+        private String resolution;
+        private String environment;
+        private String reproductionSteps;
+        private Integer storyPoints;
 
         Builder(Task source) {
             this.id = source.id();
@@ -924,6 +1109,11 @@ public record Task(
             this.createdBy = source.createdBy();
             this.updatedAt = source.updatedAt();
             this.updatedBy = source.updatedBy();
+            this.severity = source.severity();
+            this.resolution = source.resolution();
+            this.environment = source.environment();
+            this.reproductionSteps = source.reproductionSteps();
+            this.storyPoints = source.storyPoints();
         }
 
         Builder status(TaskStatus value) {
@@ -1031,13 +1221,39 @@ public record Task(
             return this;
         }
 
+        Builder severity(String value) {
+            this.severity = value;
+            return this;
+        }
+
+        Builder resolution(String value) {
+            this.resolution = value;
+            return this;
+        }
+
+        Builder environment(String value) {
+            this.environment = value;
+            return this;
+        }
+
+        Builder reproductionSteps(String value) {
+            this.reproductionSteps = value;
+            return this;
+        }
+
+        Builder storyPoints(Integer value) {
+            this.storyPoints = value;
+            return this;
+        }
+
         Task build() {
             return new Task(
                     id, tenantId, projectId, code, title, description, taskType, status,
                     priority, parentId, path, depth, assigneeEmployeeId, reporterEmployeeId,
                     cycleId, dueDate, estimatedHours, completedAt, cancelledAt, cancelledReason,
                     reopenedAt, reopenReason, verifiedAt, verifiedByEmployeeId, version,
-                    createdAt, createdBy, updatedAt, updatedBy);
+                    createdAt, createdBy, updatedAt, updatedBy,
+                    severity, resolution, environment, reproductionSteps, storyPoints);
         }
     }
 }

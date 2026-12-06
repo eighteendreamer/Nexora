@@ -27,6 +27,7 @@ import java.util.Set;
  * @param cycleId        新迭代，可为 {@code null}
  * @param version        乐观锁版本（必填）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record UpdateTaskCommand(
         Set<String> presentFields,
         String title,
@@ -35,5 +36,25 @@ public record UpdateTaskCommand(
         LocalDate dueDate,
         BigDecimal estimatedHours,
         Long cycleId,
-        Long version) {
+        Long version,
+        String severity,
+        String resolution,
+        String environment,
+        String reproductionSteps,
+        Integer storyPoints) {
+
+    /** 兼容旧 8 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateTaskCommand(
+            Set<String> presentFields,
+            String title,
+            String description,
+            String priority,
+            LocalDate dueDate,
+            BigDecimal estimatedHours,
+            Long cycleId,
+            Long version) {
+        this(presentFields, title, description, priority, dueDate, estimatedHours, cycleId,
+                version, null, null, null, null, null);
+    }
 }

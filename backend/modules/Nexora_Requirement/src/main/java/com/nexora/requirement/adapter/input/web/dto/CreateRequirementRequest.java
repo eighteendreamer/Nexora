@@ -49,7 +49,27 @@ public record CreateRequirementRequest(
         Long ownerEmployeeId,
         LocalDate dueDate,
         Map<String, String> customFields,
-        Long templateId) {
+        Long templateId,
+        @Size(max = 10000, message = "验收标准不能超过 10000 个字符")
+        String acceptanceCriteria,
+        Integer storyPoints) {
+
+    /** 兼容旧 10 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public CreateRequirementRequest(
+            Long projectId,
+            String title,
+            String description,
+            String requirementType,
+            String priority,
+            Long parentId,
+            Long ownerEmployeeId,
+            LocalDate dueDate,
+            Map<String, String> customFields,
+            Long templateId) {
+        this(projectId, title, description, requirementType, priority, parentId,
+                ownerEmployeeId, dueDate, customFields, templateId, null, null);
+    }
 
     /**
      * 转成应用层命令。
@@ -71,6 +91,8 @@ public record CreateRequirementRequest(
                 ownerEmployeeId,
                 dueDate,
                 customFieldValues,
-                templateId);
+                templateId,
+                acceptanceCriteria,
+                storyPoints);
     }
 }

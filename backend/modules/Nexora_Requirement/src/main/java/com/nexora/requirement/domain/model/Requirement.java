@@ -106,6 +106,7 @@ import java.util.function.Consumer;
  * @param updatedAt            更新时间
  * @param updatedBy            更新人（账号标识），可为 {@code null}
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record Requirement(
         Long id,
         long tenantId,
@@ -132,10 +133,18 @@ public record Requirement(
         Instant createdAt,
         String createdBy,
         Instant updatedAt,
-        String updatedBy) {
+        String updatedBy,
+        String acceptanceCriteria,
+        Integer storyPoints) {
 
     /** 正文最大长度，与库层 {@code requirement.description varchar(20000)} 一致。 */
     public static final int MAX_DESCRIPTION_LENGTH = 20000;
+
+    /** 验收标准最大长度。 */
+    public static final int MAX_ACCEPTANCE_CRITERIA_LENGTH = 10000;
+
+    /** 故事点上限。 */
+    public static final int MAX_STORY_POINTS = 1000;
 
     /**
      * 状态机策略实例。
@@ -255,6 +264,53 @@ public record Requirement(
                     RequirementErrorCode.REQUIREMENT_STATUS_TRANSITION_INVALID,
                     "状态 " + status + " 必须有批准时间（批准是不可撤销的历史事实）");
         }
+        if (acceptanceCriteria != null
+                && acceptanceCriteria.length() > MAX_ACCEPTANCE_CRITERIA_LENGTH) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "验收标准长度不能超过 " + MAX_ACCEPTANCE_CRITERIA_LENGTH
+                            + "，实际：" + acceptanceCriteria.length());
+        }
+        if (storyPoints != null && (storyPoints < 0 || storyPoints > MAX_STORY_POINTS)) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "故事点必须在 0 到 " + MAX_STORY_POINTS + " 之间，实际：" + storyPoints);
+        }
+    }
+
+    /** 兼容旧 26 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public Requirement(
+            Long id,
+            long tenantId,
+            Long projectId,
+            RequirementCode code,
+            RequirementTitle title,
+            String description,
+            RequirementType requirementType,
+            RequirementStatus status,
+            RequirementPriority priority,
+            Long parentId,
+            RequirementPath path,
+            int depth,
+            Long ownerEmployeeId,
+            LocalDate dueDate,
+            Long createdByEmployeeId,
+            Instant submittedAt,
+            Instant approvedAt,
+            String rejectReason,
+            Instant completedAt,
+            Instant cancelledAt,
+            String cancelledReason,
+            long version,
+            Instant createdAt,
+            String createdBy,
+            Instant updatedAt,
+            String updatedBy) {
+        this(id, tenantId, projectId, code, title, description, requirementType, status, priority,
+                parentId, path, depth, ownerEmployeeId, dueDate, createdByEmployeeId, submittedAt,
+                approvedAt, rejectReason, completedAt, cancelledAt, cancelledReason, version,
+                createdAt, createdBy, updatedAt, updatedBy, null, null);
     }
 
     /**
@@ -284,6 +340,7 @@ public record Requirement(
      * @param createdByEmployeeId 创建人员工标识，可为 {@code null}
      * @return 新草稿需求
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public static Requirement createDraft(
             long tenantId,
             RequirementCode code,
@@ -296,6 +353,30 @@ public record Requirement(
             int depth,
             Long ownerEmployeeId,
             LocalDate dueDate,
+            String createdBy,
+            Long createdByEmployeeId) {
+        return createDraft(
+                tenantId, code, title, description, requirementType, priority, projectId,
+                parentId, depth, ownerEmployeeId, dueDate, null, null,
+                createdBy, createdByEmployeeId);
+    }
+
+    /** 创建草稿需求（含验收标准与故事点）。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static Requirement createDraft(
+            long tenantId,
+            RequirementCode code,
+            RequirementTitle title,
+            String description,
+            RequirementType requirementType,
+            RequirementPriority priority,
+            Long projectId,
+            Long parentId,
+            int depth,
+            Long ownerEmployeeId,
+            LocalDate dueDate,
+            String acceptanceCriteria,
+            Integer storyPoints,
             String createdBy,
             Long createdByEmployeeId) {
         Instant now = Instant.now();
@@ -325,7 +406,9 @@ public record Requirement(
                 now,
                 createdBy,
                 now,
-                createdBy);
+                createdBy,
+                acceptanceCriteria,
+                storyPoints);
     }
 
     /**
@@ -352,7 +435,8 @@ public record Requirement(
                 persistedId, tenantId, projectId, code, title, description, requirementType,
                 status, priority, parentId, newPath, depth, ownerEmployeeId, dueDate,
                 createdByEmployeeId, submittedAt, approvedAt, rejectReason, completedAt,
-                cancelledAt, cancelledReason, version, createdAt, createdBy, updatedAt, updatedBy);
+                cancelledAt, cancelledReason, version, createdAt, createdBy, updatedAt, updatedBy,
+                acceptanceCriteria, storyPoints);
     }
 
     // ── 8 态流转（每个方法：先校验状态 → 再校验其它不变式 → 最后产生副作用）──────
@@ -691,6 +775,24 @@ public record Requirement(
             newProjectId = editor.projectId();
         }
 
+        String newAcceptanceCriteria = acceptanceCriteria;
+        if (editor.isPresent(RequirementEditor.FIELD_ACCEPTANCE_CRITERIA)
+                && !Objects.equals(editor.acceptanceCriteria(), acceptanceCriteria)) {
+            changes.add(new ChangeSet.FieldChange(
+                    RequirementEditor.FIELD_ACCEPTANCE_CRITERIA, null, null));
+            newAcceptanceCriteria = editor.acceptanceCriteria();
+        }
+
+        Integer newStoryPoints = storyPoints;
+        if (editor.isPresent(RequirementEditor.FIELD_STORY_POINTS)
+                && !Objects.equals(editor.storyPoints(), storyPoints)) {
+            changes.add(new ChangeSet.FieldChange(
+                    RequirementEditor.FIELD_STORY_POINTS,
+                    storyPoints == null ? null : String.valueOf(storyPoints),
+                    editor.storyPoints() == null ? null : String.valueOf(editor.storyPoints())));
+            newStoryPoints = editor.storyPoints();
+        }
+
         return mutate(
                 builder.projectId(newProjectId)
                         .title(new RequirementTitle(newTitle))
@@ -699,6 +801,8 @@ public record Requirement(
                         .ownerEmployeeId(newOwner)
                         .dueDate(newDueDate)
                         .requirementType(newType)
+                        .acceptanceCriteria(newAcceptanceCriteria)
+                        .storyPoints(newStoryPoints)
                         .updatedAt(now)
                         .updatedBy(operator),
                 changes);
@@ -895,6 +999,8 @@ public record Requirement(
         private String createdBy;
         private Instant updatedAt;
         private String updatedBy;
+        private String acceptanceCriteria;
+        private Integer storyPoints;
 
         Builder(Requirement source) {
             this.id = source.id();
@@ -923,6 +1029,8 @@ public record Requirement(
             this.createdBy = source.createdBy();
             this.updatedAt = source.updatedAt();
             this.updatedBy = source.updatedBy();
+            this.acceptanceCriteria = source.acceptanceCriteria();
+            this.storyPoints = source.storyPoints();
         }
 
         Builder projectId(Long value) {
@@ -1020,13 +1128,23 @@ public record Requirement(
             return this;
         }
 
+        Builder acceptanceCriteria(String value) {
+            this.acceptanceCriteria = value;
+            return this;
+        }
+
+        Builder storyPoints(Integer value) {
+            this.storyPoints = value;
+            return this;
+        }
+
         Requirement build() {
             return new Requirement(
                     id, tenantId, projectId, code, title, description, requirementType, status,
                     priority, parentId, path, depth, ownerEmployeeId, dueDate,
                     createdByEmployeeId, submittedAt, approvedAt, rejectReason, completedAt,
                     cancelledAt, cancelledReason, version, createdAt, createdBy, updatedAt,
-                    updatedBy);
+                    updatedBy, acceptanceCriteria, storyPoints);
         }
     }
 }

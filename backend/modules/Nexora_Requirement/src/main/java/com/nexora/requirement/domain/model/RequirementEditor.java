@@ -39,7 +39,9 @@ public record RequirementEditor(
         Long ownerEmployeeId,
         LocalDate dueDate,
         RequirementType requirementType,
-        Long projectId) {
+        Long projectId,
+        String acceptanceCriteria,
+        Integer storyPoints) {
 
     /** 字段名：标题。 */
     public static final String FIELD_TITLE = "title";
@@ -62,11 +64,17 @@ public record RequirementEditor(
     /** 字段名：所属项目（仅允许为未关联项目的 DRAFT 草稿绑定）。 */
     public static final String FIELD_PROJECT_ID = "projectId";
 
+    /** 字段名：验收标准。 */
+    public static final String FIELD_ACCEPTANCE_CRITERIA = "acceptanceCriteria";
+
+    /** 字段名：故事点。 */
+    public static final String FIELD_STORY_POINTS = "storyPoints";
+
     public RequirementEditor {
         presentFields = presentFields == null ? Set.of() : Set.copyOf(presentFields);
     }
 
-    /** 兼容不含 projectId 的旧构造。 */
+    /** 兼容不含 projectId 与扩展字段的旧构造。 */
     public RequirementEditor(
             Set<String> presentFields,
             String title,
@@ -76,7 +84,22 @@ public record RequirementEditor(
             LocalDate dueDate,
             RequirementType requirementType) {
         this(presentFields, title, description, priority, ownerEmployeeId, dueDate,
-                requirementType, null);
+                requirementType, null, null, null);
+    }
+
+    /** 兼容含 projectId 的 8 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public RequirementEditor(
+            Set<String> presentFields,
+            String title,
+            String description,
+            String priority,
+            Long ownerEmployeeId,
+            LocalDate dueDate,
+            RequirementType requirementType,
+            Long projectId) {
+        this(presentFields, title, description, priority, ownerEmployeeId, dueDate,
+                requirementType, projectId, null, null);
     }
 
     /**

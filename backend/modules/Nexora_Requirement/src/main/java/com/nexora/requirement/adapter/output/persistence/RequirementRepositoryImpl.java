@@ -530,6 +530,8 @@ public class RequirementRepositoryImpl implements RequirementRepository {
         entity.setCreatedBy(requirement.createdBy());
         entity.setUpdatedAt(requirement.updatedAt());
         entity.setUpdatedBy(requirement.updatedBy());
+        entity.setAcceptanceCriteria(requirement.acceptanceCriteria());
+        entity.setStoryPoints(requirement.storyPoints());
         return entity;
     }
 
@@ -562,6 +564,8 @@ public class RequirementRepositoryImpl implements RequirementRepository {
                 entity.getCreatedAt(),
                 entity.getCreatedBy(),
                 entity.getUpdatedAt(),
-                entity.getUpdatedBy());
+                entity.getUpdatedBy(),
+                entity.getAcceptanceCriteria(),
+                entity.getStoryPoints());
     }
 }

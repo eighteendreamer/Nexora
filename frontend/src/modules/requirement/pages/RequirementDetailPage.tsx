@@ -187,6 +187,9 @@ export function RequirementDetailPage() {
               priorityLabel={requirement.priorityLabel}
             />
           </span>
+          {requirement.storyPoints != null ? (
+            <span>故事点：{requirement.storyPoints} SP</span>
+          ) : null}
           <span>我的角色：{requirement.myRole}</span>
           <span title="乐观锁版本号：每次写入都必须带上它，不匹配会被拒绝（409）">
             版本 v{requirement.version}
@@ -386,6 +389,15 @@ export function RequirementDetailPage() {
               <p className="whitespace-pre-wrap text-sm">{requirement.description}</p>
             )}
           </section>
+
+          {requirement.acceptanceCriteria ? (
+            <section className="space-y-2">
+              <h2 className="text-sm font-medium">验收标准</h2>
+              <p className="whitespace-pre-wrap rounded-md border bg-muted/30 p-3 text-sm">
+                {requirement.acceptanceCriteria}
+              </p>
+            </section>
+          ) : null}
 
           <section className="space-y-2">
             <h2 className="text-sm font-medium">自定义字段</h2>

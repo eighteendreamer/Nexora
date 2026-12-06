@@ -183,7 +183,12 @@ public class TaskDetailQueryService {
                 requirementsOf(tenantId, task),
                 taskRepository.countChildren(tenantId, task.id()),
                 commentRepository.listByTask(tenantId, task.id(), 1, 1).total(),
-                attachmentRepository.countByTask(tenantId, task.id()));
+                attachmentRepository.countByTask(tenantId, task.id()),
+                task.severity(),
+                task.resolution(),
+                task.environment(),
+                task.reproductionSteps(),
+                task.storyPoints());
     }
 
     // ── 内部 ─────────────────────────────────────────────────────────────

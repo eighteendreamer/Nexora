@@ -139,6 +139,10 @@ const formSchema = z.object({
   dueDate: z.string(),
   clearDueDate: z.boolean(),
   requirementType: z.string().min(1, "请选择类型"),
+  acceptanceCriteria: z.string().max(10000, "验收标准不能超过 10000 个字符"),
+  clearAcceptanceCriteria: z.boolean(),
+  storyPoints: z.string(),
+  clearStoryPoints: z.boolean(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -157,6 +161,10 @@ const EMPTY_VALUES: FormValues = {
   dueDate: "",
   clearDueDate: false,
   requirementType: "STORY",
+  acceptanceCriteria: "",
+  clearAcceptanceCriteria: false,
+  storyPoints: "",
+  clearStoryPoints: false,
 };
 
 /** 由需求详情构造表单默认值（编辑模式）。 */
@@ -173,6 +181,10 @@ function toFormValues(requirement: RequirementDetail): FormValues {
     dueDate: toDateInput(requirement.dueDate),
     clearDueDate: false,
     requirementType: requirement.requirementType,
+    acceptanceCriteria: requirement.acceptanceCriteria ?? "",
+    clearAcceptanceCriteria: false,
+    storyPoints: requirement.storyPoints == null ? "" : String(requirement.storyPoints),
+    clearStoryPoints: false,
   };
 }
 
@@ -317,6 +329,10 @@ function RequirementFormBody({
             clearDueDate: values.clearDueDate,
             requirementType: values.requirementType,
             projectId: canBindDraftProject ? projectId : undefined,
+            acceptanceCriteria: values.acceptanceCriteria,
+            clearAcceptanceCriteria: values.clearAcceptanceCriteria,
+            storyPoints: values.storyPoints,
+            clearStoryPoints: values.clearStoryPoints,
           },
           requirement,
           overrideVersion ?? requirement.version,
@@ -325,6 +341,12 @@ function RequirementFormBody({
       onClose();
       return;
     }
+
+    const spRaw = values.storyPoints.trim();
+    const spValue =
+      spRaw !== "" && Number.isInteger(Number(spRaw)) && Number(spRaw) >= 0 && Number(spRaw) <= 1000
+        ? Number(spRaw)
+        : null;
 
     await create.mutateAsync({
       projectId,
@@ -336,6 +358,9 @@ function RequirementFormBody({
       ownerEmployeeId: values.ownerEmployeeId === "" ? null : Number(values.ownerEmployeeId),
       dueDate: values.dueDate.trim() === "" ? null : values.dueDate,
       templateId,
+      acceptanceCriteria:
+        values.acceptanceCriteria.trim() === "" ? null : values.acceptanceCriteria.trim(),
+      storyPoints: spValue,
     });
     onClose();
   });
@@ -512,18 +537,53 @@ function RequirementFormBody({
         ) : null}
       </div>
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="requirement-due-date">截止日期</Label>
+          <Input
+            id="requirement-due-date"
+            type="date"
+            {...form.register("dueDate")}
+            className="w-full"
+          />
+          {editing ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearDueDate")} />
+              清空截止日期
+            </label>
+          ) : null}
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="requirement-story-points">故事点</Label>
+          <Input
+            id="requirement-story-points"
+            inputMode="numeric"
+            {...form.register("storyPoints")}
+            placeholder="如 8"
+            className="w-full"
+          />
+          {editing ? (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearStoryPoints")} />
+              清空故事点
+            </label>
+          ) : null}
+        </div>
+      </div>
+
       <div className="space-y-2">
-        <Label htmlFor="requirement-due-date">截止日期</Label>
-        <Input
-          id="requirement-due-date"
-          type="date"
-          {...form.register("dueDate")}
-          className="w-48"
+        <Label htmlFor="requirement-acceptance-criteria">验收标准</Label>
+        <RequirementTextarea
+          id="requirement-acceptance-criteria"
+          {...form.register("acceptanceCriteria")}
+          className="min-h-24"
+          placeholder="Given / When / Then 或条目化验收条件"
         />
         {editing ? (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" {...form.register("clearDueDate")} />
-            清空截止日期
+            <input type="checkbox" {...form.register("clearAcceptanceCriteria")} />
+            清空验收标准
           </label>
         ) : null}
       </div>

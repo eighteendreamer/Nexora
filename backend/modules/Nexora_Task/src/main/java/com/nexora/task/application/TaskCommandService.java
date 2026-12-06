@@ -135,6 +135,11 @@ public class TaskCommandService {
                 command.cycleId(),
                 command.dueDate(),
                 command.estimatedHours(),
+                command.severity(),
+                command.resolution(),
+                command.environment(),
+                command.reproductionSteps(),
+                command.storyPoints(),
                 guard.operator(),
                 guard.currentEmployeeId().orElse(null));
 
@@ -180,7 +185,12 @@ public class TaskCommandService {
                 null,
                 command.cycleId(),
                 command.dueDate(),
-                command.estimatedHours());
+                command.estimatedHours(),
+                command.severity(),
+                command.resolution(),
+                command.environment(),
+                command.reproductionSteps(),
+                command.storyPoints());
         TaskMutation mutation = task.updateBasicInfo(editor, guard.operator(), Instant.now());
         writeSupport.persist(access, mutation, command.version(), writeSupport.updatedEvent(mutation));
         writeSupport.audit(taskId, "task.update", false, detailOf(access, mutation));

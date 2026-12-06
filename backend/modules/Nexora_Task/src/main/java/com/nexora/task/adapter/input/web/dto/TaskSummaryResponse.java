@@ -54,7 +54,10 @@ public record TaskSummaryResponse(
         BigDecimal actualHours,
         List<Long> labelIds,
         Long cycleId,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String severity,
+        String resolution,
+        Integer storyPoints) {
 
     /**
      * 由读模型转换。
@@ -77,6 +80,9 @@ public record TaskSummaryResponse(
                 view.actualHours(),
                 view.labelIds(),
                 view.cycleId(),
-                view.updatedAt());
+                view.updatedAt(),
+                view.severity(),
+                view.resolution(),
+                view.storyPoints());
     }
 }

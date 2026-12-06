@@ -478,6 +478,11 @@ public class TaskRepositoryImpl implements TaskRepository {
         entity.setCreatedBy(task.createdBy());
         entity.setUpdatedAt(task.updatedAt());
         entity.setUpdatedBy(task.updatedBy());
+        entity.setSeverity(task.severity());
+        entity.setResolution(task.resolution());
+        entity.setEnvironment(task.environment());
+        entity.setReproductionSteps(task.reproductionSteps());
+        entity.setStoryPoints(task.storyPoints());
         return entity;
     }
 
@@ -513,6 +518,11 @@ public class TaskRepositoryImpl implements TaskRepository {
                 entity.getCreatedAt(),
                 entity.getCreatedBy(),
                 entity.getUpdatedAt(),
-                entity.getUpdatedBy());
+                entity.getUpdatedBy(),
+                entity.getSeverity(),
+                entity.getResolution(),
+                entity.getEnvironment(),
+                entity.getReproductionSteps(),
+                entity.getStoryPoints());
     }
 }

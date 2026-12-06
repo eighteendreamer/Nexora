@@ -37,5 +37,24 @@ public record CreateRequirementCommand(
         Long ownerEmployeeId,
         LocalDate dueDate,
         Map<Long, String> customFields,
-        Long templateId) {
+        Long templateId,
+        String acceptanceCriteria,
+        Integer storyPoints) {
+
+    /** 兼容旧 10 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public CreateRequirementCommand(
+            Long projectId,
+            String title,
+            String description,
+            String requirementType,
+            String priority,
+            Long parentId,
+            Long ownerEmployeeId,
+            LocalDate dueDate,
+            Map<Long, String> customFields,
+            Long templateId) {
+        this(projectId, title, description, requirementType, priority, parentId,
+                ownerEmployeeId, dueDate, customFields, templateId, null, null);
+    }
 }
