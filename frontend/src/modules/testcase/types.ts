@@ -344,3 +344,66 @@ export const DEGRADATION_IMPACTS = {
   /** 通用「依赖不可用」，仅作兜底。 */
   DEPENDENCY_UNAVAILABLE: "DEPENDENCY_UNAVAILABLE",
 } as const;
+
+// ------------------------------------------------------------ 测试执行轮次
+
+/** 测试执行轮次状态。 */
+export type TestRunStatus = "IN_PROGRESS" | "COMPLETED";
+
+/** 单条用例执行结果。 */
+export type TestRunItemResult = "PENDING" | "PASSED" | "FAILED" | "BLOCKED" | "SKIPPED";
+
+/** 测试执行轮次摘要。 */
+export interface TestRunSummary {
+  id: number;
+  projectId: number;
+  testProjectId: number;
+  name: string;
+  status: TestRunStatus;
+  environment: string | null;
+  totalCount: number;
+  passedCount: number;
+  failedCount: number;
+  blockedCount: number;
+  skippedCount: number;
+  pendingCount: number;
+  createdBy: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  version: number;
+}
+
+/** 测试执行轮次单条明细。 */
+export interface TestRunItem {
+  id: number;
+  testRunId: number;
+  testCaseId: number;
+  caseCode: string;
+  caseTitle: string;
+  result: TestRunItemResult;
+  actualResult: string | null;
+  defectTaskId: number | null;
+  executedBy: string | null;
+  executedAt: string | null;
+  updatedAt: string;
+}
+
+/** 测试执行轮次详情。 */
+export interface TestRunDetail extends TestRunSummary {
+  items: TestRunItem[];
+}
+
+/** 创建测试执行轮次请求体。 */
+export interface CreateTestRunPayload {
+  name: string;
+  environment?: string | null;
+  testCaseIds?: number[];
+}
+
+/** 记录单条用例执行结果请求体。 */
+export interface RecordTestRunItemPayload {
+  result?: TestRunItemResult;
+  actualResult?: string | null;
+  clearActualResult?: boolean;
+  defectTaskId?: number;
+}

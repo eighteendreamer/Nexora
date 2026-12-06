@@ -45,6 +45,9 @@ class TestCaseEnumConsistencyTest {
     /** 协作痕迹（含附件状态与变更日志类型）。 */
     private static final String V903 = "db/migration/testcase/V903__test_case_collaboration.sql";
 
+    /** 执行轮次与明细（含轮次状态与明细结果）。 */
+    private static final String V904 = "db/migration/testcase/V904__test_run_execution.sql";
+
     /** 匹配 {@code IN ( ... )}，捕获括号内的内容（跨行也匹配）。 */
     private static final Pattern IN_LIST = Pattern.compile("IN\\s*\\(([^)]*)\\)");
 
@@ -79,6 +82,15 @@ class TestCaseEnumConsistencyTest {
     void 附件状态与库层一致() {
         assertThat(names(UploadStatus.values()))
                 .isEqualTo(inList(V903, "ck_test_case_attachment_status"));
+    }
+
+    @Test
+    @DisplayName("76b TestRunStatus 与 TestRunItemResult 取值集合与 V904 CHECK 一致")
+    void 执行轮次状态与结果与库层一致() {
+        assertThat(names(TestRunStatus.values()))
+                .isEqualTo(inList(V904, "ck_test_run_status"));
+        assertThat(names(TestRunItemResult.values()))
+                .isEqualTo(inList(V904, "ck_test_run_item_result"));
     }
 
     @Test

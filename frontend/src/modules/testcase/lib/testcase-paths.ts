@@ -33,6 +33,9 @@ export const TESTCASE_PATHS = {
   /** 测试项目详情（套件树 + 用例列表）。 */
   testProjectDetail: (testProjectId: number | string) => `/test-projects/${testProjectId}`,
 
+  /** 测试执行轮次详情。 */
+  testRunDetail: (runId: number | string) => `/test-runs/${runId}`,
+
   /** 项目详情页内的「测试用例」Tab（由 `testcase-tabs.tsx` 贡献）。 */
   projectTab: (projectId: number | string) => `/projects/${projectId}/testcases`,
 
@@ -51,6 +54,7 @@ export function isTestCasePath(pathname: string): boolean {
     pathname === TESTCASE_PATHS.pool ||
     pathname.startsWith("/testcases/") ||
     pathname.startsWith("/test-cases/") ||
+    pathname.startsWith("/test-runs/") ||
     pathname.endsWith("/testcases") ||
     pathname.includes("/test-cases") ||
     pathname.endsWith("/testcase-suites")

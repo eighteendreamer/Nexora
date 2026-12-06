@@ -39,6 +39,7 @@ import { RequirePermission } from "@/app/permissions/RequirePermission";
 import { TestCaseDetailPage } from "./pages/TestCaseDetailPage";
 import { TestCasePoolPage } from "./pages/TestCasePoolPage";
 import { TestProjectDetailPage } from "./pages/TestProjectDetailPage";
+import { TestRunDetailPage } from "./pages/TestRunDetailPage";
 import { TESTCASE_PERMISSIONS } from "./permissions";
 
 /** 挂在 AppLayout 内的管理路由。 */
@@ -68,6 +69,14 @@ export const testcaseRoutes = (
       element={
         <RequirePermission permission={TESTCASE_PERMISSIONS.VIEW}>
           <TestProjectDetailPage />
+        </RequirePermission>
+      }
+    />
+    <Route
+      path="/test-runs/:runId"
+      element={
+        <RequirePermission permission={TESTCASE_PERMISSIONS.VIEW}>
+          <TestRunDetailPage />
         </RequirePermission>
       }
     />

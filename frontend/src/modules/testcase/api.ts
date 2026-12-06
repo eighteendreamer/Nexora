@@ -49,8 +49,10 @@ import { api, type PageResult } from "@/lib/api-client";
 
 import type {
   CreateTestCasePayload,
+  CreateTestRunPayload,
   DeletionImpact,
   MoveSuiteResult,
+  RecordTestRunItemPayload,
   StepInput,
   TestCaseAttachment,
   TestCaseChangeLog,
@@ -63,6 +65,9 @@ import type {
   TestCaseVersionSummary,
   TestProject,
   TestProjectStatus,
+  TestRunDetail,
+  TestRunItem,
+  TestRunSummary,
   TestSuiteTree,
   UpdateTestCasePayload,
 } from "./types";
@@ -334,4 +339,24 @@ export const testCaseApi = {
     api.getEnvelope<PageResult<TestCaseChangeLog>>(
       `/test-cases/${testCaseId}/change-logs${toQueryString(query)}`,
     ),
+
+  // ── 测试执行轮次（TestRunController）────────────────────────────
+
+  /** 创建测试执行轮次。 */
+  createTestRun: (testProjectId: number, payload: CreateTestRunPayload) =>
+    api.post<TestRunDetail>(`/test-projects/${testProjectId}/runs`, { body: payload }),
+
+  /** 查询测试项目下的执行轮次列表。 */
+  listTestRuns: (testProjectId: number) =>
+    api.get<TestRunSummary[]>(`/test-projects/${testProjectId}/runs`),
+
+  /** 查询执行轮次详情（含用例执行明细）。 */
+  getTestRun: (runId: number) => api.get<TestRunDetail>(`/test-runs/${runId}`),
+
+  /** 记录单条用例的执行结果 / 实际输出 / 关联缺陷。 */
+  recordTestRunItem: (runId: number, itemId: number, payload: RecordTestRunItemPayload) =>
+    api.patch<TestRunItem>(`/test-runs/${runId}/items/${itemId}`, { body: payload }),
+
+  /** 完结执行轮次。 */
+  completeTestRun: (runId: number) => api.post<TestRunDetail>(`/test-runs/${runId}/complete`),
 };

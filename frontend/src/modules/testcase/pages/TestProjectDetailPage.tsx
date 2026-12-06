@@ -19,10 +19,22 @@
  * 而**不报错**。
  */
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePermission } from "@/app/permissions/permission-context";
+import { ApiError } from "@/lib/api-client";
 
 import {
   Table,
@@ -39,6 +51,7 @@ import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNoti
 import { TestSuiteTree, type SuiteSelection } from "../components/TestSuiteTree";
 import { useTestProjectTestCases } from "../hooks/use-test-cases";
 import { useTestProject } from "../hooks/use-test-projects";
+import { useCreateTestRun, useTestRuns } from "../hooks/use-test-runs";
 import { formatDateTime } from "../lib/testcase-format";
 import { TESTCASE_PATHS } from "../lib/testcase-paths";
 import { TESTCASE_PERMISSIONS } from "../permissions";
@@ -49,13 +62,19 @@ import { TESTCASE_PERMISSIONS } from "../permissions";
 export function TestProjectDetailPage() {
   const params = useParams<{ testProjectId: string }>();
   const testProjectId = Number(params.testProjectId);
+  const navigate = useNavigate();
 
   const { can } = usePermission();
   const [selection, setSelection] = useState<SuiteSelection>(undefined);
   const [pageNumber, setPageNumber] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [createRunOpen, setCreateRunOpen] = useState(false);
+  const [runName, setRunName] = useState("");
+  const [runEnv, setRunEnv] = useState("");
 
   const testProject = useTestProject(testProjectId);
+  const runs = useTestRuns(testProjectId);
+  const createRun = useCreateTestRun(testProjectId);
 
   /**
    * 把「选中状态」翻译成查询参数。
@@ -117,7 +136,23 @@ export function TestProjectDetailPage() {
         )}
       </header>
 
-      <div className="grid gap-6 md:grid-cols-[16rem_1fr]">
+      <Tabs defaultValue="cases" className="space-y-4">
+        <div className="flex items-center justify-between">
+          <TabsList>
+            <TabsTrigger value="cases">用例库</TabsTrigger>
+            <TabsTrigger value="runs">
+              执行轮次{runs.data ? `（${runs.data.length}）` : ""}
+            </TabsTrigger>
+          </TabsList>
+          {can(TESTCASE_PERMISSIONS.CREATE) && testProjectDetail?.status !== "ARCHIVED" ? (
+            <Button size="sm" variant="outline" onClick={() => setCreateRunOpen(true)}>
+              发起执行轮次
+            </Button>
+          ) : null}
+        </div>
+
+        <TabsContent value="cases">
+          <div className="grid gap-6 md:grid-cols-[16rem_1fr]">
         <aside className="flex flex-col gap-2">
           <h2 className="text-sm font-semibold">套件</h2>
           <TestSuiteTree
@@ -228,7 +263,126 @@ export function TestProjectDetailPage() {
             </>
           )}
         </section>
-      </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="runs" className="space-y-3">
+          {runs.isPending ? <p className="text-sm text-muted-foreground">加载中…</p> : null}
+          {runs.isError ? (
+            <p className="text-sm text-destructive" role="alert">
+              执行轮次列表加载失败。
+            </p>
+          ) : null}
+          {runs.data && runs.data.length === 0 ? (
+            <p className="text-sm text-muted-foreground">暂无执行轮次</p>
+          ) : null}
+          {runs.data && runs.data.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>轮次名称</TableHead>
+                  <TableHead className="w-24">状态</TableHead>
+                  <TableHead className="w-28">环境</TableHead>
+                  <TableHead className="w-40">执行进度</TableHead>
+                  <TableHead className="w-40">创建时间</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {runs.data.map((run) => {
+                  const passRate =
+                    run.totalCount > 0 ? Math.round((run.passedCount / run.totalCount) * 100) : 0;
+                  return (
+                    <TableRow key={run.id}>
+                      <TableCell>
+                        <Link
+                          className="font-medium hover:underline"
+                          to={TESTCASE_PATHS.testRunDetail(run.id)}
+                        >
+                          {run.name}
+                        </Link>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={run.status === "COMPLETED" ? "secondary" : "default"}>
+                          {run.status === "COMPLETED" ? "已完结" : "执行中"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs">{run.environment ?? "—"}</TableCell>
+                      <TableCell className="text-xs">
+                        通过 {run.passedCount}/{run.totalCount}（{passRate}%）
+                        {run.failedCount > 0 ? (
+                          <span className="ml-2 text-destructive">失败 {run.failedCount}</span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {formatDateTime(run.createdAt)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          ) : null}
+        </TabsContent>
+      </Tabs>
+
+      <Dialog open={createRunOpen} onOpenChange={setCreateRunOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>发起测试执行轮次</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label htmlFor="test-run-name">轮次名称</Label>
+              <Input
+                id="test-run-name"
+                placeholder="例如 v1.2 发布回归"
+                value={runName}
+                onChange={(event) => setRunName(event.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="test-run-env">执行环境</Label>
+              <Input
+                id="test-run-env"
+                placeholder="例如 STAGING / QA"
+                value={runEnv}
+                onChange={(event) => setRunEnv(event.target.value)}
+              />
+            </div>
+            {createRun.error ? (
+              <p className="text-sm text-destructive" role="alert">
+                {createRun.error instanceof ApiError ? createRun.error.message : "创建执行轮次失败"}
+              </p>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateRunOpen(false)}>
+              取消
+            </Button>
+            <Button
+              disabled={runName.trim() === "" || createRun.isPending}
+              onClick={() => {
+                createRun.mutate(
+                  {
+                    name: runName.trim(),
+                    environment: runEnv.trim() === "" ? null : runEnv.trim(),
+                  },
+                  {
+                    onSuccess: (created) => {
+                      setCreateRunOpen(false);
+                      setRunName("");
+                      setRunEnv("");
+                      navigate(TESTCASE_PATHS.testRunDetail(created.id));
+                    },
+                  },
+                );
+              }}
+            >
+              {createRun.isPending ? "创建中…" : "创建并开始执行"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

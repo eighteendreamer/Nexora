@@ -54,4 +54,10 @@ export const testCaseKeys = {
   // ── 历史 ────────────────────────────────────────────────────────
   versions: (testCaseId: number) => [...testCaseKeys.all, "versions", testCaseId] as const,
   changeLogs: (testCaseId: number) => [...testCaseKeys.all, "change-logs", testCaseId] as const,
+
+  // ── 测试执行轮次 ────────────────────────────────────────────────
+  runs: () => [...testCaseKeys.all, "runs"] as const,
+  testProjectRuns: (testProjectId: number) =>
+    [...testCaseKeys.runs(), "test-project", testProjectId] as const,
+  runDetail: (runId: number) => [...testCaseKeys.runs(), "detail", runId] as const,
 } as const;
