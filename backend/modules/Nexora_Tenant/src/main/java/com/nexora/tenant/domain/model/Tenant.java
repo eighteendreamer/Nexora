@@ -38,7 +38,13 @@ public class Tenant {
     private final String createdBy;
     private Instant updatedAt;
     private String updatedBy;
+    private String contactName;
+    private String contactEmail;
+    private String contactPhone;
+    private String industry;
+    private String remark;
 
+    @SuppressWarnings("checkstyle:ParameterNumber")
     private Tenant(
             Long id,
             TenantCode code,
@@ -49,7 +55,12 @@ public class Tenant {
             Instant createdAt,
             String createdBy,
             Instant updatedAt,
-            String updatedBy) {
+            String updatedBy,
+            String contactName,
+            String contactEmail,
+            String contactPhone,
+            String industry,
+            String remark) {
         this.id = id;
         this.code = Objects.requireNonNull(code, "租户编码不能为空");
         this.name = Objects.requireNonNull(name, "租户名称不能为空");
@@ -60,46 +71,39 @@ public class Tenant {
         this.createdBy = createdBy;
         this.updatedAt = updatedAt;
         this.updatedBy = updatedBy;
+        this.contactName = normalizeBlank(contactName);
+        this.contactEmail = normalizeBlank(contactEmail);
+        this.contactPhone = normalizeBlank(contactPhone);
+        this.industry = normalizeBlank(industry);
+        this.remark = normalizeBlank(remark);
     }
 
-    /**
-     * 创建租户。
-     *
-     * <p>创建后初始状态为 {@link TenantStatus#ACTIVE}（设计决策 D3）。
-     *
-     * @param code       租户编码
-     * @param name       租户名称
-     * @param expiredAt  到期时间，可为 {@code null} 表示不过期
-     * @param operatorId 操作人
-     * @return 新建的租户聚合
-     */
     public static Tenant create(TenantCode code, TenantName name, Instant expiredAt, String operatorId) {
+        return create(code, name, expiredAt, null, null, null, null, null, operatorId);
+    }
+
+    /** 创建租户（含企业联系人与行业信息）。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static Tenant create(
+            TenantCode code,
+            TenantName name,
+            Instant expiredAt,
+            String contactName,
+            String contactEmail,
+            String contactPhone,
+            String industry,
+            String remark,
+            String operatorId) {
         Instant now = Instant.now();
         Tenant tenant = new Tenant(
-                null, code, name, TenantStatus.ACTIVE, expiredAt, 0L, now, operatorId, now, operatorId);
+                null, code, name, TenantStatus.ACTIVE, expiredAt, 0L, now, operatorId, now,
+                operatorId, contactName, contactEmail, contactPhone, industry, remark);
         // 占位事件：tenantId 待持久化后由 assignId 补齐，owner 待成员建立后由 assignOwner 回填
         // （两者都只能在此之后确定，见 assignOwner 的说明）
         tenant.domainEvents.add(TenantCreatedEvent.of(0L, code.value(), name.value(), null));
         return tenant;
     }
 
-    /**
-     * 从持久化数据恢复聚合。
-     *
-     * <p>恢复过程不产生领域事件——事件只在状态真正发生变化时产生。
-     *
-     * @param id         主键
-     * @param code       编码
-     * @param name       名称
-     * @param status     状态
-     * @param expiredAt  到期时间
-     * @param version    乐观锁版本
-     * @param createdAt  创建时间
-     * @param createdBy  创建人
-     * @param updatedAt  更新时间
-     * @param updatedBy  更新人
-     * @return 恢复后的租户聚合
-     */
     @SuppressWarnings("checkstyle:ParameterNumber")
     public static Tenant rehydrate(
             Long id,
@@ -112,8 +116,32 @@ public class Tenant {
             String createdBy,
             Instant updatedAt,
             String updatedBy) {
+        return rehydrate(
+                id, code, name, status, expiredAt, version, createdAt, createdBy, updatedAt,
+                updatedBy, null, null, null, null, null);
+    }
+
+    /** 从持久化数据恢复聚合（含企业联系人与行业信息）。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static Tenant rehydrate(
+            Long id,
+            TenantCode code,
+            TenantName name,
+            TenantStatus status,
+            Instant expiredAt,
+            long version,
+            Instant createdAt,
+            String createdBy,
+            Instant updatedAt,
+            String updatedBy,
+            String contactName,
+            String contactEmail,
+            String contactPhone,
+            String industry,
+            String remark) {
         return new Tenant(
-                id, code, name, status, expiredAt, version, createdAt, createdBy, updatedAt, updatedBy);
+                id, code, name, status, expiredAt, version, createdAt, createdBy, updatedAt,
+                updatedBy, contactName, contactEmail, contactPhone, industry, remark);
     }
 
     // ---------------------------------------------------------------- 行为
@@ -191,6 +219,48 @@ public class Tenant {
         assertNotArchived("续期");
         this.expiredAt = newExpiredAt;
         touch(operatorId);
+    }
+
+    /** 更新企业联系人、行业与备注（未传字段保持原值）。 */
+    public void updateProfile(
+            String newContactName,
+            String newContactEmail,
+            String newContactPhone,
+            String newIndustry,
+            String newRemark,
+            String operatorId) {
+        assertNotArchived("更新租户资料");
+        boolean changed = false;
+        if (newContactName != null) {
+            this.contactName = normalizeBlank(newContactName);
+            changed = true;
+        }
+        if (newContactEmail != null) {
+            this.contactEmail = normalizeBlank(newContactEmail);
+            changed = true;
+        }
+        if (newContactPhone != null) {
+            this.contactPhone = normalizeBlank(newContactPhone);
+            changed = true;
+        }
+        if (newIndustry != null) {
+            this.industry = normalizeBlank(newIndustry);
+            changed = true;
+        }
+        if (newRemark != null) {
+            this.remark = normalizeBlank(newRemark);
+            changed = true;
+        }
+        if (changed) {
+            touch(operatorId);
+        }
+    }
+
+    private static String normalizeBlank(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.trim();
     }
 
     // ---------------------------------------------------------------- 查询
@@ -347,6 +417,26 @@ public class Tenant {
 
     public String getUpdatedBy() {
         return updatedBy;
+    }
+
+    public String getContactName() {
+        return contactName;
+    }
+
+    public String getContactEmail() {
+        return contactEmail;
+    }
+
+    public String getContactPhone() {
+        return contactPhone;
+    }
+
+    public String getIndustry() {
+        return industry;
+    }
+
+    public String getRemark() {
+        return remark;
     }
 
     /** @return 已收集但未发布的领域事件（只读视图，测试用）。 */

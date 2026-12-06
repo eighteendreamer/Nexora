@@ -14,6 +14,7 @@ import jakarta.validation.constraints.Size;
  * @param phone      手机号，可为空
  * @param positionId 岗位标识，可为空
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record CreateEmployeeRequest(
         @NotBlank(message = "工号不能为空")
                 @Pattern(regexp = "^[A-Za-z0-9_-]{1,32}$", message = "工号格式不合法")
@@ -25,5 +26,14 @@ public record CreateEmployeeRequest(
                 @Size(max = 128, message = "邮箱不能超过 128 个字符")
                 String email,
         @Size(max = 32, message = "手机号不能超过 32 个字符") String phone,
-        Long positionId) {
+        Long positionId,
+        @Size(max = 32, message = "雇佣类型不能超过 32 个字符") String employmentType,
+        @Size(max = 128, message = "工作地不能超过 128 个字符") String workLocation,
+        Long managerEmployeeId) {
+
+    /** 兼容旧 5 参构造。 */
+    public CreateEmployeeRequest(
+            String employeeNo, String name, String email, String phone, Long positionId) {
+        this(employeeNo, name, email, phone, positionId, null, null, null);
+    }
 }

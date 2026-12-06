@@ -93,6 +93,11 @@ public class TenantRepositoryImpl implements TenantRepository {
         entity.setCreatedBy(tenant.getCreatedBy());
         entity.setUpdatedAt(tenant.getUpdatedAt());
         entity.setUpdatedBy(tenant.getUpdatedBy());
+        entity.setContactName(tenant.getContactName());
+        entity.setContactEmail(tenant.getContactEmail());
+        entity.setContactPhone(tenant.getContactPhone());
+        entity.setIndustry(tenant.getIndustry());
+        entity.setRemark(tenant.getRemark());
         return entity;
     }
 
@@ -107,6 +112,11 @@ public class TenantRepositoryImpl implements TenantRepository {
                 entity.getCreatedAt(),
                 entity.getCreatedBy(),
                 entity.getUpdatedAt(),
-                entity.getUpdatedBy());
+                entity.getUpdatedBy(),
+                entity.getContactName(),
+                entity.getContactEmail(),
+                entity.getContactPhone(),
+                entity.getIndustry(),
+                entity.getRemark());
     }
 }

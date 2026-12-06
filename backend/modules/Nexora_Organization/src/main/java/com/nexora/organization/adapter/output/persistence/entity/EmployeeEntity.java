@@ -53,6 +53,12 @@ public class EmployeeEntity {
 
     private String updatedBy;
 
+    private String employmentType;
+
+    private String workLocation;
+
+    private Long managerEmployeeId;
+
     public Long getId() {
         return id;
     }
@@ -187,5 +193,29 @@ public class EmployeeEntity {
 
     public void setUpdatedBy(String updatedBy) {
         this.updatedBy = updatedBy;
+    }
+
+    public String getEmploymentType() {
+        return employmentType;
+    }
+
+    public void setEmploymentType(String employmentType) {
+        this.employmentType = employmentType;
+    }
+
+    public String getWorkLocation() {
+        return workLocation;
+    }
+
+    public void setWorkLocation(String workLocation) {
+        this.workLocation = workLocation;
+    }
+
+    public Long getManagerEmployeeId() {
+        return managerEmployeeId;
+    }
+
+    public void setManagerEmployeeId(Long managerEmployeeId) {
+        this.managerEmployeeId = managerEmployeeId;
     }
 }

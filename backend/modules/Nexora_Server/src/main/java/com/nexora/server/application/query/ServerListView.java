@@ -38,6 +38,10 @@ import java.util.List;
  * @param hostKeyFingerprint  主机密钥指纹，可为 {@code null}
  * @param version             乐观锁版本
  * @param updatedAt           更新时间
+ * @param privateIp           内网 IP，可为 {@code null}
+ * @param cloudProvider       云厂商，可为 {@code null}
+ * @param region              地域，可为 {@code null}
+ * @param ownerName           负责人，可为 {@code null}
  */
 public record ServerListView(
         long id,
@@ -55,5 +59,52 @@ public record ServerListView(
         List<Long> tagIds,
         String hostKeyFingerprint,
         long version,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String privateIp,
+        String cloudProvider,
+        String region,
+        String ownerName) {
+
+    /**
+     * 兼容旧构造器（不含资产元数据）。
+     *
+     * @param id                 服务器标识
+     * @param name               名称
+     * @param host               地址
+     * @param port               端口
+     * @param sshUser            SSH 用户
+     * @param environment        环境
+     * @param onlineStatus       在线状态
+     * @param lastSeenAt         最近心跳
+     * @param groupId            分组标识
+     * @param groupName          分组名
+     * @param credentialId       凭据标识
+     * @param credentialName     凭据名
+     * @param tagIds             标签标识
+     * @param hostKeyFingerprint 主机密钥指纹
+     * @param version            乐观锁版本
+     * @param updatedAt          更新时间
+     */
+    @SuppressWarnings("ParameterNumber")
+    public ServerListView(
+            long id,
+            String name,
+            String host,
+            int port,
+            String sshUser,
+            String environment,
+            String onlineStatus,
+            Instant lastSeenAt,
+            Long groupId,
+            String groupName,
+            Long credentialId,
+            String credentialName,
+            List<Long> tagIds,
+            String hostKeyFingerprint,
+            long version,
+            Instant updatedAt) {
+        this(id, name, host, port, sshUser, environment, onlineStatus, lastSeenAt,
+                groupId, groupName, credentialId, credentialName, tagIds, hostKeyFingerprint,
+                version, updatedAt, null, null, null, null);
+    }
 }

@@ -172,8 +172,10 @@ public class AlertEvaluationService {
         if (kind == null) {
             return 0;
         }
-        List<Long> serverIds = metricQueryPort.serversWithSamples(
-                rule.tenantId(), now.minusSeconds(SERVER_WINDOW_SECONDS), now);
+        List<Long> serverIds = rule.serverId() != null
+                ? List.of(rule.serverId())
+                : metricQueryPort.serversWithSamples(
+                        rule.tenantId(), now.minusSeconds(SERVER_WINDOW_SECONDS), now);
         int transitioned = 0;
         for (long serverId : serverIds) {
             MetricValue value = metricQueryPort

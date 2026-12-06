@@ -35,6 +35,9 @@ public class Server {
     /** 描述上限。 */
     private static final int DESCRIPTION_MAX = 2000;
 
+    /** 资产元数据字段长度上限。 */
+    private static final int METADATA_MAX = 64;
+
     /** 标识。 */
     private Long id;
 
@@ -64,6 +67,18 @@ public class Server {
 
     /** 描述。 */
     private String description;
+
+    /** 内网 IP。 */
+    private String privateIp;
+
+    /** 云厂商 / 机房来源。 */
+    private String cloudProvider;
+
+    /** 地域 / 可用区。 */
+    private String region;
+
+    /** 资产负责人。 */
+    private String ownerName;
 
     /** 在线状态（**只能被心跳改**）。 */
     private OnlineStatus onlineStatus;
@@ -167,12 +182,66 @@ public class Server {
             String hostKeyAlg, String hostKeySha, Instant hostKeySeen,
             String osInfo, long version, Instant createdAt, Instant updatedAt, Instant deletedAt,
             String createdBy, String updatedBy) {
+        return restore(
+                id, tenantId, name, host, port, sshUser,
+                credentialId, groupId, environment, description,
+                null, null, null, null,
+                onlineStatus, lastSeenAt,
+                hostKeyAlg, hostKeySha, hostKeySeen,
+                osInfo, version, createdAt, updatedAt, deletedAt,
+                createdBy, updatedBy);
+    }
+
+    /**
+     * 从持久化状态重建（含企业级资产元数据，仓储专用）。
+     *
+     * @param id            标识
+     * @param tenantId      租户标识
+     * @param name          名称
+     * @param host          地址
+     * @param port          端口
+     * @param sshUser       SSH 用户
+     * @param credentialId  凭据标识
+     * @param groupId       分组标识
+     * @param environment   环境
+     * @param description   描述
+     * @param privateIp     内网 IP
+     * @param cloudProvider 云厂商
+     * @param region        地域
+     * @param ownerName     负责人
+     * @param onlineStatus  在线状态
+     * @param lastSeenAt    最近心跳
+     * @param hostKeyAlg    主机密钥算法
+     * @param hostKeySha    主机密钥指纹
+     * @param hostKeySeen   指纹首次见到时间
+     * @param osInfo        OS 信息
+     * @param version       乐观锁版本
+     * @param createdAt     创建时间
+     * @param updatedAt     更新时间
+     * @param deletedAt     删除时间
+     * @param createdBy     创建人
+     * @param updatedBy     更新人
+     * @return 聚合
+     */
+    @SuppressWarnings("ParameterNumber")
+    public static Server restore(
+            Long id, long tenantId, String name, String host, int port, String sshUser,
+            Long credentialId, Long groupId, String environment, String description,
+            String privateIp, String cloudProvider, String region, String ownerName,
+            String onlineStatus, Instant lastSeenAt,
+            String hostKeyAlg, String hostKeySha, Instant hostKeySeen,
+            String osInfo, long version, Instant createdAt, Instant updatedAt, Instant deletedAt,
+            String createdBy, String updatedBy) {
         Server server = new Server(
                 tenantId, new ServerName(name), new HostAddress(host), new SshPort(port),
                 new SshUser(sshUser), ServerEnvironment.fromCode(environment), description);
         server.id = id;
         server.credentialId = credentialId;
         server.groupId = groupId;
+        server.privateIp = normalizeMetadata(privateIp, "内网 IP");
+        server.cloudProvider = normalizeMetadata(cloudProvider, "云厂商");
+        server.region = normalizeMetadata(region, "地域");
+        server.ownerName = normalizeMetadata(ownerName, "负责人");
         server.onlineStatus = OnlineStatus.fromCode(onlineStatus);
         server.lastSeenAt = lastSeenAt;
         if (hostKeyAlg != null && hostKeySha != null && hostKeySeen != null) {
@@ -397,6 +466,23 @@ public class Server {
     }
 
     /**
+     * 更新资产元数据（内网 IP / 云厂商 / 地域 / 负责人）。
+     *
+     * @param newPrivateIp     内网 IP
+     * @param newCloudProvider 云厂商
+     * @param newRegion        地域
+     * @param newOwnerName     负责人
+     */
+    public void updateMetadata(
+            String newPrivateIp, String newCloudProvider, String newRegion, String newOwnerName) {
+        this.privateIp = normalizeMetadata(newPrivateIp, "内网 IP");
+        this.cloudProvider = normalizeMetadata(newCloudProvider, "云厂商");
+        this.region = normalizeMetadata(newRegion, "地域");
+        this.ownerName = normalizeMetadata(newOwnerName, "负责人");
+        this.updatedAt = Instant.now();
+    }
+
+    /**
      * 更新 OS 信息（心跳时刷新）。
      *
      * @param newOsInfo OS 信息的 jsonb 字符串
@@ -496,6 +582,26 @@ public class Server {
         return trimmed;
     }
 
+    /**
+     * 归一化资产元数据字段。
+     *
+     * @param value 字段值
+     * @param label 字段名
+     * @return 归一化结果
+     */
+    private static String normalizeMetadata(String value, String label) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() > METADATA_MAX) {
+            throw new NexoraException(
+                    ServerErrorCode.SERVER_NAME_TOO_LONG,
+                    label + "不能超过 " + METADATA_MAX + " 个字符");
+        }
+        return trimmed;
+    }
+
     // ────────────────────────────────────────────────────────────
     // 访问器
     // ────────────────────────────────────────────────────────────
@@ -588,6 +694,42 @@ public class Server {
      */
     public String description() {
         return description;
+    }
+
+    /**
+     * 取内网 IP。
+     *
+     * @return 内网 IP
+     */
+    public String privateIp() {
+        return privateIp;
+    }
+
+    /**
+     * 取云厂商。
+     *
+     * @return 云厂商
+     */
+    public String cloudProvider() {
+        return cloudProvider;
+    }
+
+    /**
+     * 取地域。
+     *
+     * @return 地域
+     */
+    public String region() {
+        return region;
+    }
+
+    /**
+     * 取负责人。
+     *
+     * @return 负责人
+     */
+    public String ownerName() {
+        return ownerName;
     }
 
     /**

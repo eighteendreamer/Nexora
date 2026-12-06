@@ -21,7 +21,7 @@ import { EmployeeStatusBadge } from "../components/EmployeeStatusBadge";
 import { EmployeeTeamPanel } from "../components/EmployeeTeamPanel";
 import { useEmployeeDetail } from "../hooks/use-employees";
 import { ORGANIZATION_PERMISSIONS } from "../permissions";
-import type { EmployeeDetail } from "../types";
+import { EMPLOYMENT_TYPE_LABELS, type EmployeeDetail } from "../types";
 
 export function EmployeeDetailPage() {
   const params = useParams<{ orgId: string; employeeId: string }>();
@@ -115,6 +115,28 @@ function ProfileTab({ detail, onEdit }: { detail: EmployeeDetail; onEdit: () => 
           <Field label="邮箱" value={detail.email ?? "—"} />
           <Field label="手机号" value={detail.phone ?? "—"} />
           <Field label="岗位" value={detail.positionName ?? "—"} />
+          <Field
+            label="雇佣类型"
+            value={
+              detail.employmentType
+                ? (EMPLOYMENT_TYPE_LABELS[detail.employmentType] ?? detail.employmentType)
+                : "—"
+            }
+          />
+          <Field label="工作地" value={detail.workLocation ?? "—"} />
+          <div>
+            <p className="text-xs text-muted-foreground">直属上级</p>
+            {detail.managerEmployeeId != null ? (
+              <Link
+                to={`/organizations/${detail.organizationId}/employees/${detail.managerEmployeeId}`}
+                className="text-sm text-primary hover:underline"
+              >
+                员工 #{detail.managerEmployeeId}
+              </Link>
+            ) : (
+              <p className="text-sm">—</p>
+            )}
+          </div>
           <Field label="关联账号" value={detail.userId ?? "未绑定"} mono />
           <Field label="入职日期" value={detail.hiredAt ?? "—"} />
           <Field label="离职日期" value={detail.resignedAt ?? "—"} />

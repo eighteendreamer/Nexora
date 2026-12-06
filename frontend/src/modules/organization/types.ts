@@ -104,6 +104,14 @@ export interface Position {
   updatedAt: string;
 }
 
+export const EMPLOYMENT_TYPE_LABELS: Record<string, string> = {
+  FULL_TIME: "全职",
+  PART_TIME: "兼职",
+  INTERN: "实习",
+  CONTRACTOR: "顾问/合同",
+  OUTSOURCED: "外包",
+};
+
 /** 员工（列表项）。 */
 export interface Employee {
   id: number;
@@ -117,6 +125,9 @@ export interface Employee {
   resignedAt: string | null;
   userId: string | null;
   organizationId: number;
+  employmentType?: string | null;
+  workLocation?: string | null;
+  managerEmployeeId?: number | null;
 }
 
 /** 员工-部门归属。 */
@@ -253,6 +264,9 @@ export interface CreateEmployeePayload {
   email?: string;
   phone?: string;
   positionId?: number | null;
+  employmentType?: string;
+  workLocation?: string;
+  managerEmployeeId?: number | null;
 }
 
 export interface UpdateEmployeePayload {
@@ -260,6 +274,10 @@ export interface UpdateEmployeePayload {
   email?: string;
   phone?: string;
   positionId?: number | null;
+  employmentType?: string;
+  workLocation?: string;
+  managerEmployeeId?: number | null;
+  clearManager?: boolean;
 }
 
 export interface OnboardEmployeePayload {

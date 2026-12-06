@@ -56,6 +56,12 @@ public class AlertRuleEntity {
     /** 探测项（仅 {@code PROBE}） */
     private Long probeId;
 
+    /** 指定生效服务器（仅 {@code METRIC} 可选；null = 全部服务器） */
+    private Long serverId;
+
+    /** Runbook 应急处置链接 */
+    private String runbookUrl;
+
     /** 连续 N 次满足才触发 */
     private Integer consecutiveBreaches;
 
@@ -149,6 +155,22 @@ public class AlertRuleEntity {
 
     public void setProbeId(Long probeId) {
         this.probeId = probeId;
+    }
+
+    public Long getServerId() {
+        return serverId;
+    }
+
+    public void setServerId(Long serverId) {
+        this.serverId = serverId;
+    }
+
+    public String getRunbookUrl() {
+        return runbookUrl;
+    }
+
+    public void setRunbookUrl(String runbookUrl) {
+        this.runbookUrl = runbookUrl;
     }
 
     public Integer getConsecutiveBreaches() {

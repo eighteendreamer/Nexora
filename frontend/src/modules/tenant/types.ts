@@ -34,6 +34,11 @@ export interface Tenant {
   expired: boolean;
   createdAt: string;
   updatedAt: string;
+  contactName?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  industry?: string | null;
+  remark?: string | null;
 }
 
 /** 租户详情，含统计。 */
@@ -74,12 +79,22 @@ export interface CreateTenantPayload {
   name: string;
   ownerUserId: string;
   expiredAt?: string | null;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  industry?: string;
+  remark?: string;
 }
 
 /** 修改租户入参。编码不可修改，故不在其中。 */
 export interface UpdateTenantPayload {
   name?: string;
   expiredAt?: string | null;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  industry?: string;
+  remark?: string;
 }
 
 /** 租户状态变更动作。 */

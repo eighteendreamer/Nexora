@@ -66,6 +66,10 @@ export interface ServerSummary {
   hostKeyFingerprint: string | null;
   version: number;
   updatedAt: string;
+  privateIp?: string | null;
+  cloudProvider?: string | null;
+  region?: string | null;
+  ownerName?: string | null;
 }
 
 /** 主机密钥详情。 */
@@ -255,6 +259,10 @@ export interface CreateServerPayload {
   environment?: ServerEnvironment;
   description?: string | null;
   tagIds?: number[];
+  privateIp?: string | null;
+  cloudProvider?: string | null;
+  region?: string | null;
+  ownerName?: string | null;
 }
 
 /**
@@ -277,6 +285,14 @@ export interface UpdateServerPayload {
   environment?: ServerEnvironment;
   description?: string;
   clearDescription?: boolean;
+  privateIp?: string;
+  clearPrivateIp?: boolean;
+  cloudProvider?: string;
+  clearCloudProvider?: boolean;
+  region?: string;
+  clearRegion?: boolean;
+  ownerName?: string;
+  clearOwnerName?: boolean;
 }
 
 /** 创建凭据的请求体（`plaintext` **只进不出**）。 */

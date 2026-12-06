@@ -42,7 +42,10 @@ public record EmployeeDetailResponse(
         String positionName,
         Long primaryDepartmentId,
         List<EmployeeDepartmentResponse> departments,
-        List<EmployeeTeamResponse> teams) {
+        List<EmployeeTeamResponse> teams,
+        String employmentType,
+        String workLocation,
+        Long managerEmployeeId) {
 
     public EmployeeDetailResponse {
         departments = departments == null ? List.of() : List.copyOf(departments);
@@ -72,6 +75,9 @@ public record EmployeeDetailResponse(
                 detail.positionName(),
                 detail.primaryDepartmentId(),
                 detail.departments().stream().map(EmployeeDepartmentResponse::from).toList(),
-                detail.teams().stream().map(EmployeeTeamResponse::from).toList());
+                detail.teams().stream().map(EmployeeTeamResponse::from).toList(),
+                employee.getEmploymentType(),
+                employee.getWorkLocation(),
+                employee.getManagerEmployeeId());
     }
 }

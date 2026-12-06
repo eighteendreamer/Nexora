@@ -42,6 +42,10 @@ import java.util.List;
  * @param hostKeyFingerprint  指纹（用户可读形式），可为 {@code null}
  * @param version             乐观锁版本
  * @param updatedAt           更新时间
+ * @param privateIp           内网 IP，可为 {@code null}
+ * @param cloudProvider       云厂商，可为 {@code null}
+ * @param region              地域，可为 {@code null}
+ * @param ownerName           负责人，可为 {@code null}
  * @param description         描述，可为 {@code null}
  * @param osInfo              OS 信息的 jsonb 字符串，可为 {@code null}
  * @param hostKey             主机密钥详情，可为 {@code null}（尚未连接过）
@@ -65,6 +69,10 @@ public record ServerDetailResponse(
         String hostKeyFingerprint,
         long version,
         Instant updatedAt,
+        String privateIp,
+        String cloudProvider,
+        String region,
+        String ownerName,
         String description,
         String osInfo,
         HostKeyView hostKey,
@@ -91,6 +99,7 @@ public record ServerDetailResponse(
                 summary.credentialId(), summary.credentialName(),
                 summary.tagIds(), summary.hostKeyFingerprint(),
                 summary.version(), summary.updatedAt(),
+                summary.privateIp(), summary.cloudProvider(), summary.region(), summary.ownerName(),
                 view.description(), view.osInfo(), HostKeyView.from(view.hostKey()),
                 ports, latest);
     }

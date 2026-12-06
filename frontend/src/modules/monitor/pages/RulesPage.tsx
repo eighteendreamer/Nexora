@@ -42,6 +42,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useServers } from "@/modules/server/hooks/use-servers";
+import type { ServerSummary } from "@/modules/server/types";
 
 import {
   MONITOR_PAGE_SIZE,
@@ -60,6 +62,8 @@ const COMPARATORS = [
   { value: "GT", label: "大于（>）" },
   { value: "LT", label: "小于（<）" },
 ] as const;
+
+const ALL_SERVERS = "__all__";
 
 /**
  * 把渠道文本拆成清单。
@@ -81,12 +85,14 @@ function RuleFormDialog({
   open,
   onOpenChange,
   rule,
+  servers,
   onSubmit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** `null` = 新建 */
   rule: AlertRule | null;
+  servers: ServerSummary[];
   onSubmit: (body: Record<string, unknown>) => void;
 }) {
   const kinds = useMetricKinds();
@@ -98,6 +104,8 @@ function RuleFormDialog({
   const [comparator, setComparator] = useState(rule?.comparator ?? "GT");
   const [threshold, setThreshold] = useState(rule?.threshold == null ? "" : String(rule.threshold));
   const [probeId, setProbeId] = useState(rule?.probeId == null ? "" : String(rule.probeId));
+  const [serverId, setServerId] = useState(rule?.serverId == null ? "" : String(rule.serverId));
+  const [runbookUrl, setRunbookUrl] = useState(rule?.runbookUrl ?? "");
   const [consecutiveBreaches, setConsecutiveBreaches] = useState(
     String(rule?.consecutiveBreaches ?? 3),
   );
@@ -117,6 +125,8 @@ function RuleFormDialog({
     setComparator(rule?.comparator ?? "GT");
     setThreshold(rule?.threshold == null ? "" : String(rule.threshold));
     setProbeId(rule?.probeId == null ? "" : String(rule.probeId));
+    setServerId(rule?.serverId == null ? "" : String(rule.serverId));
+    setRunbookUrl(rule?.runbookUrl ?? "");
     setConsecutiveBreaches(String(rule?.consecutiveBreaches ?? 3));
     setSeverity(rule?.severity ?? "WARNING");
     setSilenceMinutes(String(rule?.silenceMinutes ?? 30));
@@ -152,9 +162,12 @@ function RuleFormDialog({
       body.metricKind = metricKind;
       body.comparator = comparator;
       body.threshold = Number(threshold);
+      body.serverId = serverId === "" ? null : Number(serverId);
     } else {
       body.probeId = Number(probeId);
+      body.serverId = null;
     }
+    body.runbookUrl = runbookUrl.trim() === "" ? null : runbookUrl.trim();
     if (rule !== null) {
       body.version = rule.version;
     }
@@ -199,45 +212,66 @@ function RuleFormDialog({
           </div>
 
           {source === "METRIC" ? (
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid gap-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="rule-metric">指标</Label>
+                  <Select value={metricKind} onValueChange={setMetricKind}>
+                    <SelectTrigger id="rule-metric">
+                      <SelectValue placeholder="选择指标" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {metricOptions.map((info) => (
+                        <SelectItem key={info.code} value={info.code}>
+                          {info.code}（{info.unit}）
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="rule-comparator">比较符</Label>
+                  <Select value={comparator} onValueChange={setComparator}>
+                    <SelectTrigger id="rule-comparator">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COMPARATORS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="rule-threshold">阈值</Label>
+                  <Input
+                    id="rule-threshold"
+                    type="number"
+                    value={threshold}
+                    onChange={(event) => setThreshold(event.target.value)}
+                  />
+                </div>
+              </div>
               <div className="space-y-1">
-                <Label htmlFor="rule-metric">指标</Label>
-                <Select value={metricKind} onValueChange={setMetricKind}>
-                  <SelectTrigger id="rule-metric">
-                    <SelectValue placeholder="选择指标" />
+                <Label htmlFor="rule-server-scope">生效范围</Label>
+                <Select
+                  value={serverId === "" ? ALL_SERVERS : serverId}
+                  onValueChange={(value) => setServerId(value === ALL_SERVERS ? "" : value)}
+                >
+                  <SelectTrigger id="rule-server-scope">
+                    <SelectValue placeholder="全部服务器" />
                   </SelectTrigger>
                   <SelectContent>
-                    {metricOptions.map((info) => (
-                      <SelectItem key={info.code} value={info.code}>
-                        {info.code}（{info.unit}）
+                    <SelectItem value={ALL_SERVERS}>全部服务器（租户全局）</SelectItem>
+                    {servers.map((server) => (
+                      <SelectItem key={server.id} value={String(server.id)}>
+                        {server.name}（{server.host}）
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="rule-comparator">比较符</Label>
-                <Select value={comparator} onValueChange={setComparator}>
-                  <SelectTrigger id="rule-comparator">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {COMPARATORS.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="rule-threshold">阈值</Label>
-                <Input
-                  id="rule-threshold"
-                  type="number"
-                  value={threshold}
-                  onChange={(event) => setThreshold(event.target.value)}
-                />
               </div>
             </div>
           ) : (
@@ -312,6 +346,16 @@ function RuleFormDialog({
             />
           </div>
 
+          <div className="space-y-1">
+            <Label htmlFor="rule-runbook">应急手册（Runbook 链接）</Label>
+            <Input
+              id="rule-runbook"
+              placeholder="https://wiki.internal/runbooks/cpu-high"
+              value={runbookUrl}
+              onChange={(event) => setRunbookUrl(event.target.value)}
+            />
+          </div>
+
           <div className="flex items-center gap-2">
             <Switch id="rule-enabled" checked={enabled} onCheckedChange={setEnabled} />
             <Label htmlFor="rule-enabled">启用（停用后不再触发新告警）</Label>
@@ -346,19 +390,47 @@ export function RulesPage() {
   } | null>(null);
 
   const rules = useRules(page);
+  const serversQuery = useServers({ pageNumber: 1, pageSize: 100 });
+  const servers = serversQuery.data?.records ?? [];
+  const serverNameById = new Map(servers.map((server) => [server.id, server.name]));
   const save = useSaveRule();
 
   const columns: DataTableColumn<AlertRule>[] = [
     {
       key: "name",
       header: "名称",
-      cell: (rule) => rule.name,
+      cell: (rule) => (
+        <div className="space-y-0.5">
+          <div>{rule.name}</div>
+          {rule.runbookUrl ? (
+            <a
+              href={rule.runbookUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-primary underline underline-offset-2"
+            >
+              Runbook
+            </a>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: "source",
       header: "来源",
       headClassName: "w-20",
       cell: (rule) => <Badge variant="outline">{rule.source === "METRIC" ? "指标" : "探测"}</Badge>,
+    },
+    {
+      key: "scope",
+      header: "生效范围",
+      className: "text-xs",
+      cell: (rule) =>
+        rule.source === "PROBE"
+          ? `探测项 #${rule.probeId ?? "—"}`
+          : rule.serverId == null
+            ? "全部服务器"
+            : (serverNameById.get(rule.serverId) ?? `服务器 #${rule.serverId}`),
     },
     {
       key: "condition",
@@ -443,6 +515,7 @@ export function RulesPage() {
       <RuleFormDialog
         open={creating || editing !== null}
         rule={editing}
+        servers={servers}
         onOpenChange={(open) => {
           if (!open) {
             setCreating(false);

@@ -150,6 +150,10 @@ export interface AlertRule {
   comparator: string | null;
   threshold: number | null;
   probeId: number | null;
+  /** 仅 `METRIC` 可选；`null` 表示全部服务器。 */
+  serverId?: number | null;
+  /** 应急处置手册链接（可选）。 */
+  runbookUrl?: string | null;
   consecutiveBreaches: number;
   severity: AlertSeverity;
   silenceMinutes: number;

@@ -81,7 +81,9 @@ public class TenantController {
     public Result<TenantResponse> create(@Valid @RequestBody CreateTenantRequest request) {
         Tenant tenant = commandService.createTenant(
                 new CreateTenantCommand(
-                        request.code(), request.name(), request.ownerUserId(), request.expiredAt()),
+                        request.code(), request.name(), request.ownerUserId(), request.expiredAt(),
+                        request.contactName(), request.contactEmail(), request.contactPhone(),
+                        request.industry(), request.remark()),
                 operatorResolver.resolve());
         return Result.success(TenantResponse.from(tenant));
     }
@@ -135,20 +137,12 @@ public class TenantController {
     public Result<TenantDetailResponse> detail(@PathVariable long id) {
         this.scopeGuard.requireAccessible(id);
         Tenant tenant = queryService.getTenant(id);
-        TenantDetailResponse response = new TenantDetailResponse(
-                tenant.getId(),
-                tenant.getCode().value(),
-                tenant.getName().value(),
-                tenant.getStatus().name(),
-                tenant.getExpiredAt(),
-                tenant.isExpired(),
-                tenant.getCreatedAt(),
-                tenant.getUpdatedAt(),
+        return Result.success(TenantDetailResponse.from(
+                tenant,
                 queryService.listMembers(id).size(),
                 queryService.countActiveOwners(id),
                 queryService.countOverriddenSettings(id),
-                queryService.countEnabledFeatures(id));
-        return Result.success(response);
+                queryService.countEnabledFeatures(id)));
     }
 
     /**
@@ -166,7 +160,10 @@ public class TenantController {
         this.scopeGuard.requireAccessible(id);
         Tenant tenant = commandService.updateTenant(
                 id,
-                new UpdateTenantCommand(request.name(), request.expiredAt()),
+                new UpdateTenantCommand(
+                        request.name(), request.expiredAt(), request.contactName(),
+                        request.contactEmail(), request.contactPhone(),
+                        request.industry(), request.remark()),
                 operatorResolver.resolve());
         return Result.success(TenantResponse.from(tenant));
     }

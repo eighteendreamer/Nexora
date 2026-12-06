@@ -58,6 +58,18 @@ public class ServerEntity {
     /** 描述 */
     private String description;
 
+    /** 内网 IP */
+    private String privateIp;
+
+    /** 云厂商 / 机房 */
+    private String cloudProvider;
+
+    /** 地域 / 可用区 */
+    private String region;
+
+    /** 负责人 */
+    private String ownerName;
+
     /** 在线状态（ONLINE / OFFLINE / UNKNOWN） */
     private String onlineStatus;
 
@@ -276,6 +288,78 @@ public class ServerEntity {
      */
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    /**
+     * 取内网 IP。
+     *
+     * @return 内网 IP
+     */
+    public String getPrivateIp() {
+        return privateIp;
+    }
+
+    /**
+     * 设内网 IP。
+     *
+     * @param privateIp 内网 IP
+     */
+    public void setPrivateIp(String privateIp) {
+        this.privateIp = privateIp;
+    }
+
+    /**
+     * 取云厂商。
+     *
+     * @return 云厂商
+     */
+    public String getCloudProvider() {
+        return cloudProvider;
+    }
+
+    /**
+     * 设云厂商。
+     *
+     * @param cloudProvider 云厂商
+     */
+    public void setCloudProvider(String cloudProvider) {
+        this.cloudProvider = cloudProvider;
+    }
+
+    /**
+     * 取地域。
+     *
+     * @return 地域
+     */
+    public String getRegion() {
+        return region;
+    }
+
+    /**
+     * 设地域。
+     *
+     * @param region 地域
+     */
+    public void setRegion(String region) {
+        this.region = region;
+    }
+
+    /**
+     * 取负责人。
+     *
+     * @return 负责人
+     */
+    public String getOwnerName() {
+        return ownerName;
+    }
+
+    /**
+     * 设负责人。
+     *
+     * @param ownerName 负责人
+     */
+    public void setOwnerName(String ownerName) {
+        this.ownerName = ownerName;
     }
 
     /**

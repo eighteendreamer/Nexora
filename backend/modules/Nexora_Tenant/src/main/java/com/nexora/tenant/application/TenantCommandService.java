@@ -113,7 +113,15 @@ public class TenantCommandService {
         codeUniquenessPolicy.assertAvailable(code);
 
         Tenant tenant = Tenant.create(
-                code, TenantName.of(command.name()), command.expiredAt(), operatorId);
+                code,
+                TenantName.of(command.name()),
+                command.expiredAt(),
+                command.contactName(),
+                command.contactEmail(),
+                command.contactPhone(),
+                command.industry(),
+                command.remark(),
+                operatorId);
         tenantRepository.save(tenant);
 
         TenantMember owner = TenantMember.create(
@@ -154,6 +162,13 @@ public class TenantCommandService {
         if (command.expiredAt() != null) {
             tenant.renew(command.expiredAt(), operatorId);
         }
+        tenant.updateProfile(
+                command.contactName(),
+                command.contactEmail(),
+                command.contactPhone(),
+                command.industry(),
+                command.remark(),
+                operatorId);
         tenantRepository.save(tenant);
         publish(tenant.pullDomainEvents());
         audit("tenant.update", String.valueOf(tenantId), false, "name=" + tenant.getName().value());

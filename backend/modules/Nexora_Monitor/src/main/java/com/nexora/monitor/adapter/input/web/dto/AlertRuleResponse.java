@@ -20,6 +20,8 @@ import java.util.List;
  * @param comparator          比较符（仅 {@code METRIC}），否则 {@code null}
  * @param threshold           阈值（仅 {@code METRIC}），否则 {@code null}
  * @param probeId             探测项（仅 {@code PROBE}），否则 {@code null}
+ * @param serverId            指定生效服务器（仅 {@code METRIC} 可选；{@code null} = 全部服务器）
+ * @param runbookUrl          应急处置手册链接，可为 {@code null}
  * @param consecutiveBreaches 连续 N 次满足才触发
  * @param severity            级别
  * @param silenceMinutes      沉默期（分钟）
@@ -35,6 +37,8 @@ public record AlertRuleResponse(
         String comparator,
         BigDecimal threshold,
         Long probeId,
+        Long serverId,
+        String runbookUrl,
         int consecutiveBreaches,
         String severity,
         int silenceMinutes,
@@ -57,6 +61,8 @@ public record AlertRuleResponse(
                 rule.comparator() == null ? null : rule.comparator().name(),
                 rule.threshold(),
                 rule.probeId(),
+                rule.serverId(),
+                rule.runbookUrl(),
                 rule.consecutiveBreaches(),
                 rule.severity().name(),
                 rule.silenceMinutes(),

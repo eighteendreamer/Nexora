@@ -1,5 +1,7 @@
 package com.nexora.server.adapter.input.web.dto;
 
+import com.nexora.server.application.command.UpdateServerCommand;
+import com.nexora.server.domain.model.ServerEnvironment;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -8,31 +10,27 @@ import jakarta.validation.constraints.Size;
  *
  * <h2>⚠️ {@code PATCH} 语义：{@code null} 是「不改」，不是「清空」</h2>
  * <p>要清空一个字段必须显式传 {@code clearXxx = true}。
- * <p><strong>写错的后果</strong>（两者都不报错）：
- * 把「没动」当成「清空」→ 用户只改名称，描述被<strong>静默删掉</strong>；
- * 把「清空」当成「没动」→ 用户删掉描述后保存，描述<strong>又回来了</strong>。
  *
- * <h2>⚠️ {@code version} 必须带 {@code @NotNull}</h2>
- * <p>它在 {@link com.nexora.server.application.command.UpdateServerCommand} 里是
- * <strong>原始类型 {@code long}</strong> —— 若这里不加校验，JSON 里缺字段会被 Jackson
- * 静默填成 <strong>0</strong>，再走「版本不匹配」分支报 <strong>409</strong>
- * 并提示「服务器已被他人修改，请刷新后重试」——
- * <strong>而根本没有人修改过，只是客户端漏传了字段</strong>。
- * <p>加上 {@code @NotNull} 后，缺字段由框架在进控制器之前拦下，返回
- * <strong>400</strong>（「请求不完整」而不是「状态冲突」，见 {@code 04-api-contract.md}）。
- *
- * @param version          乐观锁版本（**必填**）
- * @param name             新名称，{@code null} 表示不改
- * @param host             新地址，{@code null} 表示不改
- * @param port             新端口，{@code null} 表示不改
- * @param sshUser          新用户，{@code null} 表示不改
- * @param credentialId     新凭据标识，{@code null} 表示不改
- * @param clearCredential  是否解绑凭据
- * @param groupId          新分组标识，{@code null} 表示不改
- * @param clearGroup       是否清空分组
- * @param environment      新环境，{@code null} 表示不改
- * @param description      新描述，{@code null} 表示不改
- * @param clearDescription 是否清空描述
+ * @param version            乐观锁版本（**必填**）
+ * @param name               新名称，{@code null} 表示不改
+ * @param host               新地址，{@code null} 表示不改
+ * @param port               新端口，{@code null} 表示不改
+ * @param sshUser            新用户，{@code null} 表示不改
+ * @param credentialId       新凭据标识，{@code null} 表示不改
+ * @param clearCredential    是否解绑凭据
+ * @param groupId            新分组标识，{@code null} 表示不改
+ * @param clearGroup         是否清空分组
+ * @param environment        新环境，{@code null} 表示不改
+ * @param description        新描述，{@code null} 表示不改
+ * @param clearDescription   是否清空描述
+ * @param privateIp          新内网 IP，{@code null} 表示不改
+ * @param clearPrivateIp     是否清空内网 IP
+ * @param cloudProvider      新云厂商，{@code null} 表示不改
+ * @param clearCloudProvider 是否清空云厂商
+ * @param region             新地域，{@code null} 表示不改
+ * @param clearRegion        是否清空地域
+ * @param ownerName          新负责人，{@code null} 表示不改
+ * @param clearOwnerName     是否清空负责人
  */
 public record UpdateServerRequest(
         @NotNull(message = "缺少版本号（乐观锁需要它）")
@@ -51,5 +49,68 @@ public record UpdateServerRequest(
         String environment,
         @Size(max = 2000, message = "描述不能超过 2000 个字符")
         String description,
-        Boolean clearDescription) {
+        Boolean clearDescription,
+        @Size(max = 64, message = "内网 IP 不能超过 64 个字符")
+        String privateIp,
+        Boolean clearPrivateIp,
+        @Size(max = 64, message = "云厂商不能超过 64 个字符")
+        String cloudProvider,
+        Boolean clearCloudProvider,
+        @Size(max = 64, message = "地域不能超过 64 个字符")
+        String region,
+        Boolean clearRegion,
+        @Size(max = 64, message = "负责人不能超过 64 个字符")
+        String ownerName,
+        Boolean clearOwnerName) {
+
+    /**
+     * 兼容旧构造器（不含资产元数据）。
+     *
+     * @param version          乐观锁版本
+     * @param name             新名称
+     * @param host             新地址
+     * @param port             新端口
+     * @param sshUser          新用户
+     * @param credentialId     新凭据标识
+     * @param clearCredential  是否解绑凭据
+     * @param groupId          新分组标识
+     * @param clearGroup       是否清空分组
+     * @param environment      新环境
+     * @param description      新描述
+     * @param clearDescription 是否清空描述
+     */
+    @SuppressWarnings("ParameterNumber")
+    public UpdateServerRequest(
+            Long version,
+            String name,
+            String host,
+            Integer port,
+            String sshUser,
+            Long credentialId,
+            Boolean clearCredential,
+            Long groupId,
+            Boolean clearGroup,
+            String environment,
+            String description,
+            Boolean clearDescription) {
+        this(version, name, host, port, sshUser, credentialId, clearCredential,
+                groupId, clearGroup, environment, description, clearDescription,
+                null, null, null, null, null, null, null, null);
+    }
+
+    /**
+     * 转为应用层更新命令。
+     *
+     * @param serverId          服务器标识
+     * @param parsedEnvironment 解析后的环境枚举
+     * @return 更新命令
+     */
+    public UpdateServerCommand toCommand(long serverId, ServerEnvironment parsedEnvironment) {
+        return new UpdateServerCommand(
+                serverId, version, name, host, port, sshUser,
+                credentialId, clearCredential, groupId, clearGroup,
+                parsedEnvironment, description, clearDescription,
+                privateIp, clearPrivateIp, cloudProvider, clearCloudProvider,
+                region, clearRegion, ownerName, clearOwnerName);
+    }
 }

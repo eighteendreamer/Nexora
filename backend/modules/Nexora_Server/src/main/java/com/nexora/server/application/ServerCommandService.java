@@ -103,6 +103,8 @@ public class ServerCommandService {
                 command.description());
         server.assignCredential(command.credentialId());
         server.assignGroup(command.groupId());
+        server.updateMetadata(
+                command.privateIp(), command.cloudProvider(), command.region(), command.ownerName());
         Server saved = serverRepository.insert(server);
         long serverId = requireId(saved);
 
@@ -169,6 +171,7 @@ public class ServerCommandService {
                     command.environment(),
                     Boolean.TRUE.equals(command.clearDescription()) ? null : command.description());
         }
+        applyMetadataPatch(server, command);
 
         Server saved = writeSupport.persist(server, command.version(), List.of());
         writeSupport.audit(requireId(saved), "server.update", false, describePatch(command));
@@ -297,6 +300,43 @@ public class ServerCommandService {
     }
 
     /**
+     * 应用资产元数据的 {@code PATCH} 补丁（**三分支：不改 / 改 / 清空**）。
+     *
+     * @param server  服务器
+     * @param command 命令
+     */
+    private static void applyMetadataPatch(Server server, UpdateServerCommand command) {
+        boolean touched = command.privateIp() != null || Boolean.TRUE.equals(command.clearPrivateIp())
+                || command.cloudProvider() != null || Boolean.TRUE.equals(command.clearCloudProvider())
+                || command.region() != null || Boolean.TRUE.equals(command.clearRegion())
+                || command.ownerName() != null || Boolean.TRUE.equals(command.clearOwnerName());
+        if (!touched) {
+            return;
+        }
+        server.updateMetadata(
+                resolveOptionalString(server.privateIp(), command.privateIp(), command.clearPrivateIp()),
+                resolveOptionalString(
+                        server.cloudProvider(), command.cloudProvider(), command.clearCloudProvider()),
+                resolveOptionalString(server.region(), command.region(), command.clearRegion()),
+                resolveOptionalString(server.ownerName(), command.ownerName(), command.clearOwnerName()));
+    }
+
+    /**
+     * 解析可选字符串字段的三分支补丁值。
+     *
+     * @param current 当前值
+     * @param next    新值
+     * @param clear   是否清空
+     * @return 解析后的值
+     */
+    private static String resolveOptionalString(String current, String next, Boolean clear) {
+        if (Boolean.TRUE.equals(clear)) {
+            return null;
+        }
+        return next != null ? next : current;
+    }
+
+    /**
      * 生成更新操作的审计明细（**只列改了哪些字段，不含值**）。
      *
      * <p>⚠️ 不含字段值：描述里可能有内部信息，而地址是**基础设施信息**。
@@ -318,6 +358,14 @@ public class ServerCommandService {
         appendIf(builder, command.environment() != null, "environment");
         appendIf(builder, command.description() != null, "description");
         appendIf(builder, Boolean.TRUE.equals(command.clearDescription()), "description:clear");
+        appendIf(builder, command.privateIp() != null, "privateIp");
+        appendIf(builder, Boolean.TRUE.equals(command.clearPrivateIp()), "privateIp:clear");
+        appendIf(builder, command.cloudProvider() != null, "cloudProvider");
+        appendIf(builder, Boolean.TRUE.equals(command.clearCloudProvider()), "cloudProvider:clear");
+        appendIf(builder, command.region() != null, "region");
+        appendIf(builder, Boolean.TRUE.equals(command.clearRegion()), "region:clear");
+        appendIf(builder, command.ownerName() != null, "ownerName");
+        appendIf(builder, Boolean.TRUE.equals(command.clearOwnerName()), "ownerName:clear");
         return builder.toString();
     }
 

@@ -9,6 +9,20 @@ package com.nexora.organization.application.command;
  * @param phone      手机号，可为 {@code null}
  * @param positionId 岗位标识，可为 {@code null}
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record CreateEmployeeCommand(
-        String employeeNo, String name, String email, String phone, Long positionId) {
+        String employeeNo,
+        String name,
+        String email,
+        String phone,
+        Long positionId,
+        String employmentType,
+        String workLocation,
+        Long managerEmployeeId) {
+
+    /** 兼容旧 5 参构造。 */
+    public CreateEmployeeCommand(
+            String employeeNo, String name, String email, String phone, Long positionId) {
+        this(employeeNo, name, email, phone, positionId, null, null, null);
+    }
 }

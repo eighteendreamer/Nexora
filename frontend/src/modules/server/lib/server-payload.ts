@@ -43,6 +43,10 @@ export interface ServerFormValues {
   environment: ServerEnvironment;
   description: string;
   tagIds: number[];
+  privateIp?: string;
+  cloudProvider?: string;
+  region?: string;
+  ownerName?: string;
 }
 
 /**
@@ -56,6 +60,10 @@ export function buildServerCreatePayload(values: ServerFormValues): CreateServer
   const credentialId = parsePositiveInt(values.credentialId);
   const groupId = parsePositiveInt(values.groupId);
   const description = values.description.trim();
+  const privateIp = (values.privateIp ?? "").trim();
+  const cloudProvider = (values.cloudProvider ?? "").trim();
+  const region = (values.region ?? "").trim();
+  const ownerName = (values.ownerName ?? "").trim();
 
   return {
     name: values.name.trim(),
@@ -68,6 +76,10 @@ export function buildServerCreatePayload(values: ServerFormValues): CreateServer
     environment: values.environment,
     description: description === "" ? null : description,
     tagIds: values.tagIds,
+    ...(privateIp !== "" ? { privateIp } : {}),
+    ...(cloudProvider !== "" ? { cloudProvider } : {}),
+    ...(region !== "" ? { region } : {}),
+    ...(ownerName !== "" ? { ownerName } : {}),
   };
 }
 
@@ -131,7 +143,66 @@ export function buildServerUpdatePayload(
     payload.description = description;
   }
 
+  applyOptionalStringDiff(
+    next.privateIp ?? "",
+    initial.privateIp ?? "",
+    (v) => {
+      payload.privateIp = v;
+    },
+    () => {
+      payload.clearPrivateIp = true;
+    },
+  );
+  applyOptionalStringDiff(
+    next.cloudProvider ?? "",
+    initial.cloudProvider ?? "",
+    (v) => {
+      payload.cloudProvider = v;
+    },
+    () => {
+      payload.clearCloudProvider = true;
+    },
+  );
+  applyOptionalStringDiff(
+    next.region ?? "",
+    initial.region ?? "",
+    (v) => {
+      payload.region = v;
+    },
+    () => {
+      payload.clearRegion = true;
+    },
+  );
+  applyOptionalStringDiff(
+    next.ownerName ?? "",
+    initial.ownerName ?? "",
+    (v) => {
+      payload.ownerName = v;
+    },
+    () => {
+      payload.clearOwnerName = true;
+    },
+  );
+
   return payload;
+}
+
+/**
+ * 可选字符串字段的 PATCH 差异计算。
+ */
+function applyOptionalStringDiff(
+  nextRaw: string,
+  initialRaw: string,
+  onSet: (value: string) => void,
+  onClear: () => void,
+): void {
+  const next = nextRaw.trim();
+  const initial = initialRaw.trim();
+  if (next === "" && initial !== "") {
+    onClear();
+  } else if (next !== "" && next !== initial) {
+    onSet(next);
+  }
 }
 
 /**

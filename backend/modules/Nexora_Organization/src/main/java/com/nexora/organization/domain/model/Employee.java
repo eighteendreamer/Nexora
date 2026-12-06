@@ -1,5 +1,6 @@
 package com.nexora.organization.domain.model;
 
+import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.organization.domain.OrganizationErrorCode;
 import com.nexora.organization.domain.event.EmployeeCreatedEvent;
@@ -45,8 +46,15 @@ public class Employee {
     private long version;
     private final Instant createdAt;
     private final String createdBy;
+    /** 允许的雇佣类型。 */
+    public static final java.util.Set<String> ALLOWED_EMPLOYMENT_TYPES =
+            java.util.Set.of("FULL_TIME", "PART_TIME", "INTERN", "CONTRACTOR", "OUTSOURCED");
+
     private Instant updatedAt;
     private String updatedBy;
+    private String employmentType;
+    private String workLocation;
+    private Long managerEmployeeId;
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     private Employee(
@@ -66,7 +74,10 @@ public class Employee {
             Instant createdAt,
             String createdBy,
             Instant updatedAt,
-            String updatedBy) {
+            String updatedBy,
+            String employmentType,
+            String workLocation,
+            Long managerEmployeeId) {
         this.id = id;
         this.tenantId = Objects.requireNonNull(tenantId, "租户标识不能为空");
         this.organizationId = Objects.requireNonNull(organizationId, "企业标识不能为空");
@@ -84,6 +95,9 @@ public class Employee {
         this.createdBy = createdBy;
         this.updatedAt = updatedAt;
         this.updatedBy = updatedBy;
+        this.employmentType = normalizeEmploymentType(employmentType);
+        this.workLocation = normalizeWorkLocation(workLocation);
+        this.managerEmployeeId = validateManager(id, managerEmployeeId);
         assertResignedAtMatchesStatus();
     }
 
@@ -145,6 +159,24 @@ public class Employee {
             Phone phone,
             Long positionId,
             String operatorId) {
+        return create(tenantId, organizationId, employeeNo, name, email, phone, positionId,
+                null, null, null, operatorId);
+    }
+
+    /** 创建员工档案（含雇佣类型、工作地与直属上级）。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static Employee create(
+            Long tenantId,
+            Long organizationId,
+            EmployeeNo employeeNo,
+            EmployeeName name,
+            Email email,
+            Phone phone,
+            Long positionId,
+            String employmentType,
+            String workLocation,
+            Long managerEmployeeId,
+            String operatorId) {
         Instant now = Instant.now();
         Employee employee = new Employee(
                 null,
@@ -163,34 +195,15 @@ public class Employee {
                 now,
                 operatorId,
                 now,
-                operatorId);
+                operatorId,
+                employmentType,
+                workLocation,
+                managerEmployeeId);
         employee.domainEvents.add(
                 EmployeeCreatedEvent.of(tenantId, organizationId, 0L, employeeNo.value()));
         return employee;
     }
 
-    /**
-     * 从持久化数据恢复聚合。恢复过程不产生领域事件。
-     *
-     * @param id             主键
-     * @param tenantId       所属租户标识
-     * @param organizationId 所属企业标识
-     * @param userId         关联账号标识，可为 {@code null}
-     * @param employeeNo     工号
-     * @param name           姓名
-     * @param email          邮箱，可为 {@code null}
-     * @param phone          手机号，可为 {@code null}
-     * @param positionId     岗位标识，可为 {@code null}
-     * @param status         状态
-     * @param hiredAt        入职日期，可为 {@code null}
-     * @param resignedAt     离职日期，可为 {@code null}
-     * @param version        乐观锁版本
-     * @param createdAt      创建时间
-     * @param createdBy      创建人
-     * @param updatedAt      更新时间
-     * @param updatedBy      更新人
-     * @return 恢复后的员工聚合
-     */
     @SuppressWarnings("checkstyle:ParameterNumber")
     public static Employee rehydrate(
             Long id,
@@ -210,6 +223,34 @@ public class Employee {
             String createdBy,
             Instant updatedAt,
             String updatedBy) {
+        return rehydrate(id, tenantId, organizationId, userId, employeeNo, name, email, phone,
+                positionId, status, hiredAt, resignedAt, version, createdAt, createdBy,
+                updatedAt, updatedBy, null, null, null);
+    }
+
+    /** 从持久化数据恢复聚合（含雇佣类型、工作地与直属上级）。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static Employee rehydrate(
+            Long id,
+            Long tenantId,
+            Long organizationId,
+            String userId,
+            EmployeeNo employeeNo,
+            EmployeeName name,
+            Email email,
+            Phone phone,
+            Long positionId,
+            EmployeeStatus status,
+            LocalDate hiredAt,
+            LocalDate resignedAt,
+            long version,
+            Instant createdAt,
+            String createdBy,
+            Instant updatedAt,
+            String updatedBy,
+            String employmentType,
+            String workLocation,
+            Long managerEmployeeId) {
         return new Employee(
                 id,
                 tenantId,
@@ -227,7 +268,10 @@ public class Employee {
                 createdAt,
                 createdBy,
                 updatedAt,
-                updatedBy);
+                updatedBy,
+                employmentType,
+                workLocation,
+                managerEmployeeId);
     }
 
     // ---------------------------------------------------------------- 行为
@@ -344,6 +388,84 @@ public class Employee {
         touch(operatorId);
         domainEvents.add(EmployeeProfileUpdatedEvent.of(
                 tenantId, organizationId, requireId()));
+    }
+
+    /** 更新雇佣类型、工作地与直属上级。 */
+    public void updateWorkInfo(
+            String newEmploymentType,
+            String newWorkLocation,
+            Long newManagerEmployeeId,
+            boolean clearManager,
+            String operatorId) {
+        boolean changed = false;
+        if (newEmploymentType != null) {
+            String normalized = normalizeEmploymentType(newEmploymentType);
+            if (!Objects.equals(this.employmentType, normalized)) {
+                this.employmentType = normalized;
+                changed = true;
+            }
+        }
+        if (newWorkLocation != null) {
+            String normalized = normalizeWorkLocation(newWorkLocation);
+            if (!Objects.equals(this.workLocation, normalized)) {
+                this.workLocation = normalized;
+                changed = true;
+            }
+        }
+        if (clearManager) {
+            if (this.managerEmployeeId != null) {
+                this.managerEmployeeId = null;
+                changed = true;
+            }
+        } else if (newManagerEmployeeId != null) {
+            Long validated = validateManager(this.id, newManagerEmployeeId);
+            if (!Objects.equals(this.managerEmployeeId, validated)) {
+                this.managerEmployeeId = validated;
+                changed = true;
+            }
+        }
+        if (changed) {
+            touch(operatorId);
+        }
+    }
+
+    private static String normalizeEmploymentType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!ALLOWED_EMPLOYMENT_TYPES.contains(normalized)) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "雇佣类型非法：" + raw + "（允许值："
+                            + String.join(", ", ALLOWED_EMPLOYMENT_TYPES) + "）");
+        }
+        return normalized;
+    }
+
+    private static String normalizeWorkLocation(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > 128) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST, "工作地长度不能超过 128，实际：" + trimmed.length());
+        }
+        return trimmed;
+    }
+
+    private static Long validateManager(Long selfId, Long managerId) {
+        if (managerId == null) {
+            return null;
+        }
+        if (managerId <= 0) {
+            throw new NexoraException(ErrorCode.BAD_REQUEST, "直属上级标识必须为正数：" + managerId);
+        }
+        if (selfId != null && selfId.equals(managerId)) {
+            throw new NexoraException(ErrorCode.BAD_REQUEST, "直属上级不能是员工本人");
+        }
+        return managerId;
     }
 
     /**
@@ -531,6 +653,18 @@ public class Employee {
 
     public String getUpdatedBy() {
         return updatedBy;
+    }
+
+    public String getEmploymentType() {
+        return employmentType;
+    }
+
+    public String getWorkLocation() {
+        return workLocation;
+    }
+
+    public Long getManagerEmployeeId() {
+        return managerEmployeeId;
     }
 
     /** @return 已收集但未发布的领域事件（只读视图，测试用）。 */

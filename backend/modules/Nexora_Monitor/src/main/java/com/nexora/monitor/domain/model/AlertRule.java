@@ -48,6 +48,9 @@ public class AlertRule {
     /** 规则名上限，与库层 {@code name varchar(128)} 一致。 */
     public static final int NAME_MAX_LENGTH = 128;
 
+    /** Runbook 链接上限，与库层 {@code runbook_url varchar(512)} 一致。 */
+    public static final int RUNBOOK_URL_MAX_LENGTH = 512;
+
     /** 连续不满足次数下限（0 次去抖 = 不去抖，那应该显式写 1）。 */
     public static final int MIN_CONSECUTIVE_BREACHES = 1;
 
@@ -74,6 +77,12 @@ public class AlertRule {
 
     /** 探测项（仅 {@code PROBE}）。 */
     private Long probeId;
+
+    /** 指定生效服务器（仅 {@code METRIC} 可选；{@code null} 表示全部服务器）。 */
+    private Long serverId;
+
+    /** 应急处置手册链接（可选）。 */
+    private String runbookUrl;
 
     /** 连续 N 次满足才 {@code FIRING}（去抖）。 */
     private int consecutiveBreaches;
@@ -130,11 +139,60 @@ public class AlertRule {
         this(
                 tenantId,
                 name,
+                metricKind,
+                comparator,
+                threshold,
+                null,
+                null,
+                consecutiveBreaches,
+                severity,
+                silenceMinutes,
+                channels,
+                operator,
+                now);
+    }
+
+    /**
+     * 新建一条指标阈值规则（支持指定服务器范围与 Runbook 链接）。
+     *
+     * @param tenantId            租户标识（&gt; 0）
+     * @param name                规则名
+     * @param metricKind          指标
+     * @param comparator          比较符
+     * @param threshold           阈值
+     * @param serverId            指定生效服务器，{@code null} 表示全部服务器
+     * @param runbookUrl          Runbook 链接，可为 {@code null}
+     * @param consecutiveBreaches 连续 N 次满足才触发
+     * @param severity            级别
+     * @param silenceMinutes      沉默期（分钟）
+     * @param channels            通知渠道
+     * @param operator            操作人
+     * @param now                 时刻
+     */
+    public AlertRule(
+            long tenantId,
+            String name,
+            MetricKind metricKind,
+            Comparator comparator,
+            BigDecimal threshold,
+            Long serverId,
+            String runbookUrl,
+            int consecutiveBreaches,
+            AlertSeverity severity,
+            int silenceMinutes,
+            List<String> channels,
+            String operator,
+            Instant now) {
+        this(
+                tenantId,
+                name,
                 AlertSource.METRIC,
                 metricKind,
                 comparator,
                 threshold,
                 null,
+                serverId,
+                runbookUrl,
                 consecutiveBreaches,
                 severity,
                 silenceMinutes,
@@ -174,11 +232,51 @@ public class AlertRule {
         this(
                 tenantId,
                 name,
+                probeId,
+                null,
+                consecutiveBreaches,
+                severity,
+                silenceMinutes,
+                channels,
+                operator,
+                now);
+    }
+
+    /**
+     * 新建一条探测失败规则（支持 Runbook 链接）。
+     *
+     * @param tenantId            租户标识（&gt; 0）
+     * @param name                规则名
+     * @param probeId             探测项
+     * @param runbookUrl          Runbook 链接，可为 {@code null}
+     * @param consecutiveBreaches 连续 N 次失败才触发
+     * @param severity            级别
+     * @param silenceMinutes      沉默期（分钟）
+     * @param channels            通知渠道
+     * @param operator            操作人
+     * @param now                 时刻
+     */
+    public AlertRule(
+            long tenantId,
+            String name,
+            Long probeId,
+            String runbookUrl,
+            int consecutiveBreaches,
+            AlertSeverity severity,
+            int silenceMinutes,
+            List<String> channels,
+            String operator,
+            Instant now) {
+        this(
+                tenantId,
+                name,
                 AlertSource.PROBE,
                 null,
                 null,
                 null,
                 probeId,
+                null,
+                runbookUrl,
                 consecutiveBreaches,
                 severity,
                 silenceMinutes,
@@ -197,6 +295,8 @@ public class AlertRule {
      * @param comparator          比较符
      * @param threshold           阈值
      * @param probeId             探测项
+     * @param serverId            指定服务器
+     * @param runbookUrl          Runbook 链接
      * @param consecutiveBreaches 去抖次数
      * @param severity            级别
      * @param silenceMinutes      沉默期
@@ -212,6 +312,8 @@ public class AlertRule {
             Comparator comparator,
             BigDecimal threshold,
             Long probeId,
+            Long serverId,
+            String runbookUrl,
             int consecutiveBreaches,
             AlertSeverity severity,
             int silenceMinutes,
@@ -233,6 +335,8 @@ public class AlertRule {
                 comparator,
                 threshold,
                 probeId,
+                serverId,
+                runbookUrl,
                 consecutiveBreaches,
                 severity,
                 silenceMinutes,
@@ -281,6 +385,75 @@ public class AlertRule {
             String updatedBy,
             Instant updatedAt,
             long version) {
+        return restore(
+                id,
+                tenantId,
+                name,
+                source,
+                metricKind,
+                comparator,
+                threshold,
+                probeId,
+                null,
+                null,
+                consecutiveBreaches,
+                severity,
+                silenceMinutes,
+                channels,
+                enabled,
+                createdBy,
+                createdAt,
+                updatedBy,
+                updatedAt,
+                version);
+    }
+
+    /**
+     * 从持久化状态还原（含生效范围与 Runbook 链接）。
+     *
+     * @param id                  标识
+     * @param tenantId            租户
+     * @param name                规则名
+     * @param source              来源
+     * @param metricKind          指标
+     * @param comparator          比较符
+     * @param threshold           阈值
+     * @param probeId             探测项
+     * @param serverId            指定服务器
+     * @param runbookUrl          Runbook 链接
+     * @param consecutiveBreaches 去抖次数
+     * @param severity            级别
+     * @param silenceMinutes      沉默期
+     * @param channels            渠道
+     * @param enabled             是否启用
+     * @param createdBy           创建人
+     * @param createdAt           创建时刻
+     * @param updatedBy           更新人
+     * @param updatedAt           更新时刻
+     * @param version             版本
+     * @return 聚合
+     */
+    public static AlertRule restore(
+            Long id,
+            long tenantId,
+            String name,
+            AlertSource source,
+            MetricKind metricKind,
+            Comparator comparator,
+            BigDecimal threshold,
+            Long probeId,
+            Long serverId,
+            String runbookUrl,
+            int consecutiveBreaches,
+            AlertSeverity severity,
+            int silenceMinutes,
+            List<String> channels,
+            boolean enabled,
+            String createdBy,
+            Instant createdAt,
+            String updatedBy,
+            Instant updatedAt,
+            long version) {
         AlertRule rule =
                 new AlertRule(
                         tenantId,
@@ -290,6 +463,8 @@ public class AlertRule {
                         comparator,
                         threshold,
                         probeId,
+                        serverId,
+                        runbookUrl,
                         consecutiveBreaches,
                         severity,
                         silenceMinutes,
@@ -337,12 +512,61 @@ public class AlertRule {
             List<String> channels,
             String operator,
             Instant now) {
+        update(
+                name,
+                metricKind,
+                comparator,
+                threshold,
+                probeId,
+                this.serverId,
+                this.runbookUrl,
+                consecutiveBreaches,
+                severity,
+                silenceMinutes,
+                channels,
+                operator,
+                now);
+    }
+
+    /**
+     * 更新可编辑字段（含指定服务器与 Runbook 链接）。
+     *
+     * @param name                规则名
+     * @param metricKind          指标（{@code METRIC}）
+     * @param comparator          比较符（{@code METRIC}）
+     * @param threshold           阈值（{@code METRIC}）
+     * @param probeId             探测项（{@code PROBE}）
+     * @param serverId            指定生效服务器（仅 {@code METRIC} 可选）
+     * @param runbookUrl          Runbook 链接（可选）
+     * @param consecutiveBreaches 去抖次数
+     * @param severity            级别
+     * @param silenceMinutes      沉默期
+     * @param channels            渠道
+     * @param operator            操作人
+     * @param now                 时刻
+     */
+    public void update(
+            String name,
+            MetricKind metricKind,
+            Comparator comparator,
+            BigDecimal threshold,
+            Long probeId,
+            Long serverId,
+            String runbookUrl,
+            int consecutiveBreaches,
+            AlertSeverity severity,
+            int silenceMinutes,
+            List<String> channels,
+            String operator,
+            Instant now) {
         applyConditions(
                 name,
                 metricKind,
                 comparator,
                 threshold,
                 probeId,
+                serverId,
+                runbookUrl,
                 consecutiveBreaches,
                 severity,
                 silenceMinutes,
@@ -404,6 +628,8 @@ public class AlertRule {
             Comparator comparator,
             BigDecimal threshold,
             Long probeId,
+            Long serverId,
+            String runbookUrl,
             int consecutiveBreaches,
             AlertSeverity severity,
             int silenceMinutes,
@@ -426,6 +652,16 @@ public class AlertRule {
         if (probeId != null && probeId <= 0) {
             throw new NexoraException(
                     MonitorErrorCode.MONITOR_RULE_SOURCE_MISMATCH, "探测项必须为正数：" + probeId);
+        }
+        if (serverId != null && source == AlertSource.PROBE) {
+            throw new NexoraException(
+                    MonitorErrorCode.MONITOR_RULE_SOURCE_MISMATCH,
+                    "探测规则已绑定探测项，不可再指定生效服务器");
+        }
+        if (serverId != null && serverId <= 0) {
+            throw new NexoraException(
+                    MonitorErrorCode.MONITOR_RULE_SOURCE_MISMATCH,
+                    "指定生效服务器必须为正数：" + serverId);
         }
         // ⚠️⚠️ **需要维度的指标不能用在告警规则上**（2026-10-12 补，堵一个**静默失效**）
         //
@@ -465,9 +701,30 @@ public class AlertRule {
         this.comparator = comparator;
         this.threshold = threshold;
         this.probeId = probeId;
+        this.serverId = serverId;
+        this.runbookUrl = normalizeRunbookUrl(runbookUrl);
         this.consecutiveBreaches = consecutiveBreaches;
         this.silenceMinutes = silenceMinutes;
         this.channels = normalizeChannels(channels);
+    }
+
+    /**
+     * 归一化 Runbook 链接。
+     *
+     * @param raw 原始链接
+     * @return 去空白后的链接，空串返 {@code null}
+     */
+    private static String normalizeRunbookUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.length() > RUNBOOK_URL_MAX_LENGTH) {
+            throw new NexoraException(
+                    MonitorErrorCode.MONITOR_RULE_SOURCE_MISMATCH,
+                    "Runbook 链接不能超过 " + RUNBOOK_URL_MAX_LENGTH + " 个字符");
+        }
+        return trimmed;
     }
 
     /**
@@ -626,6 +883,24 @@ public class AlertRule {
      */
     public Long probeId() {
         return probeId;
+    }
+
+    /**
+     * 指定生效服务器。
+     *
+     * @return 服务器 id，{@code null} 表示全部服务器
+     */
+    public Long serverId() {
+        return serverId;
+    }
+
+    /**
+     * 应急处置手册链接。
+     *
+     * @return Runbook 链接，可为 {@code null}
+     */
+    public String runbookUrl() {
+        return runbookUrl;
     }
 
     /**

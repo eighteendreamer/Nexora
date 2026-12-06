@@ -120,6 +120,11 @@ export function TenantDetailPage() {
 const editTenantSchema = z.object({
   name: z.string().trim().min(1, "租户名称不能为空").max(64, "租户名称最多 64 个字符"),
   expiredAt: z.string(),
+  industry: z.string().max(64, "所属行业不能超过 64 个字符"),
+  contactName: z.string().max(64, "联系人不能超过 64 个字符"),
+  contactEmail: z.string().max(128, "联系邮箱不能超过 128 个字符"),
+  contactPhone: z.string().max(32, "联系电话不能超过 32 个字符"),
+  remark: z.string().max(500, "备注不能超过 500 个字符"),
 });
 
 /** 概览：基本信息、统计与高危操作。 */
@@ -165,11 +170,18 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
         <CardContent className="grid grid-cols-2 gap-4 text-sm">
           <Field label="租户编码" value={data.code} mono />
           <Field label="租户名称" value={data.name} />
+          <Field label="所属行业" value={data.industry || "—"} />
+          <Field label="联系人" value={data.contactName || "—"} />
+          <Field label="联系邮箱" value={data.contactEmail || "—"} />
+          <Field label="联系电话" value={data.contactPhone || "—"} />
           <Field
             label="到期时间"
             value={data.expiredAt ? new Date(data.expiredAt).toLocaleString("zh-CN") : "不过期"}
           />
           <Field label="创建时间" value={new Date(data.createdAt).toLocaleString("zh-CN")} />
+          <div className="col-span-2">
+            <Field label="备注" value={data.remark || "—"} />
+          </div>
         </CardContent>
       </Card>
 
@@ -188,6 +200,11 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
         defaultValues={{
           name: data.name,
           expiredAt: defaultExpiredAt,
+          industry: data.industry ?? "",
+          contactName: data.contactName ?? "",
+          contactEmail: data.contactEmail ?? "",
+          contactPhone: data.contactPhone ?? "",
+          remark: data.remark ?? "",
         }}
         submitting={updateTenant.isPending}
         error={updateTenant.error}
@@ -197,6 +214,11 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
               name: values.name.trim(),
               expiredAt:
                 values.expiredAt.trim() === "" ? null : new Date(values.expiredAt).toISOString(),
+              industry: values.industry.trim(),
+              contactName: values.contactName.trim(),
+              contactEmail: values.contactEmail.trim(),
+              contactPhone: values.contactPhone.trim(),
+              remark: values.remark.trim(),
             },
             { onSuccess: () => setEditOpen(false) },
           );
@@ -210,6 +232,28 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
               {form.formState.errors.name ? (
                 <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
               ) : null}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-tenant-industry">所属行业</Label>
+                <Input id="edit-tenant-industry" {...form.register("industry")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-tenant-contact-name">联系人</Label>
+                <Input id="edit-tenant-contact-name" {...form.register("contactName")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-tenant-contact-email">联系邮箱</Label>
+                <Input id="edit-tenant-contact-email" {...form.register("contactEmail")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-tenant-contact-phone">联系电话</Label>
+                <Input id="edit-tenant-contact-phone" {...form.register("contactPhone")} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-tenant-remark">备注</Label>
+              <Input id="edit-tenant-remark" {...form.register("remark")} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="edit-tenant-expired">到期时间（留空表示不过期）</Label>

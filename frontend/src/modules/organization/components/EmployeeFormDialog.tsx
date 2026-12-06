@@ -17,11 +17,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { useCreateEmployee, useUpdateEmployee } from "../hooks/use-employees";
+import { useCreateEmployee, useEmployeeList, useUpdateEmployee } from "../hooks/use-employees";
 import { usePositionList } from "../hooks/use-positions";
-import type { Employee } from "../types";
+import { EMPLOYMENT_TYPE_LABELS, type Employee } from "../types";
 
 const NO_POSITION = "__none__";
+const NO_OPTION = "__none__";
 
 const employeeSchema = z.object({
   employeeNo: z
@@ -31,6 +32,9 @@ const employeeSchema = z.object({
   email: z.union([z.literal(""), z.email("邮箱格式不合法")]),
   phone: z.string().max(32, "手机号不能超过 32 个字符"),
   positionId: z.string(),
+  employmentType: z.string(),
+  workLocation: z.string().max(128, "工作地不能超过 128 个字符"),
+  managerEmployeeId: z.string(),
 });
 
 type EmployeeFormValues = z.infer<typeof employeeSchema>;
@@ -71,6 +75,10 @@ export function EmployeeFormDialog({
   const updateEmployee = useUpdateEmployee(organizationId, employee?.id ?? 0);
   const positions = usePositionList(organizationId, "ACTIVE");
   const positionList = positions.data ?? [];
+  const managersQuery = useEmployeeList(organizationId, { status: "ACTIVE", page: 1, pageSize: 100 });
+  const managerCandidates = (managersQuery.data?.records ?? []).filter(
+    (item) => item.id !== employee?.id,
+  );
   const mutation = isEdit ? updateEmployee : createEmployee;
 
   return (
@@ -85,6 +93,10 @@ export function EmployeeFormDialog({
         email: employee?.email ?? "",
         phone: employee?.phone ?? "",
         positionId: employee?.positionId != null ? String(employee.positionId) : "",
+        employmentType: employee?.employmentType ?? "",
+        workLocation: employee?.workLocation ?? "",
+        managerEmployeeId:
+          employee?.managerEmployeeId != null ? String(employee.managerEmployeeId) : "",
       }}
       submitText={isEdit ? "保存" : "创建"}
       submitting={mutation.isPending}
@@ -93,13 +105,22 @@ export function EmployeeFormDialog({
         const email = values.email.trim();
         const phone = values.phone.trim();
         const positionId = toOptionalNumber(values.positionId);
+        const managerEmployeeId = toOptionalNumber(values.managerEmployeeId);
+        const employmentType = values.employmentType.trim();
+        const workLocation = values.workLocation.trim();
         if (isEdit) {
+          const clearingManager =
+            employee?.managerEmployeeId != null && managerEmployeeId === undefined;
           updateEmployee.mutate(
             {
               name: values.name,
               email: email || undefined,
               phone: phone || undefined,
               positionId,
+              employmentType,
+              workLocation,
+              managerEmployeeId: clearingManager ? undefined : managerEmployeeId,
+              clearManager: clearingManager || undefined,
             },
             { onSuccess: () => onOpenChange(false) },
           );
@@ -112,6 +133,9 @@ export function EmployeeFormDialog({
             email: email || undefined,
             phone: phone || undefined,
             positionId,
+            employmentType: employmentType || undefined,
+            workLocation: workLocation || undefined,
+            managerEmployeeId,
           },
           { onSuccess: () => onOpenChange(false) },
         );
@@ -190,6 +214,67 @@ export function EmployeeFormDialog({
             {positionReadOnly ? (
               <p className="text-xs text-muted-foreground">员工已离职，不可变更岗位</p>
             ) : null}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="employee-employment-type">雇佣类型</Label>
+              <Select
+                value={form.watch("employmentType") || NO_OPTION}
+                onValueChange={(value) =>
+                  form.setValue("employmentType", value === NO_OPTION ? "" : value)
+                }
+              >
+                <SelectTrigger id="employee-employment-type">
+                  <SelectValue placeholder="未设置" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_OPTION}>未设置</SelectItem>
+                  {Object.entries(EMPLOYMENT_TYPE_LABELS).map(([code, label]) => (
+                    <SelectItem key={code} value={code}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="employee-work-location">工作地</Label>
+              <Input
+                id="employee-work-location"
+                placeholder="如 上海 / 远程"
+                {...form.register("workLocation")}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="employee-manager">直属上级</Label>
+            <Select
+              value={form.watch("managerEmployeeId") || NO_OPTION}
+              onValueChange={(value) =>
+                form.setValue("managerEmployeeId", value === NO_OPTION ? "" : value)
+              }
+            >
+              <SelectTrigger id="employee-manager">
+                <SelectValue placeholder="未设置直属上级" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_OPTION}>未设置直属上级</SelectItem>
+                {managerCandidates.map((item) => (
+                  <SelectItem key={item.id} value={String(item.id)}>
+                    {item.name}（{item.employeeNo}）
+                  </SelectItem>
+                ))}
+                {employee?.managerEmployeeId != null &&
+                !managerCandidates.some((item) => item.id === employee.managerEmployeeId) ? (
+                  <SelectItem value={String(employee.managerEmployeeId)}>
+                    员工 #{employee.managerEmployeeId}
+                  </SelectItem>
+                ) : null}
+              </SelectContent>
+            </Select>
           </div>
         </>
       )}

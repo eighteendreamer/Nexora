@@ -10,5 +10,16 @@ import java.time.Instant;
  * @param expiredAt 新到期时间，为空表示不修改
  */
 public record UpdateTenantRequest(
-        @Size(max = 64, message = "租户名称不能超过 64 个字符") String name, Instant expiredAt) {
+        @Size(max = 64, message = "租户名称不能超过 64 个字符") String name,
+        Instant expiredAt,
+        @Size(max = 64, message = "联系人不能超过 64 个字符") String contactName,
+        @Size(max = 128, message = "联系邮箱不能超过 128 个字符") String contactEmail,
+        @Size(max = 32, message = "联系电话不能超过 32 个字符") String contactPhone,
+        @Size(max = 64, message = "所属行业不能超过 64 个字符") String industry,
+        @Size(max = 500, message = "备注不能超过 500 个字符") String remark) {
+
+    /** 兼容旧 2 参构造。 */
+    public UpdateTenantRequest(String name, Instant expiredAt) {
+        this(name, expiredAt, null, null, null, null, null);
+    }
 }

@@ -224,6 +224,9 @@ public class EmployeeRepositoryImpl implements EmployeeRepository {
         entity.setCreatedBy(employee.getCreatedBy());
         entity.setUpdatedAt(employee.getUpdatedAt());
         entity.setUpdatedBy(employee.getUpdatedBy());
+        entity.setEmploymentType(employee.getEmploymentType());
+        entity.setWorkLocation(employee.getWorkLocation());
+        entity.setManagerEmployeeId(employee.getManagerEmployeeId());
         return entity;
     }
 
@@ -245,6 +248,9 @@ public class EmployeeRepositoryImpl implements EmployeeRepository {
                 entity.getCreatedAt(),
                 entity.getCreatedBy(),
                 entity.getUpdatedAt(),
-                entity.getUpdatedBy());
+                entity.getUpdatedBy(),
+                entity.getEmploymentType(),
+                entity.getWorkLocation(),
+                entity.getManagerEmployeeId());
     }
 }

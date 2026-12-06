@@ -30,7 +30,10 @@ public record EmployeeResponse(
         LocalDate hiredAt,
         LocalDate resignedAt,
         String userId,
-        Long organizationId) {
+        Long organizationId,
+        String employmentType,
+        String workLocation,
+        Long managerEmployeeId) {
 
     /**
      * 由领域对象转换。
@@ -50,6 +53,9 @@ public record EmployeeResponse(
                 employee.getHiredAt(),
                 employee.getResignedAt(),
                 employee.getUserId(),
-                employee.getOrganizationId());
+                employee.getOrganizationId(),
+                employee.getEmploymentType(),
+                employee.getWorkLocation(),
+                employee.getManagerEmployeeId());
     }
 }

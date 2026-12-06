@@ -22,8 +22,12 @@ import java.util.List;
  * @param credentialId 凭据标识，可为 {@code null}
  * @param groupId      分组标识，可为 {@code null}
  * @param environment  环境，可为 {@code null}（默认 {@code DEV}）
- * @param description  描述，可为 {@code null}
- * @param tagIds       标签标识，可为 {@code null} 或空
+ * @param description   描述，可为 {@code null}
+ * @param tagIds        标签标识，可为 {@code null} 或空
+ * @param privateIp     内网 IP，可为 {@code null}
+ * @param cloudProvider 云厂商，可为 {@code null}
+ * @param region        地域，可为 {@code null}
+ * @param ownerName     负责人，可为 {@code null}
  */
 public record CreateServerCommand(
         String name,
@@ -34,5 +38,37 @@ public record CreateServerCommand(
         Long groupId,
         ServerEnvironment environment,
         String description,
-        List<Long> tagIds) {
+        List<Long> tagIds,
+        String privateIp,
+        String cloudProvider,
+        String region,
+        String ownerName) {
+
+    /**
+     * 兼容旧构造器（不含资产元数据）。
+     *
+     * @param name         名称
+     * @param host         地址
+     * @param port         端口
+     * @param sshUser      SSH 用户
+     * @param credentialId 凭据标识
+     * @param groupId      分组标识
+     * @param environment  环境
+     * @param description  描述
+     * @param tagIds       标签标识
+     */
+    @SuppressWarnings("ParameterNumber")
+    public CreateServerCommand(
+            String name,
+            String host,
+            Integer port,
+            String sshUser,
+            Long credentialId,
+            Long groupId,
+            ServerEnvironment environment,
+            String description,
+            List<Long> tagIds) {
+        this(name, host, port, sshUser, credentialId, groupId, environment, description, tagIds,
+                null, null, null, null);
+    }
 }

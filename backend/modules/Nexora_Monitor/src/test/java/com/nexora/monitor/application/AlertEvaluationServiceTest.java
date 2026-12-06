@@ -237,4 +237,35 @@ class AlertEvaluationServiceTest {
         assertThat(service.evaluateAll(NOW)).isZero();
         verify(alertRepository).insert(any(Alert.class));
     }
+
+    @Test
+    @DisplayName("指定 serverId 的指标规则只对目标服务器求值，不扫描全租户服务器")
+    void scopedMetricRuleEvaluatesOnlyTargetServer() {
+        long targetServerId = 42L;
+        AlertRule scopedRule = AlertRule.restore(
+                11L, TENANT, "核心机 CPU 过高", com.nexora.monitor.domain.model.AlertSource.METRIC,
+                MetricKind.CPU_USAGE, Comparator.GT, new BigDecimal("85"),
+                null, targetServerId, "https://wiki.internal/runbooks/cpu",
+                1, AlertSeverity.CRITICAL, 0, List.of("EMAIL"), true,
+                "t", NOW, "t", NOW, 0L);
+        when(ruleRepository.findEnabledBatch(anyLong(), anyInt()))
+                .thenReturn(List.of(scopedRule), List.of());
+        when(metricQueryPort.latest(eq(TENANT), eq(targetServerId), any()))
+                .thenReturn(Optional.of(new MetricQueryPort.LatestSample(
+                        NOW, Map.of(MetricKind.CPU_USAGE, MetricValue.of(new BigDecimal("92"))))));
+        Alert ok = Alert.restore(
+                2L, TENANT, scopedRule.id(), Alert.serverSubject(targetServerId), AlertState.OK, 0,
+                null, null, null, null, null, null, null, NOW.minusSeconds(300), NOW, 0L);
+        when(alertRepository.findByRuleAndSubject(
+                eq(TENANT), eq(scopedRule.id()), eq(Alert.serverSubject(targetServerId))))
+                .thenReturn(Optional.of(ok));
+        when(alertRepository.updateWithVersion(any())).thenAnswer(inv -> Optional.of(inv.getArgument(0)));
+
+        int transitioned = service.evaluateAll(NOW);
+
+        assertThat(transitioned).isEqualTo(1);
+        assertThat(ok.state()).isEqualTo(AlertState.PENDING);
+        verify(metricQueryPort, never()).serversWithSamples(anyLong(), any(), any());
+        verify(metricQueryPort).latest(eq(TENANT), eq(targetServerId), any());
+    }
 }

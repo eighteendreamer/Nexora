@@ -166,7 +166,11 @@ public class ServerQueryService {
                 tags.getOrDefault(id, List.of()),
                 server.hostKey() == null ? null : server.hostKey().display(),
                 server.version(),
-                server.updatedAt());
+                server.updatedAt(),
+                server.privateIp(),
+                server.cloudProvider(),
+                server.region(),
+                server.ownerName());
     }
 
     /**

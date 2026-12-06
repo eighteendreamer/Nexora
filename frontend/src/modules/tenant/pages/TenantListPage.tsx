@@ -33,6 +33,18 @@ const columns: DataTableColumn<Tenant>[] = [
   { key: "code", header: "编码", className: "font-mono text-xs", cell: (tenant) => tenant.code },
   { key: "name", header: "名称", cell: (tenant) => tenant.name },
   {
+    key: "industry",
+    header: "行业",
+    className: "text-sm text-muted-foreground",
+    cell: (tenant) => tenant.industry || "—",
+  },
+  {
+    key: "contactName",
+    header: "联系人",
+    className: "text-sm text-muted-foreground",
+    cell: (tenant) => tenant.contactName || "—",
+  },
+  {
     key: "status",
     header: "状态",
     cell: (tenant) => <TenantStatusBadge status={tenant.status} expired={tenant.expired} />,
@@ -156,12 +168,26 @@ const createTenantSchema = z.object({
     .regex(/^[a-z][a-z0-9-]{2,31}$/, "小写字母开头，可含小写字母、数字与连字符，长度 3–32"),
   name: z.string().min(1, "请填写租户名称"),
   ownerUserId: z.string().min(1, "请填写所有者用户标识"),
+  industry: z.string().max(64, "所属行业不能超过 64 个字符"),
+  contactName: z.string().max(64, "联系人不能超过 64 个字符"),
+  contactEmail: z.string().max(128, "联系邮箱不能超过 128 个字符"),
+  contactPhone: z.string().max(32, "联系电话不能超过 32 个字符"),
+  remark: z.string().max(500, "备注不能超过 500 个字符"),
 });
 
 type CreateTenantValues = z.infer<typeof createTenantSchema>;
 
 /** 常量默认值，保证引用稳定（FormDialog 依赖它判断重置）。 */
-const CREATE_TENANT_DEFAULTS: CreateTenantValues = { code: "", name: "", ownerUserId: "" };
+const CREATE_TENANT_DEFAULTS: CreateTenantValues = {
+  code: "",
+  name: "",
+  ownerUserId: "",
+  industry: "",
+  contactName: "",
+  contactEmail: "",
+  contactPhone: "",
+  remark: "",
+};
 
 interface CreateTenantDialogProps {
   open: boolean;
@@ -214,6 +240,30 @@ function CreateTenantDialog({ open, onOpenChange }: CreateTenantDialogProps) {
                 {form.formState.errors.ownerUserId.message}
               </p>
             ) : null}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="tenant-industry">所属行业</Label>
+              <Input id="tenant-industry" placeholder="如 互联网 / 金融" {...form.register("industry")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="tenant-contact-name">联系人</Label>
+              <Input id="tenant-contact-name" placeholder="张三" {...form.register("contactName")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="tenant-contact-email">联系邮箱</Label>
+              <Input id="tenant-contact-email" placeholder="ops@example.com" {...form.register("contactEmail")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="tenant-contact-phone">联系电话</Label>
+              <Input id="tenant-contact-phone" placeholder="13800138000" {...form.register("contactPhone")} />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="tenant-remark">备注</Label>
+            <Input id="tenant-remark" placeholder="可选备注说明" {...form.register("remark")} />
           </div>
         </>
       )}

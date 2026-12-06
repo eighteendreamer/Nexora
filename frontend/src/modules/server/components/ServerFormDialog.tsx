@@ -72,6 +72,10 @@ const schema = z.object({
   environment: z.enum(["DEV", "STAGING", "PROD"]),
   description: z.string().max(2000, "描述不能超过 2000 个字符"),
   tagIds: z.array(z.number()),
+  privateIp: z.string().max(64, "内网 IP 不能超过 64 个字符").optional(),
+  cloudProvider: z.string().max(64, "云厂商不能超过 64 个字符").optional(),
+  region: z.string().max(64, "地域不能超过 64 个字符").optional(),
+  ownerName: z.string().max(64, "负责人不能超过 64 个字符").optional(),
 });
 
 /** 新建时的初始值。 */
@@ -85,6 +89,10 @@ const EMPTY: ServerFormValues = {
   environment: "DEV",
   description: "",
   tagIds: [],
+  privateIp: "",
+  cloudProvider: "",
+  region: "",
+  ownerName: "",
 };
 
 export interface ServerFormDialogProps {
@@ -129,6 +137,10 @@ export function ServerFormDialog({
         environment: existing.environment,
         description: existing.description ?? "",
         tagIds: existing.tagIds,
+        privateIp: existing.privateIp ?? "",
+        cloudProvider: existing.cloudProvider ?? "",
+        region: existing.region ?? "",
+        ownerName: existing.ownerName ?? "",
       }
     : EMPTY;
 
@@ -239,6 +251,41 @@ export function ServerFormDialog({
                   <SelectItem value="PROD">生产</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="server-private-ip">内网 IP</Label>
+              <Input
+                id="server-private-ip"
+                placeholder="例如 172.16.0.10"
+                {...form.register("privateIp")}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="server-cloud-provider">云厂商 / 机房</Label>
+              <Input
+                id="server-cloud-provider"
+                placeholder="例如 Aliyun / AWS / IDC"
+                {...form.register("cloudProvider")}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="server-region">地域 / 可用区</Label>
+              <Input
+                id="server-region"
+                placeholder="例如 cn-hangzhou-b"
+                {...form.register("region")}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="server-owner-name">资产负责人</Label>
+              <Input
+                id="server-owner-name"
+                placeholder="例如 张三"
+                {...form.register("ownerName")}
+              />
             </div>
           </div>
 

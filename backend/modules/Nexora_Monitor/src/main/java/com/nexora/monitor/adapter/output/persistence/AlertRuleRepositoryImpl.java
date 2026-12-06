@@ -154,6 +154,8 @@ public class AlertRuleRepositoryImpl implements AlertRuleRepository {
         entity.setComparator(rule.comparator() == null ? null : rule.comparator().name());
         entity.setThreshold(rule.threshold());
         entity.setProbeId(rule.probeId());
+        entity.setServerId(rule.serverId());
+        entity.setRunbookUrl(rule.runbookUrl());
         entity.setConsecutiveBreaches(rule.consecutiveBreaches());
         entity.setSeverity(rule.severity().name());
         entity.setSilenceMinutes(rule.silenceMinutes());
@@ -183,6 +185,8 @@ public class AlertRuleRepositoryImpl implements AlertRuleRepository {
                 entity.getComparator() == null ? null : Comparator.valueOf(entity.getComparator()),
                 entity.getThreshold(),
                 entity.getProbeId(),
+                entity.getServerId(),
+                entity.getRunbookUrl(),
                 entity.getConsecutiveBreaches(),
                 AlertSeverity.valueOf(entity.getSeverity()),
                 entity.getSilenceMinutes(),

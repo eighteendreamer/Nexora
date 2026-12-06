@@ -139,7 +139,10 @@ public class EmployeeController {
                         request.name(),
                         request.email(),
                         request.phone(),
-                        request.positionId()),
+                        request.positionId(),
+                        request.employmentType(),
+                        request.workLocation(),
+                        request.managerEmployeeId()),
                 operatorResolver.resolve());
         return Result.success(EmployeeResponse.from(employee));
     }
@@ -164,7 +167,9 @@ public class EmployeeController {
                 organizationId,
                 employeeId,
                 new UpdateEmployeeCommand(
-                        request.name(), request.email(), request.phone(), request.positionId()),
+                        request.name(), request.email(), request.phone(), request.positionId(),
+                        request.employmentType(), request.workLocation(),
+                        request.managerEmployeeId(), request.clearManager()),
                 operatorResolver.resolve());
         return Result.success(EmployeeResponse.from(employee));
     }

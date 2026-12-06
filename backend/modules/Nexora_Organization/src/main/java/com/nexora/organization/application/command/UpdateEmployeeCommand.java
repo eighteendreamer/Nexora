@@ -10,5 +10,19 @@ package com.nexora.organization.application.command;
  * @param phone      新手机号，可为 {@code null}
  * @param positionId 新岗位标识，可为 {@code null}
  */
-public record UpdateEmployeeCommand(String name, String email, String phone, Long positionId) {
+@SuppressWarnings("checkstyle:ParameterNumber")
+public record UpdateEmployeeCommand(
+        String name,
+        String email,
+        String phone,
+        Long positionId,
+        String employmentType,
+        String workLocation,
+        Long managerEmployeeId,
+        Boolean clearManager) {
+
+    /** 兼容旧 4 参构造。 */
+    public UpdateEmployeeCommand(String name, String email, String phone, Long positionId) {
+        this(name, email, phone, positionId, null, null, null, null);
+    }
 }

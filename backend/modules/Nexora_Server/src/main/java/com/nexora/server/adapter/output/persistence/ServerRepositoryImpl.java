@@ -285,6 +285,10 @@ public class ServerRepositoryImpl implements ServerRepository {
         entity.setGroupId(server.groupId());
         entity.setEnvironment(server.environment().name());
         entity.setDescription(server.description());
+        entity.setPrivateIp(server.privateIp());
+        entity.setCloudProvider(server.cloudProvider());
+        entity.setRegion(server.region());
+        entity.setOwnerName(server.ownerName());
         entity.setOnlineStatus(server.onlineStatus().name());
         entity.setLastSeenAt(server.lastSeenAt());
         if (server.hostKey() != null) {
@@ -324,6 +328,10 @@ public class ServerRepositoryImpl implements ServerRepository {
                 entity.getGroupId(),
                 entity.getEnvironment(),
                 truncate(entity.getDescription()),
+                entity.getPrivateIp(),
+                entity.getCloudProvider(),
+                entity.getRegion(),
+                entity.getOwnerName(),
                 entity.getOnlineStatus(),
                 entity.getLastSeenAt(),
                 entity.getHostKeyAlgorithm(),

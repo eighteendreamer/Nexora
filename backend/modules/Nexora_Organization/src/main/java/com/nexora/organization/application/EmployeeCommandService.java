@@ -89,6 +89,9 @@ public class EmployeeCommandService {
         employeeNoUniquenessPolicy.assertAvailable(tenantId, employeeNo);
         Long positionId = requirePositionIfPresent(
                 tenantId, organizationId, command.positionId());
+        if (command.managerEmployeeId() != null) {
+            requireEmployee(tenantId, organizationId, command.managerEmployeeId());
+        }
 
         Employee employee = Employee.create(
                 tenantId,
@@ -98,6 +101,9 @@ public class EmployeeCommandService {
                 Email.ofNullable(command.email()),
                 Phone.ofNullable(command.phone()),
                 positionId,
+                command.employmentType(),
+                command.workLocation(),
+                command.managerEmployeeId(),
                 operatorId);
         employee = employeeRepository.save(employee);
         CommandSupport.publish(eventPublisher, employee.pullDomainEvents());
@@ -155,6 +161,16 @@ public class EmployeeCommandService {
                     requirePositionIfPresent(tenantId, organizationId, command.positionId()),
                     operatorId);
         }
+        boolean clearManager = Boolean.TRUE.equals(command.clearManager());
+        if (!clearManager && command.managerEmployeeId() != null) {
+            requireEmployee(tenantId, organizationId, command.managerEmployeeId());
+        }
+        employee.updateWorkInfo(
+                command.employmentType(),
+                command.workLocation(),
+                command.managerEmployeeId(),
+                clearManager,
+                operatorId);
 
         employee = employeeRepository.save(employee);
         CommandSupport.publish(eventPublisher, employee.pullDomainEvents());

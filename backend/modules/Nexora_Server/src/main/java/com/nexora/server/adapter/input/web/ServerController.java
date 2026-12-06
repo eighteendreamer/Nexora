@@ -18,9 +18,7 @@ import com.nexora.server.application.ServerCommandService;
 import com.nexora.server.application.ServerObservationQueryService;
 import com.nexora.server.application.ServerQueryService;
 import com.nexora.server.application.ServerTagQueryService;
-import com.nexora.server.application.command.CreateServerCommand;
 import com.nexora.server.application.command.DeleteServerCommand;
-import com.nexora.server.application.command.UpdateServerCommand;
 import com.nexora.server.application.query.ServerListView;
 import com.nexora.server.application.query.ServerQuery;
 import com.nexora.server.domain.model.Server;
@@ -129,11 +127,9 @@ public class ServerController {
     @RequiresPermission("server:create")
     @PostMapping("/servers")
     public Result<ServerSummaryResponse> create(@Valid @RequestBody CreateServerRequest request) {
-        Server created = commandService.create(new CreateServerCommand(
-                request.name(), request.host(), request.port(), request.sshUser(),
-                request.credentialId(), request.groupId(),
+        Server created = commandService.create(request.toCommand(
                 ServerWebSupport.serverEnvironmentOf(request.environment()),
-                request.description(), ServerWebSupport.tagIdsOf(request.tagIds())));
+                ServerWebSupport.tagIdsOf(request.tagIds())));
         return Result.success(ServerSummaryResponse.from(queryService.detail(idOf(created)).summary()));
     }
 
@@ -176,12 +172,8 @@ public class ServerController {
     @PatchMapping("/servers/{serverId}")
     public Result<ServerSummaryResponse> update(
             @PathVariable long serverId, @Valid @RequestBody UpdateServerRequest request) {
-        commandService.update(new UpdateServerCommand(
-                serverId, request.version(), request.name(), request.host(), request.port(),
-                request.sshUser(), request.credentialId(), request.clearCredential(),
-                request.groupId(), request.clearGroup(),
-                ServerWebSupport.serverEnvironmentOf(request.environment()),
-                request.description(), request.clearDescription()));
+        commandService.update(request.toCommand(
+                serverId, ServerWebSupport.serverEnvironmentOf(request.environment())));
         return Result.success(ServerSummaryResponse.from(queryService.detail(serverId).summary()));
     }
 

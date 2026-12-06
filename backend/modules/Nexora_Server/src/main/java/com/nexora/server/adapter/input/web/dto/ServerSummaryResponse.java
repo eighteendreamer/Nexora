@@ -26,6 +26,10 @@ import java.util.List;
  * @param hostKeyFingerprint  主机密钥指纹，可为 {@code null}
  * @param version             乐观锁版本
  * @param updatedAt           更新时间
+ * @param privateIp           内网 IP，可为 {@code null}
+ * @param cloudProvider       云厂商，可为 {@code null}
+ * @param region              地域，可为 {@code null}
+ * @param ownerName           负责人，可为 {@code null}
  */
 public record ServerSummaryResponse(
         long id,
@@ -43,7 +47,11 @@ public record ServerSummaryResponse(
         List<Long> tagIds,
         String hostKeyFingerprint,
         long version,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String privateIp,
+        String cloudProvider,
+        String region,
+        String ownerName) {
 
     /**
      * 从读模型转换。
@@ -56,6 +64,7 @@ public record ServerSummaryResponse(
                 view.id(), view.name(), view.host(), view.port(), view.sshUser(),
                 view.environment(), view.onlineStatus(), view.lastSeenAt(),
                 view.groupId(), view.groupName(), view.credentialId(), view.credentialName(),
-                view.tagIds(), view.hostKeyFingerprint(), view.version(), view.updatedAt());
+                view.tagIds(), view.hostKeyFingerprint(), view.version(), view.updatedAt(),
+                view.privateIp(), view.cloudProvider(), view.region(), view.ownerName());
     }
 }

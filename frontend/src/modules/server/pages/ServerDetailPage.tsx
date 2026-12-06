@@ -223,6 +223,29 @@ export function ServerDetailPage() {
         </Alert>
       ) : null}
 
+      {/* 区块 1.5：资产元数据 */}
+      <section className="space-y-2 rounded-lg border p-4">
+        <h2 className="text-sm font-medium">资产信息</h2>
+        <dl className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
+          <div>
+            <dt className="text-xs text-muted-foreground">内网 IP</dt>
+            <dd className="font-mono">{data.privateIp ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">云厂商 / 机房</dt>
+            <dd>{data.cloudProvider ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">地域 / 可用区</dt>
+            <dd>{data.region ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">资产负责人</dt>
+            <dd>{data.ownerName ?? "—"}</dd>
+          </div>
+        </dl>
+      </section>
+
       {/* 区块 2：指标 */}
       <section className="space-y-3 rounded-lg border p-4">
         <h2 className="text-sm font-medium">指标（最近 24 小时）</h2>
