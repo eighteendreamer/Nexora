@@ -95,12 +95,13 @@ public class TestCaseController {
     public Result<PageResult<TestCaseSummaryResponse>> listPool(
             @RequestParam(required = false) Long testProjectId,
             @RequestParam(required = false) Long testSuiteId,
+            @RequestParam(required = false) Long requirementId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int pageNumber,
             @RequestParam(defaultValue = "20") int pageSize) {
         PageSlice<TestCaseSummaryView> slice = queryService.listPool(
-                testProjectId, testSuiteId,
+                testProjectId, testSuiteId, requirementId,
                 TestCaseWebSupport.testCaseStatusOf(status),
                 keyword, pageNumber, pageSize);
         return Result.success(PageResult.of(

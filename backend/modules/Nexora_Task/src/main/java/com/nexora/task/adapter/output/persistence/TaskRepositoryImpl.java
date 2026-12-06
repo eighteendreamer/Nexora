@@ -1,6 +1,7 @@
 package com.nexora.task.adapter.output.persistence;
 
 import static com.nexora.task.adapter.output.persistence.entity.table.TaskEntityTableDef.TASK_ENTITY;
+import static com.nexora.task.adapter.output.persistence.entity.table.TaskRequirementLinkEntityTableDef.TASK_REQUIREMENT_LINK_ENTITY;
 
 import com.mybatisflex.core.query.QueryCondition;
 import com.mybatisflex.core.query.QueryMethods;
@@ -384,6 +385,13 @@ public class TaskRepositoryImpl implements TaskRepository {
         }
         if (query.cycleId() != null) {
             wrapper.and(TASK_ENTITY.CYCLE_ID.eq(query.cycleId()));
+        }
+        if (query.requirementId() != null) {
+            wrapper.and(TASK_ENTITY.ID.in(QueryWrapper.create()
+                    .select(TASK_REQUIREMENT_LINK_ENTITY.TASK_ID)
+                    .from(TASK_REQUIREMENT_LINK_ENTITY)
+                    .where(TASK_REQUIREMENT_LINK_ENTITY.TENANT_ID.eq(tenantId))
+                    .and(TASK_REQUIREMENT_LINK_ENTITY.REQUIREMENT_ID.eq(query.requirementId()))));
         }
         if (query.keyword() != null) {
             // 契约要求 ILIKE（大小写不敏感）。MyBatis-Flex 的 like 生成的是 LIKE，

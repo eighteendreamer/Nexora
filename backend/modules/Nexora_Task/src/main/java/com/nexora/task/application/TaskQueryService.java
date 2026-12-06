@@ -156,11 +156,44 @@ public class TaskQueryService {
             LocalDate dueBefore,
             int pageNumber,
             int pageSize) {
+        return list(
+                statuses, types, assigneeEmployeeId, reporterEmployeeId,
+                projectId, null, keyword, dueBefore, pageNumber, pageSize);
+    }
+
+    /**
+     * 任务池列表（跨项目，支持按关联需求与标题关键字搜索）。
+     *
+     * @param statuses           状态筛选（单个），可为 {@code null}
+     * @param types              类型筛选（单个），可为 {@code null}
+     * @param assigneeEmployeeId 负责人筛选，可为 {@code null}
+     * @param reporterEmployeeId 报告人筛选，可为 {@code null}
+     * @param projectId          项目筛选，可为 {@code null}
+     * @param requirementId      关联需求筛选，可为 {@code null}
+     * @param keyword            标题关键字（大小写不敏感），可为 {@code null}
+     * @param dueBefore          到期日上界，可为 {@code null}
+     * @param pageNumber         页码，从 1 开始
+     * @param pageSize           每页条数（上限 100）
+     * @return 任务分页
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    @Transactional(readOnly = true)
+    public PageSlice<TaskSummaryView> list(
+            List<TaskStatus> statuses,
+            List<TaskType> types,
+            Long assigneeEmployeeId,
+            Long reporterEmployeeId,
+            Long projectId,
+            Long requirementId,
+            String keyword,
+            LocalDate dueBefore,
+            int pageNumber,
+            int pageSize) {
         long tenantId = guard.tenantId();
         TaskQuery query = new TaskQuery(
                 statuses, types, List.of(), assigneeEmployeeId, reporterEmployeeId,
                 projectId, null, normalizeKeyword(keyword), dueBefore, null, false,
-                pageNumber, pageSize);
+                pageNumber, pageSize, requirementId);
         if (!projectAdapter.available()) {
             // 读降级：拿不到可见范围时返回空列表（方向指向「看得少」），
             // 而不是抛 503——跨项目列表「空」是一个合法结果，且契约 §1.7 明确

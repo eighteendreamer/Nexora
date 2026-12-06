@@ -19,11 +19,20 @@
  *    判据是「详情返回的成员里找不到这位负责人」——详情默认只带在职成员，
  *    因此这个判据能发现离职，但**无法区分「已离职」与「被移出项目」**，文案如实写「可能」。
  */
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 
+import { usePermission } from "@/app/permissions/permission-context";
 import { DataState } from "@/components/data-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { requirementApi } from "@/modules/requirement/api";
+import { REQUIREMENT_PERMISSIONS } from "@/modules/requirement/permissions";
+import { taskApi } from "@/modules/task/api";
+import { TASK_PERMISSIONS } from "@/modules/task/permissions";
+import { testCaseApi } from "@/modules/testcase/api";
+import { TESTCASE_PERMISSIONS } from "@/modules/testcase/permissions";
 
 import { ProjectDocLinkList } from "../components/ProjectDocLinkList";
 import { ProjectRoleBadge } from "../components/ProjectRoleBadge";
@@ -50,7 +59,37 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
 
 export function ProjectOverviewPage() {
   const { project, myRole, governor, archived } = useProjectContext();
+  const { can } = usePermission();
   const statistics = useProjectStatistics(project.id);
+
+  const canReq = can(REQUIREMENT_PERMISSIONS.VIEW);
+  const canTask = can(TASK_PERMISSIONS.VIEW);
+  const canTestCase = can(TESTCASE_PERMISSIONS.VIEW);
+
+  const reqStats = useQuery({
+    queryKey: ["project", project.id, "cross-stats", "requirements"],
+    queryFn: () => requirementApi.list({ projectId: project.id, page: 1, pageSize: 1 }),
+    enabled: canReq,
+    staleTime: 60_000,
+  });
+  const taskStats = useQuery({
+    queryKey: ["project", project.id, "cross-stats", "tasks"],
+    queryFn: () => taskApi.projectTasks(project.id, { page: 1, pageSize: 1 }),
+    enabled: canTask,
+    staleTime: 60_000,
+  });
+  const issueStats = useQuery({
+    queryKey: ["project", project.id, "cross-stats", "issues"],
+    queryFn: () => taskApi.projectIssues(project.id, { page: 1, pageSize: 1 }),
+    enabled: canTask,
+    staleTime: 60_000,
+  });
+  const caseStats = useQuery({
+    queryKey: ["project", project.id, "cross-stats", "testcases"],
+    queryFn: () => testCaseApi.listProjectTestCases(project.id, { pageNumber: 1, pageSize: 1 }),
+    enabled: canTestCase,
+    staleTime: 60_000,
+  });
 
   const leadMember = project.members.find((member) => member.employeeId === project.leadEmployeeId);
   const leadLeft = project.leadEmployeeId !== null && leadMember === undefined;
@@ -147,6 +186,62 @@ export function ProjectOverviewPage() {
           </CardContent>
         </Card>
       )}
+
+      {canReq || canTask || canTestCase ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">研发交付统计</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {canReq ? (
+                <Link
+                  to={`/projects/${project.id}/requirements`}
+                  className="rounded-md border p-3 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xs text-muted-foreground">需求总数</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">
+                    {reqStats.isLoading ? "…" : (reqStats.data?.data.total ?? "—")}
+                  </p>
+                </Link>
+              ) : null}
+              {canTask ? (
+                <Link
+                  to={`/projects/${project.id}/tasks/tree`}
+                  className="rounded-md border p-3 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xs text-muted-foreground">任务总数</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">
+                    {taskStats.isLoading ? "…" : (taskStats.data?.total ?? "—")}
+                  </p>
+                </Link>
+              ) : null}
+              {canTask ? (
+                <Link
+                  to={`/projects/${project.id}/issues`}
+                  className="rounded-md border p-3 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xs text-muted-foreground">缺陷总数</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">
+                    {issueStats.isLoading ? "…" : (issueStats.data?.total ?? "—")}
+                  </p>
+                </Link>
+              ) : null}
+              {canTestCase ? (
+                <Link
+                  to={`/projects/${project.id}/testcases`}
+                  className="rounded-md border p-3 transition-colors hover:bg-accent/50"
+                >
+                  <p className="text-xs text-muted-foreground">测试用例数</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">
+                    {caseStats.isLoading ? "…" : (caseStats.data?.data.total ?? "—")}
+                  </p>
+                </Link>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

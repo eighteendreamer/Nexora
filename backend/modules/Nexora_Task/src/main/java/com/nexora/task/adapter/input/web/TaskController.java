@@ -109,6 +109,7 @@ public class TaskController {
     @GetMapping
     public Result<PageResult<TaskSummaryResponse>> list(
             @RequestParam(required = false) Long projectId,
+            @RequestParam(required = false) Long requirementId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String taskType,
             @RequestParam(required = false) Long assigneeEmployeeId,
@@ -124,6 +125,7 @@ public class TaskController {
                 assigneeEmployeeId,
                 reporterEmployeeId,
                 projectId,
+                requirementId,
                 keyword,
                 dueBefore,
                 pageNumber,

@@ -80,6 +80,7 @@ export interface TestCaseListQuery {
   keyword?: string;
   testProjectId?: number;
   testSuiteId?: number;
+  requirementId?: number;
 }
 
 /**

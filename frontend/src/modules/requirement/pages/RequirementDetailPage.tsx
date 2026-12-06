@@ -28,6 +28,7 @@ import { RequirementRoleGuard } from "../components/RequirementRoleGuard";
 import { RequirementSkeleton } from "../components/RequirementSkeleton";
 import { RequirementSplitTaskDialog } from "../components/RequirementSplitTaskDialog";
 import { RequirementStatusBadge } from "../components/RequirementStatusBadge";
+import { RequirementTraceabilityPanel } from "../components/RequirementTraceabilityPanel";
 import { RequirementTypeBadge } from "../components/RequirementTypeBadge";
 import { useRequirementAttachments } from "../hooks/use-requirement-attachments";
 import { useRequirementChangeLogs } from "../hooks/use-requirement-change-logs";
@@ -378,6 +379,7 @@ export function RequirementDetailPage() {
           <TabsTrigger value="children">
             子需求{childCount === undefined ? "" : ` (${childCount})`}
           </TabsTrigger>
+          <TabsTrigger value="traceability">关联溯源</TabsTrigger>
         </TabsList>
 
         <TabsContent value="detail" className="space-y-4">
@@ -453,6 +455,15 @@ export function RequirementDetailPage() {
             onAddChild={() => setCreateChildOpen(true)}
           />
         </TabsContent>
+
+        <TabsContent value="traceability">
+          <RequirementTraceabilityPanel
+            requirementId={requirement.id}
+            enabled={tab === "traceability"}
+            canSplitTask={can("task:create") && requirement.projectId !== null}
+            onSplitTask={() => setSplitTaskOpen(true)}
+          />
+        </TabsContent>
       </Tabs>
 
       <RequirementFormDialog
@@ -509,7 +520,7 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** 合法的标签取值。 */
-const TABS = ["detail", "comments", "attachments", "history", "children"] as const;
+const TABS = ["detail", "comments", "attachments", "history", "children", "traceability"] as const;
 type DetailTab = (typeof TABS)[number];
 
 /**

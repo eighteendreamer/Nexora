@@ -253,6 +253,7 @@ public interface TestCaseRepository {
      *                         {@code unrestricted = false} 时使用
      * @param page             页码，从 1 开始
      * @param pageSize         每页条数（1–100）
+     * @param requirementId    关联需求筛选，可为 {@code null}
      */
     record TestCaseQuery(
             long tenantId,
@@ -265,6 +266,39 @@ public interface TestCaseRepository {
             boolean unrestricted,
             Collection<Long> visibleProjectIds,
             int page,
-            int pageSize) {
+            int pageSize,
+            Long requirementId) {
+
+        /**
+         * 兼容旧构造器（不含关联需求筛选）。
+         *
+         * @param tenantId          租户标识
+         * @param projectId         项目标识
+         * @param testProjectId     测试项目标识
+         * @param testSuiteId       套件标识
+         * @param ungroupedOnly     只看未分组
+         * @param status            状态
+         * @param keyword           关键字
+         * @param unrestricted      是否治理者
+         * @param visibleProjectIds 可见项目集合
+         * @param page              页码
+         * @param pageSize          每页条数
+         */
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        public TestCaseQuery(
+                long tenantId,
+                Long projectId,
+                Long testProjectId,
+                Long testSuiteId,
+                boolean ungroupedOnly,
+                TestCaseStatus status,
+                String keyword,
+                boolean unrestricted,
+                Collection<Long> visibleProjectIds,
+                int page,
+                int pageSize) {
+            this(tenantId, projectId, testProjectId, testSuiteId, ungroupedOnly,
+                    status, keyword, unrestricted, visibleProjectIds, page, pageSize, null);
+        }
     }
 }

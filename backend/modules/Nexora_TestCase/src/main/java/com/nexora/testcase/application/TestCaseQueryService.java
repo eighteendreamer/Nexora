@@ -150,6 +150,25 @@ public class TestCaseQueryService {
     public PageSlice<TestCaseSummaryView> listPool(
             Long testProjectId, Long testSuiteId, TestCaseStatus status,
             String keyword, int page, int pageSize) {
+        return listPool(testProjectId, testSuiteId, null, status, keyword, page, pageSize);
+    }
+
+    /**
+     * 池视图：跨项目的用例列表（支持按关联需求筛选）。
+     *
+     * @param testProjectId 测试项目筛选，可空
+     * @param testSuiteId   套件筛选，可空
+     * @param requirementId 关联需求筛选，可空
+     * @param status        状态筛选，可空
+     * @param keyword       标题关键字，可空
+     * @param page          页码，从 1 开始
+     * @param pageSize      每页条数
+     * @return 用例分页
+     */
+    @Transactional(readOnly = true)
+    public PageSlice<TestCaseSummaryView> listPool(
+            Long testProjectId, Long testSuiteId, Long requirementId, TestCaseStatus status,
+            String keyword, int page, int pageSize) {
         long tenantId = guard.tenantId();
         TestCasePaging.requirePage(page, pageSize, guard.pageSizeMax());
         // ⚠️ 一次 M06 调用同时拿到 unrestricted / projectIds / truncated：
@@ -167,7 +186,8 @@ public class TestCaseQueryService {
                 visible.unrestricted(),
                 guard.projectIdsOf(visible),
                 page,
-                pageSize);
+                pageSize,
+                requirementId);
         return toView(testCaseRepository.list(query));
     }
 

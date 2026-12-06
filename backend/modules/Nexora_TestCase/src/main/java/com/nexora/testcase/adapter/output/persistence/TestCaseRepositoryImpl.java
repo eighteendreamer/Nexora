@@ -362,6 +362,9 @@ public class TestCaseRepositoryImpl implements TestCaseRepository {
         if (query.status() != null) {
             wrapper.and(TEST_CASE_ENTITY.STATUS.eq(query.status().name()));
         }
+        if (query.requirementId() != null) {
+            wrapper.and(TEST_CASE_ENTITY.REQUIREMENT_ID.eq(query.requirementId()));
+        }
         if (query.keyword() != null && !query.keyword().isBlank()) {
             // 契约要求 ILIKE（大小写不敏感）。MyBatis-Flex 的 like 生成 LIKE，
             // 在 PostgreSQL 下区分大小写——搜索 "login" 会漏掉 "Login"，且不报错

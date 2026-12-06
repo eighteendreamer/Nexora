@@ -1035,6 +1035,7 @@ export interface TaskCustomFieldListResult {
 /** 任务池列表的查询参数。 */
 export interface TaskListParams {
   projectId?: number;
+  requirementId?: number;
   /** **单值**（后端 `statusesOf` 只接受一个值，多值会 400）。 */
   status?: string;
   /** **单值**（后端 `typesOf` 只接受一个值，多值会 400）。 */

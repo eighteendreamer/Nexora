@@ -34,6 +34,7 @@ import java.util.List;
  * @param mine             {@code true} 时只返回「我负责的 + 我提的」
  * @param pageNumber       页码，从 1 开始
  * @param pageSize         每页条数
+ * @param requirementId    关联需求筛选，可为 {@code null}
  */
 public record TaskQuery(
         List<TaskStatus> statuses,
@@ -48,7 +49,44 @@ public record TaskQuery(
         LocalDate dueAfter,
         boolean mine,
         int pageNumber,
-        int pageSize) {
+        int pageSize,
+        Long requirementId) {
+
+    /**
+     * 兼容旧构造器（不含关联需求筛选）。
+     *
+     * @param statuses           状态筛选
+     * @param types              类型筛选
+     * @param priorities         优先级筛选
+     * @param assigneeEmployeeId 负责人筛选
+     * @param reporterEmployeeId 报告人筛选
+     * @param projectId          项目筛选
+     * @param cycleId            迭代筛选
+     * @param keyword            关键字
+     * @param dueBefore          截止日期上界
+     * @param dueAfter           截止日期下界
+     * @param mine               只看与我相关
+     * @param pageNumber         页码
+     * @param pageSize           每页条数
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public TaskQuery(
+            List<TaskStatus> statuses,
+            List<TaskType> types,
+            List<String> priorities,
+            Long assigneeEmployeeId,
+            Long reporterEmployeeId,
+            Long projectId,
+            Long cycleId,
+            String keyword,
+            LocalDate dueBefore,
+            LocalDate dueAfter,
+            boolean mine,
+            int pageNumber,
+            int pageSize) {
+        this(statuses, types, priorities, assigneeEmployeeId, reporterEmployeeId,
+                projectId, cycleId, keyword, dueBefore, dueAfter, mine, pageNumber, pageSize, null);
+    }
 
     /** 默认每页条数。 */
     public static final int DEFAULT_PAGE_SIZE = 20;

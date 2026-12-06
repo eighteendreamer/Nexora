@@ -162,6 +162,7 @@ export const taskApi = {
     api.getEnvelope<PageResult<TaskSummary>>(BASE, {
       query: {
         projectId: params.projectId,
+        requirementId: params.requirementId,
         status: optionalToken(params.status),
         taskType: optionalToken(params.taskType),
         assigneeEmployeeId: params.assigneeEmployeeId,
