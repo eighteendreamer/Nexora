@@ -17,6 +17,7 @@
  * 全关时本组件显示提示、调用方**禁用保存按钮** —— 但后端仍会拒
  * （`CI_DEFINITION_INVALID`）：前端只是提前告知，不是边界。
  */
+import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -75,12 +76,16 @@ export function TriggersForm({ value, onChange, disabled = false }: TriggersForm
     onChange({ ...value, webhook: { ...webhook, events } });
   }
 
+  const [branchesDraft, setBranchesDraft] = useState<string | null>(null);
+  const branchesInputValue = branchesDraft ?? webhook?.branches.join(", ") ?? "";
+
   function setBranches(raw: string) {
     if (webhook === null) {
       return;
     }
+    setBranchesDraft(raw);
     const branches = raw
-      .split(",")
+      .split(/[,，]/)
       .map((item) => item.trim())
       .filter((item) => item !== "");
     onChange({ ...value, webhook: { ...webhook, branches } });
@@ -145,10 +150,11 @@ export function TriggersForm({ value, onChange, disabled = false }: TriggersForm
               <Label htmlFor="trigger-branches">分支过滤（逗号分隔；留空 = 全部分支）</Label>
               <Input
                 id="trigger-branches"
-                placeholder="main, release/*"
+                placeholder="main, release"
                 disabled={disabled}
-                value={webhook.branches.join(", ")}
+                value={branchesInputValue}
                 onChange={(event) => setBranches(event.target.value)}
+                onBlur={() => setBranchesDraft(null)}
               />
             </div>
           </div>

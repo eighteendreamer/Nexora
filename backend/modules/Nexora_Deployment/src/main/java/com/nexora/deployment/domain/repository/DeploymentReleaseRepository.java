@@ -84,6 +84,29 @@ public interface DeploymentReleaseRepository {
     Optional<DeploymentRelease> findLastSucceeded(long tenantId, long targetId);
 
     /**
+     * 查找某次发布之前的最近一次成功发布（手动回滚时排除被回滚的当前版本，避免回滚成自己）。
+     *
+     * @param tenantId         租户
+     * @param targetId         目标
+     * @param beforeReleaseId  被回滚的发布标识（可空）
+     * @return 之前的最近成功发布
+     */
+    default Optional<DeploymentRelease> findPreviousSucceeded(
+            long tenantId, long targetId, Long beforeReleaseId) {
+        return findLastSucceeded(tenantId, targetId);
+    }
+
+    /**
+     * 启动恢复：将进程重启遗留的 {@code RUNNING} 僵尸发布收敛为 {@code FAILED}，释放活跃唯一索引。
+     *
+     * @param now 恢复时刻
+     * @return 受影响行数
+     */
+    default int failOrphanedRunning(java.time.Instant now) {
+        return 0;
+    }
+
+    /**
      * ⚠️ 条件更新（状态迁移的**唯一**写路径）。
      *
      * @param release        新状态下的聚合（{@code id} 必填）

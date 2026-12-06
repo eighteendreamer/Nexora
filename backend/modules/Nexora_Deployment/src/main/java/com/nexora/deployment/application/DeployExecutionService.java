@@ -100,7 +100,9 @@ public class DeployExecutionService {
                 finished = true;
                 return;
             }
-            String rollbackTo = lastSucceededVersion(tenantId, target.id());
+            String rollbackTo = release.kind() == ReleaseKind.ROLLBACK
+                    ? previousSucceededVersion(tenantId, target.id(), release.rollbackOfReleaseId())
+                    : lastSucceededVersion(tenantId, target.id());
             for (DeployStage stage : planOf(release)) {
                 currentStage.set(stage);
                 if (!runOneStage(tenantId, release, target, stage, rollbackTo)) {
@@ -280,6 +282,14 @@ public class DeployExecutionService {
         return releaseRepository
                 .findLastSucceeded(tenantId, targetId)
                 .map(last -> last.versionLabel().value())
+                .orElse(null);
+    }
+
+    /** 手动回滚时查找被回滚发布之前的最近一次成功版本号，避免回滚到当前故障版本。 */
+    private String previousSucceededVersion(long tenantId, long targetId, Long beforeReleaseId) {
+        return releaseRepository
+                .findPreviousSucceeded(tenantId, targetId, beforeReleaseId)
+                .map(previous -> previous.versionLabel().value())
                 .orElse(null);
     }
 }

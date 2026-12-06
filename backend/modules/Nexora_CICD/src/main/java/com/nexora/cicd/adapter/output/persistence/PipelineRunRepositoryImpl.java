@@ -217,6 +217,18 @@ public class PipelineRunRepositoryImpl implements PipelineRunRepository {
         return mapper.selectListByQuery(query).stream().map(CiRunEntity::getTenantId).toList();
     }
 
+    @Override
+    public int failOrphanedActive(Instant now) {
+        CiRunEntity patch = new CiRunEntity();
+        patch.setStatus(RunStatus.FAILED.name());
+        patch.setFailedStepName("INTERRUPTED_BY_RESTART");
+        patch.setFinishedAt(now);
+        patch.setUpdatedAt(now);
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(CI_RUN_ENTITY.STATUS.in(ACTIVE_STATUS));
+        return mapper.updateByQuery(patch, true, wrapper);
+    }
+
     // ────────────────────────── 内部 ──────────────────────────
 
     private QueryWrapper baseFilter(

@@ -143,4 +143,15 @@ public interface PipelineRunRepository {
      * @return 租户标识列表
      */
     List<Long> findDistinctTenantIds();
+
+    /**
+     * 启动恢复：将进程重启遗留的 {@code PENDING / RUNNING} 僵尸运行收敛为 {@code FAILED}，
+     * 释放 {@code uk_ci_run_active} 并发闸门。
+     *
+     * @param now 恢复时刻
+     * @return 受影响行数
+     */
+    default int failOrphanedActive(Instant now) {
+        return 0;
+    }
 }

@@ -195,6 +195,11 @@ export function ReleaseDetailPage() {
         {detail.status === "APPROVED" ? (
           <Can permission={DEPLOY_PERMISSIONS.RELEASE_OPERATE}>
             <Button onClick={() => setStartOpen(true)}>开始执行</Button>
+          </Can>
+        ) : null}
+
+        {detail.status === "PENDING_APPROVAL" || detail.status === "APPROVED" ? (
+          <Can permission={DEPLOY_PERMISSIONS.RELEASE_OPERATE}>
             <Button variant="outline" onClick={() => setCancelOpen(true)}>
               取消
             </Button>
@@ -202,7 +207,7 @@ export function ReleaseDetailPage() {
         ) : null}
 
         {detail.status === "SUCCEEDED" ? (
-          <Can permission={DEPLOY_PERMISSIONS.RELEASE_CREATE}>
+          <Can permission={DEPLOY_PERMISSIONS.RELEASE_OPERATE}>
             <Button variant="outline" onClick={() => setRollbackOpen(true)}>
               回滚
             </Button>

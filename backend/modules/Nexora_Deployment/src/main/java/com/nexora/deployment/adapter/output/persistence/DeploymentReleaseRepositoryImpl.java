@@ -120,6 +120,35 @@ public class DeploymentReleaseRepositoryImpl implements DeploymentReleaseReposit
     }
 
     @Override
+    public Optional<DeploymentRelease> findPreviousSucceeded(
+            long tenantId, long targetId, Long beforeReleaseId) {
+        if (beforeReleaseId == null) {
+            return findLastSucceeded(tenantId, targetId);
+        }
+        QueryWrapper query = QueryWrapper.create()
+                .from(DEPLOYMENT_RELEASE_ENTITY)
+                .where(DEPLOYMENT_RELEASE_ENTITY.TENANT_ID.eq(tenantId))
+                .and(DEPLOYMENT_RELEASE_ENTITY.TARGET_ID.eq(targetId))
+                .and(DEPLOYMENT_RELEASE_ENTITY.STATUS.eq(ReleaseStatus.SUCCEEDED.name()))
+                .and(DEPLOYMENT_RELEASE_ENTITY.ID.lt(beforeReleaseId))
+                .orderBy(DEPLOYMENT_RELEASE_ENTITY.ID.desc())
+                .limit(1);
+        return Optional.ofNullable(mapper.selectOneByQuery(query)).map(this::toDomain);
+    }
+
+    @Override
+    public int failOrphanedRunning(java.time.Instant now) {
+        DeploymentReleaseEntity patch = new DeploymentReleaseEntity();
+        patch.setStatus(ReleaseStatus.FAILED.name());
+        patch.setFailedStage(DeployStage.PRE_CHECK.name());
+        patch.setFinishedAt(now);
+        patch.setUpdatedAt(now);
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(DEPLOYMENT_RELEASE_ENTITY.STATUS.eq(ReleaseStatus.RUNNING.name()));
+        return mapper.updateByQuery(patch, true, wrapper);
+    }
+
+    @Override
     public boolean transition(DeploymentRelease release, ReleaseStatus expectedStatus) {
         if (release.id() == null) {
             throw new IllegalArgumentException("状态迁移必须携带发布标识（id 不能为空）");
