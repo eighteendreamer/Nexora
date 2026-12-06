@@ -87,6 +87,8 @@ class EndpointPermissionCoverageTest {
                 "M14 外部 webhook：token 即鉴权，已在 PUBLIC_ENDPOINTS 放行");
 
         // ── 契约明写「仅需登录」───────────────────────────────────────
+        EXEMPT.put("CurrentEmployeeController#me",
+                "只返回当前登录用户自己在当前租户下绑定的员工档案（身份取自会话），不含其他员工或企业结构数据");
         EXEMPT.put("InvitationController#accept",
                 "契约 §7.4「仅需登录」；✅ O-57 已解决（2026-10-24）—— 绑定账号取自**会话**"
                         + "（`CurrentOperatorResolver.userId()`，未登录即 401），请求体已无 userId，"
@@ -298,8 +300,8 @@ class EndpointPermissionCoverageTest {
                 .as("白名单里的端点已不存在 —— 它掩盖的那条真实端点可能正缺权限点")
                 .isEmpty();
         assertThat(EXEMPT)
-                .as("豁免条数必须恰好是这 16 条：新增例外要显式改这里（并写理由），评审才看得见")
-                .hasSize(16);
+                .as("豁免条数必须恰好是这 17 条：新增例外要显式改这里（并写理由），评审才看得见")
+                .hasSize(17);
     }
 
     @Test

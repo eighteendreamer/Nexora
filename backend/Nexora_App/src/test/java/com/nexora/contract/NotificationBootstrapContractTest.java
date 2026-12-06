@@ -148,7 +148,7 @@ class NotificationBootstrapContractTest {
     @SuppressWarnings("unchecked")
     private static Set<String> variablesProducedByNotifier() {
         NotificationFacade facade = mock(NotificationFacade.class);
-        when(facade.sendByEvent(anyLong(), anyString(), any()))
+        when(facade.sendByEvent(anyLong(), anyString(), any(), any()))
                 .thenReturn(new EventSendResult(
                         EventSendResult.Status.SENT, 1, 1, 0, List.of(1L)));
 
@@ -156,14 +156,14 @@ class NotificationBootstrapContractTest {
                 .notify(rule(), alert(), AlertEventKind.FIRED, NOW);
 
         ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.forClass(Map.class);
-        verify(facade).sendByEvent(eq(TENANT), anyString(), captor.capture());
+        verify(facade).sendByEvent(eq(TENANT), anyString(), captor.capture(), eq(List.of("IN_APP")));
         return new LinkedHashSet<>(captor.getValue().keySet());
     }
 
     @SuppressWarnings("unchecked")
     private static Set<String> variablesProducedByLogNotifier() {
         NotificationFacade facade = mock(NotificationFacade.class);
-        when(facade.sendByEvent(anyLong(), anyString(), any()))
+        when(facade.sendByEvent(anyLong(), anyString(), any(), any()))
                 .thenReturn(new EventSendResult(
                         EventSendResult.Status.SENT, 1, 1, 0, List.of(1L)));
 
@@ -191,7 +191,7 @@ class NotificationBootstrapContractTest {
                 .notify(logRule, logAlert, LogAlertNotifierPort.EventKind.FIRED, NOW);
 
         ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.forClass(Map.class);
-        verify(facade).sendByEvent(eq(TENANT), anyString(), captor.capture());
+        verify(facade).sendByEvent(eq(TENANT), anyString(), captor.capture(), eq(List.of("IN_APP")));
         return new LinkedHashSet<>(captor.getValue().keySet());
     }
 

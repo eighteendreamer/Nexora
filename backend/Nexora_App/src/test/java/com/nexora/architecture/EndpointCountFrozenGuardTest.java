@@ -72,7 +72,7 @@ class EndpointCountFrozenGuardTest {
         FROZEN.put("com.nexora.log", 9);
         FROZEN.put("com.nexora.monitor", 16);
         FROZEN.put("com.nexora.notification", 16);
-        FROZEN.put("com.nexora.organization", 40);
+        FROZEN.put("com.nexora.organization", 41);
         FROZEN.put("com.nexora.plugin", 9);
         FROZEN.put("com.nexora.project", 39);
         FROZEN.put("com.nexora.report", 20);
@@ -108,11 +108,11 @@ class EndpointCountFrozenGuardTest {
                         + String.join("\n      ", mismatches))
                 .isEmpty();
 
-        // ⚠️ 防假绿锚点：合计必须是 512（与「512/512 有 @Operation」交叉印证）
+        // ⚠️ 防假绿锚点：合计必须是 513（2026-12-06 新增 CurrentEmployeeController#me）
         assertThat(total)
-                .as("端点数合计不是 512 —— 扫描范围可能变了（少扫了模块？），"
+                .as("端点数合计不是 513 —— 扫描范围可能变了（少扫了模块？），"
                         + "此时上面那条「逐模块一致」不可信")
-                .isEqualTo(512);
+                .isEqualTo(513);
     }
 
     @Test
