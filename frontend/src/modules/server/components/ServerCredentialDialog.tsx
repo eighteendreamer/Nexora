@@ -297,7 +297,7 @@ export function ServerCredentialDialog({
                     id="credential-plaintext"
                     rows={5}
                     value={plaintext}
-                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                    placeholder="粘贴完整的 PEM 格式私钥内容（保留首尾行与换行）"
                     autoComplete="off"
                     className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                     onChange={(event) => setPlaintext(event.target.value)}
