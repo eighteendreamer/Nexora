@@ -83,7 +83,46 @@ public record TestCaseDetailView(
         java.time.Instant createdAt,
         String createdByName,
         java.time.Instant updatedAt,
-        String updatedByName) {
+        String updatedByName,
+        String caseType,
+        String automationStatus) {
+
+    @SuppressWarnings("ParameterNumber")
+    public TestCaseDetailView(
+            long id,
+            String code,
+            long projectId,
+            long testProjectId,
+            String testProjectName,
+            Long testSuiteId,
+            String testSuiteName,
+            String title,
+            String description,
+            String precondition,
+            String expectedResult,
+            String status,
+            String priority,
+            String priorityLabel,
+            Long requirementId,
+            String requirementTitle,
+            Long taskId,
+            String taskTitle,
+            TestCaseStepListView steps,
+            List<Long> labelIds,
+            int versionNo,
+            long version,
+            boolean governor,
+            List<String> allowedActions,
+            java.time.Instant createdAt,
+            String createdByName,
+            java.time.Instant updatedAt,
+            String updatedByName) {
+        this(id, code, projectId, testProjectId, testProjectName, testSuiteId, testSuiteName,
+                title, description, precondition, expectedResult, status, priority, priorityLabel,
+                requirementId, requirementTitle, taskId, taskTitle, steps, labelIds, versionNo,
+                version, governor, allowedActions, createdAt, createdByName, updatedAt,
+                updatedByName, "FUNCTIONAL", "MANUAL");
+    }
 
     /**
      * 构造并归一化集合字段。

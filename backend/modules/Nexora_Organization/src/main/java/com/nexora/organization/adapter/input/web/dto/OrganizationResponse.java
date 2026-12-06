@@ -26,6 +26,11 @@ public record OrganizationResponse(
         String logoUrl,
         String industry,
         String scale,
+        String legalName,
+        String creditCode,
+        String website,
+        String address,
+        String contactName,
         String status,
         Instant createdAt,
         Instant updatedAt) {
@@ -47,6 +52,11 @@ public record OrganizationResponse(
                 organization.getLogoUrl(),
                 organization.getIndustry(),
                 organization.getScale(),
+                organization.getLegalName(),
+                organization.getCreditCode(),
+                organization.getWebsite(),
+                organization.getAddress(),
+                organization.getContactName(),
                 organization.getStatus().name(),
                 organization.getCreatedAt(),
                 organization.getUpdatedAt());

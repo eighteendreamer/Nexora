@@ -78,6 +78,12 @@ public class TestCaseEntity {
     /** M04 {@code PRIORITY} 字典的 item code，可为 {@code null}。 */
     private String priority;
 
+    /** 用例类型：{@code FUNCTIONAL} / {@code API} / {@code PERFORMANCE} / {@code SMOKE}。 */
+    private String caseType;
+
+    /** 自动化状态：{@code MANUAL} / {@code AUTOMATED}。 */
+    private String automationStatus;
+
     /** 关联的 M07 需求，可为 {@code null}。**跨模块不建外键**。 */
     private Long requirementId;
 
@@ -192,6 +198,22 @@ public class TestCaseEntity {
 
     public void setPriority(String priority) {
         this.priority = priority;
+    }
+
+    public String getCaseType() {
+        return caseType;
+    }
+
+    public void setCaseType(String caseType) {
+        this.caseType = caseType;
+    }
+
+    public String getAutomationStatus() {
+        return automationStatus;
+    }
+
+    public void setAutomationStatus(String automationStatus) {
+        this.automationStatus = automationStatus;
     }
 
     public Long getRequirementId() {

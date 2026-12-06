@@ -36,6 +36,7 @@ import java.util.Set;
  * @param testSuiteId    新套件，可为 {@code null}（退回「未分组」）
  * @param version        乐观锁版本（必填）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record UpdateTestCaseCommand(
         Set<String> presentFields,
         String title,
@@ -44,7 +45,23 @@ public record UpdateTestCaseCommand(
         String expectedResult,
         String priority,
         Long testSuiteId,
-        Long version) {
+        Long version,
+        String caseType,
+        String automationStatus) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateTestCaseCommand(
+            Set<String> presentFields,
+            String title,
+            String description,
+            String precondition,
+            String expectedResult,
+            String priority,
+            Long testSuiteId,
+            Long version) {
+        this(presentFields, title, description, precondition, expectedResult, priority,
+                testSuiteId, version, null, null);
+    }
 
     /** 字段名：标题。 */
     public static final String FIELD_TITLE = "title";
@@ -63,4 +80,10 @@ public record UpdateTestCaseCommand(
 
     /** 字段名：所属套件（**不触发新版本**）。 */
     public static final String FIELD_TEST_SUITE_ID = "testSuiteId";
+
+    /** 字段名：用例类型。 */
+    public static final String FIELD_CASE_TYPE = "caseType";
+
+    /** 字段名：自动化状态。 */
+    public static final String FIELD_AUTOMATION_STATUS = "automationStatus";
 }

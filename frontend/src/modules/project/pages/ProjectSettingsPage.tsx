@@ -42,6 +42,7 @@ import {
 } from "../lib/project-format";
 import { PROJECT_PERMISSIONS } from "../permissions";
 import { useProjectContext } from "../project-context";
+import { PROJECT_HEALTH_STATUS_LABELS, PROJECT_TYPE_LABELS } from "../types";
 
 /** 只读的「标签 : 值」行。 */
 function FieldRow({ label, children }: { label: string; children: ReactNode }) {
@@ -86,6 +87,23 @@ export function ProjectSettingsPage() {
           </FieldRow>
           <FieldRow label="开始日期">{formatLocalDate(project.startDate)}</FieldRow>
           <FieldRow label="目标日期">{formatLocalDate(project.targetDate)}</FieldRow>
+          <FieldRow label="研发模式">
+            {project.projectType
+              ? (PROJECT_TYPE_LABELS[project.projectType] ?? project.projectType)
+              : "Scrum 敏捷"}
+          </FieldRow>
+          <FieldRow label="健康度">
+            {project.healthStatus
+              ? (PROJECT_HEALTH_STATUS_LABELS[project.healthStatus] ?? project.healthStatus)
+              : "正常推进"}
+          </FieldRow>
+          <FieldRow label="代码仓库">
+            {project.repoUrl ? (
+              <span className="font-mono text-xs">{project.repoUrl}</span>
+            ) : (
+              <span className="text-muted-foreground">未填写</span>
+            )}
+          </FieldRow>
           <FieldRow label="描述">
             {project.description === null || project.description.trim() === "" ? (
               <span className="text-muted-foreground">未填写</span>

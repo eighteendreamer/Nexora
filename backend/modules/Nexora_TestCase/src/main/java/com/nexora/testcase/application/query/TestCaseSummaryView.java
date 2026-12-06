@@ -40,6 +40,7 @@ import java.time.Instant;
  * @param governor       当前用户在该项目内是否治理者（**每个列表项都要有**）
  * @param updatedAt      更新时间
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record TestCaseSummaryView(
         long id,
         String code,
@@ -57,5 +58,31 @@ public record TestCaseSummaryView(
         int versionNo,
         long version,
         boolean governor,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String caseType,
+        String automationStatus) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public TestCaseSummaryView(
+            long id,
+            String code,
+            long projectId,
+            long testProjectId,
+            String testProjectName,
+            Long testSuiteId,
+            String testSuiteName,
+            String title,
+            String status,
+            String priority,
+            String priorityLabel,
+            Long requirementId,
+            Long taskId,
+            int versionNo,
+            long version,
+            boolean governor,
+            Instant updatedAt) {
+        this(id, code, projectId, testProjectId, testProjectName, testSuiteId, testSuiteName,
+                title, status, priority, priorityLabel, requirementId, taskId, versionNo, version,
+                governor, updatedAt, "FUNCTIONAL", "MANUAL");
+    }
 }

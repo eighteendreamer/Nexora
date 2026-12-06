@@ -36,6 +36,11 @@ export interface Organization {
   logoUrl: string | null;
   industry: string | null;
   scale: string | null;
+  legalName?: string | null;
+  creditCode?: string | null;
+  website?: string | null;
+  address?: string | null;
+  contactName?: string | null;
   status: OrganizationStatus;
   createdAt: string;
   updatedAt: string;
@@ -186,6 +191,11 @@ export interface CreateOrganizationPayload {
   shortName?: string;
   industry?: string;
   scale?: string;
+  legalName?: string;
+  creditCode?: string;
+  website?: string;
+  address?: string;
+  contactName?: string;
 }
 
 export interface UpdateOrganizationPayload {
@@ -194,6 +204,11 @@ export interface UpdateOrganizationPayload {
   logoUrl?: string;
   industry?: string;
   scale?: string;
+  legalName?: string;
+  creditCode?: string;
+  website?: string;
+  address?: string;
+  contactName?: string;
 }
 
 export interface ChangeOrganizationStatusPayload {

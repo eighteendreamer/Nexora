@@ -24,6 +24,7 @@ import java.time.LocalDate;
  *                       {@code true}（§2.4：「{@code leadEmployeeId} 变更等价于转移负责人」）。
  *                       刻意不要求「改名字也要确认」——那会把日常操作变成噪音
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record UpdateProjectCommand(
         String name,
         String description,
@@ -31,5 +32,21 @@ public record UpdateProjectCommand(
         LocalDate startDate,
         LocalDate targetDate,
         Long version,
-        Boolean confirmed) {
+        Boolean confirmed,
+        String projectType,
+        String healthStatus,
+        String repoUrl) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateProjectCommand(
+            String name,
+            String description,
+            Long leadEmployeeId,
+            LocalDate startDate,
+            LocalDate targetDate,
+            Long version,
+            Boolean confirmed) {
+        this(name, description, leadEmployeeId, startDate, targetDate, version, confirmed,
+                null, null, null);
+    }
 }

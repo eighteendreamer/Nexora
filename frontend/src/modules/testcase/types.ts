@@ -35,6 +35,24 @@ export type TestProjectStatus = "ACTIVE" | "ARCHIVED";
  */
 export type TestCaseStatus = "DRAFT" | "ACTIVE" | "DEPRECATED" | "ARCHIVED";
 
+/** 用例类型。 */
+export const TEST_CASE_TYPES = ["FUNCTIONAL", "API", "PERFORMANCE", "SMOKE"] as const;
+export type TestCaseType = (typeof TEST_CASE_TYPES)[number];
+export const TEST_CASE_TYPE_LABELS: Record<TestCaseType, string> = {
+  FUNCTIONAL: "功能测试",
+  API: "接口测试",
+  PERFORMANCE: "性能测试",
+  SMOKE: "冒烟测试",
+};
+
+/** 自动化状态。 */
+export const TEST_CASE_AUTOMATION_STATUSES = ["MANUAL", "AUTOMATED"] as const;
+export type TestCaseAutomationStatus = (typeof TEST_CASE_AUTOMATION_STATUSES)[number];
+export const TEST_CASE_AUTOMATION_LABELS: Record<TestCaseAutomationStatus, string> = {
+  MANUAL: "手工执行",
+  AUTOMATED: "已自动化",
+};
+
 /** 变更分类（与后端的 `ChangeType` 逐字一致）。 */
 export type TestCaseChangeType =
   "CREATED" | "UPDATED" | "STATUS" | "STEPS" | "LINK" | "TAG" | "VERSION";
@@ -132,6 +150,8 @@ export interface TestCaseSummary {
    */
   governor: boolean;
   updatedAt: string;
+  caseType?: TestCaseType;
+  automationStatus?: TestCaseAutomationStatus;
 }
 
 /** 用例详情。 */
@@ -251,6 +271,8 @@ export interface CreateTestCasePayload {
   expectedResult: string | null;
   priority: string | null;
   steps: StepInput[] | null;
+  caseType?: TestCaseType;
+  automationStatus?: TestCaseAutomationStatus;
 }
 
 /**
@@ -273,6 +295,8 @@ export interface UpdateTestCasePayload {
   testSuiteId?: number;
   clearTestSuite?: boolean;
   version: number;
+  caseType?: TestCaseType;
+  automationStatus?: TestCaseAutomationStatus;
 }
 
 // ------------------------------------------------------------ 降级

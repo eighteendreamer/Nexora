@@ -51,5 +51,25 @@ public record CreateProjectRequest(
         Long leadEmployeeId,
         LocalDate startDate,
         LocalDate targetDate,
-        Map<String, String> customFields) {
+        Map<String, String> customFields,
+        @Size(max = 32, message = "项目研发模式不能超过 32 个字符")
+        String projectType,
+        @Size(max = 32, message = "项目健康度不能超过 32 个字符")
+        String healthStatus,
+        @Size(max = 512, message = "代码仓库地址不能超过 512 个字符")
+        String repoUrl) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public CreateProjectRequest(
+            Long organizationId,
+            String code,
+            String name,
+            String description,
+            Long leadEmployeeId,
+            LocalDate startDate,
+            LocalDate targetDate,
+            Map<String, String> customFields) {
+        this(organizationId, code, name, description, leadEmployeeId, startDate, targetDate,
+                customFields, null, null, null);
+    }
 }

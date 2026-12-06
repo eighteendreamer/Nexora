@@ -59,13 +59,40 @@ public record ProjectListItemResponse(
         Instant createdAt,
         Instant updatedAt,
         String myRole,
-        boolean governor) {
+        boolean governor,
+        String projectType,
+        String healthStatus,
+        String repoUrl) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public ProjectListItemResponse(
+            Long id,
+            String code,
+            String name,
+            String description,
+            long organizationId,
+            String organizationName,
+            String status,
+            Long leadEmployeeId,
+            String leadEmployeeName,
+            LocalDate startDate,
+            LocalDate targetDate,
+            long memberCount,
+            long cycleCount,
+            long milestoneCount,
+            Instant archivedAt,
+            Instant createdAt,
+            Instant updatedAt,
+            String myRole,
+            boolean governor) {
+        this(id, code, name, description, organizationId, organizationName, status,
+                leadEmployeeId, leadEmployeeName, startDate, targetDate, memberCount,
+                cycleCount, milestoneCount, archivedAt, createdAt, updatedAt, myRole, governor,
+                "SCRUM", "ON_TRACK", null);
+    }
 
     /**
      * 由读模型构造响应。
-     *
-     * @param view 项目列表读模型
-     * @return 响应
      */
     public static ProjectListItemResponse from(ProjectListView view) {
         return new ProjectListItemResponse(
@@ -87,6 +114,9 @@ public record ProjectListItemResponse(
                 view.createdAt(),
                 view.updatedAt(),
                 view.myRole(),
-                view.governor());
+                view.governor(),
+                view.projectType(),
+                view.healthStatus(),
+                view.repoUrl());
     }
 }

@@ -79,13 +79,44 @@ public record ProjectDetailResponse(
         List<ProjectCustomFieldResponse> customFields,
         List<ProjectMemberResponse> members,
         List<ProjectDocLinkResponse> docLinks,
-        long version) {
+        long version,
+        String projectType,
+        String healthStatus,
+        String repoUrl) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public ProjectDetailResponse(
+            Long id,
+            String code,
+            String name,
+            String description,
+            long organizationId,
+            String organizationName,
+            String status,
+            Long leadEmployeeId,
+            String leadEmployeeName,
+            LocalDate startDate,
+            LocalDate targetDate,
+            long memberCount,
+            long cycleCount,
+            long milestoneCount,
+            Instant archivedAt,
+            Instant createdAt,
+            Instant updatedAt,
+            String myRole,
+            boolean governor,
+            List<ProjectCustomFieldResponse> customFields,
+            List<ProjectMemberResponse> members,
+            List<ProjectDocLinkResponse> docLinks,
+            long version) {
+        this(id, code, name, description, organizationId, organizationName, status,
+                leadEmployeeId, leadEmployeeName, startDate, targetDate, memberCount,
+                cycleCount, milestoneCount, archivedAt, createdAt, updatedAt, myRole, governor,
+                customFields, members, docLinks, version, "SCRUM", "ON_TRACK", null);
+    }
 
     /**
      * 由详情读模型构造响应。
-     *
-     * @param view 详情读模型
-     * @return 响应
      */
     public static ProjectDetailResponse from(ProjectDetailView view) {
         var item = view.item();
@@ -112,6 +143,9 @@ public record ProjectDetailResponse(
                 view.customFields().stream().map(ProjectCustomFieldResponse::from).toList(),
                 view.members().stream().map(ProjectMemberResponse::from).toList(),
                 view.docLinks().stream().map(ProjectDocLinkResponse::from).toList(),
-                view.version());
+                view.version(),
+                item.projectType(),
+                item.healthStatus(),
+                item.repoUrl());
     }
 }

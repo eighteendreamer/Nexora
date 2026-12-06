@@ -6,6 +6,7 @@ import com.nexora.project.domain.ProjectErrorCode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 项目（聚合根，生命周期主体）。
@@ -52,6 +53,7 @@ import java.util.Objects;
  * @param updatedBy      更新人
  * @param version        乐观锁版本（加载时的值）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record Project(
         Long id,
         long tenantId,
@@ -69,10 +71,50 @@ public record Project(
         String createdBy,
         Instant updatedAt,
         String updatedBy,
-        long version) {
+        long version,
+        String projectType,
+        String healthStatus,
+        String repoUrl) {
 
     /** 描述最大长度，与库层 {@code project.description varchar(2000)} 一致。 */
     public static final int MAX_DESCRIPTION_LENGTH = 2000;
+
+    /** 代码仓库地址最大长度，与库层 {@code project.repo_url varchar(512)} 一致。 */
+    public static final int MAX_REPO_URL_LENGTH = 512;
+
+    /** 允许的项目研发模式。 */
+    public static final Set<String> ALLOWED_PROJECT_TYPES = Set.of("SCRUM", "KANBAN", "WATERFALL");
+
+    /** 允许的项目健康度状态。 */
+    public static final Set<String> ALLOWED_HEALTH_STATUSES =
+            Set.of("ON_TRACK", "AT_RISK", "OFF_TRACK");
+
+    public static final String DEFAULT_PROJECT_TYPE = "SCRUM";
+    public static final String DEFAULT_HEALTH_STATUS = "ON_TRACK";
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public Project(
+            Long id,
+            long tenantId,
+            long organizationId,
+            ProjectCode code,
+            ProjectName name,
+            String description,
+            ProjectStatus status,
+            Long leadEmployeeId,
+            LocalDate startDate,
+            LocalDate targetDate,
+            Instant archivedAt,
+            String archivedBy,
+            Instant createdAt,
+            String createdBy,
+            Instant updatedAt,
+            String updatedBy,
+            long version) {
+        this(id, tenantId, organizationId, code, name, description, status, leadEmployeeId,
+                startDate, targetDate, archivedAt, archivedBy, createdAt, createdBy,
+                updatedAt, updatedBy, version, DEFAULT_PROJECT_TYPE, DEFAULT_HEALTH_STATUS, null);
+    }
 
     /**
      * 构造项目并校验不变式。
@@ -114,6 +156,28 @@ public record Project(
                     "归档状态与归档时间必须同时成立或同时不成立，当前 status=" + status
                             + "、archivedAt=" + archivedAt);
         }
+        projectType = (projectType == null || projectType.isBlank())
+                ? DEFAULT_PROJECT_TYPE
+                : projectType.trim().toUpperCase();
+        if (!ALLOWED_PROJECT_TYPES.contains(projectType)) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "非法项目研发模式（允许 SCRUM/KANBAN/WATERFALL）：" + projectType);
+        }
+        healthStatus = (healthStatus == null || healthStatus.isBlank())
+                ? DEFAULT_HEALTH_STATUS
+                : healthStatus.trim().toUpperCase();
+        if (!ALLOWED_HEALTH_STATUSES.contains(healthStatus)) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "非法项目健康度状态（允许 ON_TRACK/AT_RISK/OFF_TRACK）：" + healthStatus);
+        }
+        repoUrl = (repoUrl == null || repoUrl.isBlank()) ? null : repoUrl.trim();
+        if (repoUrl != null && repoUrl.length() > MAX_REPO_URL_LENGTH) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "代码仓库地址长度不能超过 " + MAX_REPO_URL_LENGTH + "，实际：" + repoUrl.length());
+        }
     }
 
     /**
@@ -130,6 +194,7 @@ public record Project(
      * @param operator       操作人
      * @return 新项目
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public static Project create(
             long tenantId,
             long organizationId,
@@ -139,6 +204,24 @@ public record Project(
             Long leadEmployeeId,
             LocalDate startDate,
             LocalDate targetDate,
+            String operator) {
+        return create(tenantId, organizationId, code, name, description, leadEmployeeId,
+                startDate, targetDate, DEFAULT_PROJECT_TYPE, DEFAULT_HEALTH_STATUS, null, operator);
+    }
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static Project create(
+            long tenantId,
+            long organizationId,
+            ProjectCode code,
+            ProjectName name,
+            String description,
+            Long leadEmployeeId,
+            LocalDate startDate,
+            LocalDate targetDate,
+            String projectType,
+            String healthStatus,
+            String repoUrl,
             String operator) {
         Instant now = Instant.now();
         return new Project(
@@ -158,7 +241,10 @@ public record Project(
                 operator,
                 now,
                 operator,
-                0L);
+                0L,
+                projectType,
+                healthStatus,
+                repoUrl);
     }
 
     /**
@@ -179,7 +265,8 @@ public record Project(
         return new Project(
                 id, tenantId, organizationId, code, name, description,
                 ProjectStatus.ARCHIVED, leadEmployeeId, startDate, targetDate,
-                Instant.now(), operator, createdAt, createdBy, Instant.now(), operator, version);
+                Instant.now(), operator, createdAt, createdBy, Instant.now(), operator, version,
+                projectType, healthStatus, repoUrl);
     }
 
     /**
@@ -200,7 +287,8 @@ public record Project(
         return new Project(
                 id, tenantId, organizationId, code, name, description,
                 ProjectStatus.ACTIVE, leadEmployeeId, startDate, targetDate,
-                null, null, createdAt, createdBy, Instant.now(), operator, version);
+                null, null, createdAt, createdBy, Instant.now(), operator, version,
+                projectType, healthStatus, repoUrl);
     }
 
     /**
@@ -223,7 +311,8 @@ public record Project(
         return new Project(
                 id, tenantId, organizationId, code, name, description,
                 status, newLeadEmployeeId, startDate, targetDate,
-                archivedAt, archivedBy, createdAt, createdBy, Instant.now(), operator, version);
+                archivedAt, archivedBy, createdAt, createdBy, Instant.now(), operator, version,
+                projectType, healthStatus, repoUrl);
     }
 
     /**
@@ -245,10 +334,25 @@ public record Project(
             LocalDate newStartDate,
             LocalDate newTargetDate,
             String operator) {
+        return updateBasicInfo(newName, newDescription, newStartDate, newTargetDate,
+                projectType, healthStatus, repoUrl, operator);
+    }
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public Project updateBasicInfo(
+            ProjectName newName,
+            String newDescription,
+            LocalDate newStartDate,
+            LocalDate newTargetDate,
+            String newProjectType,
+            String newHealthStatus,
+            String newRepoUrl,
+            String operator) {
         return new Project(
                 id, tenantId, organizationId, code, newName, newDescription,
                 status, leadEmployeeId, newStartDate, newTargetDate,
-                archivedAt, archivedBy, createdAt, createdBy, Instant.now(), operator, version);
+                archivedAt, archivedBy, createdAt, createdBy, Instant.now(), operator, version,
+                newProjectType, newHealthStatus, newRepoUrl);
     }
 
     /**

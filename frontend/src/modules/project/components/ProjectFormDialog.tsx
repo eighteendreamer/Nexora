@@ -21,8 +21,14 @@ import { useCreateProject, useUpdateProject } from "../hooks/use-projects";
 import {
   PROJECT_CODE_HINT,
   PROJECT_CODE_PATTERN,
+  PROJECT_HEALTH_STATUSES,
+  PROJECT_HEALTH_STATUS_LABELS,
+  PROJECT_TYPES,
+  PROJECT_TYPE_LABELS,
   type CreateProjectPayload,
   type ProjectDetail,
+  type ProjectHealthStatus,
+  type ProjectType,
 } from "../types";
 
 import { ProjectCodeInput } from "./ProjectCodeInput";
@@ -56,6 +62,9 @@ const projectFormSchema = z.object({
   description: z.string().max(2000, "项目描述不能超过 2000 个字符"),
   startDate: z.string(),
   targetDate: z.string(),
+  projectType: z.enum(PROJECT_TYPES),
+  healthStatus: z.enum(PROJECT_HEALTH_STATUSES),
+  repoUrl: z.string().max(512, "代码仓库地址不能超过 512 个字符"),
 });
 
 type ProjectFormValues = z.infer<typeof projectFormSchema>;
@@ -191,6 +200,9 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
         description: project?.description ?? "",
         startDate: project?.startDate ?? "",
         targetDate: project?.targetDate ?? "",
+        projectType: (project?.projectType ?? "SCRUM") as ProjectType,
+        healthStatus: (project?.healthStatus ?? "ON_TRACK") as ProjectHealthStatus,
+        repoUrl: project?.repoUrl ?? "",
       }}
       submitText={isEdit ? "保存" : "创建"}
       submitting={mutation.isPending}
@@ -218,6 +230,9 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
                 description: values.description,
                 startDate: startDate === "" ? undefined : startDate,
                 targetDate: targetDate === "" ? undefined : targetDate,
+                projectType: values.projectType,
+                healthStatus: values.healthStatus,
+                repoUrl: values.repoUrl.trim(),
                 // 详情接口返回的 version：乐观锁必填，不匹配返回 409
                 version: project.version,
               },
@@ -237,6 +252,9 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
           leadEmployeeId: values.leadEmployeeId === null ? undefined : values.leadEmployeeId,
           startDate: startDate === "" ? undefined : startDate,
           targetDate: targetDate === "" ? undefined : targetDate,
+          projectType: values.projectType,
+          healthStatus: values.healthStatus,
+          repoUrl: values.repoUrl.trim() === "" ? undefined : values.repoUrl.trim(),
         };
         createProject.mutate(payload, { onSuccess: () => onOpenChange(false) });
       }}
@@ -337,6 +355,49 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
                 <Label htmlFor="project-target">目标日期</Label>
                 <Input id="project-target" type="date" {...form.register("targetDate")} />
               </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="project-type">研发模式</Label>
+                <select
+                  id="project-type"
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  {...form.register("projectType")}
+                >
+                  {PROJECT_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {PROJECT_TYPE_LABELS[t]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="project-health">健康度</Label>
+                <select
+                  id="project-health"
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                  {...form.register("healthStatus")}
+                >
+                  {PROJECT_HEALTH_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {PROJECT_HEALTH_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="project-repo-url">代码仓库地址</Label>
+              <Input
+                id="project-repo-url"
+                placeholder="https://git.example.com/org/repo.git"
+                {...form.register("repoUrl")}
+              />
+              {form.formState.errors.repoUrl ? (
+                <p className="text-xs text-destructive">{form.formState.errors.repoUrl.message}</p>
+              ) : null}
             </div>
 
             {localError ? <p className="text-sm text-destructive">{localError}</p> : null}

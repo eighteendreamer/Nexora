@@ -35,6 +35,16 @@ public class OrganizationEntity {
 
     private String scale;
 
+    private String legalName;
+
+    private String creditCode;
+
+    private String website;
+
+    private String address;
+
+    private String contactName;
+
     private String status;
 
     /** 乐观锁列：MyBatis-Flex 在更新时自动附加 version 条件。 */
@@ -111,6 +121,46 @@ public class OrganizationEntity {
 
     public void setScale(String scale) {
         this.scale = scale;
+    }
+
+    public String getLegalName() {
+        return legalName;
+    }
+
+    public void setLegalName(String legalName) {
+        this.legalName = legalName;
+    }
+
+    public String getCreditCode() {
+        return creditCode;
+    }
+
+    public void setCreditCode(String creditCode) {
+        this.creditCode = creditCode;
+    }
+
+    public String getWebsite() {
+        return website;
+    }
+
+    public void setWebsite(String website) {
+        this.website = website;
+    }
+
+    public String getAddress() {
+        return address;
+    }
+
+    public void setAddress(String address) {
+        this.address = address;
+    }
+
+    public String getContactName() {
+        return contactName;
+    }
+
+    public void setContactName(String contactName) {
+        this.contactName = contactName;
     }
 
     public String getStatus() {

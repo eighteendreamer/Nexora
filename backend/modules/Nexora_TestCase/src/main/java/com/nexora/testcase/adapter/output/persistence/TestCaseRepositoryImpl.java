@@ -417,6 +417,8 @@ public class TestCaseRepositoryImpl implements TestCaseRepository {
         entity.setExpectedResult(testCase.expectedResult());
         entity.setStatus(testCase.status().name());
         entity.setPriority(testCase.priority());
+        entity.setCaseType(testCase.caseType());
+        entity.setAutomationStatus(testCase.automationStatus());
         entity.setRequirementId(testCase.requirementId());
         entity.setTaskId(testCase.taskId());
         entity.setVersion(testCase.version());
@@ -445,6 +447,8 @@ public class TestCaseRepositoryImpl implements TestCaseRepository {
                 // 取值由库层 ck_test_case_status 保证，直接 valueOf
                 TestCaseStatus.valueOf(entity.getStatus()),
                 entity.getPriority(),
+                entity.getCaseType(),
+                entity.getAutomationStatus(),
                 entity.getRequirementId(),
                 entity.getTaskId(),
                 entity.getVersion() == null ? 0L : entity.getVersion(),

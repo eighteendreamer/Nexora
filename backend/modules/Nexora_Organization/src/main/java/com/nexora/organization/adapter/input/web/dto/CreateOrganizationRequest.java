@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
  * @param industry  行业，可为空
  * @param scale     规模，可为空
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record CreateOrganizationRequest(
         @NotBlank(message = "企业编码不能为空")
                 @Pattern(regexp = "^[a-z][a-z0-9-]{1,31}$", message = "企业编码格式不合法")
@@ -22,5 +23,16 @@ public record CreateOrganizationRequest(
                 String name,
         @Size(max = 64, message = "企业简称不能超过 64 个字符") String shortName,
         @Size(max = 64, message = "行业不能超过 64 个字符") String industry,
-        @Size(max = 32, message = "规模不能超过 32 个字符") String scale) {
+        @Size(max = 32, message = "规模不能超过 32 个字符") String scale,
+        @Size(max = 128, message = "法定全称不能超过 128 个字符") String legalName,
+        @Size(max = 64, message = "统一社会信用代码不能超过 64 个字符") String creditCode,
+        @Size(max = 256, message = "官网不能超过 256 个字符") String website,
+        @Size(max = 256, message = "地址不能超过 256 个字符") String address,
+        @Size(max = 64, message = "联系人不能超过 64 个字符") String contactName) {
+
+    /** 兼容旧构造器。 */
+    public CreateOrganizationRequest(
+            String code, String name, String shortName, String industry, String scale) {
+        this(code, name, shortName, industry, scale, null, null, null, null, null);
+    }
 }

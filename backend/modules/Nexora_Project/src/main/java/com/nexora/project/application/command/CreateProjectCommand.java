@@ -28,5 +28,22 @@ public record CreateProjectCommand(
         Long leadEmployeeId,
         LocalDate startDate,
         LocalDate targetDate,
-        Map<Long, String> customFields) {
+        Map<Long, String> customFields,
+        String projectType,
+        String healthStatus,
+        String repoUrl) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public CreateProjectCommand(
+            Long organizationId,
+            String code,
+            String name,
+            String description,
+            Long leadEmployeeId,
+            LocalDate startDate,
+            LocalDate targetDate,
+            Map<Long, String> customFields) {
+        this(organizationId, code, name, description, leadEmployeeId, startDate, targetDate,
+                customFields, null, null, null);
+    }
 }

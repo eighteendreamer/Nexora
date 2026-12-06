@@ -60,20 +60,40 @@ public record ProjectListView(
         Instant createdAt,
         Instant updatedAt,
         String myRole,
-        boolean governor) {
+        boolean governor,
+        String projectType,
+        String healthStatus,
+        String repoUrl) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public ProjectListView(
+            Long id,
+            String code,
+            String name,
+            String description,
+            long organizationId,
+            String organizationName,
+            String status,
+            Long leadEmployeeId,
+            String leadEmployeeName,
+            LocalDate startDate,
+            LocalDate targetDate,
+            long memberCount,
+            long cycleCount,
+            long milestoneCount,
+            Instant archivedAt,
+            Instant createdAt,
+            Instant updatedAt,
+            String myRole,
+            boolean governor) {
+        this(id, code, name, description, organizationId, organizationName, status,
+                leadEmployeeId, leadEmployeeName, startDate, targetDate, memberCount,
+                cycleCount, milestoneCount, archivedAt, createdAt, updatedAt, myRole, governor,
+                Project.DEFAULT_PROJECT_TYPE, Project.DEFAULT_HEALTH_STATUS, null);
+    }
 
     /**
      * 由项目聚合构造读模型。
-     *
-     * @param project          项目
-     * @param organizationName 企业名称，可为 {@code null}
-     * @param leadEmployeeName 负责人姓名，可为 {@code null}
-     * @param memberCount      {@code ACTIVE} 成员数
-     * @param cycleCount       迭代数
-     * @param milestoneCount   里程碑数
-     * @param myRole           当前用户的项目角色，可为 {@code null}
-     * @param governor         当前用户是否为治理者
-     * @return 读模型
      */
     public static ProjectListView of(
             Project project,
@@ -103,6 +123,9 @@ public record ProjectListView(
                 project.createdAt(),
                 project.updatedAt(),
                 myRole == null ? null : myRole.name(),
-                governor);
+                governor,
+                project.projectType(),
+                project.healthStatus(),
+                project.repoUrl());
     }
 }

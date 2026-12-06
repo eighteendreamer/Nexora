@@ -36,5 +36,22 @@ public record UpdateProjectRequest(
         LocalDate startDate,
         LocalDate targetDate,
         @NotNull(message = "更新项目必须提供 version（乐观锁）") Long version,
-        Boolean confirmed) {
+        Boolean confirmed,
+        @Size(max = 32, message = "项目研发模式不能超过 32 个字符") String projectType,
+        @Size(max = 32, message = "项目健康度不能超过 32 个字符") String healthStatus,
+        @Size(max = 512, message = "代码仓库地址不能超过 512 个字符") String repoUrl) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateProjectRequest(
+            String code,
+            String name,
+            String description,
+            Long leadEmployeeId,
+            LocalDate startDate,
+            LocalDate targetDate,
+            Long version,
+            Boolean confirmed) {
+        this(code, name, description, leadEmployeeId, startDate, targetDate, version, confirmed,
+                null, null, null);
+    }
 }

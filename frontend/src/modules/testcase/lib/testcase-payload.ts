@@ -20,14 +20,21 @@
  * 两条路径各判一遍必然分叉，而分叉只会在某个特定操作序列下暴露。
  */
 
-import type { TestCaseDetail, UpdateTestCasePayload } from "../types";
+import type {
+  TestCaseAutomationStatus,
+  TestCaseDetail,
+  TestCaseType,
+  UpdateTestCasePayload,
+} from "../types";
 
-/** 表单里可编辑的四个文本字段。 */
+/** 表单里可编辑的文本与分类字段。 */
 export interface TestCaseFormValues {
   title: string;
   description: string;
   precondition: string;
   expectedResult: string;
+  caseType?: TestCaseType;
+  automationStatus?: TestCaseAutomationStatus;
 }
 
 /** 可清空字段 → 对应的 `clearXxx` 键名。 */
@@ -67,6 +74,16 @@ export function buildUpdatePayload(
   applyText(payload, "description", existing.description, values.description);
   applyText(payload, "precondition", existing.precondition, values.precondition);
   applyText(payload, "expectedResult", existing.expectedResult, values.expectedResult);
+
+  if (values.caseType && values.caseType !== (existing.caseType ?? "FUNCTIONAL")) {
+    payload.caseType = values.caseType;
+  }
+  if (
+    values.automationStatus &&
+    values.automationStatus !== (existing.automationStatus ?? "MANUAL")
+  ) {
+    payload.automationStatus = values.automationStatus;
+  }
 
   return payload;
 }

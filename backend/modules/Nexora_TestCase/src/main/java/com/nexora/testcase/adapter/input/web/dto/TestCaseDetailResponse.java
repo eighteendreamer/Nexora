@@ -77,13 +77,49 @@ public record TestCaseDetailResponse(
         Instant createdAt,
         String createdByName,
         Instant updatedAt,
-        String updatedByName) {
+        String updatedByName,
+        String caseType,
+        String automationStatus) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public TestCaseDetailResponse(
+            long id,
+            String code,
+            long projectId,
+            long testProjectId,
+            String testProjectName,
+            Long testSuiteId,
+            String testSuiteName,
+            String title,
+            String description,
+            String precondition,
+            String expectedResult,
+            String status,
+            String priority,
+            String priorityLabel,
+            Long requirementId,
+            String requirementTitle,
+            Long taskId,
+            String taskTitle,
+            StepListResponse steps,
+            List<Long> labelIds,
+            int versionNo,
+            long version,
+            boolean governor,
+            List<String> allowedActions,
+            Instant createdAt,
+            String createdByName,
+            Instant updatedAt,
+            String updatedByName) {
+        this(id, code, projectId, testProjectId, testProjectName, testSuiteId, testSuiteName,
+                title, description, precondition, expectedResult, status, priority, priorityLabel,
+                requirementId, requirementTitle, taskId, taskTitle, steps, labelIds, versionNo,
+                version, governor, allowedActions, createdAt, createdByName, updatedAt,
+                updatedByName, "FUNCTIONAL", "MANUAL");
+    }
 
     /**
      * 由读模型构造。
-     *
-     * @param view 读模型
-     * @return 响应
      */
     public static TestCaseDetailResponse from(TestCaseDetailView view) {
         return new TestCaseDetailResponse(
@@ -114,7 +150,9 @@ public record TestCaseDetailResponse(
                 view.createdAt(),
                 view.createdByName(),
                 view.updatedAt(),
-                view.updatedByName());
+                view.updatedByName(),
+                view.caseType(),
+                view.automationStatus());
     }
 
     /**

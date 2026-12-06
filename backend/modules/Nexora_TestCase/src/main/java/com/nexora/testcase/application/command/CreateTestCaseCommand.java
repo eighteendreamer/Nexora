@@ -36,6 +36,7 @@ import java.util.List;
  * @param priority       M04 {@code PRIORITY} 字典的 item code，可为 {@code null}
  * @param steps          初始步骤，可为 {@code null} 或空（{@code DRAFT} 允许 0 步）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record CreateTestCaseCommand(
         long testProjectId,
         Long testSuiteId,
@@ -44,7 +45,23 @@ public record CreateTestCaseCommand(
         String precondition,
         String expectedResult,
         String priority,
-        List<StepInput> steps) {
+        List<StepInput> steps,
+        String caseType,
+        String automationStatus) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public CreateTestCaseCommand(
+            long testProjectId,
+            Long testSuiteId,
+            String title,
+            String description,
+            String precondition,
+            String expectedResult,
+            String priority,
+            List<StepInput> steps) {
+        this(testProjectId, testSuiteId, title, description, precondition, expectedResult,
+                priority, steps, null, null);
+    }
 
     /**
      * 步骤输入（<strong>不含 {@code stepNo}</strong>）。

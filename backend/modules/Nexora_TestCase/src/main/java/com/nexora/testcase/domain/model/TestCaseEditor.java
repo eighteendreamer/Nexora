@@ -35,6 +35,7 @@ import java.util.Set;
  * @param priority       新优先级 code；在集合里且为 {@code null} 表示清空
  * @param testSuiteId    新套件；在集合里且为 {@code null} 表示退回「未分组」
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record TestCaseEditor(
         Set<String> presentFields,
         String title,
@@ -42,7 +43,9 @@ public record TestCaseEditor(
         String precondition,
         String expectedResult,
         String priority,
-        Long testSuiteId) {
+        Long testSuiteId,
+        String caseType,
+        String automationStatus) {
 
     /** 字段名：标题（**不可清空**）。 */
     public static final String FIELD_TITLE = "title";
@@ -61,6 +64,24 @@ public record TestCaseEditor(
 
     /** 字段名：所属套件（**不触发新版本**——它是「在哪个抽屉里」，不是内容）。 */
     public static final String FIELD_TEST_SUITE_ID = "testSuiteId";
+
+    /** 字段名：用例类型。 */
+    public static final String FIELD_CASE_TYPE = "caseType";
+
+    /** 字段名：自动化状态。 */
+    public static final String FIELD_AUTOMATION_STATUS = "automationStatus";
+
+    public TestCaseEditor(
+            Set<String> presentFields,
+            String title,
+            String description,
+            String precondition,
+            String expectedResult,
+            String priority,
+            Long testSuiteId) {
+        this(presentFields, title, description, precondition, expectedResult, priority,
+                testSuiteId, null, null);
+    }
 
     /**
      * 构造并归一化字段名集合。

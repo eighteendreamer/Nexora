@@ -39,6 +39,11 @@ const updateSchema = z.object({
   logoUrl: z.union([z.literal(""), z.url("Logo 地址必须是 http(s) 链接")]),
   industry: z.string().max(64, "行业不能超过 64 个字符"),
   scale: z.string().max(32, "规模不能超过 32 个字符"),
+  legalName: z.string().max(128, "法定全称不能超过 128 个字符"),
+  creditCode: z.string().max(64, "统一社会信用代码不能超过 64 个字符"),
+  website: z.string().max(256, "官网不能超过 256 个字符"),
+  address: z.string().max(256, "地址不能超过 256 个字符"),
+  contactName: z.string().max(64, "联系人不能超过 64 个字符"),
 });
 
 type UpdateFormValues = z.infer<typeof updateSchema>;
@@ -66,6 +71,11 @@ function EditOrganizationDialog({
         logoUrl: detail.logoUrl ?? "",
         industry: detail.industry ?? "",
         scale: detail.scale ?? "",
+        legalName: detail.legalName ?? "",
+        creditCode: detail.creditCode ?? "",
+        website: detail.website ?? "",
+        address: detail.address ?? "",
+        contactName: detail.contactName ?? "",
       }}
       submitText="保存"
       submitting={updateOrganization.isPending}
@@ -78,6 +88,11 @@ function EditOrganizationDialog({
             logoUrl: values.logoUrl.trim() || undefined,
             industry: values.industry.trim() || undefined,
             scale: values.scale.trim() || undefined,
+            legalName: values.legalName.trim() || undefined,
+            creditCode: values.creditCode.trim() || undefined,
+            website: values.website.trim() || undefined,
+            address: values.address.trim() || undefined,
+            contactName: values.contactName.trim() || undefined,
           },
           { onSuccess: () => onOpenChange(false) },
         )
@@ -126,6 +141,50 @@ function EditOrganizationDialog({
               <Label htmlFor="organization-edit-scale">规模</Label>
               <Input id="organization-edit-scale" placeholder="可空" {...form.register("scale")} />
             </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="organization-edit-legal">法定全称</Label>
+              <Input
+                id="organization-edit-legal"
+                placeholder="例如 某某科技有限公司"
+                {...form.register("legalName")}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="organization-edit-credit">统一社会信用代码</Label>
+              <Input
+                id="organization-edit-credit"
+                placeholder="18 位信用代码"
+                {...form.register("creditCode")}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="organization-edit-contact">联系人</Label>
+              <Input
+                id="organization-edit-contact"
+                placeholder="企业对接人"
+                {...form.register("contactName")}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="organization-edit-website">官网</Label>
+              <Input
+                id="organization-edit-website"
+                placeholder="https://example.com"
+                {...form.register("website")}
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="organization-edit-address">办公地址</Label>
+            <Input
+              id="organization-edit-address"
+              placeholder="注册或办公地址"
+              {...form.register("address")}
+            />
           </div>
         </>
       )}
@@ -279,6 +338,11 @@ function OverviewTab({
           <Field label="简称" value={detail.shortName ?? "—"} />
           <Field label="行业" value={detail.industry ?? "—"} />
           <Field label="规模" value={detail.scale ?? "—"} />
+          <Field label="法定全称" value={detail.legalName ?? "—"} />
+          <Field label="统一社会信用代码" value={detail.creditCode ?? "—"} mono />
+          <Field label="联系人" value={detail.contactName ?? "—"} />
+          <Field label="官网" value={detail.website ?? "—"} />
+          <Field label="办公地址" value={detail.address ?? "—"} />
           <Field label="Logo" value={detail.logoUrl ?? "—"} />
           <Field label="创建时间" value={new Date(detail.createdAt).toLocaleString("zh-CN")} />
           <Field label="更新时间" value={new Date(detail.updatedAt).toLocaleString("zh-CN")} />

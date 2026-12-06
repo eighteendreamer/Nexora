@@ -46,7 +46,15 @@ import { Label } from "@/components/ui/label";
 import { useCreateTestCase, useUpdateTestCase } from "../hooks/use-test-case-mutations";
 import { conflictSnapshot } from "../lib/testcase-format";
 import { buildUpdatePayload } from "../lib/testcase-payload";
-import type { TestCaseDetail } from "../types";
+import {
+  TEST_CASE_AUTOMATION_LABELS,
+  TEST_CASE_AUTOMATION_STATUSES,
+  TEST_CASE_TYPE_LABELS,
+  TEST_CASE_TYPES,
+  type TestCaseAutomationStatus,
+  type TestCaseDetail,
+  type TestCaseType,
+} from "../types";
 
 /** 表单字段。 */
 const schema = z.object({
@@ -54,6 +62,8 @@ const schema = z.object({
   description: z.string().max(20000, "描述不能超过 20000 个字符"),
   precondition: z.string().max(20000, "前置条件不能超过 20000 个字符"),
   expectedResult: z.string().max(20000, "预期结果不能超过 20000 个字符"),
+  caseType: z.enum(TEST_CASE_TYPES),
+  automationStatus: z.enum(TEST_CASE_AUTOMATION_STATUSES),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -64,6 +74,8 @@ const EMPTY: FormValues = {
   description: "",
   precondition: "",
   expectedResult: "",
+  caseType: "FUNCTIONAL",
+  automationStatus: "MANUAL",
 };
 
 /**
@@ -111,6 +123,8 @@ export function TestCaseFormDialog({
             description: existing.description ?? "",
             precondition: existing.precondition ?? "",
             expectedResult: existing.expectedResult ?? "",
+            caseType: (existing.caseType ?? "FUNCTIONAL") as TestCaseType,
+            automationStatus: (existing.automationStatus ?? "MANUAL") as TestCaseAutomationStatus,
           }
         : EMPTY,
     );
@@ -135,6 +149,8 @@ export function TestCaseFormDialog({
       expectedResult: values.expectedResult.trim() === "" ? null : values.expectedResult,
       priority: null,
       steps: null,
+      caseType: values.caseType,
+      automationStatus: values.automationStatus,
     });
     onOpenChange(false);
     onCreated?.(id);
@@ -152,6 +168,37 @@ export function TestCaseFormDialog({
             <Label htmlFor="tc-title">标题</Label>
             <Input id="tc-title" {...form.register("title")} />
             <FieldError message={form.formState.errors.title?.message} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1">
+              <Label htmlFor="tc-case-type">用例类型</Label>
+              <select
+                id="tc-case-type"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                {...form.register("caseType")}
+              >
+                {TEST_CASE_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {TEST_CASE_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="tc-automation-status">自动化状态</Label>
+              <select
+                id="tc-automation-status"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                {...form.register("automationStatus")}
+              >
+                {TEST_CASE_AUTOMATION_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {TEST_CASE_AUTOMATION_LABELS[s]}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="grid gap-1">

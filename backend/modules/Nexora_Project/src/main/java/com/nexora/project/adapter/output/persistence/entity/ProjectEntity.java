@@ -63,6 +63,12 @@ public class ProjectEntity {
 
     private String updatedBy;
 
+    private String projectType;
+
+    private String healthStatus;
+
+    private String repoUrl;
+
     public Long getId() {
         return id;
     }
@@ -197,5 +203,29 @@ public class ProjectEntity {
 
     public void setUpdatedBy(String updatedBy) {
         this.updatedBy = updatedBy;
+    }
+
+    public String getProjectType() {
+        return projectType;
+    }
+
+    public void setProjectType(String projectType) {
+        this.projectType = projectType;
+    }
+
+    public String getHealthStatus() {
+        return healthStatus;
+    }
+
+    public void setHealthStatus(String healthStatus) {
+        this.healthStatus = healthStatus;
+    }
+
+    public String getRepoUrl() {
+        return repoUrl;
+    }
+
+    public void setRepoUrl(String repoUrl) {
+        this.repoUrl = repoUrl;
     }
 }

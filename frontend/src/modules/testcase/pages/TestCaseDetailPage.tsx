@@ -35,6 +35,7 @@ import {
 } from "../hooks/use-test-case-history";
 import { describeChange, formatDateTime } from "../lib/testcase-format";
 import { isActionAllowed } from "../lib/testcase-status-flow";
+import { TEST_CASE_AUTOMATION_LABELS, TEST_CASE_TYPE_LABELS } from "../types";
 
 /**
  * 用例详情页。
@@ -90,6 +91,14 @@ export function TestCaseDetailPage() {
             {data.priorityLabel && (
               <span className="text-xs text-muted-foreground">{data.priorityLabel}</span>
             )}
+            <span className="rounded border px-1.5 py-0.5 text-xs text-muted-foreground">
+              {data.caseType ? (TEST_CASE_TYPE_LABELS[data.caseType] ?? data.caseType) : "功能测试"}
+            </span>
+            <span className="rounded border px-1.5 py-0.5 text-xs text-muted-foreground">
+              {data.automationStatus
+                ? (TEST_CASE_AUTOMATION_LABELS[data.automationStatus] ?? data.automationStatus)
+                : "手工执行"}
+            </span>
           </div>
           <h1 className="text-xl font-semibold tracking-tight">{data.title}</h1>
           <p className="text-xs text-muted-foreground">

@@ -184,14 +184,10 @@ public class ProjectController {
     @ResponseStatus(HttpStatus.CREATED)
     public Result<IdResponse> create(@Valid @RequestBody CreateProjectRequest request) {
         long projectId = commandService.create(new CreateProjectCommand(
-                request.organizationId(),
-                request.code(),
-                request.name(),
-                request.description(),
-                request.leadEmployeeId(),
-                request.startDate(),
-                request.targetDate(),
-                ProjectWebSupport.fieldValues(request.customFields())));
+                request.organizationId(), request.code(), request.name(), request.description(),
+                request.leadEmployeeId(), request.startDate(), request.targetDate(),
+                ProjectWebSupport.fieldValues(request.customFields()),
+                request.projectType(), request.healthStatus(), request.repoUrl()));
         return Result.success(new IdResponse(projectId));
     }
 
@@ -217,13 +213,9 @@ public class ProjectController {
                     "项目编码不可修改（它会被外部系统引用）：" + request.code());
         }
         commandService.update(id, new UpdateProjectCommand(
-                request.name(),
-                request.description(),
-                request.leadEmployeeId(),
-                request.startDate(),
-                request.targetDate(),
-                request.version(),
-                request.confirmed()));
+                request.name(), request.description(), request.leadEmployeeId(),
+                request.startDate(), request.targetDate(), request.version(), request.confirmed(),
+                request.projectType(), request.healthStatus(), request.repoUrl()));
         return Result.success();
     }
 

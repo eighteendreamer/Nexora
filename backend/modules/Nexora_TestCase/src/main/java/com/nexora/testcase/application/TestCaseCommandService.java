@@ -126,6 +126,8 @@ public class TestCaseCommandService {
                 command.precondition(),
                 command.expectedResult(),
                 command.priority(),
+                command.caseType(),
+                command.automationStatus(),
                 guard.operator(),
                 Instant.now());
 
@@ -173,7 +175,9 @@ public class TestCaseCommandService {
                 command.precondition(),
                 command.expectedResult(),
                 command.priority(),
-                command.testSuiteId());
+                command.testSuiteId(),
+                command.caseType(),
+                command.automationStatus());
         testCase.updateBasicInfo(editor, guard.operator(), Instant.now());
         // testSuiteId 走独立方法：它不改内容，只改归属（不触发版本）
         if (editor.presents(TestCaseEditor.FIELD_TEST_SUITE_ID)) {

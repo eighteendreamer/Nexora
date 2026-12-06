@@ -30,6 +30,7 @@ import java.util.List;
  * @param priority       M04 {@code PRIORITY} 字典的 item code，可为 {@code null}
  * @param steps          初始步骤，可为 {@code null} 或空
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record CreateTestCaseRequest(
         Long testSuiteId,
 
@@ -50,17 +51,28 @@ public record CreateTestCaseRequest(
         String priority,
 
         @Valid
-        List<StepInput> steps) {
+        List<StepInput> steps,
+
+        @Size(max = 32, message = "用例类型不能超过 32 个字符")
+        String caseType,
+
+        @Size(max = 32, message = "自动化状态不能超过 32 个字符")
+        String automationStatus) {
+
+    public CreateTestCaseRequest(
+            Long testSuiteId,
+            String title,
+            String description,
+            String precondition,
+            String expectedResult,
+            String priority,
+            List<StepInput> steps) {
+        this(testSuiteId, title, description, precondition, expectedResult, priority, steps,
+                null, null);
+    }
 
     /**
      * 转成应用层命令。
-     *
-     * <p>⚠️ <strong>只传 {@code testProjectId}</strong>：
-     * {@code projectId} 由服务端从测试项目推导——
-     * 让客户端传会让「A 项目的用例挂到 B 项目的测试项目下」成为可能。
-     *
-     * @param testProjectId 所属测试项目（来自路径）
-     * @return 创建命令
      */
     public CreateTestCaseCommand toCommand(long testProjectId) {
         List<CreateTestCaseCommand.StepInput> stepInputs = steps == null
@@ -77,7 +89,9 @@ public record CreateTestCaseRequest(
                 precondition,
                 expectedResult,
                 priority,
-                stepInputs);
+                stepInputs,
+                caseType,
+                automationStatus);
     }
 
     /**

@@ -202,7 +202,9 @@ public class TestCaseDetailQueryService {
                 testCase.createdAt(),
                 organizationAdapter.employeeNameOfOperator(tenantId, testCase.createdBy()),
                 testCase.updatedAt(),
-                organizationAdapter.employeeNameOfOperator(tenantId, testCase.updatedBy()));
+                organizationAdapter.employeeNameOfOperator(tenantId, testCase.updatedBy()),
+                testCase.caseType(),
+                testCase.automationStatus());
     }
 
     /**

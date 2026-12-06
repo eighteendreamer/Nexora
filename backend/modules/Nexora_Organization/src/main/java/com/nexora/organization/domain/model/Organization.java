@@ -39,6 +39,11 @@ public class Organization {
     private String logoUrl;
     private String industry;
     private String scale;
+    private String legalName;
+    private String creditCode;
+    private String website;
+    private String address;
+    private String contactName;
     private OrganizationStatus status;
     private long version;
     private final Instant createdAt;
@@ -156,21 +161,66 @@ public class Organization {
             String createdBy,
             Instant updatedAt,
             String updatedBy) {
-        return new Organization(
-                id,
-                tenantId,
-                code,
-                name,
-                shortName,
-                logoUrl,
-                industry,
-                scale,
-                status,
-                version,
-                createdAt,
-                createdBy,
-                updatedAt,
-                updatedBy);
+        return rehydrate(
+                id, tenantId, code, name, shortName, logoUrl, industry, scale,
+                null, null, null, null, null,
+                status, version, createdAt, createdBy, updatedAt, updatedBy);
+    }
+
+    /**
+     * 从持久化数据恢复聚合（含企业工商与联系信息）。
+     *
+     * @param id          主键
+     * @param tenantId    所属租户标识
+     * @param code        企业编码
+     * @param name        企业名称
+     * @param shortName   简称
+     * @param logoUrl     Logo 地址
+     * @param industry    行业
+     * @param scale       规模
+     * @param legalName   法定全称
+     * @param creditCode  统一社会信用代码
+     * @param website     官网
+     * @param address     地址
+     * @param contactName 联系人
+     * @param status      状态
+     * @param version     乐观锁版本
+     * @param createdAt   创建时间
+     * @param createdBy   创建人
+     * @param updatedAt   更新时间
+     * @param updatedBy   更新人
+     * @return 恢复后的企业聚合
+     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static Organization rehydrate(
+            Long id,
+            Long tenantId,
+            OrganizationCode code,
+            OrganizationName name,
+            OrganizationName shortName,
+            String logoUrl,
+            String industry,
+            String scale,
+            String legalName,
+            String creditCode,
+            String website,
+            String address,
+            String contactName,
+            OrganizationStatus status,
+            long version,
+            Instant createdAt,
+            String createdBy,
+            Instant updatedAt,
+            String updatedBy) {
+        Organization org = new Organization(
+                id, tenantId, code, name, shortName, logoUrl, industry, scale,
+                status, version, createdAt, createdBy, updatedAt, updatedBy);
+        org.legalName = legalName;
+        org.creditCode = creditCode;
+        org.website = website;
+        org.address = address;
+        org.contactName = contactName;
+        return org;
     }
 
     // ---------------------------------------------------------------- 行为
@@ -214,6 +264,53 @@ public class Organization {
         this.scale = scale;
         touch(operatorId);
         domainEvents.add(OrganizationUpdatedEvent.of(tenantId, requireId()));
+    }
+
+    /**
+     * 更新企业工商与联系信息（法定名称 / 统一信用代码 / 官网 / 地址 / 联系人）。
+     *
+     * @param legalName   法定全称
+     * @param creditCode  统一社会信用代码
+     * @param website     官网
+     * @param address     办公地址
+     * @param contactName 联系人
+     * @param operatorId  操作人
+     */
+    public void updateEnterpriseInfo(
+            String legalName,
+            String creditCode,
+            String website,
+            String address,
+            String contactName,
+            String operatorId) {
+        String normLegal = normalizeNullable(legalName);
+        String normCredit = normalizeNullable(creditCode);
+        String normWebsite = normalizeNullable(website);
+        String normAddress = normalizeNullable(address);
+        String normContact = normalizeNullable(contactName);
+        if (Objects.equals(this.legalName, normLegal)
+                && Objects.equals(this.creditCode, normCredit)
+                && Objects.equals(this.website, normWebsite)
+                && Objects.equals(this.address, normAddress)
+                && Objects.equals(this.contactName, normContact)) {
+            return;
+        }
+        this.legalName = normLegal;
+        this.creditCode = normCredit;
+        this.website = normWebsite;
+        this.address = normAddress;
+        this.contactName = normContact;
+        touch(operatorId);
+        if (this.id != null) {
+            domainEvents.add(OrganizationUpdatedEvent.of(tenantId, this.id));
+        }
+    }
+
+    private static String normalizeNullable(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return raw.trim();
     }
 
     /**
@@ -362,6 +459,26 @@ public class Organization {
 
     public String getScale() {
         return scale;
+    }
+
+    public String getLegalName() {
+        return legalName;
+    }
+
+    public String getCreditCode() {
+        return creditCode;
+    }
+
+    public String getWebsite() {
+        return website;
+    }
+
+    public String getAddress() {
+        return address;
+    }
+
+    public String getContactName() {
+        return contactName;
     }
 
     public OrganizationStatus getStatus() {

@@ -123,6 +123,11 @@ public class OrganizationRepositoryImpl implements OrganizationRepository {
         entity.setLogoUrl(organization.getLogoUrl());
         entity.setIndustry(organization.getIndustry());
         entity.setScale(organization.getScale());
+        entity.setLegalName(organization.getLegalName());
+        entity.setCreditCode(organization.getCreditCode());
+        entity.setWebsite(organization.getWebsite());
+        entity.setAddress(organization.getAddress());
+        entity.setContactName(organization.getContactName());
         entity.setStatus(organization.getStatus().name());
         entity.setVersion(organization.getVersion());
         entity.setCreatedAt(organization.getCreatedAt());
@@ -142,6 +147,11 @@ public class OrganizationRepositoryImpl implements OrganizationRepository {
                 entity.getLogoUrl(),
                 entity.getIndustry(),
                 entity.getScale(),
+                entity.getLegalName(),
+                entity.getCreditCode(),
+                entity.getWebsite(),
+                entity.getAddress(),
+                entity.getContactName(),
                 OrganizationStatus.valueOf(entity.getStatus()),
                 entity.getVersion() == null ? 0L : entity.getVersion(),
                 entity.getCreatedAt(),

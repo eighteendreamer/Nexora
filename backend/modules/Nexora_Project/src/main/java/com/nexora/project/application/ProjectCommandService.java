@@ -157,15 +157,9 @@ public class ProjectCommandService {
         customFieldService.validateValues(organizationId, command.customFields());
 
         Project project = Project.create(
-                tenantId,
-                organizationId,
-                code,
-                name,
-                command.description(),
-                leadEmployeeId,
-                command.startDate(),
-                command.targetDate(),
-                operator);
+                tenantId, organizationId, code, name, command.description(),
+                leadEmployeeId, command.startDate(), command.targetDate(),
+                command.projectType(), command.healthStatus(), command.repoUrl(), operator);
         Project saved = projectRepository.save(project);
 
         // 取值与项目**同一事务**（契约 §2.1）：写入失败时项目一并回滚。
@@ -240,9 +234,25 @@ public class ProjectCommandService {
         if (!Objects.equals(newTarget, project.targetDate())) {
             changedFields.add("targetDate");
         }
+        String newProjectType = command.projectType() == null
+                ? project.projectType() : command.projectType().trim().toUpperCase();
+        if (!Objects.equals(newProjectType, project.projectType())) {
+            changedFields.add("projectType");
+        }
+        String newHealthStatus = command.healthStatus() == null
+                ? project.healthStatus() : command.healthStatus().trim().toUpperCase();
+        if (!Objects.equals(newHealthStatus, project.healthStatus())) {
+            changedFields.add("healthStatus");
+        }
+        String newRepoUrl = command.repoUrl() == null
+                ? project.repoUrl() : (command.repoUrl().isBlank() ? null : command.repoUrl().trim());
+        if (!Objects.equals(newRepoUrl, project.repoUrl())) {
+            changedFields.add("repoUrl");
+        }
 
-        Project updated =
-                project.updateBasicInfo(newName, newDescription, newStart, newTarget, operator);
+        Project updated = project.updateBasicInfo(
+                newName, newDescription, newStart, newTarget,
+                newProjectType, newHealthStatus, newRepoUrl, operator);
 
         boolean leadChanged = command.leadEmployeeId() != null
                 && !command.leadEmployeeId().equals(project.leadEmployeeId());

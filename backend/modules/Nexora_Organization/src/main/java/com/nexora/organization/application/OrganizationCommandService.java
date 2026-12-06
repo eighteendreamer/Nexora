@@ -89,6 +89,13 @@ public class OrganizationCommandService {
                 command.industry(),
                 command.scale(),
                 operatorId);
+        organization.updateEnterpriseInfo(
+                command.legalName(),
+                command.creditCode(),
+                command.website(),
+                command.address(),
+                command.contactName(),
+                operatorId);
         organizationRepository.save(organization);
         CommandSupport.publish(eventPublisher, organization.pullDomainEvents());
 
@@ -135,6 +142,13 @@ public class OrganizationCommandService {
                 command.logoUrl() == null ? organization.getLogoUrl() : command.logoUrl(),
                 command.industry() == null ? organization.getIndustry() : command.industry(),
                 command.scale() == null ? organization.getScale() : command.scale(),
+                operatorId);
+        organization.updateEnterpriseInfo(
+                command.legalName() == null ? organization.getLegalName() : command.legalName(),
+                command.creditCode() == null ? organization.getCreditCode() : command.creditCode(),
+                command.website() == null ? organization.getWebsite() : command.website(),
+                command.address() == null ? organization.getAddress() : command.address(),
+                command.contactName() == null ? organization.getContactName() : command.contactName(),
                 operatorId);
 
         organizationRepository.save(organization);

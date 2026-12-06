@@ -52,13 +52,36 @@ public record TestCaseSummaryResponse(
         int versionNo,
         long version,
         boolean governor,
-        Instant updatedAt) {
+        Instant updatedAt,
+        String caseType,
+        String automationStatus) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public TestCaseSummaryResponse(
+            long id,
+            String code,
+            long projectId,
+            long testProjectId,
+            String testProjectName,
+            Long testSuiteId,
+            String testSuiteName,
+            String title,
+            String status,
+            String priority,
+            String priorityLabel,
+            Long requirementId,
+            Long taskId,
+            int versionNo,
+            long version,
+            boolean governor,
+            Instant updatedAt) {
+        this(id, code, projectId, testProjectId, testProjectName, testSuiteId, testSuiteName,
+                title, status, priority, priorityLabel, requirementId, taskId, versionNo, version,
+                governor, updatedAt, "FUNCTIONAL", "MANUAL");
+    }
 
     /**
      * 由读模型构造。
-     *
-     * @param view 读模型
-     * @return 响应
      */
     public static TestCaseSummaryResponse from(TestCaseSummaryView view) {
         return new TestCaseSummaryResponse(
@@ -78,6 +101,8 @@ public record TestCaseSummaryResponse(
                 view.versionNo(),
                 view.version(),
                 view.governor(),
-                view.updatedAt());
+                view.updatedAt(),
+                view.caseType(),
+                view.automationStatus());
     }
 }

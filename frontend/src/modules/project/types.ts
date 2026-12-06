@@ -48,6 +48,24 @@ export const PROJECT_STATUS_FILTER_LABELS: Record<ProjectStatusFilter, string> =
   ARCHIVED: "已归档",
 };
 
+/** 项目研发模式全集。 */
+export const PROJECT_TYPES = ["SCRUM", "KANBAN", "WATERFALL"] as const;
+export type ProjectType = (typeof PROJECT_TYPES)[number];
+export const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
+  SCRUM: "Scrum 敏捷",
+  KANBAN: "Kanban 看板",
+  WATERFALL: "瀑布模型",
+};
+
+/** 项目健康度状态全集。 */
+export const PROJECT_HEALTH_STATUSES = ["ON_TRACK", "AT_RISK", "OFF_TRACK"] as const;
+export type ProjectHealthStatus = (typeof PROJECT_HEALTH_STATUSES)[number];
+export const PROJECT_HEALTH_STATUS_LABELS: Record<ProjectHealthStatus, string> = {
+  ON_TRACK: "正常推进",
+  AT_RISK: "存在风险",
+  OFF_TRACK: "严重偏离",
+};
+
 // ------------------------------------------------------------ 项目角色
 
 /** 项目角色全集。 */
@@ -424,6 +442,12 @@ export interface ProjectListItem {
    * 而逐个项目去调详情接口（O-25 遗留）。
    */
   governor: boolean;
+  /** 项目研发模式（SCRUM / KANBAN / WATERFALL）。 */
+  projectType?: ProjectType;
+  /** 项目健康度（ON_TRACK / AT_RISK / OFF_TRACK）。 */
+  healthStatus?: ProjectHealthStatus;
+  /** 代码仓库地址。 */
+  repoUrl?: string | null;
 }
 
 /** 项目级自定义字段（定义 + 取值，两者已由后端合并）。 */
@@ -645,6 +669,9 @@ export interface CreateProjectPayload {
    * **不提供**自定义字段输入，避免用户填完才失败（见 `07-ui-pages.md` 的对应处理）。
    */
   customFields?: Record<string, string>;
+  projectType?: ProjectType;
+  healthStatus?: ProjectHealthStatus;
+  repoUrl?: string;
 }
 
 /**
@@ -666,6 +693,9 @@ export interface UpdateProjectPayload {
   version: number;
   /** 改 `leadEmployeeId` 时等价于转移负责人，需二次确认位。 */
   confirmed?: boolean;
+  projectType?: ProjectType;
+  healthStatus?: ProjectHealthStatus;
+  repoUrl?: string;
 }
 
 /** 转移负责人请求（高危）。 */

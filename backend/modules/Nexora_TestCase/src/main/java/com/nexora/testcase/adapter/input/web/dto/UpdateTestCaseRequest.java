@@ -71,18 +71,39 @@ public record UpdateTestCaseRequest(
         Boolean clearTestSuite,
 
         @NotNull(message = "写请求必须携带版本号（乐观锁）")
-        Long version) {
+        Long version,
+
+        @Size(max = 32, message = "用例类型不能超过 32 个字符")
+        String caseType,
+
+        @Size(max = 32, message = "自动化状态不能超过 32 个字符")
+        String automationStatus) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateTestCaseRequest(
+            String title,
+            String description,
+            Boolean clearDescription,
+            String precondition,
+            Boolean clearPrecondition,
+            String expectedResult,
+            Boolean clearExpectedResult,
+            String priority,
+            Boolean clearPriority,
+            Long testSuiteId,
+            Boolean clearTestSuite,
+            Long version) {
+        this(title, description, clearDescription, precondition, clearPrecondition,
+                expectedResult, clearExpectedResult, priority, clearPriority,
+                testSuiteId, clearTestSuite, version, null, null);
+    }
 
     /**
      * 转成应用层命令。
-     *
-     * @return 更新命令
      */
     @SuppressWarnings("checkstyle:BooleanExpressionComplexity")
     public UpdateTestCaseCommand toCommand() {
         Set<String> presentFields = new LinkedHashSet<>();
-        // ⚠️ 「值非 null」或「clearXxx 为 true」都算「字段被提供」——
-        //    这正是「缺失」与「为 null」的分界线
         if (title != null) {
             presentFields.add(UpdateTestCaseCommand.FIELD_TITLE);
         }
@@ -101,6 +122,12 @@ public record UpdateTestCaseRequest(
         if (testSuiteId != null || Boolean.TRUE.equals(clearTestSuite)) {
             presentFields.add(UpdateTestCaseCommand.FIELD_TEST_SUITE_ID);
         }
+        if (caseType != null) {
+            presentFields.add(UpdateTestCaseCommand.FIELD_CASE_TYPE);
+        }
+        if (automationStatus != null) {
+            presentFields.add(UpdateTestCaseCommand.FIELD_AUTOMATION_STATUS);
+        }
         return new UpdateTestCaseCommand(
                 presentFields,
                 title,
@@ -109,6 +136,8 @@ public record UpdateTestCaseRequest(
                 Boolean.TRUE.equals(clearExpectedResult) ? null : expectedResult,
                 Boolean.TRUE.equals(clearPriority) ? null : priority,
                 Boolean.TRUE.equals(clearTestSuite) ? null : testSuiteId,
-                version);
+                version,
+                caseType,
+                automationStatus);
     }
 }

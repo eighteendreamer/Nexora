@@ -79,7 +79,12 @@ public class OrganizationController {
                         request.name(),
                         request.shortName(),
                         request.industry(),
-                        request.scale()),
+                        request.scale(),
+                        request.legalName(),
+                        request.creditCode(),
+                        request.website(),
+                        request.address(),
+                        request.contactName()),
                 operatorResolver.resolve());
         return Result.success(OrganizationResponse.from(organization));
     }
@@ -148,7 +153,12 @@ public class OrganizationController {
                         request.shortName(),
                         request.logoUrl(),
                         request.industry(),
-                        request.scale()),
+                        request.scale(),
+                        request.legalName(),
+                        request.creditCode(),
+                        request.website(),
+                        request.address(),
+                        request.contactName()),
                 operatorResolver.resolve());
         return Result.success(OrganizationResponse.from(organization));
     }

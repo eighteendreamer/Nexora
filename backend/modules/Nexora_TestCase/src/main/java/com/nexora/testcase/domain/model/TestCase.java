@@ -57,6 +57,17 @@ public class TestCase {
     /** 标签数上限（{@code 04-api-contract.md} §2.1 的 {@code TEST_CASE_TAG_TOO_MANY}）。 */
     public static final int MAX_TAGS = 20;
 
+    /** 允许的用例类型。 */
+    public static final Set<String> ALLOWED_CASE_TYPES =
+            Set.of("FUNCTIONAL", "API", "PERFORMANCE", "SMOKE");
+
+    /** 允许的自动化状态。 */
+    public static final Set<String> ALLOWED_AUTOMATION_STATUSES =
+            Set.of("MANUAL", "AUTOMATED");
+
+    public static final String DEFAULT_CASE_TYPE = "FUNCTIONAL";
+    public static final String DEFAULT_AUTOMATION_STATUS = "MANUAL";
+
     private static final TestCaseStatusPolicy STATUS_POLICY = new TestCaseStatusPolicy();
 
     // ── 不可变标识 ──────────────────────────────────────────────
@@ -76,6 +87,8 @@ public class TestCase {
     private String expectedResult;
     private TestCaseStatus status;
     private String priority;
+    private String caseType;
+    private String automationStatus;
     private Long requirementId;
     private Long taskId;
 
@@ -98,6 +111,7 @@ public class TestCase {
 
     private ChangeSet changeSet = ChangeSet.empty();
 
+    @SuppressWarnings("ParameterNumber")
     private TestCase(
             Long id,
             long tenantId,
@@ -111,6 +125,8 @@ public class TestCase {
             String expectedResult,
             TestCaseStatus status,
             String priority,
+            String caseType,
+            String automationStatus,
             Long requirementId,
             Long taskId,
             long version,
@@ -132,6 +148,9 @@ public class TestCase {
         this.expectedResult = expectedResult;
         this.status = status;
         this.priority = priority;
+        this.caseType = (caseType == null || caseType.isBlank()) ? DEFAULT_CASE_TYPE : caseType;
+        this.automationStatus = (automationStatus == null || automationStatus.isBlank())
+                ? DEFAULT_AUTOMATION_STATUS : automationStatus;
         this.requirementId = requirementId;
         this.taskId = taskId;
         this.version = version;
@@ -170,6 +189,7 @@ public class TestCase {
      * @return 新用例
      * @throws NexoraException 参数非法
      */
+    @SuppressWarnings("ParameterNumber")
     public static TestCase create(
             long tenantId,
             long projectId,
@@ -181,6 +201,27 @@ public class TestCase {
             String precondition,
             String expectedResult,
             String priority,
+            String operator,
+            Instant now) {
+        return create(tenantId, projectId, testProjectId, testSuiteId, code, title, description,
+                precondition, expectedResult, priority, DEFAULT_CASE_TYPE,
+                DEFAULT_AUTOMATION_STATUS, operator, now);
+    }
+
+    @SuppressWarnings("ParameterNumber")
+    public static TestCase create(
+            long tenantId,
+            long projectId,
+            long testProjectId,
+            Long testSuiteId,
+            TestCaseCode code,
+            String title,
+            String description,
+            String precondition,
+            String expectedResult,
+            String priority,
+            String caseType,
+            String automationStatus,
             String operator,
             Instant now) {
         if (tenantId <= 0) {
@@ -199,6 +240,7 @@ public class TestCase {
                 null, tenantId, projectId, testProjectId, testSuiteId, code,
                 requireTitle(title), blankToNull(description), blankToNull(precondition),
                 blankToNull(expectedResult), TestCaseStatus.DRAFT, blankToNull(priority),
+                normalizeCaseType(caseType), normalizeAutomationStatus(automationStatus),
                 null, null, 0L, 0, TestCaseStepList.empty(), now, operator, now, operator);
         testCase.changeSet = ChangeSet.placeholder("status", null, TestCaseStatus.DRAFT.name());
         return testCase;
@@ -221,8 +263,25 @@ public class TestCase {
             Long requirementId, Long taskId, long version, int currentVersionNo,
             TestCaseStepList steps, Instant createdAt, String createdBy,
             Instant updatedAt, String updatedBy) {
+        return restore(id, tenantId, projectId, testProjectId, testSuiteId, code, title,
+                description, precondition, expectedResult, status, priority,
+                DEFAULT_CASE_TYPE, DEFAULT_AUTOMATION_STATUS,
+                requirementId, taskId, version, currentVersionNo, steps,
+                createdAt, createdBy, updatedAt, updatedBy);
+    }
+
+    @SuppressWarnings("ParameterNumber")
+    public static TestCase restore(
+            Long id, long tenantId, long projectId, long testProjectId, Long testSuiteId,
+            TestCaseCode code, String title, String description, String precondition,
+            String expectedResult, TestCaseStatus status, String priority,
+            String caseType, String automationStatus,
+            Long requirementId, Long taskId, long version, int currentVersionNo,
+            TestCaseStepList steps, Instant createdAt, String createdBy,
+            Instant updatedAt, String updatedBy) {
         return new TestCase(id, tenantId, projectId, testProjectId, testSuiteId, code,
                 title, description, precondition, expectedResult, status, priority,
+                caseType, automationStatus,
                 requirementId, taskId, version, currentVersionNo, steps,
                 createdAt, createdBy, updatedAt, updatedBy);
     }
@@ -342,6 +401,21 @@ public class TestCase {
             if (!Objects.equals(this.priority, normalized)) {
                 changeSet = changeSet.plus("priority", this.priority, normalized);
                 this.priority = normalized;
+            }
+        }
+        if (editor.presents(TestCaseEditor.FIELD_CASE_TYPE)) {
+            String normalized = normalizeCaseType(editor.caseType());
+            if (!Objects.equals(this.caseType, normalized)) {
+                changeSet = changeSet.plus("caseType", this.caseType, normalized);
+                this.caseType = normalized;
+            }
+        }
+        if (editor.presents(TestCaseEditor.FIELD_AUTOMATION_STATUS)) {
+            String normalized = normalizeAutomationStatus(editor.automationStatus());
+            if (!Objects.equals(this.automationStatus, normalized)) {
+                changeSet = changeSet.plus(
+                        "automationStatus", this.automationStatus, normalized);
+                this.automationStatus = normalized;
             }
         }
         if (!changeSet.isEmpty()) {
@@ -594,6 +668,32 @@ public class TestCase {
         return trimmed;
     }
 
+    private static String normalizeCaseType(String value) {
+        if (value == null || value.isBlank()) {
+            return DEFAULT_CASE_TYPE;
+        }
+        String normalized = value.trim().toUpperCase();
+        if (!ALLOWED_CASE_TYPES.contains(normalized)) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "非法用例类型（允许 FUNCTIONAL/API/PERFORMANCE/SMOKE）：" + value);
+        }
+        return normalized;
+    }
+
+    private static String normalizeAutomationStatus(String value) {
+        if (value == null || value.isBlank()) {
+            return DEFAULT_AUTOMATION_STATUS;
+        }
+        String normalized = value.trim().toUpperCase();
+        if (!ALLOWED_AUTOMATION_STATUSES.contains(normalized)) {
+            throw new NexoraException(
+                    ErrorCode.BAD_REQUEST,
+                    "非法自动化状态（允许 MANUAL/AUTOMATED）：" + value);
+        }
+        return normalized;
+    }
+
     private static String blankToNull(String value) {
         if (value == null) {
             return null;
@@ -670,6 +770,16 @@ public class TestCase {
     /** @return 优先级（M04 字典 item code），可空 */
     public String priority() {
         return priority;
+    }
+
+    /** @return 用例类型（FUNCTIONAL / API / PERFORMANCE / SMOKE） */
+    public String caseType() {
+        return caseType;
+    }
+
+    /** @return 自动化状态（MANUAL / AUTOMATED） */
+    public String automationStatus() {
+        return automationStatus;
     }
 
     /** @return 关联需求，可空 */

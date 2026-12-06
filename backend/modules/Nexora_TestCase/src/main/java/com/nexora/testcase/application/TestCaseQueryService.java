@@ -261,7 +261,9 @@ public class TestCaseQueryService {
                         testCase.currentVersionNo(),
                         testCase.version(),
                         governor,
-                        testCase.updatedAt()))
+                        testCase.updatedAt(),
+                        testCase.caseType(),
+                        testCase.automationStatus()))
                 .toList();
         return new PageSlice<>(items, slice.total(), slice.pageNumber(), slice.pageSize());
     }

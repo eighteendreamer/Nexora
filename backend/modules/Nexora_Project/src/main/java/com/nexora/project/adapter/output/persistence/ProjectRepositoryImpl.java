@@ -310,6 +310,9 @@ public class ProjectRepositoryImpl implements ProjectRepository {
         entity.setCreatedBy(project.createdBy());
         entity.setUpdatedAt(project.updatedAt());
         entity.setUpdatedBy(project.updatedBy());
+        entity.setProjectType(project.projectType());
+        entity.setHealthStatus(project.healthStatus());
+        entity.setRepoUrl(project.repoUrl());
         return entity;
     }
 
@@ -331,6 +334,9 @@ public class ProjectRepositoryImpl implements ProjectRepository {
                 entity.getCreatedBy(),
                 entity.getUpdatedAt(),
                 entity.getUpdatedBy(),
-                entity.getVersion() == null ? 0L : entity.getVersion());
+                entity.getVersion() == null ? 0L : entity.getVersion(),
+                entity.getProjectType(),
+                entity.getHealthStatus(),
+                entity.getRepoUrl());
     }
 }
