@@ -47,7 +47,7 @@ export function LoginPage() {
   // 已登录时直接回到目标页，避免停留在登录页
   if (status === "authenticated") {
     const from = (location.state as { from?: string } | null)?.from;
-    return <Navigate to={from ?? "/organizations"} replace />;
+    return <Navigate to={from ?? "/"} replace />;
   }
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -55,7 +55,7 @@ export function LoginPage() {
     try {
       await login({ username: values.username, password: values.password }, values.tenantId);
       const from = (location.state as { from?: string } | null)?.from;
-      navigate(from ?? "/organizations", { replace: true });
+      navigate(from ?? "/", { replace: true });
     } catch {
       // 错误已写入 store，由下方统一展示
     } finally {

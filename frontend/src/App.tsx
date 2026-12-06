@@ -130,6 +130,7 @@ function AuthenticatedApp() {
                 平台级管理页，普通租户用户既无权限、也看不到「我要做什么」。
                 现在落地到工作台。 */}
             <Route index element={<WorkbenchPage />} />
+            <Route path="/dashboard" element={<WorkbenchPage />} />
             {tenantRoutes}
             {organizationRoutes}
             {iamRoutes}

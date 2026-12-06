@@ -62,16 +62,15 @@ const SLOT_TAGS = [
  * ⚠️ 新增 §34 项时本守卫会报红 —— 那时应**先给落点**，或在此登记理由。
  */
 const INVENTORY: Readonly<Record<string, string>> = {
-  // ── 工作台（⚠️ §34 第一段：唯一没有归属的段）──────────────────────
-  "工作台 / Dashboard":
-    "slot:【未实现】无工作台页面与路由；全仓无聚合入口（详见 UI-PAGE-INVENTORY §一）",
+  // ── 工作台（`/` 与 `/dashboard`，按权限聚合项目/待办/告警/动态）──────────
+  "工作台 / Dashboard": "route:/dashboard",
   "工作台 / Project Overview": "route:/projects/:id/overview",
   "工作台 / Server Overview": "route:/monitor/servers/:id",
   "工作台 / Deployment": "route:/deploy",
   "工作台 / Alerts": "route:/monitor/alerts",
-  "工作台 / Todo": "slot:【未实现】无「我的待办」聚合页；/tasks 是全量列表，语义不同",
+  "工作台 / Todo": "slot:【区块】工作台页（/ 与 /dashboard）内的「我的待办」聚合区块",
   "工作台 / Recent Activity":
-    "slot:【未实现】无「最近活动」聚合；/audit/logs 是审计查询页，语义不同",
+    "slot:【区块】工作台页（/ 与 /dashboard）内的「最近动态」聚合区块",
 
   // ── 企业（M02）─────────────────────────────────────────────────
   "企业 / Organization": "route:/organizations",
@@ -354,6 +353,6 @@ describe("实施文档 §34 → 前端页面落地", () => {
     expect(
       notImplemented,
       "「未实现」清单变了 —— 若是做了，请改成 route: 或其它标签；若是新增，请同步 docs/UI-PAGE-INVENTORY.md §八",
-    ).toEqual(["工作台 / Dashboard", "工作台 / Recent Activity", "工作台 / Todo"]);
+    ).toEqual([]);
   });
 });
