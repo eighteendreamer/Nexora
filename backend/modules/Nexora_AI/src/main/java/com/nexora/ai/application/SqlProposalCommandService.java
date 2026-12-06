@@ -99,9 +99,11 @@ public class SqlProposalCommandService {
                 request.naturalLanguage(), settings.maxContextChars(tenantId));
 
         AiProvider provider = invoker.resolveProvider();
-        // ⚠️ Schema 上下文由调用方给（M17 的 api 只有 execute，没有 schema 门面）——
-        //    v1 不传 schema，模型只会写常量表达式；前端可以带（04 §2.3 的扩展位）
-        List<ChatMessage> messages = contracts.sqlMessages(request.naturalLanguage(), null);
+        int schemaBudget = Math.max(512, Math.min(8000, settings.maxContextChars(tenantId) / 2));
+        String schemaSummary = queryFacade
+                .describeSchema(tenantId, request.connectionId(), 30, schemaBudget)
+                .orElse(null);
+        List<ChatMessage> messages = contracts.sqlMessages(request.naturalLanguage(), schemaSummary);
         var chatRequest = contracts.requestFor(
                 provider, messages, contracts.sqlSchema(),
                 Math.min(provider.maxOutputTokens(), settings.maxOutputTokens(tenantId)));

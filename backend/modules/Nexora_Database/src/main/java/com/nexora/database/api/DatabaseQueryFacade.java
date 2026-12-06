@@ -49,4 +49,21 @@ public interface DatabaseQueryFacade {
      * @return 结果快照；连接不存在 / 已软删 / 跨租户时为空
      */
     Optional<QueryResultSnapshot> execute(long tenantId, long connectionId, String sql, Integer maxRows);
+
+    /**
+     * 生成目标连接的紧凑表结构摘要（供 AI SQL / 报表起草等跨模块只读上下文使用）。
+     *
+     * <p>默认实现返回空（兼容旧桩）；真实实现按 {@code maxTables} 与 {@code maxChars} 限流，
+     * 连接不存在或元数据读取失败时返回空而非阻断调用方。
+     *
+     * @param tenantId     租户标识
+     * @param connectionId 连接标识
+     * @param maxTables    最多读取的表数量
+     * @param maxChars     返回文本最大字符数
+     * @return 表结构摘要；不可用或无表时为空
+     */
+    default Optional<String> describeSchema(
+            long tenantId, long connectionId, int maxTables, int maxChars) {
+        return Optional.empty();
+    }
 }

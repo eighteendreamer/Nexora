@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   useAiLimits: vi.fn(),
   useInvocations: vi.fn(),
   useCreateProvider: vi.fn(),
+  useUpdateProvider: vi.fn(),
   can: vi.fn(),
 }));
 
@@ -92,6 +93,13 @@ beforeEach(() => {
     isError: false,
   });
   mocks.useCreateProvider.mockReturnValue({
+    error: null,
+    isPending: false,
+    mutate: vi.fn(),
+    mutateAsync: vi.fn(),
+    reset: vi.fn(),
+  });
+  mocks.useUpdateProvider.mockReturnValue({
     error: null,
     isPending: false,
     mutate: vi.fn(),

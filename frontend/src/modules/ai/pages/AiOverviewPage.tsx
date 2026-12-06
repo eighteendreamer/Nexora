@@ -35,6 +35,7 @@ import {
   useCreateProvider,
   useInvocations,
   useProviders,
+  useUpdateProvider,
 } from "../hooks/use-ai";
 import {
   describeInvocationStatus,
@@ -64,10 +65,36 @@ const providerSchema = z.object({
   supportsJsonSchema: z.enum(["true", "false"]),
 });
 
+const editProviderSchema = z.object({
+  baseUrl: z
+    .string()
+    .regex(/^https?:\/\/.+[^/]$/, "必须是 http(s):// 开头且不以 / 结尾（拼接时会出 //）"),
+  model: z.string().min(1, "模型名必填").max(100, "模型名最多 100 字符"),
+  apiKey: z.string(),
+  clearApiKey: z.boolean(),
+  timeoutSeconds: z
+    .string()
+    .refine((v) => {
+      const n = Number(v);
+      return Number.isInteger(n) && n >= 5 && n <= 300;
+    }, "超时需为 5–300 之间的整数"),
+  maxOutputTokens: z
+    .string()
+    .refine((v) => {
+      const n = Number(v);
+      return Number.isInteger(n) && n >= 64 && n <= 32768;
+    }, "输出上限需为 64–32768 之间的整数"),
+  supportsJsonSchema: z.enum(["true", "false"]),
+  enabled: z.enum(["true", "false"]),
+});
+
+type EditProviderFormValues = z.infer<typeof editProviderSchema>;
+
 export function AiOverviewPage() {
   const [purpose, setPurpose] = useState<InvocationPurpose | null>(null);
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<AiProvider | null>(null);
 
   const providers = useProviders();
   const usage = useAiUsage();
@@ -186,6 +213,19 @@ export function AiOverviewPage() {
               header: "超时 / 输出",
               cell: (row: AiProvider) => `${row.timeoutSeconds}s / ${row.maxOutputTokens}`,
             },
+            {
+              key: "actions",
+              header: "操作",
+              headClassName: "w-24 text-right",
+              className: "text-right",
+              cell: (row: AiProvider) => (
+                <Can permission={AI_PERMISSIONS.MANAGE}>
+                  <Button variant="ghost" size="sm" onClick={() => setEditing(row)}>
+                    编辑
+                  </Button>
+                </Can>
+              ),
+            },
           ]}
         />
       </section>
@@ -262,6 +302,14 @@ export function AiOverviewPage() {
       </section>
 
       <CreateProviderDialog open={creating} onOpenChange={setCreating} />
+
+      {editing !== null ? (
+        <EditProviderDialog
+          key={`edit-provider-${editing.id}-${editing.version}`}
+          provider={editing}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -365,6 +413,147 @@ function CreateProviderDialog({
                 <SelectItem value="false">不支持（退回 json_object + 本地校验）</SelectItem>
               </SelectContent>
             </Select>
+          </div>
+        </>
+      )}
+    </FormDialog>
+  );
+}
+
+function EditProviderDialog({
+  provider,
+  onClose,
+}: {
+  provider: AiProvider;
+  onClose: () => void;
+}) {
+  const update = useUpdateProvider();
+  return (
+    <FormDialog<EditProviderFormValues>
+      open
+      onOpenChange={(next) => {
+        if (!next) {
+          update.reset();
+          onClose();
+        }
+      }}
+      title={`编辑模型配置：${provider.code}`}
+      description="密钥留空表示保持不变；勾选清空密钥可用于本地免鉴权模型。"
+      submitText="保存修改"
+      schema={editProviderSchema}
+      defaultValues={{
+        baseUrl: provider.baseUrl,
+        model: provider.model,
+        apiKey: "",
+        clearApiKey: false,
+        timeoutSeconds: String(provider.timeoutSeconds),
+        maxOutputTokens: String(provider.maxOutputTokens),
+        supportsJsonSchema: provider.supportsJsonSchema ? "true" : "false",
+        enabled: provider.enabled ? "true" : "false",
+      }}
+      submitting={update.isPending}
+      error={update.error}
+      onSubmit={(values) => {
+        const apiKeyPayload = values.clearApiKey
+          ? ""
+          : values.apiKey.trim() !== ""
+            ? values.apiKey.trim()
+            : undefined;
+        update.mutate(
+          {
+            id: provider.id,
+            body: {
+              baseUrl: values.baseUrl,
+              model: values.model,
+              ...(apiKeyPayload !== undefined ? { apiKey: apiKeyPayload } : {}),
+              timeoutSeconds: Number(values.timeoutSeconds),
+              maxOutputTokens: Number(values.maxOutputTokens),
+              supportsJsonSchema: values.supportsJsonSchema === "true",
+              enabled: values.enabled === "true",
+              version: provider.version,
+              confirmed: true,
+            },
+          },
+          { onSuccess: () => onClose() },
+        );
+      }}
+    >
+      {(form) => (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="edit-ai-base-url">Base URL（不要以 / 结尾）</Label>
+            <Input id="edit-ai-base-url" {...form.register("baseUrl")} />
+            {form.formState.errors.baseUrl ? (
+              <p className="text-xs text-destructive">{form.formState.errors.baseUrl.message}</p>
+            ) : null}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="edit-ai-model">模型名</Label>
+            <Input id="edit-ai-model" {...form.register("model")} />
+            {form.formState.errors.model ? (
+              <p className="text-xs text-destructive">{form.formState.errors.model.message}</p>
+            ) : null}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="edit-ai-timeout">超时（秒）</Label>
+              <Input id="edit-ai-timeout" type="number" {...form.register("timeoutSeconds")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-ai-tokens">最大输出 Token</Label>
+              <Input id="edit-ai-tokens" type="number" {...form.register("maxOutputTokens")} />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="edit-ai-api-key">新 API 密钥（留空不修改）</Label>
+            <Input
+              id="edit-ai-api-key"
+              type="password"
+              disabled={form.watch("clearApiKey")}
+              {...form.register("apiKey")}
+            />
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" {...form.register("clearApiKey")} />
+              清空当前密钥
+            </label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label>支持 json_schema</Label>
+              <Select
+                value={form.watch("supportsJsonSchema")}
+                onValueChange={(value) =>
+                  form.setValue("supportsJsonSchema", value as "true" | "false", {
+                    shouldValidate: true,
+                  })
+                }
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="true">支持</SelectItem>
+                  <SelectItem value="false">不支持</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>启用状态</Label>
+              <Select
+                value={form.watch("enabled")}
+                onValueChange={(value) =>
+                  form.setValue("enabled", value as "true" | "false", { shouldValidate: true })
+                }
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="true">启用</SelectItem>
+                  <SelectItem value="false">停用</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </>
       )}

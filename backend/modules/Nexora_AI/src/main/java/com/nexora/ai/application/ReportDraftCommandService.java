@@ -11,8 +11,10 @@ import com.nexora.ai.infrastructure.AiSettings;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.database.api.DatabaseQueryFacade;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,23 +39,28 @@ public class ReportDraftCommandService {
 
     private final AiWriteSupport writeSupport;
 
+    private final ObjectProvider<DatabaseQueryFacade> queryFacadeProvider;
+
     /**
      * 构造。
      *
-     * @param invoker      调用编排
-     * @param contracts    契约
-     * @param settings     配置
-     * @param writeSupport 审计载体
+     * @param invoker             调用编排
+     * @param contracts           契约
+     * @param settings            配置
+     * @param writeSupport        审计载体
+     * @param queryFacadeProvider 可选数据库查询门面（按 connectionId 自动读取表结构）
      */
     public ReportDraftCommandService(
             AiInvoker invoker,
             AiContracts contracts,
             AiSettings settings,
-            AiWriteSupport writeSupport) {
+            AiWriteSupport writeSupport,
+            ObjectProvider<DatabaseQueryFacade> queryFacadeProvider) {
         this.invoker = invoker;
         this.contracts = contracts;
         this.settings = settings;
         this.writeSupport = writeSupport;
+        this.queryFacadeProvider = queryFacadeProvider;
     }
 
     /**
@@ -72,7 +79,16 @@ public class ReportDraftCommandService {
         if (request.naturalLanguage() == null || request.naturalLanguage().isBlank()) {
             throw new NexoraException(ErrorCode.BAD_REQUEST, "必须描述你要什么报表");
         }
-        String schemaText = request.schemaText() == null ? "" : request.schemaText();
+        String schemaText = request.schemaText() == null ? "" : request.schemaText().trim();
+        if (schemaText.isEmpty() && request.connectionId() != null && request.connectionId() > 0) {
+            DatabaseQueryFacade facade = queryFacadeProvider.getIfAvailable();
+            if (facade != null) {
+                int budget = Math.max(512, Math.min(8000, settings.maxContextChars(tenantId) / 2));
+                schemaText = facade
+                        .describeSchema(tenantId, request.connectionId(), 30, budget)
+                        .orElse("");
+            }
+        }
         // ⚠️ 自然语言 + 表结构**一起**计入上下文预算（分开算会漏）
         PromptBudget.joinWithin(
                 settings.maxContextChars(tenantId), request.naturalLanguage(), schemaText);
