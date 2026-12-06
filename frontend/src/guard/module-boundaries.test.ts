@@ -38,6 +38,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "database -> server": "库连接的可达性检查复用服务器的连接能力（M17 → M10）",
   "deployment -> iam": "发布单要显示审批人姓名（M15 → M03）",
   "deployment -> server": "部署目标表单选择服务器需读服务器列表（M15 → M10）",
+  "iam -> organization": "用户授予企业/部门级角色与数据范围需读企业与部门目录（M03 → M02）",
   "log -> server": "日志源可绑定到服务器（M13 → M10）",
   "monitor -> project": "监控按项目过滤（M12 → M06）",
   "monitor -> server": "探测项表单选择服务器与名称解析需读服务器列表（M12 → M10）",

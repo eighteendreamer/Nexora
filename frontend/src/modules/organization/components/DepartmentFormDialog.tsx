@@ -9,9 +9,19 @@ import { z } from "zod";
 import { FormDialog } from "@/components/form/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 import { useCreateDepartment, useUpdateDepartment } from "../hooks/use-departments";
+import { useEmployeeList } from "../hooks/use-employees";
 import type { Department } from "../types";
+
+const NO_LEADER = "__none__";
 
 const departmentSchema = z.object({
   code: z
@@ -53,6 +63,8 @@ export function DepartmentFormDialog({
   const isEdit = Boolean(department);
   const createDepartment = useCreateDepartment(organizationId);
   const updateDepartment = useUpdateDepartment(organizationId);
+  const employees = useEmployeeList(organizationId, { page: 1, pageSize: 100 });
+  const employeeList = employees.data?.records ?? [];
   const mutation = isEdit ? updateDepartment : createDepartment;
 
   return (
@@ -124,13 +136,31 @@ export function DepartmentFormDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="department-leader">负责人员工 id</Label>
-              <Input
-                id="department-leader"
-                inputMode="numeric"
-                placeholder="可空"
-                {...form.register("leaderEmployeeId")}
-              />
+              <Label htmlFor="department-leader">部门负责人</Label>
+              <Select
+                value={form.watch("leaderEmployeeId") || NO_LEADER}
+                onValueChange={(value) =>
+                  form.setValue("leaderEmployeeId", value === NO_LEADER ? "" : value)
+                }
+              >
+                <SelectTrigger id="department-leader">
+                  <SelectValue placeholder="暂不指定" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_LEADER}>暂不指定</SelectItem>
+                  {employeeList.map((emp) => (
+                    <SelectItem key={emp.id} value={String(emp.id)}>
+                      {emp.name}（{emp.employeeNo}）
+                    </SelectItem>
+                  ))}
+                  {department?.leaderEmployeeId != null &&
+                  !employeeList.some((emp) => emp.id === department.leaderEmployeeId) ? (
+                    <SelectItem value={String(department.leaderEmployeeId)}>
+                      员工 #{department.leaderEmployeeId}
+                    </SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="department-sort">排序值</Label>

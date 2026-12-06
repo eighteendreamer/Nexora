@@ -27,6 +27,9 @@ import { logRoutes } from "@/modules/log/routes";
 import { monitorRoutes } from "@/modules/monitor/routes";
 import { resourceRoutes } from "@/modules/resource/routes";
 import { serverRoutes } from "@/modules/server/routes";
+import { systemApi } from "@/modules/system/api";
+import { applyThemeVariables, resetThemeVariables } from "@/modules/system/lib/apply-theme";
+import { SYSTEM_PERMISSIONS } from "@/modules/system/permissions";
 import { systemRoutes } from "@/modules/system/routes";
 import { taskRoutes } from "@/modules/task/routes";
 import { testcaseRoutes } from "@/modules/testcase/routes";
@@ -61,6 +64,8 @@ const queryClient = new QueryClient({
  * 引导中显示加载态、未登录重定向到登录页，避免严格模式下闪 403 或整页不可用。
  */
 function AuthenticatedApp() {
+  const status = useAuthStore((state) => state.status);
+  const tenantId = useAuthStore((state) => state.tenantId);
   const permissions = useAuthStore((state) => state.permissions);
   const bootstrap = useAuthStore((state) => state.bootstrap);
 
@@ -74,11 +79,37 @@ function AuthenticatedApp() {
           state.user?.id !== previous.user?.id)
       ) {
         queryClient.clear();
+        resetThemeVariables();
       }
     });
     void bootstrap();
     return unsubscribe;
   }, [bootstrap]);
+
+  // 登录后同步当前租户的默认主题变量到全局 CSS 自定义属性，使主题配置真实生效。
+  const canViewTheme = permissions.includes(SYSTEM_PERMISSIONS.CONFIG_VIEW);
+  useEffect(() => {
+    if (status !== "authenticated" || !canViewTheme) {
+      resetThemeVariables();
+      return;
+    }
+    let cancelled = false;
+    void systemApi
+      .themes()
+      .then((themes) => {
+        if (cancelled) {
+          return;
+        }
+        const active = themes.find((item) => item.isDefault) ?? themes[0];
+        applyThemeVariables(active?.variables);
+      })
+      .catch(() => {
+        // 主题读取失败时保持默认样式基线，不阻断页面使用
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [status, tenantId, canViewTheme]);
 
   return (
     <PermissionProvider permissions={permissions}>

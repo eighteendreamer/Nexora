@@ -6,6 +6,7 @@
  * <p>状态操作按当前状态显隐（LOCKED 才给解锁、DISABLED 才给启用）；
  * 禁用与重置密码都是高危操作，必须二次确认。
  */
+import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { z } from "zod";
@@ -28,7 +29,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useDepartmentList } from "@/modules/organization/hooks/use-departments";
+import { useOrganizationList } from "@/modules/organization/hooks/use-organizations";
 
+import { useAuthStore } from "../auth/auth-store";
 import { RoleScopeBadge } from "../components/RoleScopeBadge";
 import { UserStatusBadge } from "../components/UserStatusBadge";
 import { useRoleList } from "../hooks/use-roles";
@@ -39,6 +43,7 @@ import {
   useResetPassword,
   useRevokeRole,
   useUnlockUser,
+  useUpdateUser,
   useUser,
   useUserRoles,
 } from "../hooks/use-users";
@@ -53,6 +58,14 @@ const DATA_SCOPE_TEXT: Record<DataScopeType, string> = {
   SELF: "仅本人",
   CUSTOM: "自定义",
 };
+
+const editUserSchema = z.object({
+  displayName: z.string().trim().min(1, "显示名不能为空").max(32, "显示名最多 32 个字符"),
+  email: z.string().trim().email("邮箱格式不合法").max(128).or(z.literal("")),
+  phone: z.string().trim().max(32, "手机号最多 32 个字符"),
+});
+
+type EditUserFormValues = z.infer<typeof editUserSchema>;
 
 const resetSchema = z.object({
   newPassword: z.string().min(12, "密码至少 12 位").max(64, "密码不能超过 64 个字符"),
@@ -73,9 +86,15 @@ export function UserDetailPage() {
   const params = useParams<{ userId: string }>();
   const userId = Number(params.userId);
 
+  const currentTenantId = useAuthStore((state) => state.tenantId) ?? 0;
   const detail = useUser(userId);
   const assignments = useUserRoles(userId);
   const roles = useRoleList();
+  const organizations = useOrganizationList({ page: 1, pageSize: 100 });
+  const orgList = organizations.data?.records ?? [];
+  const orgMap = new Map(orgList.map((org) => [org.id, org]));
+
+  const updateUser = useUpdateUser(userId);
   const disableUser = useDisableUser(userId);
   const enableUser = useEnableUser(userId);
   const unlockUser = useUnlockUser(userId);
@@ -83,10 +102,22 @@ export function UserDetailPage() {
   const assignRole = useAssignRole(userId);
   const revokeRole = useRevokeRole(userId);
 
+  const [editOpen, setEditOpen] = useState(false);
   const [disableOpen, setDisableOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [deptOrgId, setDeptOrgId] = useState<number>(0);
+  const [selectedScopeIds, setSelectedScopeIds] = useState<number[]>([]);
   const [revoking, setRevoking] = useState<UserRole | null>(null);
+
+  const departments = useDepartmentList(deptOrgId, "ACTIVE");
+  const deptList = departments.data ?? [];
+
+  const toggleScopeTarget = (id: number) => {
+    setSelectedScopeIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
 
   if (!Number.isFinite(userId) || userId <= 0) {
     return (
@@ -114,7 +145,13 @@ export function UserDetailPage() {
       key: "scope",
       header: "作用域",
       className: "text-sm text-muted-foreground",
-      cell: (row) => (row.scopeType === "ORGANIZATION" ? `企业 #${row.scopeId}` : row.scopeType),
+      cell: (row) => {
+        if (row.scopeType === "ORGANIZATION") {
+          const org = orgMap.get(row.scopeId);
+          return org ? `${org.name}（${org.code}）` : `企业 #${row.scopeId}`;
+        }
+        return row.scopeType;
+      },
     },
     {
       key: "dataScope",
@@ -177,8 +214,21 @@ export function UserDetailPage() {
 
               <TabsContent value="profile" className="space-y-4">
                 <Card>
-                  <CardHeader>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0">
                     <CardTitle className="text-sm">基本信息</CardTitle>
+                    <Can permission={IAM_PERMISSIONS.USER_MANAGE}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          updateUser.reset();
+                          setEditOpen(true);
+                        }}
+                      >
+                        <Pencil className="mr-1 h-3.5 w-3.5" />
+                        编辑信息
+                      </Button>
+                    </Can>
                   </CardHeader>
                   <CardContent className="grid grid-cols-2 gap-4 text-sm">
                     <div>
@@ -267,7 +317,15 @@ export function UserDetailPage() {
               <TabsContent value="roles" className="space-y-3">
                 <div className="flex justify-end">
                   <Can permission={IAM_PERMISSIONS.ROLE_ASSIGN}>
-                    <Button size="sm" onClick={() => setAssignOpen(true)}>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setSelectedScopeIds([]);
+                        setDeptOrgId(orgList[0]?.id ?? 0);
+                        assignRole.reset();
+                        setAssignOpen(true);
+                      }}
+                    >
                       授予角色
                     </Button>
                   </Can>
@@ -284,6 +342,69 @@ export function UserDetailPage() {
                 />
               </TabsContent>
             </Tabs>
+
+            <FormDialog<EditUserFormValues>
+              key={`edit-user-${editOpen ? "open" : "closed"}`}
+              open={editOpen}
+              onOpenChange={(open) => {
+                if (!open) {
+                  updateUser.reset();
+                }
+                setEditOpen(open);
+              }}
+              title="编辑用户信息"
+              submitText="保存"
+              schema={editUserSchema}
+              defaultValues={{
+                displayName: detail.data.displayName,
+                email: detail.data.email ?? "",
+                phone: detail.data.phone ?? "",
+              }}
+              submitting={updateUser.isPending}
+              error={updateUser.error}
+              onSubmit={(values) => {
+                updateUser.mutate(
+                  {
+                    displayName: values.displayName.trim(),
+                    email: values.email.trim() || undefined,
+                    phone: values.phone.trim() || undefined,
+                  },
+                  { onSuccess: () => setEditOpen(false) },
+                );
+              }}
+            >
+              {(form) => (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="iam-edit-displayname">显示名</Label>
+                    <Input id="iam-edit-displayname" {...form.register("displayName")} />
+                    {form.formState.errors.displayName ? (
+                      <p className="text-xs text-destructive">
+                        {form.formState.errors.displayName.message}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="iam-edit-email">邮箱（可选）</Label>
+                    <Input id="iam-edit-email" {...form.register("email")} />
+                    {form.formState.errors.email ? (
+                      <p className="text-xs text-destructive">
+                        {form.formState.errors.email.message}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="iam-edit-phone">手机号（可选）</Label>
+                    <Input id="iam-edit-phone" {...form.register("phone")} />
+                    {form.formState.errors.phone ? (
+                      <p className="text-xs text-destructive">
+                        {form.formState.errors.phone.message}
+                      </p>
+                    ) : null}
+                  </div>
+                </>
+              )}
+            </FormDialog>
 
             <ConfirmDialog
               open={disableOpen}
@@ -355,7 +476,7 @@ export function UserDetailPage() {
               open={assignOpen}
               onOpenChange={setAssignOpen}
               title="授予角色"
-              description="作用域必须与角色作用域一致；企业级角色需要给出具体企业标识。"
+              description="作用域按角色类型自动确定；企业级角色请从下拉列表选择具体企业。"
               schema={assignSchema}
               defaultValues={{
                 roleId: "",
@@ -371,87 +492,219 @@ export function UserDetailPage() {
                 if (!role) {
                   return;
                 }
+                const resolvedScopeId =
+                  role.scope === "PLATFORM"
+                    ? 0
+                    : role.scope === "TENANT"
+                      ? currentTenantId
+                      : Number(values.scopeId || 0);
+                const needsScopeValue =
+                  values.dataScopeType === "ORGANIZATION" ||
+                  values.dataScopeType === "DEPARTMENT" ||
+                  values.dataScopeType === "DEPARTMENT_AND_SUB";
+                const resolvedDataScopeValue = needsScopeValue
+                  ? selectedScopeIds.length > 0
+                    ? JSON.stringify(selectedScopeIds)
+                    : null
+                  : null;
                 assignRole.mutate(
                   {
                     roleId: role.id,
                     scopeType: role.scope as RoleScope,
-                    scopeId: values.scopeId.trim() ? Number(values.scopeId) : 0,
+                    scopeId: resolvedScopeId,
                     dataScopeType: values.dataScopeType,
-                    dataScopeValue: values.dataScopeValue.trim() || null,
+                    dataScopeValue: resolvedDataScopeValue,
                     confirmed: true,
                   },
                   { onSuccess: () => setAssignOpen(false) },
                 );
               }}
             >
-              {(form) => (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="iam-assign-role">角色</Label>
-                    <Select
-                      value={form.watch("roleId")}
-                      onValueChange={(value) => form.setValue("roleId", value)}
-                    >
-                      <SelectTrigger id="iam-assign-role">
-                        <SelectValue placeholder="选择角色" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(roles.data ?? []).map((role) => (
-                          <SelectItem key={role.id} value={String(role.id)}>
-                            {role.name}（{role.code}）
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {form.formState.errors.roleId ? (
-                      <p className="text-xs text-destructive">
-                        {form.formState.errors.roleId.message}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
+              {(form) => {
+                const selectedRole = (roles.data ?? []).find(
+                  (item) => String(item.id) === form.watch("roleId"),
+                );
+                const dataScopeType = form.watch("dataScopeType");
+                const isDeptScope =
+                  dataScopeType === "DEPARTMENT" || dataScopeType === "DEPARTMENT_AND_SUB";
+                return (
+                  <>
                     <div className="space-y-2">
-                      <Label htmlFor="iam-assign-scope">作用域标识</Label>
-                      <Input
-                        id="iam-assign-scope"
-                        inputMode="numeric"
-                        placeholder="平台=0，租户=租户标识，企业=企业标识"
-                        {...form.register("scopeId")}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="iam-assign-datascope">数据范围</Label>
+                      <Label htmlFor="iam-assign-role">角色</Label>
                       <Select
-                        value={form.watch("dataScopeType")}
-                        onValueChange={(value) =>
-                          form.setValue("dataScopeType", value as AssignFormValues["dataScopeType"])
-                        }
+                        value={form.watch("roleId")}
+                        onValueChange={(value) => {
+                          form.setValue("roleId", value, { shouldValidate: true });
+                          const picked = (roles.data ?? []).find(
+                            (item) => String(item.id) === value,
+                          );
+                          if (picked?.scope === "PLATFORM") {
+                            form.setValue("scopeId", "0");
+                          } else if (picked?.scope === "TENANT") {
+                            form.setValue("scopeId", String(currentTenantId));
+                          } else {
+                            form.setValue("scopeId", "");
+                          }
+                        }}
                       >
-                        <SelectTrigger id="iam-assign-datascope">
-                          <SelectValue />
+                        <SelectTrigger id="iam-assign-role">
+                          <SelectValue placeholder="选择角色" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="ALL">全部</SelectItem>
-                          <SelectItem value="ORGANIZATION">指定企业</SelectItem>
-                          <SelectItem value="DEPARTMENT_AND_SUB">本部门及下级</SelectItem>
-                          <SelectItem value="DEPARTMENT">指定部门</SelectItem>
-                          <SelectItem value="SELF">仅本人</SelectItem>
+                          {(roles.data ?? []).map((role) => (
+                            <SelectItem key={role.id} value={String(role.id)}>
+                              {role.name}（{role.code}）
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
+                      {form.formState.errors.roleId ? (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.roleId.message}
+                        </p>
+                      ) : null}
                     </div>
-                  </div>
 
-                  <div className="space-y-2">
-                    <Label htmlFor="iam-assign-scopevalue">数据范围参数</Label>
-                    <Input
-                      id="iam-assign-scopevalue"
-                      placeholder="企业或部门 id 的 JSON 数组，如 [10,11]；ALL 与 SELF 留空"
-                      {...form.register("dataScopeValue")}
-                    />
-                  </div>
-                </>
-              )}
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="iam-assign-scope">作用域</Label>
+                        {selectedRole?.scope === "ORGANIZATION" ? (
+                          <Select
+                            value={form.watch("scopeId")}
+                            onValueChange={(value) => {
+                              form.setValue("scopeId", value);
+                              setDeptOrgId(Number(value));
+                            }}
+                          >
+                            <SelectTrigger id="iam-assign-scope">
+                              <SelectValue placeholder="选择企业" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {orgList.map((org) => (
+                                <SelectItem key={org.id} value={String(org.id)}>
+                                  {org.name}（{org.code}）
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Input
+                            id="iam-assign-scope"
+                            disabled
+                            value={
+                              selectedRole?.scope === "PLATFORM"
+                                ? "平台级（0）"
+                                : selectedRole?.scope === "TENANT"
+                                  ? `当前租户（#${currentTenantId}）`
+                                  : "请先选择角色"
+                            }
+                          />
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="iam-assign-datascope">数据范围</Label>
+                        <Select
+                          value={dataScopeType}
+                          onValueChange={(value) => {
+                            form.setValue(
+                              "dataScopeType",
+                              value as AssignFormValues["dataScopeType"],
+                            );
+                            setSelectedScopeIds([]);
+                          }}
+                        >
+                          <SelectTrigger id="iam-assign-datascope">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ALL">全部</SelectItem>
+                            <SelectItem value="ORGANIZATION">指定企业</SelectItem>
+                            <SelectItem value="DEPARTMENT_AND_SUB">本部门及下级</SelectItem>
+                            <SelectItem value="DEPARTMENT">指定部门</SelectItem>
+                            <SelectItem value="SELF">仅本人</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {dataScopeType === "ORGANIZATION" ? (
+                      <div className="space-y-2">
+                        <Label>选择企业（已选 {selectedScopeIds.length} 项）</Label>
+                        {orgList.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">暂无可选企业</p>
+                        ) : (
+                          <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border p-2">
+                            {orgList.map((org) => (
+                              <label
+                                key={org.id}
+                                className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={selectedScopeIds.includes(org.id)}
+                                  onChange={() => toggleScopeTarget(org.id)}
+                                />
+                                <span>
+                                  {org.name}（{org.code}）
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+
+                    {isDeptScope ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <Label>选择部门（已选 {selectedScopeIds.length} 项）</Label>
+                          {orgList.length > 0 ? (
+                            <Select
+                              value={deptOrgId > 0 ? String(deptOrgId) : ""}
+                              onValueChange={(value) => {
+                                setDeptOrgId(Number(value));
+                                setSelectedScopeIds([]);
+                              }}
+                            >
+                              <SelectTrigger className="h-7 w-44 text-xs">
+                                <SelectValue placeholder="切换企业" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {orgList.map((org) => (
+                                  <SelectItem key={org.id} value={String(org.id)}>
+                                    {org.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : null}
+                        </div>
+                        {deptList.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">当前企业暂无可选部门</p>
+                        ) : (
+                          <div className="max-h-36 space-y-1 overflow-y-auto rounded-md border p-2">
+                            {deptList.map((dept) => (
+                              <label
+                                key={dept.id}
+                                className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={selectedScopeIds.includes(dept.id)}
+                                  onChange={() => toggleScopeTarget(dept.id)}
+                                />
+                                <span>
+                                  {dept.name}（{dept.code}）
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                  </>
+                );
+              }}
             </FormDialog>
 
             <ConfirmDialog

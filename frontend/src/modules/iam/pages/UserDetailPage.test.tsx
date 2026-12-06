@@ -71,6 +71,7 @@ vi.mock("../hooks/use-users", () => ({
     error: null,
     refetch: () => undefined,
   }),
+  useUpdateUser: () => ({ mutate: () => undefined, isPending: false, reset: () => undefined }),
   useDisableUser: () => ({ mutate: () => undefined, isPending: false, reset: () => undefined }),
   useEnableUser: () => ({ mutate: () => undefined, isPending: false, reset: () => undefined }),
   useUnlockUser: () => ({ mutate: () => undefined, isPending: false, reset: () => undefined }),
@@ -81,6 +82,14 @@ vi.mock("../hooks/use-users", () => ({
 
 vi.mock("../hooks/use-roles", () => ({
   useRoleList: () => ({ data: 角色列表, isLoading: false, error: null }),
+}));
+
+vi.mock("@/modules/organization/hooks/use-organizations", () => ({
+  useOrganizationList: () => ({ data: { records: [] }, isLoading: false, error: null }),
+}));
+
+vi.mock("@/modules/organization/hooks/use-departments", () => ({
+  useDepartmentList: () => ({ data: [], isLoading: false, error: null }),
 }));
 
 describe("UserDetailPage 的列表 key", () => {

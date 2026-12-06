@@ -5,7 +5,7 @@
  * （概览 / 配置 / 功能开关 / 成员）。
  */
 import { useMutation } from "@tanstack/react-query";
-import { UserPlus } from "lucide-react";
+import { Pencil, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { z } from "zod";
@@ -44,6 +44,7 @@ import {
   useTenantFeatures,
   useTenantMembers,
   useTenantSettings,
+  useUpdateTenant,
 } from "../hooks/use-tenants";
 import type { MemberType, TenantMember, TenantSetting, TenantStatusAction } from "../types";
 
@@ -116,10 +117,17 @@ export function TenantDetailPage() {
   );
 }
 
+const editTenantSchema = z.object({
+  name: z.string().trim().min(1, "租户名称不能为空").max(64, "租户名称最多 64 个字符"),
+  expiredAt: z.string(),
+});
+
 /** 概览：基本信息、统计与高危操作。 */
 function OverviewTab({ tenantId }: { tenantId: number }) {
   const detail = useTenantDetail(tenantId);
+  const updateTenant = useUpdateTenant(tenantId);
   const [action, setAction] = useState<TenantStatusAction | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
 
   const data = detail.data;
   if (!data) {
@@ -133,11 +141,26 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
     { label: "已启用开关", value: data.enabledFeatureCount },
   ];
 
+  const defaultExpiredAt = data.expiredAt ? data.expiredAt.slice(0, 16) : "";
+
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <CardTitle className="text-sm">基本信息</CardTitle>
+          {data.status !== "ARCHIVED" ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                updateTenant.reset();
+                setEditOpen(true);
+              }}
+            >
+              <Pencil className="mr-1 h-3.5 w-3.5" />
+              编辑信息
+            </Button>
+          ) : null}
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-4 text-sm">
           <Field label="租户编码" value={data.code} mono />
@@ -149,6 +172,56 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
           <Field label="创建时间" value={new Date(data.createdAt).toLocaleString("zh-CN")} />
         </CardContent>
       </Card>
+
+      <FormDialog
+        key={`edit-tenant-${data.id}-${editOpen ? "open" : "closed"}`}
+        open={editOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            updateTenant.reset();
+          }
+          setEditOpen(open);
+        }}
+        title="编辑租户信息"
+        submitText="保存"
+        schema={editTenantSchema}
+        defaultValues={{
+          name: data.name,
+          expiredAt: defaultExpiredAt,
+        }}
+        submitting={updateTenant.isPending}
+        error={updateTenant.error}
+        onSubmit={(values) => {
+          updateTenant.mutate(
+            {
+              name: values.name.trim(),
+              expiredAt:
+                values.expiredAt.trim() === "" ? null : new Date(values.expiredAt).toISOString(),
+            },
+            { onSuccess: () => setEditOpen(false) },
+          );
+        }}
+      >
+        {(form) => (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-tenant-name">租户名称</Label>
+              <Input id="edit-tenant-name" {...form.register("name")} />
+              {form.formState.errors.name ? (
+                <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
+              ) : null}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-tenant-expired">到期时间（留空表示不过期）</Label>
+              <Input
+                id="edit-tenant-expired"
+                type="datetime-local"
+                {...form.register("expiredAt")}
+              />
+            </div>
+          </>
+        )}
+      </FormDialog>
 
       <div className="grid grid-cols-4 gap-4">
         {stats.map((item) => (

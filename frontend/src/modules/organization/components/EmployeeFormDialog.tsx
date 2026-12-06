@@ -9,9 +9,19 @@ import { z } from "zod";
 import { FormDialog } from "@/components/form/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 import { useCreateEmployee, useUpdateEmployee } from "../hooks/use-employees";
+import { usePositionList } from "../hooks/use-positions";
 import type { Employee } from "../types";
+
+const NO_POSITION = "__none__";
 
 const employeeSchema = z.object({
   employeeNo: z
@@ -59,6 +69,8 @@ export function EmployeeFormDialog({
   const isEdit = Boolean(employee);
   const createEmployee = useCreateEmployee(organizationId);
   const updateEmployee = useUpdateEmployee(organizationId, employee?.id ?? 0);
+  const positions = usePositionList(organizationId, "ACTIVE");
+  const positionList = positions.data ?? [];
   const mutation = isEdit ? updateEmployee : createEmployee;
 
   return (
@@ -149,14 +161,32 @@ export function EmployeeFormDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="employee-position">岗位 id</Label>
-            <Input
-              id="employee-position"
-              inputMode="numeric"
-              placeholder="可空"
+            <Label htmlFor="employee-position">岗位</Label>
+            <Select
+              value={form.watch("positionId") || NO_POSITION}
               disabled={positionReadOnly}
-              {...form.register("positionId")}
-            />
+              onValueChange={(value) =>
+                form.setValue("positionId", value === NO_POSITION ? "" : value)
+              }
+            >
+              <SelectTrigger id="employee-position">
+                <SelectValue placeholder="不指定岗位" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_POSITION}>不指定岗位</SelectItem>
+                {positionList.map((pos) => (
+                  <SelectItem key={pos.id} value={String(pos.id)}>
+                    {pos.name}（{pos.code}）
+                  </SelectItem>
+                ))}
+                {employee?.positionId != null &&
+                !positionList.some((pos) => pos.id === employee.positionId) ? (
+                  <SelectItem value={String(employee.positionId)}>
+                    岗位 #{employee.positionId}
+                  </SelectItem>
+                ) : null}
+              </SelectContent>
+            </Select>
             {positionReadOnly ? (
               <p className="text-xs text-muted-foreground">员工已离职，不可变更岗位</p>
             ) : null}

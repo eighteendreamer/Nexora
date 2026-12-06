@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 
 import { ThemeVariableEditor } from "../components/ThemeVariableEditor";
 import { useThemeList, useUpdateTheme } from "../hooks/use-configs";
+import { applyThemeVariables } from "../lib/apply-theme";
 import { SYSTEM_PERMISSIONS } from "../permissions";
 import {
   THEME_VARIABLE_FALLBACKS,
@@ -71,12 +72,18 @@ function ThemeEditor({ theme }: { theme: Theme }) {
               <Button
                 size="sm"
                 disabled={updateTheme.isPending}
-                onClick={() =>
-                  updateTheme.mutate({
-                    themeCode: theme.themeCode,
-                    payload: { name: theme.name, variables: toPayloadVariables(draft) },
-                  })
-                }
+                onClick={() => {
+                  const variables = toPayloadVariables(draft);
+                  updateTheme.mutate(
+                    {
+                      themeCode: theme.themeCode,
+                      payload: { name: theme.name, variables },
+                    },
+                    {
+                      onSuccess: () => applyThemeVariables(variables),
+                    },
+                  );
+                }}
               >
                 {updateTheme.isPending ? "保存中…" : "保存主题"}
               </Button>

@@ -23,7 +23,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
+import { useEmployeeList } from "../hooks/use-employees";
 import {
   useInvitationList,
   useRevokeInvitation,
@@ -31,6 +39,8 @@ import {
 } from "../hooks/use-invitations";
 import { ORGANIZATION_PERMISSIONS } from "../permissions";
 import type { Invitation, InvitationCreated, InvitationStatus } from "../types";
+
+const NO_EMPLOYEE = "__none__";
 
 const INVITATION_STATUS_TEXT: Record<InvitationStatus, string> = {
   PENDING: "待处理",
@@ -58,6 +68,9 @@ function toOptionalNumber(value: string | undefined): number | undefined {
 
 export function InvitationPanel({ organizationId }: { organizationId: number }) {
   const invitations = useInvitationList(organizationId);
+  const employees = useEmployeeList(organizationId, { page: 1, pageSize: 100 });
+  const employeeList = employees.data?.records ?? [];
+  const employeeMap = new Map(employeeList.map((emp) => [emp.id, emp]));
   const sendInvitation = useSendInvitation(organizationId);
   const revokeInvitation = useRevokeInvitation(organizationId);
 
@@ -69,9 +82,15 @@ export function InvitationPanel({ organizationId }: { organizationId: number }) 
     { key: "email", header: "邮箱", cell: (row) => row.email },
     {
       key: "employeeId",
-      header: "员工 id",
-      headClassName: "w-24",
-      cell: (row) => (row.employeeId != null ? String(row.employeeId) : "—"),
+      header: "关联员工",
+      headClassName: "w-36",
+      cell: (row) => {
+        if (row.employeeId == null) {
+          return "—";
+        }
+        const emp = employeeMap.get(row.employeeId);
+        return emp ? `${emp.name}（${emp.employeeNo}）` : `员工 #${row.employeeId}`;
+      },
     },
     {
       key: "status",
@@ -176,13 +195,25 @@ export function InvitationPanel({ organizationId }: { organizationId: number }) 
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="invitation-employee">员工 id</Label>
-                <Input
-                  id="invitation-employee"
-                  inputMode="numeric"
-                  placeholder="可空"
-                  {...form.register("employeeId")}
-                />
+                <Label htmlFor="invitation-employee">关联员工（可选）</Label>
+                <Select
+                  value={form.watch("employeeId") || NO_EMPLOYEE}
+                  onValueChange={(value) =>
+                    form.setValue("employeeId", value === NO_EMPLOYEE ? "" : value)
+                  }
+                >
+                  <SelectTrigger id="invitation-employee">
+                    <SelectValue placeholder="不指定员工" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_EMPLOYEE}>不指定员工</SelectItem>
+                    {employeeList.map((emp) => (
+                      <SelectItem key={emp.id} value={String(emp.id)}>
+                        {emp.name}（{emp.employeeNo}）
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="invitation-expires">有效期（天）</Label>
