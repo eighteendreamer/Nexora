@@ -9,6 +9,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.nexora.log.domain.model.ConditionKind;
+import com.nexora.log.domain.model.LogAlert;
+import com.nexora.log.domain.model.LogRule;
+import com.nexora.log.domain.port.LogAlertNotifierPort;
 import com.nexora.monitor.adapter.output.alert.NotificationAlertNotifier;
 import com.nexora.monitor.domain.model.Alert;
 import com.nexora.monitor.domain.model.AlertRule;
@@ -83,31 +87,42 @@ class NotificationBootstrapContractTest {
                 .as("⚠️ 同上 —— 恢复通知会比触发通知更隐蔽：没人会去查「恢复为什么没来」")
                 .isEqualTo(NotificationAlertNotifier.EVENT_ALERT_RESOLVED);
 
-        // 而且要「恰好这两个」—— 多一个没人发的、少一个发不出去的，都是缺陷
+        assertThat(NotificationBootstrapCatalog.EVENT_LOG_ALERT_FIRED)
+                .isEqualTo(com.nexora.log.adapter.output.alert.NotificationAlertNotifier.EVENT_ALERT_FIRED);
+        assertThat(NotificationBootstrapCatalog.EVENT_LOG_ALERT_RESOLVED)
+                .isEqualTo(com.nexora.log.adapter.output.alert.NotificationAlertNotifier.EVENT_ALERT_RESOLVED);
+
+        // 预置的工作流必须恰好覆盖 M12 与 M13 会发的四个事件
         assertThat(NotificationBootstrapCatalog.WORKFLOWS)
                 .extracting(NotificationBootstrapCatalog.WorkflowSeed::eventCode)
-                .as("预置的工作流必须恰好覆盖 M12 会发的两个事件")
+                .as("预置的工作流必须覆盖 M12 监控与 M13 日志告警事件")
                 .containsExactlyInAnyOrder(
                         NotificationAlertNotifier.EVENT_ALERT_FIRED,
-                        NotificationAlertNotifier.EVENT_ALERT_RESOLVED);
+                        NotificationAlertNotifier.EVENT_ALERT_RESOLVED,
+                        com.nexora.log.adapter.output.alert.NotificationAlertNotifier.EVENT_ALERT_FIRED,
+                        com.nexora.log.adapter.output.alert.NotificationAlertNotifier.EVENT_ALERT_RESOLVED);
     }
 
     @Test
-    @DisplayName("② 预置模板的每个占位符都必须由 M12 真的产出")
+    @DisplayName("② 预置模板的每个占位符都必须由对应模块（M12 / M13）真的产出")
     void 占位符都被产出() {
-        Set<String> provided = variablesProducedByNotifier();
-        Set<String> used = placeholdersInCatalog();
+        Set<String> monitorProvided = variablesProducedByNotifier();
+        Set<String> monitorUsed = placeholdersInCatalog("monitor.");
 
-        assertThat(provided)
-                .as("⚠️ M12 一个变量都没产出 —— 抓取逻辑坏了，本用例会变成空对空")
-                .isNotEmpty();
-        assertThat(used)
-                .as("⚠️ 预置模板一个占位符都没有 —— 那模板就是一段死文本，本用例同样空对空")
-                .isNotEmpty();
-        assertThat(provided)
-                .as("⚠️ 模板用了 M12 不产出的变量 ⇒ 渲染后残留 ${...}，发送直接 400。"
-                        + "两侧各自的测试都不会红")
-                .containsAll(used);
+        assertThat(monitorProvided).isNotEmpty();
+        assertThat(monitorUsed).isNotEmpty();
+        assertThat(monitorProvided)
+                .as("M12 模板用了 M12 不产出的变量")
+                .containsAll(monitorUsed);
+
+        Set<String> logProvided = variablesProducedByLogNotifier();
+        Set<String> logUsed = placeholdersInCatalog("log.");
+
+        assertThat(logProvided).isNotEmpty();
+        assertThat(logUsed).isNotEmpty();
+        assertThat(logProvided)
+                .as("M13 模板用了 M13 不产出的变量")
+                .containsAll(logUsed);
     }
 
     @Test
@@ -145,16 +160,55 @@ class NotificationBootstrapContractTest {
         return new LinkedHashSet<>(captor.getValue().keySet());
     }
 
+    @SuppressWarnings("unchecked")
+    private static Set<String> variablesProducedByLogNotifier() {
+        NotificationFacade facade = mock(NotificationFacade.class);
+        when(facade.sendByEvent(anyLong(), anyString(), any()))
+                .thenReturn(new EventSendResult(
+                        EventSendResult.Status.SENT, 1, 1, 0, List.of(1L)));
+
+        LogRule logRule = LogRule.restore(
+                RULE_ID,
+                TENANT,
+                "ERROR 激增",
+                10L,
+                ConditionKind.KEYWORD,
+                "ERROR",
+                300,
+                5,
+                com.nexora.log.domain.model.AlertSeverity.CRITICAL,
+                10,
+                List.of("IN_APP"),
+                true,
+                0L,
+                "test",
+                NOW,
+                "test",
+                NOW);
+        LogAlert logAlert = new LogAlert(TENANT, RULE_ID, 7, NOW);
+
+        new com.nexora.log.adapter.output.alert.NotificationAlertNotifier(facade)
+                .notify(logRule, logAlert, LogAlertNotifierPort.EventKind.FIRED, NOW);
+
+        ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(facade).sendByEvent(eq(TENANT), anyString(), captor.capture());
+        return new LinkedHashSet<>(captor.getValue().keySet());
+    }
+
     /**
-     * 取出预置目录里所有模板（标题 + 正文）用到的 {@code ${name}} 占位符。
+     * 取出预置目录里指定前缀的模板（标题 + 正文）用到的 {@code ${name}} 占位符。
      *
+     * @param codePrefix 模板码前缀（如 {@code monitor.} / {@code log.}）
      * @return 占位符名集合
      */
-    private static Set<String> placeholdersInCatalog() {
+    private static Set<String> placeholdersInCatalog(String codePrefix) {
         Pattern placeholder = Pattern.compile("\\$\\{([a-zA-Z][a-zA-Z0-9]*)\\}");
         Set<String> names = new LinkedHashSet<>();
         for (NotificationBootstrapCatalog.TemplateSeed seed :
                 NotificationBootstrapCatalog.TEMPLATES) {
+            if (!seed.code().startsWith(codePrefix)) {
+                continue;
+            }
             Matcher matcher = placeholder.matcher(seed.title() + "\n" + seed.body());
             while (matcher.find()) {
                 names.add(matcher.group(1));

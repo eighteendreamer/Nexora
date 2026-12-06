@@ -246,6 +246,7 @@ function ProviderFormDialog({
   const [host, setHost] = useState("");
   const [port, setPort] = useState("");
   const [from, setFrom] = useState("");
+  const [username, setUsername] = useState("");
   const [url, setUrl] = useState("");
   const [secret, setSecret] = useState("");
 
@@ -258,6 +259,7 @@ function ProviderFormDialog({
     setHost(provider?.config?.host ?? "");
     setPort(provider?.config?.port ?? "");
     setFrom(provider?.config?.from ?? "");
+    setUsername(provider?.config?.username ?? "");
     setUrl(provider?.config?.url ?? "");
     // ⚠️ 不回填口令 —— 后端不返回它（只返回 hasSecret），
     //    回填一个空串会让「留空 = 不改」这条语义变得无法表达
@@ -275,6 +277,9 @@ function ProviderFormDialog({
       }
       if (channel === "EMAIL") {
         config.from = from;
+        if (username.trim()) {
+          config.username = username.trim();
+        }
       }
     }
     return {
@@ -357,15 +362,26 @@ function ProviderFormDialog({
                 />
               </div>
               {channel === "EMAIL" ? (
-                <div className="space-y-1">
-                  <Label htmlFor="provider-from">发件人</Label>
-                  <Input
-                    id="provider-from"
-                    value={from}
-                    onChange={(event) => setFrom(event.target.value)}
-                    placeholder="noreply@example.com"
-                  />
-                </div>
+                <>
+                  <div className="space-y-1">
+                    <Label htmlFor="provider-from">发件人</Label>
+                    <Input
+                      id="provider-from"
+                      value={from}
+                      onChange={(event) => setFrom(event.target.value)}
+                      placeholder="noreply@example.com"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="provider-username">SMTP 用户名（留空默认发件人）</Label>
+                    <Input
+                      id="provider-username"
+                      value={username}
+                      onChange={(event) => setUsername(event.target.value)}
+                      placeholder="noreply@example.com"
+                    />
+                  </div>
+                </>
               ) : null}
             </>
           )}

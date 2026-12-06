@@ -98,11 +98,13 @@ class SmtpChannelTransport implements ChannelTransport {
                             "SMTP Provider 必须在 config 里配 " + HOST_KEY + " 与 " + FROM_KEY));
         }
 
+        int port = parsePort(config.settings().get(PORT_KEY));
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
         sender.setHost(host);
-        sender.setPort(parsePort(config.settings().get(PORT_KEY)));
+        sender.setPort(port);
         sender.setDefaultEncoding("UTF-8");
-        sender.setJavaMailProperties(timeouts());
+        Properties properties = mailProperties(port, config.settings(), secret.configured());
+        sender.setJavaMailProperties(properties);
 
         // ⚠️⚠️ 有凭据就必须认证；解不开就**不发**（见下面的三个分支）
         if (secret.configured()) {
@@ -164,15 +166,29 @@ class SmtpChannelTransport implements ChannelTransport {
     }
 
     /**
-     * 超时属性。
+     * 超时、认证与 TLS/SSL 属性。
      *
+     * @param port       端口
+     * @param settings   配置映射
+     * @param hasSecret  是否配置了 SMTP 凭据
      * @return Jakarta Mail 的属性集
      */
-    private static Properties timeouts() {
+    private static Properties mailProperties(
+            int port, java.util.Map<String, String> settings, boolean hasSecret) {
         Properties properties = new Properties();
         properties.setProperty("mail.smtp.connectiontimeout", TIMEOUT_MS);
         properties.setProperty("mail.smtp.timeout", TIMEOUT_MS);
         properties.setProperty("mail.smtp.writetimeout", TIMEOUT_MS);
+        if (hasSecret) {
+            properties.setProperty("mail.smtp.auth", "true");
+        }
+        String starttls = trimToNull(settings.get("starttls"));
+        String ssl = trimToNull(settings.get("ssl"));
+        if ("true".equalsIgnoreCase(ssl) || (ssl == null && port == 465)) {
+            properties.setProperty("mail.smtp.ssl.enable", "true");
+        } else if ("true".equalsIgnoreCase(starttls) || (starttls == null && port == 587)) {
+            properties.setProperty("mail.smtp.starttls.enable", "true");
+        }
         return properties;
     }
 

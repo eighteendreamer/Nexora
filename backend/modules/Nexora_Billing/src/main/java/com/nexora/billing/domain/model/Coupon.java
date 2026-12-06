@@ -195,6 +195,30 @@ public final class Coupon {
                 subtotal, Money.of(discountValue, subtotal.currency()));
     }
 
+    /**
+     * 核销一次（校验可用性后将 {@code redeemedCount} 加 1）。
+     *
+     * @param now 时间
+     * @return 更新后的聚合
+     */
+    public Coupon redeem(Instant now) {
+        requireRedeemable(now);
+        return new Coupon(
+                id,
+                code,
+                discountType,
+                discountValue,
+                maxDiscountMinor,
+                validFrom,
+                validTo,
+                maxRedemptions,
+                redeemedCount + 1,
+                enabled,
+                version,
+                createdAt,
+                now);
+    }
+
     /** @return 标识 */
     public Long id() {
         return id;

@@ -202,6 +202,7 @@ export function ProjectViewPage() {
       />
 
       <ProjectViewFormDialog
+        key={editing ? `edit-${editing.id}` : "edit-closed"}
         open={editing !== null}
         onOpenChange={(open) => {
           if (!open) {

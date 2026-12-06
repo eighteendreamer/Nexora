@@ -38,6 +38,16 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
   ARCHIVED: "已归档",
 };
 
+export type ProjectStatusFilter = "ALL" | ProjectStatus;
+
+export const PROJECT_STATUS_FILTERS: readonly ProjectStatusFilter[] = ["ALL", ...PROJECT_STATUSES];
+
+export const PROJECT_STATUS_FILTER_LABELS: Record<ProjectStatusFilter, string> = {
+  ALL: "全部",
+  ACTIVE: "活跃",
+  ARCHIVED: "已归档",
+};
+
 // ------------------------------------------------------------ 项目角色
 
 /** 项目角色全集。 */
@@ -587,8 +597,8 @@ export interface ProjectStatistics {
  */
 export interface ProjectListParams {
   organizationId?: number;
-  /** `ACTIVE` / `ARCHIVED`。**不传 = `ACTIVE`**（后端把 `null` 与 `ALL` 都归一为 `ACTIVE`）。 */
-  status?: ProjectStatus;
+  /** `ALL` / `ACTIVE` / `ARCHIVED`。不传默认 `ACTIVE`。 */
+  status?: ProjectStatusFilter;
   /** 按成员筛选（「他参与了哪些项目」）。 */
   memberEmployeeId?: number;
   keyword?: string;
@@ -600,7 +610,7 @@ export interface ProjectListParams {
 export interface ProjectFilterDraft {
   /** 范围：全部项目 / 我的项目（决策 D108，走 URL 的 `?scope=`）。 */
   scope: ProjectScope;
-  status: ProjectStatus;
+  status: ProjectStatusFilter;
   keyword: string;
 }
 

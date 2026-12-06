@@ -87,7 +87,8 @@ public class ReportDataService {
             long tenantId, long datasetId, Map<String, String> params, Instant now) {
         Dataset dataset = requireDataset(tenantId, datasetId);
         String sql = SqlParameters.substitute(dataset.sql().value(), dataset.parameters(), params);
-        String probe = "SELECT * FROM (" + sql + ") nx_probe LIMIT 1";
+        String trimmedSql = sql.replaceAll("[;\\s]+$", "");
+        String probe = "SELECT * FROM (" + trimmedSql + ") nx_probe LIMIT 1";
         QueryResultSnapshot snapshot = gateway.execute(tenantId, dataset.connectionId(), probe, 1);
         List<ColumnMeta> columns = DatabaseGateway.columnsOf(snapshot);
         Dataset validated = dataset.applyValidation(columns, now);

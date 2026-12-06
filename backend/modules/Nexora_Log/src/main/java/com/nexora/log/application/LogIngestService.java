@@ -136,7 +136,7 @@ public class LogIngestService {
         List<LogCommandBuilder.SourceRequest> requests = new ArrayList<>();
         for (LogSource source : ordered) {
             SourceCursor cursor = cursors.get(source.id());
-            if (inBackoff(source, cursor, now)) {
+            if (inBackoff(source, cursor, now) || isNotDue(source, cursor, now)) {
                 continue;
             }
             requests.add(new LogCommandBuilder.SourceRequest(
@@ -237,6 +237,16 @@ public class LogIngestService {
                 (long) source.intervalSeconds() * cursor.consecutiveFailures(),
                 MAX_BACKOFF_SECONDS);
         return now.isBefore(cursor.updatedAt().plusSeconds(backoffSeconds));
+    }
+
+    /**
+     * 健康源的采样周期判定：距上次成功采集尚未满 {@code source.intervalSeconds()} 时本轮跳过。
+     */
+    private static boolean isNotDue(LogSource source, SourceCursor cursor, Instant now) {
+        if (cursor == null || cursor.lastSuccessAt() == null || cursor.consecutiveFailures() > 0) {
+            return false;
+        }
+        return now.isBefore(cursor.lastSuccessAt().plusSeconds(source.intervalSeconds()));
     }
 
     /**

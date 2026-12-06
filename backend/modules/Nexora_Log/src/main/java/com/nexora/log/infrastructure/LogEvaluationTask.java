@@ -36,6 +36,7 @@ public class LogEvaluationTask {
      * 跑一轮评估。
      */
     @Scheduled(
+            scheduler = LogSchedulingConfiguration.EVALUATION_SCHEDULER,
             fixedDelayString = "${nexora.log.evaluation.interval-seconds:60}000",
             initialDelayString = "90000")
     public void evaluate() {

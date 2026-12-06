@@ -43,6 +43,7 @@ public class LogIngestTask {
      * 只捕<strong>可预期的两类</strong>，未预期的异常<strong>不吞</strong>（与 M12 同款）。
      */
     @Scheduled(
+            scheduler = LogSchedulingConfiguration.INGEST_SCHEDULER,
             fixedDelayString = "${nexora.log.ingest.interval-seconds:60}000",
             initialDelayString = "60000")
     public void ingest() {

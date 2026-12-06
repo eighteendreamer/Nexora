@@ -8,7 +8,6 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -33,13 +32,28 @@ import java.util.regex.Pattern;
  */
 public final class SqlParameters {
 
-    /** 命名参数引用。 */
-    private static final Pattern PARAM_REF = Pattern.compile(":([A-Za-z_][A-Za-z0-9_]*)");
-
     /** 表达式模板（**明确不支持**）。 */
     private static final Pattern TEMPLATE = Pattern.compile("\\$\\{[^}]*}");
 
     private SqlParameters() {
+    }
+
+    /**
+     * 提取 SQL 中引用的命名参数名（按出现顺序去重），自动跳过单引号字符串字面量与
+     * PostgreSQL {@code ::type} 类型转换。
+     *
+     * @param sql 原始 SQL
+     * @return 参数名列表
+     */
+    public static List<String> referencedNames(String sql) {
+        List<String> names = new java.util.ArrayList<>();
+        scan(sql, (name, out) -> {
+            if (!names.contains(name)) {
+                names.add(name);
+            }
+            out.append(':').append(name);
+        });
+        return names;
     }
 
     /**
@@ -63,10 +77,7 @@ public final class SqlParameters {
             byName.put(parameter.name(), parameter);
         }
 
-        Matcher matcher = PARAM_REF.matcher(sql);
-        StringBuilder out = new StringBuilder();
-        while (matcher.find()) {
-            String name = matcher.group(1);
+        return scan(sql, (name, out) -> {
             DatasetParameter parameter = byName.get(name);
             if (parameter == null) {
                 throw new NexoraException(
@@ -74,10 +85,76 @@ public final class SqlParameters {
                         "SQL 里引用了未声明的参数 :" + name + " —— 请在数据集的参数里声明它");
             }
             String value = resolve(parameter, provided);
-            matcher.appendReplacement(out, Matcher.quoteReplacement(literal(parameter.type(), value)));
+            out.append(literal(parameter.type(), value));
+        });
+    }
+
+    @FunctionalInterface
+    private interface ParamHandler {
+        void handle(String name, StringBuilder out);
+    }
+
+    /**
+     * 词法级扫描 SQL：跳过单引号字符串（含 {@code ''} 转义）与双冒号 {@code ::type} 转换，
+     * 仅将独立 {@code :name} 交给 {@code handler}。
+     */
+    private static String scan(String sql, ParamHandler handler) {
+        StringBuilder out = new StringBuilder(sql.length());
+        int len = sql.length();
+        int i = 0;
+        while (i < len) {
+            char ch = sql.charAt(i);
+            // 跳过单引号字符串字面量（保留原样，不误将 ':foo' 当参数）
+            if (ch == '\'') {
+                out.append(ch);
+                i++;
+                while (i < len) {
+                    char inner = sql.charAt(i);
+                    out.append(inner);
+                    i++;
+                    if (inner == '\'') {
+                        if (i < len && sql.charAt(i) == '\'') {
+                            out.append('\'');
+                            i++;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
+            // 跳过 PostgreSQL 类型转换 `::type`（如 created_at::date、amount::numeric）
+            if (ch == ':' && i + 1 < len && sql.charAt(i + 1) == ':') {
+                out.append("::");
+                i += 2;
+                while (i < len && isIdentPart(sql.charAt(i))) {
+                    out.append(sql.charAt(i));
+                    i++;
+                }
+                continue;
+            }
+            if (ch == ':' && i + 1 < len && isIdentStart(sql.charAt(i + 1))) {
+                int start = i + 1;
+                int end = start + 1;
+                while (end < len && isIdentPart(sql.charAt(end))) {
+                    end++;
+                }
+                handler.handle(sql.substring(start, end), out);
+                i = end;
+                continue;
+            }
+            out.append(ch);
+            i++;
         }
-        matcher.appendTail(out);
         return out.toString();
+    }
+
+    private static boolean isIdentStart(char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+    }
+
+    private static boolean isIdentPart(char c) {
+        return isIdentStart(c) || (c >= '0' && c <= '9');
     }
 
     /** 取值：显式传入 > 默认值；必填且都没有 → 400。 */

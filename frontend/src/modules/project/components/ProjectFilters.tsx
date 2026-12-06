@@ -9,7 +9,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { PROJECT_STATUS_LABELS, PROJECT_STATUSES, type ProjectFilterDraft } from "../types";
+import {
+  PROJECT_STATUS_FILTER_LABELS,
+  PROJECT_STATUS_FILTERS,
+  type ProjectFilterDraft,
+} from "../types";
 
 /**
  * 项目列表筛选栏。
@@ -100,9 +104,9 @@ export function ProjectFilters({ draft, onChange, onQuery, onReset, total }: Pro
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {PROJECT_STATUSES.map((status) => (
+            {PROJECT_STATUS_FILTERS.map((status) => (
               <SelectItem key={status} value={status}>
-                {PROJECT_STATUS_LABELS[status]}
+                {PROJECT_STATUS_FILTER_LABELS[status]}
               </SelectItem>
             ))}
           </SelectContent>

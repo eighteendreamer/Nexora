@@ -466,10 +466,10 @@ public class ProjectQueryService {
      * @throws NexoraException 状态值非法
      */
     private ProjectStatus statusOf(String status) {
-        if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status)) {
+        if (status == null || status.isBlank()) {
             return ProjectStatus.ACTIVE;
         }
-        if ("ALL".equalsIgnoreCase(status)) {
+        if ("ALL".equalsIgnoreCase(status.trim())) {
             return null;
         }
         try {

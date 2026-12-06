@@ -2,11 +2,10 @@ package com.nexora.report.domain.model;
 
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.report.domain.ReportErrorCode;
+import com.nexora.report.domain.service.SqlParameters;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 数据集聚合（{@code 02} §二）。
@@ -22,9 +21,6 @@ public final class Dataset {
 
     /** 描述上限（与库层 `varchar(200)` 同宽）。 */
     public static final int MAX_DESCRIPTION_LENGTH = 200;
-
-    /** SQL 里的命名参数（{@code :name}）。 */
-    private static final Pattern PARAM_REF = Pattern.compile(":([A-Za-z_][A-Za-z0-9_]*)");
 
     private final Long id;
     private final long tenantId;
@@ -262,9 +258,7 @@ public final class Dataset {
     public List<String> undeclaredParameters() {
         List<String> declared = parameters.stream().map(DatasetParameter::name).toList();
         List<String> missing = new ArrayList<>();
-        Matcher matcher = PARAM_REF.matcher(sql.value());
-        while (matcher.find()) {
-            String found = matcher.group(1);
+        for (String found : SqlParameters.referencedNames(sql.value())) {
             if (!declared.contains(found) && !missing.contains(found)) {
                 missing.add(found);
             }

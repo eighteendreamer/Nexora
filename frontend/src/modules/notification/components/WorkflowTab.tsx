@@ -113,6 +113,7 @@ export function WorkflowTab() {
               <TableHead>事件码</TableHead>
               <TableHead>模板码</TableHead>
               <TableHead>渠道</TableHead>
+              <TableHead>收件人 ID</TableHead>
               <TableHead>更新于</TableHead>
               <TableHead className="w-16" />
             </TableRow>
@@ -124,6 +125,11 @@ export function WorkflowTab() {
                 <TableCell className="font-mono text-xs">{workflow.templateCode}</TableCell>
                 <TableCell className="text-xs">
                   {workflow.channels.map((channel) => channelLabel(channel)).join(" / ")}
+                </TableCell>
+                <TableCell className="font-mono text-xs text-muted-foreground">
+                  {workflow.recipientUserIds && workflow.recipientUserIds.length > 0
+                    ? workflow.recipientUserIds.join(", ")
+                    : "未配置"}
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {formatDateTime(workflow.updatedAt)}
@@ -199,6 +205,7 @@ function WorkflowFormDialog({
   const [eventCode, setEventCode] = useState("");
   const [templateCode, setTemplateCode] = useState("");
   const [channels, setChannels] = useState<NotificationChannel[]>([]);
+  const [recipientsText, setRecipientsText] = useState("");
 
   const [lastKey, setLastKey] = useState<string | null>(null);
   const currentKey = `${open}|${workflow?.id ?? "new"}|${workflow?.version ?? 0}`;
@@ -207,13 +214,22 @@ function WorkflowFormDialog({
     setEventCode(workflow?.eventCode ?? "");
     setTemplateCode(workflow?.templateCode ?? "");
     setChannels(workflow?.channels ?? []);
+    setRecipientsText((workflow?.recipientUserIds ?? []).join(", "));
   }
+
+  const parsedRecipientIds = recipientsText
+    .split(/[,，\s]+/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+    .map((item) => Number(item))
+    .filter((id) => Number.isInteger(id) && id > 0);
 
   const save = useMutation({
     mutationFn: () =>
       notificationApi.upsertWorkflow(eventCode, {
         templateCode,
         channels,
+        recipientUserIds: parsedRecipientIds,
         // ⚠️ 新建时**不传** version（传了说明以为在改一条已存在的记录）
         ...(isEdit ? { version: workflow.version } : {}),
       }),
@@ -279,6 +295,16 @@ function WorkflowFormDialog({
                 <AlertDescription>渠道重复了 —— 同一条通知会被发两次。</AlertDescription>
               </Alert>
             ) : null}
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="workflow-recipients">收件人账号 ID（逗号分隔）</Label>
+            <Input
+              id="workflow-recipients"
+              value={recipientsText}
+              onChange={(event) => setRecipientsText(event.target.value)}
+              placeholder="例如 1, 2"
+            />
           </div>
 
           {save.error ? (

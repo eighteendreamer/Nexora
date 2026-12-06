@@ -76,6 +76,8 @@ export interface NotificationWorkflowView {
   eventCode: string;
   templateCode: string;
   channels: NotificationChannel[];
+  /** 收件人账号 ID 列表（`sendByEvent` 投递对象）。 */
+  recipientUserIds?: number[];
   enabled: boolean;
   version: number;
   createdAt: string;
@@ -144,6 +146,8 @@ export interface UpdateTemplateBody {
 export interface UpsertWorkflowBody {
   templateCode: string;
   channels: NotificationChannel[];
+  /** 收件人账号 ID 列表（省略 = 沿用原配置；传空数组 = 清空）。 */
+  recipientUserIds?: number[];
   /** ⚠️ 是否启用；**省略 = 不改**（新建时忽略 —— 新工作流恒为启用）。 */
   enabled?: boolean;
   /** ⚠️ 新建时**不要传**（传了说明以为在改一条已存在的记录）。 */

@@ -47,12 +47,12 @@ import {
   type ProjectFilterDraft,
   type ProjectListItem,
   type ProjectScope,
-  type ProjectStatus,
+  type ProjectStatusFilter,
 } from "../types";
 
 /** 列表条件的界面草稿（不含 `scope`，它由 URL 持有）。 */
 interface ListDraft {
-  status: ProjectStatus;
+  status: ProjectStatusFilter;
   keyword: string;
 }
 

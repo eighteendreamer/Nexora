@@ -202,6 +202,8 @@ public class InvoiceCommandService {
                 .orElseThrow(BillingWriteSupport::concurrent);
         couponStore.insertRedemption(tenantId, coupon.id(), persisted.id(),
                 discount.amountMinor(), now);
+        couponStore.updateWithVersion(coupon.redeem(now))
+                .orElseThrow(BillingWriteSupport::concurrent);
         writeSupport.audit(
                 persisted.id(),
                 BillingWriteSupport.ACTION_COUPON_REDEEM,

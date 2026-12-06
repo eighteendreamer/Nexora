@@ -37,16 +37,29 @@ export function ChartRenderer({ data, height = 320 }: { data: ChartData; height?
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
 
-  const metrics = data.columns.slice(1);
+  const firstMetricIndex = useMemo(() => {
+    const idx = data.columns.findIndex((col, i) => i >= 1 && col.kind === "NUMBER");
+    return idx >= 1 ? idx : Math.min(1, data.columns.length);
+  }, [data.columns]);
+
+  const metrics = useMemo(
+    () => data.columns.slice(firstMetricIndex),
+    [data.columns, firstMetricIndex],
+  );
 
   const option = useMemo(() => {
-    const categories = data.rows.map((row) => formatCellValue(row[0] ?? null));
+    const categories = data.rows.map((row) =>
+      row
+        .slice(0, firstMetricIndex)
+        .map((cell) => formatCellValue(cell ?? null))
+        .join(" / "),
+    );
     const series = metrics.map((metric, index) => ({
       name: metric.name,
       type: (data.chartType === "AREA" ? "line" : data.chartType.toLowerCase()) as "line" | "bar",
       areaStyle: data.chartType === "AREA" ? {} : undefined,
       data: data.rows.map((row) => {
-        const raw = row[index + 1];
+        const raw = row[firstMetricIndex + index];
         return raw === undefined || raw === null || raw === "" ? null : Number(raw);
       }),
     }));
@@ -58,7 +71,7 @@ export function ChartRenderer({ data, height = 320 }: { data: ChartData; height?
       yAxis: { type: "value" as const },
       series,
     };
-  }, [data, metrics]);
+  }, [data, firstMetricIndex, metrics]);
 
   const pieOption = useMemo(
     () => ({
@@ -116,10 +129,11 @@ export function ChartRenderer({ data, height = 320 }: { data: ChartData; height?
   if (data.chartType === "KPI") {
     const first = data.rows[0];
     const value = first === undefined ? null : formatCellValue(first[0] ?? null);
+    const label = data.columns[0]?.name ?? "";
     return (
       <div className="flex flex-col items-start gap-1">
         <span className="text-3xl font-semibold">{value}</span>
-        <span className="text-muted-foreground text-xs">{metrics[0]?.name ?? ""}</span>
+        {label ? <span className="text-muted-foreground text-xs">{label}</span> : null}
       </div>
     );
   }

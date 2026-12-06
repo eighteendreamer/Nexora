@@ -45,11 +45,23 @@ public final class NotificationBootstrapCatalog {
     /** 预置模板码：告警恢复。 */
     public static final String TEMPLATE_ALERT_RESOLVED = "monitor.alert.resolved";
 
+    /** 预置模板码：日志告警触发。 */
+    public static final String TEMPLATE_LOG_ALERT_FIRED = "log.alert.fired";
+
+    /** 预置模板码：日志告警恢复。 */
+    public static final String TEMPLATE_LOG_ALERT_RESOLVED = "log.alert.resolved";
+
     /** 预置事件码：告警触发（⚠️ 必须与 M12 的 {@code EVENT_ALERT_FIRED} 一致）。 */
     public static final String EVENT_ALERT_FIRED = "monitor.alert.fired";
 
     /** 预置事件码：告警恢复（⚠️ 必须与 M12 的 {@code EVENT_ALERT_RESOLVED} 一致）。 */
     public static final String EVENT_ALERT_RESOLVED = "monitor.alert.resolved";
+
+    /** 预置事件码：日志告警触发（⚠️ 必须与 M13 的 {@code EVENT_ALERT_FIRED} 一致）。 */
+    public static final String EVENT_LOG_ALERT_FIRED = "log.alert.fired";
+
+    /** 预置事件码：日志告警恢复（⚠️ 必须与 M13 的 {@code EVENT_ALERT_RESOLVED} 一致）。 */
+    public static final String EVENT_LOG_ALERT_RESOLVED = "log.alert.resolved";
 
     /** 预置工作流的渠道：只用站内信（见下）。 */
     private static final List<NotificationChannel> DEFAULT_CHANNELS =
@@ -77,6 +89,20 @@ public final class NotificationBootstrapCatalog {
                             + "规则：${ruleName}\n"
                             + "严重级别：${severity}\n"
                             + "开始时间：${startedAt}\n"
+                            + "持续时长：${durationMinutes} 分钟"),
+            new TemplateSeed(
+                    TEMPLATE_LOG_ALERT_FIRED,
+                    "【日志告警/${severity}】${ruleName}",
+                    "日志告警触发：源 #${sourceId}\n"
+                            + "规则：${ruleName}（${conditionKind}）\n"
+                            + "窗口：${windowSeconds} 秒，命中 ${hitCount} / 阈值 ${threshold}\n"
+                            + "触发时间：${firedAt}"),
+            new TemplateSeed(
+                    TEMPLATE_LOG_ALERT_RESOLVED,
+                    "【日志告警已恢复】${ruleName}",
+                    "日志告警已恢复：源 #${sourceId}\n"
+                            + "规则：${ruleName}（${conditionKind}）\n"
+                            + "触发时间：${firedAt}\n"
                             + "持续时长：${durationMinutes} 分钟"));
 
     /**
@@ -92,7 +118,10 @@ public final class NotificationBootstrapCatalog {
      */
     public static final List<WorkflowSeed> WORKFLOWS = List.of(
             new WorkflowSeed(EVENT_ALERT_FIRED, TEMPLATE_ALERT_FIRED, DEFAULT_CHANNELS),
-            new WorkflowSeed(EVENT_ALERT_RESOLVED, TEMPLATE_ALERT_RESOLVED, DEFAULT_CHANNELS));
+            new WorkflowSeed(EVENT_ALERT_RESOLVED, TEMPLATE_ALERT_RESOLVED, DEFAULT_CHANNELS),
+            new WorkflowSeed(EVENT_LOG_ALERT_FIRED, TEMPLATE_LOG_ALERT_FIRED, DEFAULT_CHANNELS),
+            new WorkflowSeed(
+                    EVENT_LOG_ALERT_RESOLVED, TEMPLATE_LOG_ALERT_RESOLVED, DEFAULT_CHANNELS));
 
     private NotificationBootstrapCatalog() {
     }

@@ -127,11 +127,40 @@ describe("ChartRenderer：8 种渲染", () => {
     expect(screen.getByText("region")).toBeDefined();
   });
 
-  it("⚠️ KPI → 不碰 ECharts，渲染单个大数字（第一行第一列）", () => {
-    const data = { ...dataOf("KPI"), rows: [["15"]] };
+  it("⚠️ KPI → 不碰 ECharts，渲染单个大数字与首列标签（第一行第一列）", () => {
+    const data = {
+      ...dataOf("KPI"),
+      columns: [{ name: "总订单数", typeName: null, kind: "NUMBER" as const }],
+      rows: [["15"]],
+    };
     render(<ChartRenderer data={data} />);
     expect(setOption).not.toHaveBeenCalled();
     expect(screen.getByText("15")).toBeDefined();
+    expect(screen.getByText("总订单数")).toBeDefined();
+  });
+
+  it("双维度 LINE → 两列维度拼为 X 轴类目，只将数值列作为度量序列", () => {
+    const data: ChartData = {
+      ...dataOf("LINE"),
+      columns: [
+        { name: "month", typeName: null, kind: "TEXT" },
+        { name: "region", typeName: null, kind: "TEXT" },
+        { name: "合计", typeName: null, kind: "NUMBER" },
+      ],
+      rows: [
+        ["2026-11", "华东", "15"],
+        ["2026-11", "华南", "3"],
+      ],
+    };
+    render(<ChartRenderer data={data} />);
+    const option = lastOption() as unknown as {
+      xAxis: { data: string[] };
+      series: Array<{ name: string; data: number[] }>;
+    };
+    expect(option.xAxis.data).toEqual(["2026-11 / 华东", "2026-11 / 华南"]);
+    expect(option.series).toHaveLength(1);
+    expect(option.series[0].name).toBe("合计");
+    expect(option.series[0].data).toEqual([15, 3]);
   });
 
   it("⚠️ RANKING → 不碰 ECharts，渲染有序列表", () => {

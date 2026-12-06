@@ -100,4 +100,20 @@ class SqlParametersTest {
                 .satisfies(error -> assertThat(((NexoraException) error).getErrorCode())
                         .isEqualTo(ReportErrorCode.REPORT_PARAMETER_INVALID));
     }
+
+    @Test
+    @DisplayName("⚠️ PostgreSQL ::type 类型转换与字符串字面量里的 :name 不得误判为参数")
+    void 跳过PG类型转换与字符串字面量() {
+        String sql = SqlParameters.substitute(
+                "select created_at::date, amount::numeric, 'prefix:literal' as tag "
+                        + "from t where region = :region",
+                DECLARED,
+                Map.of("region", "华东"));
+        assertThat(sql)
+                .isEqualTo("select created_at::date, amount::numeric, 'prefix:literal' as tag "
+                        + "from t where region = '华东'");
+        assertThat(SqlParameters.referencedNames(
+                "select created_at::date, ':ignored' from t where region = :region"))
+                .containsExactly("region");
+    }
 }
