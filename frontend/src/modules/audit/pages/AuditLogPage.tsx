@@ -29,7 +29,6 @@ import { AuditActorCell } from "../components/AuditActorCell";
 import { AuditDetailDrawer } from "../components/AuditDetailDrawer";
 import { AuditExportDialog } from "../components/AuditExportDialog";
 import { AuditFilterBar } from "../components/AuditFilterBar";
-import { AuditImmutabilityNote } from "../components/AuditImmutabilityNote";
 import { AuditResultBadge } from "../components/AuditResultBadge";
 import { useAuditLogList } from "../hooks/use-audit-logs";
 import {
@@ -141,12 +140,7 @@ export function AuditLogPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">审计日志</h1>
-        <p className="text-sm text-muted-foreground">
-          审计记录由系统自动产生，无需手动创建；查询必须带时间范围（上限 {AUDIT_QUERY_MAX_DAYS} 天）
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">审计日志</h1>
 
       <AuditFilterBar
         preset={preset}
@@ -197,7 +191,7 @@ export function AuditLogPage() {
         rowKey={(row) => row.id}
         loading={isLoading}
         error={error}
-        emptyText="该时间范围内没有审计记录。审计记录由系统自动产生，无需手动创建。"
+        emptyText="该时间范围内暂无审计记录"
         onRetry={() => void refetch()}
         pagination={{
           page,
@@ -206,8 +200,6 @@ export function AuditLogPage() {
           onPageChange: setPage,
         }}
       />
-
-      <AuditImmutabilityNote />
 
       <AuditDetailDrawer
         record={selected}

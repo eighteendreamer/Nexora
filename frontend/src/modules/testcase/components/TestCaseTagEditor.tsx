@@ -94,11 +94,7 @@ export function TestCaseTagEditor({
   };
 
   if (labels.isError) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        标签列表暂时不可用（依赖项目模块）。你仍然可以查看已保存的标签标识。
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">标签列表加载失败</p>;
   }
 
   return (
@@ -124,9 +120,7 @@ export function TestCaseTagEditor({
       {labels.isPending && <p className="text-sm text-muted-foreground">加载标签…</p>}
 
       {known.length === 0 && !labels.isPending && (
-        <p className="text-sm text-muted-foreground">
-          这个项目还没有定义标签。标签在项目设置里维护。
-        </p>
+        <p className="text-sm text-muted-foreground">暂无标签</p>
       )}
 
       <ul className="flex flex-wrap gap-2">
@@ -150,8 +144,7 @@ export function TestCaseTagEditor({
 
       {selected.length > TAG_MAX_HINT && (
         <p className="text-xs text-amber-700">
-          已选 {selected.length} 个标签，超过常见的上限 {TAG_MAX_HINT} 个。
-          后端可能拒绝，请以保存结果为准。
+          已选 {selected.length} 个标签（建议不超过 {TAG_MAX_HINT} 个）
         </p>
       )}
 

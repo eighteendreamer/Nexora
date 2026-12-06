@@ -78,13 +78,8 @@ export function AiOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">人工智能</h1>
-          <p className="text-sm text-muted-foreground">
-            ⚠️ 平台能力：AI 不是聊天窗口 —— 分析 / 生成 SQL / 起草报表都在各自页面里。
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">人工智能</h1>
         <Can
           permission={AI_PERMISSIONS.MANAGE}
           // ⚠️ 租户角色没有 ai:platform:manage（O-58）⇒ 这里从「隐藏按钮」变成「说清为什么」。
@@ -116,12 +111,11 @@ export function AiOverviewPage() {
               ? "—"
               : `${usage.data.todayCalls} / ${usage.data.dailyCallLimit}`
           }
-          hint={`失败 ${usage.data?.todayFailed ?? 0} 次（失败也计入上限）`}
+          hint={`失败 ${usage.data?.todayFailed ?? 0} 次`}
         />
         <SummaryCard
           title="上下文上限"
           value={limits.data === undefined ? "—" : `${limits.data.maxContextChars} 字符`}
-          hint="超过会直接报错，不会被截断"
         />
       </section>
 
@@ -148,7 +142,7 @@ export function AiOverviewPage() {
           rowKey={(row) => row.id}
           loading={providers.isLoading}
           error={providers.error}
-          emptyText="还没有模型配置 —— 先建一个（需要 baseUrl 与模型名）。"
+          emptyText="暂无模型配置"
           columns={[
             {
               key: "code",
@@ -222,7 +216,7 @@ export function AiOverviewPage() {
           rowKey={(row) => row.id}
           loading={invocations.isLoading}
           error={invocations.error}
-          emptyText="还没有调用记录。"
+          emptyText="暂无调用记录"
           pagination={{
             page,
             pageSize: AI_PAGE_SIZE,
@@ -272,12 +266,12 @@ export function AiOverviewPage() {
   );
 }
 
-function SummaryCard({ title, value, hint }: { title: string; value: string; hint: string }) {
+function SummaryCard({ title, value, hint }: { title: string; value: string; hint?: string }) {
   return (
     <div className="rounded-lg border p-4">
       <div className="text-xs text-muted-foreground">{title}</div>
       <div className="mt-1 text-lg font-semibold">{value}</div>
-      <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
+      {hint ? <div className="mt-1 text-xs text-muted-foreground">{hint}</div> : null}
     </div>
   );
 }
@@ -300,7 +294,7 @@ function CreateProviderDialog({
         onOpenChange(next);
       }}
       title="建模型配置"
-      description="⚠️ 高危：baseUrl 决定所有租户的数据发给谁。密钥加密存储，保存后不再显示。"
+      description="密钥加密存储，保存后不再显示。"
       submitText="确认新建"
       schema={providerSchema}
       defaultValues={{
@@ -352,9 +346,6 @@ function CreateProviderDialog({
           <div className="space-y-2">
             <Label htmlFor="ai-api-key">API 密钥（本地模型可留空）</Label>
             <Input id="ai-api-key" type="password" {...form.register("apiKey")} />
-            <p className="text-xs text-muted-foreground">
-              保存后不会再显示（连掩码都不给）—— 需要更换时重新填一次。
-            </p>
           </div>
           <div className="space-y-2">
             <Label>是否支持 json_schema（强约束）</Label>
@@ -374,9 +365,6 @@ function CreateProviderDialog({
                 <SelectItem value="false">不支持（退回 json_object + 本地校验）</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
-              不确定就选「不支持」—— 两种都会在本地再校验一次输出。
-            </p>
           </div>
         </>
       )}

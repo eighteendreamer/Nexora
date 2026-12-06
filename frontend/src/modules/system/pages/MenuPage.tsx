@@ -118,11 +118,6 @@ function MenuFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "修改菜单" : parentId === null ? "新建根菜单" : "新建下级菜单"}
-      description={
-        isEdit
-          ? "编码与类型创建后不可修改：编码是角色关联的引用键，改码会打断已有角色配置。"
-          : "编码创建后不可修改，请谨慎填写。菜单与按钮必须绑定权限点。"
-      }
       schema={menuSchema}
       defaultValues={{
         name: menu?.name ?? "",
@@ -316,12 +311,7 @@ export function MenuPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">菜单目录</h1>
-          <p className="text-sm text-muted-foreground">
-            菜单是导航与权限的载体；编码创建后不可修改，它是角色关联的引用键
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">菜单目录</h1>
         <Can permission={SYSTEM_PERMISSIONS.MENU_MANAGE}>
           <Button onClick={() => setDialog({ kind: "create", parentId: null })}>新建根菜单</Button>
         </Can>
@@ -337,7 +327,7 @@ export function MenuPage() {
               loading={tree.isLoading}
               error={tree.error}
               empty={nodes.length === 0}
-              emptyText="还没有菜单。菜单是导航与权限的载体，先建一个目录。"
+              emptyText="暂无菜单"
               emptyAction={
                 <Can permission={SYSTEM_PERMISSIONS.MENU_MANAGE}>
                   <Button size="sm" onClick={() => setDialog({ kind: "create", parentId: null })}>

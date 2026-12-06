@@ -36,7 +36,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -146,11 +145,6 @@ export function TestCaseFormDialog({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{existing ? "编辑用例" : "新建用例"}</DialogTitle>
-          <DialogDescription>
-            {existing
-              ? "只提交你改动过的字段——没碰过的字段不会出现在请求里。"
-              : "新建的用例是草稿状态，可以没有步骤；提交生效前至少要写 1 步。"}
-          </DialogDescription>
         </DialogHeader>
 
         <form className="grid gap-3" onSubmit={(event) => void onSubmit(event)}>
@@ -171,10 +165,7 @@ export function TestCaseFormDialog({
           </div>
 
           <div className="grid gap-1">
-            <Label htmlFor="tc-precondition">
-              前置条件
-              <span className="ml-2 text-xs text-muted-foreground">改动它会生成一个新版本</span>
-            </Label>
+            <Label htmlFor="tc-precondition">前置条件</Label>
             <textarea
               id="tc-precondition"
               className="min-h-20 rounded-md border border-input bg-transparent px-3 py-2 text-sm"
@@ -184,10 +175,7 @@ export function TestCaseFormDialog({
           </div>
 
           <div className="grid gap-1">
-            <Label htmlFor="tc-expected">
-              用例级预期结果
-              <span className="ml-2 text-xs text-muted-foreground">改动它会生成一个新版本</span>
-            </Label>
+            <Label htmlFor="tc-expected">用例级预期结果</Label>
             <textarea
               id="tc-expected"
               className="min-h-20 rounded-md border border-input bg-transparent px-3 py-2 text-sm"

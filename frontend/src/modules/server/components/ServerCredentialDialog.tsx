@@ -193,9 +193,7 @@ export function ServerCredentialDialog({
           {isPending ? (
             <p className="text-sm text-muted-foreground">加载中…</p>
           ) : credentials.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              还没有凭据。服务器必须绑定凭据才能连接。
-            </p>
+            <p className="text-sm text-muted-foreground">暂无凭据</p>
           ) : (
             <table className="w-full text-sm">
               <thead className="text-muted-foreground">

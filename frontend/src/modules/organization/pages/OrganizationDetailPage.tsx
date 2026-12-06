@@ -59,7 +59,6 @@ function EditOrganizationDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="修改企业信息"
-      description="企业编码不可修改。"
       schema={updateSchema}
       defaultValues={{
         name: detail.name,

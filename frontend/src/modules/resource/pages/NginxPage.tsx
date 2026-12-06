@@ -63,13 +63,7 @@ export function NginxPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Nginx</h1>
-          <p className="text-sm text-muted-foreground">
-            这台服务器上的站点配置（来自 <code className="font-mono">nginx -T</code> 的解析结果）。
-            ⚠️ <strong>只读</strong> —— 要改配置请在终端里改（改配置会绕过命令审计）。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">Nginx</h1>
         <ResourceServerSelect value={serverId} onChange={setServerId} />
       </header>
 
@@ -80,7 +74,7 @@ export function NginxPage() {
           loading={isPending}
           error={isError ? error : undefined}
           empty={sites.length === 0}
-          emptyText="这台服务器上没有解析到 Nginx 站点 —— 可能是没装 Nginx，或发现时 nginx -T 失败了（去「Docker」页看逐条命令结果）。"
+          emptyText="暂无 Nginx 站点"
           onRetry={() => void refetch()}
         >
           <Table>

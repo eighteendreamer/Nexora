@@ -66,11 +66,6 @@ export function ThemeVariableEditor({
           </div>
         );
       })}
-
-      <p className="text-xs text-muted-foreground">
-        只开放白名单变量（主色、文字颜色、边框颜色、圆角）。不支持任意 CSS —— 那是注入风险，
-        也会让主题变成不可控的黑盒。
-      </p>
     </div>
   );
 }

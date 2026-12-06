@@ -98,12 +98,7 @@ export function ServerListPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">服务器</h1>
-          <p className="text-sm text-muted-foreground">
-            通过 SSH 直连管理服务器（Agent 是后续的可选增强）
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">服务器</h1>
         <div className="flex gap-2">
           <Can permission={SERVER_PERMISSIONS.CREDENTIAL_VIEW}>
             <Button variant="outline" onClick={() => setCredentialOpen(true)}>

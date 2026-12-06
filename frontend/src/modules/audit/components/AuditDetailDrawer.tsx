@@ -3,19 +3,11 @@ import { Copy } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 import { formatTimestamp, formatTimestampWithMillis, writeLatencyMs } from "../lib/audit-query";
 import { ACTOR_TYPE_LABELS, type AuditLogRecord } from "../types";
 import { AuditActorCell } from "./AuditActorCell";
-import { AuditImmutabilityNote } from "./AuditImmutabilityNote";
 import { AuditResultBadge } from "./AuditResultBadge";
 import { RedactedHint } from "./RedactedHint";
 
@@ -69,7 +61,6 @@ export function AuditDetailDrawer({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>审计详情</DialogTitle>
-          <DialogDescription>审计记录是只读的：本模块不提供修改与删除接口。</DialogDescription>
         </DialogHeader>
 
         {record ? (
@@ -149,10 +140,6 @@ export function AuditDetailDrawer({
             </dd>
           </dl>
         ) : null}
-
-        <DialogFooter className="sm:justify-start">
-          <AuditImmutabilityNote />
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

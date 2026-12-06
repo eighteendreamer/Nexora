@@ -91,13 +91,7 @@ export function RequirementTemplatePage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">需求模板</h1>
-          <p className="text-sm text-muted-foreground">
-            模板为新建需求预填默认值（类型 / 优先级 / 负责人 / 截止日 / 自定义字段）。
-            创建需求时可选，也可以完全不用模板。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">需求模板</h1>
         <Can permission={REQUIREMENT_PERMISSIONS.TEMPLATE_MANAGE}>
           <Button onClick={() => setCreateOpen(true)}>新建模板</Button>
         </Can>
@@ -105,7 +99,9 @@ export function RequirementTemplatePage() {
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="template-scope-filter" className="shrink-0 text-xs text-muted-foreground">作用域</Label>
+          <Label htmlFor="template-scope-filter" className="shrink-0 text-xs text-muted-foreground">
+            作用域
+          </Label>
           <Select
             value={scopeProjectId === undefined ? TENANT_SCOPE : String(scopeProjectId)}
             onValueChange={setScope}
@@ -124,12 +120,6 @@ export function RequirementTemplatePage() {
           </Select>
         </div>
 
-        <p className="max-w-xl text-xs text-muted-foreground">
-          「租户级」只列出所有项目都能用的模板；选定项目后列出的是
-          <strong>该项目级模板 + 租户级模板</strong>。接口没有「列出全部项目级模板」的能力，
-          因此这里没有「全部」选项——不是筛选没生效。
-        </p>
-
         <span className="ml-auto text-sm text-muted-foreground">共 {items.length} 个模板</span>
       </div>
 
@@ -145,23 +135,11 @@ export function RequirementTemplatePage() {
           error={templates.error}
           onRetry={() => void templates.refetch()}
           retrying={templates.isFetching}
-          hint="模板是租户级配置。读取失败不影响已有需求——它们只保留了创建时用过的默认值。"
         />
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-12 text-center">
-          <p className="text-sm font-medium">还没有模板</p>
-          <p className="max-w-md text-xs text-muted-foreground">
-            模板可以预填需求的默认值，创建需求时可选。当前作用域下没有可用模板——
-            若你要找的模板属于另一个项目，请在上方切换作用域。
-          </p>
-          <Can
-            permission={REQUIREMENT_PERMISSIONS.TEMPLATE_MANAGE}
-            fallback={
-              <p className="text-xs text-muted-foreground">
-                创建模板需要权限「管理需求模板」（requirement:template:manage），请联系管理员开通。
-              </p>
-            }
-          >
+          <p className="text-sm font-medium">暂无模板</p>
+          <Can permission={REQUIREMENT_PERMISSIONS.TEMPLATE_MANAGE}>
             <Button size="sm" onClick={() => setCreateOpen(true)}>
               创建模板
             </Button>
@@ -186,12 +164,6 @@ export function RequirementTemplatePage() {
         </div>
       )}
 
-      <p className="text-xs text-muted-foreground">
-        列表只返回<strong>启用中</strong>的模板：接口不接受{" "}
-        <code className="font-mono">enabled=false</code>，因此界面上没有
-        「包含已停用」开关，也没有「重新启用」的入口。停用是单向操作，需要时请由管理员直接调接口处理。
-      </p>
-
       <RequirementTemplateFormDialog open={createOpen} onOpenChange={setCreateOpen} />
 
       <RequirementTemplateFormDialog
@@ -213,12 +185,7 @@ export function RequirementTemplatePage() {
         }}
         title="删除需求模板"
         description={
-          <span>
-            模板「{deleting?.name}」将被删除，且无法恢复。
-            <strong>已经用这个模板创建的需求不受影响</strong>
-            ——模板只在创建时提供默认值，删除它不会改动任何需求。
-            需要继续使用它的项目将不再在「从模板创建」里看到它。
-          </span>
+          <span>删除模板「{deleting?.name}」后无法恢复，已用该模板创建的需求不受影响。</span>
         }
         destructive
         confirmText="确认删除"

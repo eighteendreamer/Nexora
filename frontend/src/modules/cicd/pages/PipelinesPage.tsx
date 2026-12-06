@@ -30,7 +30,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -255,12 +254,7 @@ export function PipelinesPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">流水线</h1>
-          <p className="text-muted-foreground text-xs">
-            流水线挂在仓库下 —— 一个仓库可以有多条流水线，各自有独立的定义与运行历史。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">流水线</h1>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => void pipelines.refetch()}>
             <RefreshCw className="mr-1 size-3.5" />
@@ -295,7 +289,7 @@ export function PipelinesPage() {
         rowKey={(pipeline) => pipeline.id}
         loading={pipelines.isLoading || repositories.isLoading}
         error={pipelines.isError ? { message: describeCiError(pipelines.error) } : null}
-        emptyText={repoTotal === 0 ? "还没有仓库 —— 流水线要挂在仓库下。" : "还没有流水线。"}
+        emptyText={repoTotal === 0 ? "暂无仓库" : "暂无流水线"}
         emptyAction={
           repoTotal === 0 ? (
             <Button size="sm" asChild>
@@ -326,9 +320,6 @@ export function PipelinesPage() {
         <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>新建流水线</DialogTitle>
-            <DialogDescription>
-              定义（YAML）在保存时解析并成为「修订 #1」—— 之后的每次保存都会 +1。
-            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
@@ -371,7 +362,7 @@ export function PipelinesPage() {
             </div>
 
             <div className="space-y-1">
-              <Label htmlFor="pipeline-runner">执行器（M10 的服务器）</Label>
+              <Label htmlFor="pipeline-runner">执行器</Label>
               <Select
                 value={form.runnerServerId === null ? "" : String(form.runnerServerId)}
                 onValueChange={(value) => setForm({ ...form, runnerServerId: Number(value) })}
@@ -403,9 +394,6 @@ export function PipelinesPage() {
                 minHeight={240}
                 ariaLabel="流水线定义（YAML）"
               />
-              <p className="text-muted-foreground text-xs">
-                平台不支持 YAML 锚点（&amp;）/ 别名（*）/ 类型标签（!!）—— 需要复用时请把写法展开。
-              </p>
             </div>
 
             <div className="space-y-1">
@@ -454,8 +442,8 @@ export function PipelinesPage() {
         title={toggleTarget?.enabled === true ? "停用这条流水线？" : "启用这条流水线？"}
         description={
           toggleTarget?.enabled === true
-            ? "停用后三种触发（手动 / Webhook / 定时）都会停止 —— 正在跑的运行不受影响。"
-            : "启用后三种触发恢复。"
+            ? "停用后将暂停所有触发，不影响正在运行的任务。"
+            : "启用后将恢复触发。"
         }
         confirmText={toggleTarget?.enabled === true ? "确认停用" : "确认启用"}
         submitting={updatePipeline.isPending}
@@ -486,7 +474,7 @@ export function PipelinesPage() {
           }
         }}
         title="删除这条流水线？"
-        description="运行历史与修订会保留；定义不再可触发（软删）。"
+        description="删除后该流水线不可再触发，运行历史将保留。"
         destructive
         confirmText="确认删除"
         submitting={deletePipeline.isPending}

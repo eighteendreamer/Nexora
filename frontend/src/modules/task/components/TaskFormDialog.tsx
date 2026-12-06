@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -160,11 +159,6 @@ export function TaskFormDialog({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{editing ? "编辑任务" : "新建任务"}</DialogTitle>
-          <DialogDescription>
-            {editing
-              ? "保存时使用乐观锁：若这条任务已被他人修改，会提示你刷新后重试。"
-              : "创建后任务处于「待办」。负责人必须是项目成员，否则后端会拒绝。"}
-          </DialogDescription>
         </DialogHeader>
 
         {/* 只在打开时挂载：关闭即卸载，下次打开时表单状态天然是干净的 */}
@@ -309,16 +303,10 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
           id="task-description"
           {...form.register("description")}
           className="min-h-32"
-          placeholder="背景、复现步骤、验收标准……（纯文本，换行会被保留；当前没有 Markdown 渲染库）"
+          placeholder="背景、复现步骤、验收标准……"
         />
         {errors.description ? (
           <p className="text-xs text-destructive">{errors.description.message}</p>
-        ) : null}
-        {editing ? (
-          <p className="text-xs text-muted-foreground">
-            留空表示<strong>不修改</strong>描述。当前接口没有「清空」标志（传空等于不修改），
-            因此无法把描述改回空白。
-          </p>
         ) : null}
       </div>
 
@@ -328,40 +316,28 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
             类型 {editing ? null : <span className="text-destructive">*</span>}
           </Label>
           {editing ? (
-            <>
-              <Input
-                id="task-type"
-                readOnly
-                disabled
-                value={
-                  TASK_TYPE_LABELS[task.taskType as keyof typeof TASK_TYPE_LABELS] ?? task.taskType
-                }
-                title="类型变更走独立端点（高危，需要二次确认）"
-              />
-              <p className="text-xs text-muted-foreground">
-                类型不可在这里修改：它会改变可达状态集合（例如「确认修复」只对缺陷可用），
-                因此走独立的「变更类型」入口（高危操作，需要二次确认）。
-              </p>
-            </>
+            <Input
+              id="task-type"
+              readOnly
+              disabled
+              value={
+                TASK_TYPE_LABELS[task.taskType as keyof typeof TASK_TYPE_LABELS] ?? task.taskType
+              }
+              title="类型变更走独立端点（高危，需要二次确认）"
+            />
           ) : (
-            <>
-              <Select value={taskType} onValueChange={setTaskType}>
-                <SelectTrigger id="task-type" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TASK_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {TASK_TYPE_LABELS[type]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                除「任务」外的四类（缺陷 / 事故 / 改进 / 技术债）都算「缺陷」，
-                会出现在项目的「缺陷」列表里。
-              </p>
-            </>
+            <Select value={taskType} onValueChange={setTaskType}>
+              <SelectTrigger id="task-type" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TASK_TYPES.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {TASK_TYPE_LABELS[type]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
         </div>
 
@@ -384,11 +360,9 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">
-            {priorities.unavailable
-              ? "字典服务（M04）不可用，暂时不能设置优先级——选项来自租户的 PRIORITY 字典，前端不能硬编码。"
-              : "选项来自租户的 PRIORITY 字典（M04）；后端写入时会校验取值是否在字典内。"}
-          </p>
+          {priorities.unavailable ? (
+            <p className="text-xs text-muted-foreground">优先级选项加载失败</p>
+          ) : null}
         </div>
       </div>
 
@@ -421,15 +395,9 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
             </SelectContent>
           </Select>
         )}
-        <p className="text-xs text-muted-foreground">
-          {editing
-            ? "项目归属不可修改：换项目会改变任务的可见性归属，需要独立的高危动作（当前接口也不接受该字段）。"
-            : "任务必然属于一个项目（与需求不同，没有「无项目的草稿任务」）。只能选择你有权看到且未归档的项目。"}
-        </p>
         {!editing && visibleProjects.possiblyTruncated ? (
           <p className="text-xs text-muted-foreground">
-            可见项目超过 {visibleProjects.projects.length} 个，列表只显示前{" "}
-            {visibleProjects.projects.length} 个（按更新时间倒序）。请先在「项目」页面确认目标项目。
+            仅显示最近更新的前 {visibleProjects.projects.length} 个项目
           </p>
         ) : null}
         {!editing && selectedProjectRoleInsufficient ? (
@@ -470,10 +438,6 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
               }
               title="分配负责人走独立端点与独立权限点（task:assign）"
             />
-            <p className="text-xs text-muted-foreground">
-              负责人不可在这里修改：它有独立的权限点（{`task:assign`}）与独立端点，
-              避免「保存」按钮用同一个版本号写两个接口（第二次必然 409）。
-            </p>
             {!task.assigneeActive ? (
               <p className="text-xs text-destructive">
                 当前负责人已不在项目内，建议改派给在职成员。
@@ -500,20 +464,12 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
           onChange={setCycleId}
           emptyOptionLabel={editing ? "不修改迭代" : "不加入迭代"}
         />
-        {editing ? (
-          <p className="text-xs text-muted-foreground">
-            选择「不修改迭代」时不会提交该字段——当前接口没有「清空」标志。
-          </p>
-        ) : null}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="task-due-date">截止日期</Label>
           <Input id="task-due-date" type="date" {...form.register("dueDate")} className="w-full" />
-          <p className="text-xs text-muted-foreground">
-            允许早于今天（后端不拦）：过期未完成是正常现象，列表里会标红提示。
-          </p>
         </div>
 
         <div className="space-y-2">
@@ -525,9 +481,6 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
             placeholder="如 8.5"
             className="w-full"
           />
-          <p className="text-xs text-muted-foreground">
-            单位小时，可填小数。实际工时由「工时」区块的明细累加（后端算，前端不自己求和）。
-          </p>
         </div>
       </div>
 
@@ -536,11 +489,7 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
           <p className="text-sm text-destructive">{describeTaskError(mutationError)}</p>
 
           {conflict ? (
-            <p className="text-xs text-muted-foreground">
-              你的输入<strong>仍在表单里</strong>，没有丢失。平台在错误响应里
-              <strong>不返回最新版本号</strong>，因此无法提供「以我的修改覆盖」——
-              请关闭对话框、刷新页面后再改一次。
-            </p>
+            <p className="text-xs text-muted-foreground">请关闭对话框、刷新页面后再试。</p>
           ) : null}
 
           {mutationError instanceof ApiError ? (
@@ -560,10 +509,6 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
           {submitting ? "保存中…" : editing ? "保存修改" : createLabel}
         </Button>
       </DialogFooter>
-
-      {!editing && !canSubmitCreate ? (
-        <p className="text-xs text-muted-foreground">请先选择项目：任务必须属于一个项目。</p>
-      ) : null}
     </form>
   );
 }

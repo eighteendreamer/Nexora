@@ -65,7 +65,6 @@ export function AiReportDraftButton({
           setOpen(next);
         }}
         title="AI 起草数据集"
-        description="⚠️ 会消耗一次 AI 调用额度，并把下面的内容发给模型服务商。生成的只是草稿，保存前请自己看一遍。"
         submitText="生成草稿（消耗一次调用）"
         schema={schema}
         defaultValues={{ naturalLanguage: "", schemaText: "" }}

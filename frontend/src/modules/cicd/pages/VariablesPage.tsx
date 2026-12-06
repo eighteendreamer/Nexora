@@ -25,7 +25,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -169,12 +168,7 @@ export function VariablesPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">变量</h1>
-          <p className="text-muted-foreground text-xs">
-            变量是明文 —— 脚本用 $NX_VAR_&lt;键&gt; 读取。要放凭据请用「秘密」。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">变量</h1>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => void variables.refetch()}>
             <RefreshCw className="mr-1 size-3.5" />
@@ -226,7 +220,7 @@ export function VariablesPage() {
         rowKey={(variable) => variable.id}
         loading={variables.isLoading}
         error={variables.isError ? { message: describeCiError(variables.error) } : null}
-        emptyText="还没有变量 —— 用右上角「新建变量」添加（脚本用 $NX_VAR_<键> 读）。"
+        emptyText="暂无变量"
         onRetry={() => void variables.refetch()}
         pagination={{ page, pageSize: CI_PAGE_SIZE, total, onPageChange: setPage }}
       />
@@ -245,9 +239,6 @@ export function VariablesPage() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing === null ? "新建变量" : `编辑变量：${editing.key}`}</DialogTitle>
-            <DialogDescription>
-              键名形如 ABC_1（大写字母开头，只含大写字母 / 数字 / 下划线）。
-            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3">
@@ -260,11 +251,6 @@ export function VariablesPage() {
                 value={form.key}
                 onChange={(event) => setForm({ ...form, key: event.target.value })}
               />
-              {editing === null ? null : (
-                <p className="text-muted-foreground text-xs">
-                  键名与作用域不可修改 —— 改名等于删旧建新，请删除后重建。
-                </p>
-              )}
             </div>
 
             <div className="space-y-1">
@@ -297,9 +283,6 @@ export function VariablesPage() {
                 value={form.value}
                 onChange={(event) => setForm({ ...form, value: event.target.value })}
               />
-              <p className="text-muted-foreground text-xs">
-                不能含换行或 NUL。同名同作用域将<strong>覆盖旧值</strong>。
-              </p>
             </div>
 
             {saveVariable.isError ? (
@@ -330,7 +313,7 @@ export function VariablesPage() {
           }
         }}
         title="删除这个变量？"
-        description="使用它的脚本会拿不到值 —— 先改流水线再删。"
+        description="删除后引用该变量的流水线步骤将无法读取该值，确认删除？"
         destructive
         confirmText="确认删除"
         submitting={deleteVariable.isPending}

@@ -336,19 +336,12 @@ function FeaturesTab({ tenantId }: { tenantId: number }) {
               key={item.featureKey}
               className="flex items-center justify-between rounded-lg border px-4 py-3"
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm">{item.featureKey}</span>
-                  <Badge variant={item.source === "TENANT" ? "default" : "outline"}>
-                    {SOURCE_TEXT[item.source] ?? item.source}
-                  </Badge>
-                  {isHighRisk ? <Badge variant="destructive">高危</Badge> : null}
-                </div>
-                {isHighRisk ? (
-                  <p className="text-xs text-muted-foreground">
-                    该开关会放开终端 / 命令执行等敏感能力，开启前请确认影响范围
-                  </p>
-                ) : null}
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-sm">{item.featureKey}</span>
+                <Badge variant={item.source === "TENANT" ? "default" : "outline"}>
+                  {SOURCE_TEXT[item.source] ?? item.source}
+                </Badge>
+                {isHighRisk ? <Badge variant="destructive">高危</Badge> : null}
               </div>
 
               <Button

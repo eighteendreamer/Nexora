@@ -60,12 +60,7 @@ export function RunsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">运行</h1>
-          <p className="text-muted-foreground text-xs">
-            有排队中 / 执行中的运行时本页每 5 秒自动刷新；全部结束就停。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">运行</h1>
         <Button size="sm" variant="outline" onClick={() => void runs.refetch()}>
           <RefreshCw className="mr-1 size-3.5" />
           刷新
@@ -148,18 +143,13 @@ export function RunsPage() {
         runs={records}
         loading={runs.isLoading}
         error={runs.isError ? { message: describeCiError(runs.error) } : null}
-        emptyText={
-          filtered
-            ? "没有匹配的运行 —— 放宽筛选条件看看。"
-            : "还没有运行记录 —— 到流水线页点「触发」，或配置 Webhook / 定时触发。"
-        }
+        emptyText={filtered ? "无匹配运行记录" : "暂无运行记录"}
         onRetry={() => void runs.refetch()}
         pagination={{ page, pageSize: CI_PAGE_SIZE, total, onPageChange: setPage }}
       />
 
       {filtered ? (
-        <p className="text-muted-foreground text-xs">
-          当前有筛选条件 ——{" "}
+        <div className="text-muted-foreground flex items-center gap-3 text-xs">
           <button
             type="button"
             className="underline"
@@ -172,11 +162,10 @@ export function RunsPage() {
           >
             清空筛选
           </button>
-          {" · "}
           <Link className="underline" to="/ci">
             回到流水线
           </Link>
-        </p>
+        </div>
       ) : null}
     </div>
   );

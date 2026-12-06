@@ -10,7 +10,6 @@ import { useTaskTree } from "../hooks/use-task-tree";
 import { collectAllTreeIds, flattenTree, taskTypeLabel } from "../lib/task-format";
 import { taskDetailPath } from "../lib/task-paths";
 import { TASK_PERMISSIONS } from "../permissions";
-import { TASK_TREE_DEPTH_HINT } from "../types";
 
 import { TaskStatusBadge } from "./TaskStatusBadge";
 import { TaskTypeBadge } from "./TaskTypeBadge";
@@ -88,9 +87,7 @@ export function TaskChildrenPanel({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <p className="text-sm text-muted-foreground">
-          以这条任务为根的子树，共 {total} 个节点。{TASK_TREE_DEPTH_HINT}。
-        </p>
+        <p className="text-sm text-muted-foreground">共 {total} 个节点</p>
 
         <Can permission={TASK_PERMISSIONS.CREATE}>
           <Button
@@ -110,7 +107,7 @@ export function TaskChildrenPanel({
         loading={query.isLoading}
         error={query.error}
         empty={rows.length === 0}
-        emptyText="这条任务还没有子任务。用「新建子任务」把工作拆开，便于分别指派与跟踪。"
+        emptyText="暂无子任务"
         onRetry={() => void query.refetch()}
         skeletonRows={3}
       >

@@ -97,7 +97,7 @@ export function TokenRevealDialog({
         <DialogHeader>
           <DialogTitle>Webhook 凭据（只显示这一次）</DialogTitle>
           <DialogDescription>
-            把它配置到你的 Git 仓库的 Webhook 设置里。关闭本窗口后<strong>不再显示</strong>。
+            请复制并保存到你的 Git 仓库 Webhook 设置中，关闭后不再显示。
           </DialogDescription>
         </DialogHeader>
 
@@ -138,9 +138,6 @@ export function TokenRevealDialog({
                 复制
               </Button>
             </div>
-            <p className="text-muted-foreground text-xs">
-              地址前缀取自当前浏览器地址 —— 请确认它与外部能访问到的域名一致。
-            </p>
           </div>
 
           {copyState === "failed" ? (

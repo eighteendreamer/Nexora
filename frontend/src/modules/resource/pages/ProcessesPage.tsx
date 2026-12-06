@@ -62,13 +62,7 @@ export function ProcessesPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">进程</h1>
-          <p className="text-sm text-muted-foreground">
-            ⚠️ 进程列表是<strong>实时拉取</strong>的，<strong>不保存历史</strong> ——
-            刷新会得到一份新的快照，而不是「刚才那些进程」。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">进程</h1>
         <div className="flex items-end gap-2">
           <Select value={String(limit)} onValueChange={(next) => setLimit(Number(next))}>
             <SelectTrigger className="w-32">
@@ -111,7 +105,7 @@ export function ProcessesPage() {
             loading={isPending}
             error={isError ? error : undefined}
             empty={processes.length === 0}
-            emptyText="没有读到任何进程 —— 可能是服务器不可达，或这台机器上的 ps 不可用。"
+            emptyText="暂无进程数据"
             onRetry={() => void refetch()}
           >
             <Table>

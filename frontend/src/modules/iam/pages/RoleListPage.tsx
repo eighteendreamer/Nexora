@@ -54,7 +54,6 @@ function CreateRoleDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="新建角色"
-      description="编码与作用域创建后不可修改；权限点在角色详情里配置。"
       schema={createSchema}
       defaultValues={{ code: "", name: "", scope: "ORGANIZATION", description: "" }}
       submitText="创建"
@@ -108,9 +107,6 @@ function CreateRoleDialog({
                 <SelectItem value="ORGANIZATION">企业级</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
-              作用域决定该角色可被授予的权限点范围，也决定它能被分配到哪一级
-            </p>
           </div>
 
           <div className="space-y-2">
@@ -170,12 +166,7 @@ export function RoleListPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">角色</h1>
-          <p className="text-sm text-muted-foreground">
-            角色是权限点的集合；授予角色时再指定作用域与数据范围
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">角色</h1>
         <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
           <Button onClick={() => setCreateOpen(true)}>新建角色</Button>
         </Can>

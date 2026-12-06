@@ -111,7 +111,6 @@ export function RequirementChildrenPanel({
         error={tree.error}
         onRetry={() => void tree.refetch()}
         retrying={tree.isFetching}
-        hint="子需求通过需求树接口读取。重试只重新读取这一块，不会影响页面上的其它标签。"
       />
     );
   }
@@ -167,7 +166,7 @@ export function RequirementChildrenPanel({
         // （顶层需求），而本区块的主操作是「添加子需求」——语义不同，
         // 复用会让用户点出一个父级为空的对话框。
         <p className="rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">
-          还没有子需求。把一条需求拆成更小的子需求，可以让「谁能做、做到哪一步」更清楚。
+          暂无子需求
         </p>
       ) : null}
 

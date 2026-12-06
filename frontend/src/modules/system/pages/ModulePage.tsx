@@ -99,12 +99,7 @@ export function ModulePage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">模块管理</h1>
-        <p className="text-sm text-muted-foreground">
-          停用模块会让它的所有写操作被拒绝（MODULE_DISABLED），影响所有租户
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">模块管理</h1>
 
       <DataTable
         columns={columns}
@@ -112,7 +107,7 @@ export function ModulePage() {
         rowKey={(row) => row.moduleName}
         loading={isLoading}
         error={error}
-        emptyText="模块列表为空，请检查应用启动是否正常。"
+        emptyText="暂无模块"
         onRetry={() => void refetch()}
       />
 

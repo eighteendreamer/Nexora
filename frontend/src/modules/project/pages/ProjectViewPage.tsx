@@ -27,7 +27,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -81,15 +80,9 @@ export function ProjectViewPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            视图（{rows.length} / 上限 {PROJECT_LIMITS.VIEW_MAX_COUNT}）
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            视图是「保存的筛选配置」：本模块只负责配置的增删改，内容（任务列表 /
-            看板）由任务模块展示。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">
+          视图（{rows.length} / 上限 {PROJECT_LIMITS.VIEW_MAX_COUNT}）
+        </h1>
         <Can permission={PROJECT_PERMISSIONS.VIEW_CONFIG_MANAGE}>
           <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
             {() => (
@@ -115,7 +108,7 @@ export function ProjectViewPage() {
         loading={views.isLoading}
         error={views.error}
         empty={rows.length === 0}
-        emptyText="还没有视图。视图保存的是筛选配置，它的内容由任务模块展示。"
+        emptyText="暂无视图"
         onRetry={() => void views.refetch()}
         skeletonRows={3}
       >
@@ -202,11 +195,6 @@ export function ProjectViewPage() {
         </div>
       </DataState>
 
-      <p className="text-xs text-muted-foreground">
-        「打开」在第一阶段展示配置的可读形式：任务列表由任务模块渲染，尚未交付，
-        因此这里不会跳到任务页。筛选条件的字段名由任务模块定义，本模块只做键值对存取。
-      </p>
-
       <ProjectViewFormDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
@@ -235,10 +223,6 @@ export function ProjectViewPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>视图配置：{opening?.name}</DialogTitle>
-            <DialogDescription>
-              这里展示的是保存下来的筛选配置。内容（任务列表 /
-              看板）由任务模块渲染，本模块不解析筛选字段。
-            </DialogDescription>
           </DialogHeader>
 
           {opening === null ? null : (
@@ -266,7 +250,7 @@ export function ProjectViewPage() {
               <div>
                 <p className="text-muted-foreground">筛选条件</p>
                 {toFilterEntries(opening.filter).length === 0 ? (
-                  <p className="text-muted-foreground">无（展示全部）</p>
+                  <p className="text-muted-foreground">无</p>
                 ) : (
                   <ul className="mt-1 space-y-1">
                     {toFilterEntries(opening.filter).map((row) => (
@@ -298,12 +282,7 @@ export function ProjectViewPage() {
           }
         }}
         title="删除视图"
-        description={
-          <span>
-            视图「{deleting?.name}」将被删除。它只是保存的筛选配置，删除不会影响任何任务；
-            删除后无法恢复。
-          </span>
-        }
+        description={<span>删除视图「{deleting?.name}」后无法恢复。</span>}
         destructive
         confirmText="确认删除"
         submitting={remove.isPending}

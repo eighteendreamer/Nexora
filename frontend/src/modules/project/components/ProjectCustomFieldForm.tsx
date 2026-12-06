@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 
 import { useReplaceCustomFieldValues } from "../hooks/use-project-custom-fields";
-import { describeProjectError, isCustomFieldWriteUnavailable } from "../lib/project-format";
+import { describeProjectError } from "../lib/project-format";
 import type { ProjectCustomField } from "../types";
 
 /**
@@ -34,18 +34,9 @@ export interface ProjectCustomFieldFormProps {
   fields: ProjectCustomField[];
 }
 
-/** 需要说明「取值形态由字段定义决定」的字段类型。 */
-const REFERENCE_FIELD_TYPES = ["user", "department", "project", "server"];
-
 function fieldHint(fieldType: string): string | null {
-  if (fieldType === "select") {
-    return "该字段的选项未随接口返回，请按字段定义填写选项值。";
-  }
   if (fieldType === "multi_select") {
-    return "多个取值用英文逗号分隔（该字段的选项未随接口返回）。";
-  }
-  if (REFERENCE_FIELD_TYPES.includes(fieldType)) {
-    return "填写被引用对象的标识；引用有效性由后端校验。";
+    return "多个取值用英文逗号分隔";
   }
   return null;
 }
@@ -64,17 +55,11 @@ export function ProjectCustomFieldForm({ projectId, fields }: ProjectCustomField
     setDraft(next);
   }, [fields]);
 
-  const unavailable = isCustomFieldWriteUnavailable(replaceValues.error);
   const mutationError = replaceValues.error;
 
   return (
     <div className="space-y-4 rounded-lg border p-4">
-      <div>
-        <h2 className="text-sm font-medium">项目级自定义字段</h2>
-        <p className="text-xs text-muted-foreground">
-          保存会整体替换全部取值：未填写的字段会被清空，请一次填完再保存。
-        </p>
-      </div>
+      <h2 className="text-sm font-medium">项目级自定义字段</h2>
 
       <div className="space-y-3">
         {fields.map((field) => {
@@ -141,16 +126,7 @@ export function ProjectCustomFieldForm({ projectId, fields }: ProjectCustomField
       </div>
 
       {mutationError ? (
-        <div className="space-y-1">
-          <p className="text-sm text-destructive">{describeProjectError(mutationError)}</p>
-          {unavailable ? (
-            <p className="text-xs text-muted-foreground">
-              说明：项目级自定义字段的写入口依赖 M04 尚未交付的 CustomFieldWriteFacade，
-              因此「填写了取值」的保存会返回「依赖服务暂时不可用」。这不是权限问题，
-              也不是你填错了——能力尚未交付。清空全部取值可以保存成功。
-            </p>
-          ) : null}
-        </div>
+        <p className="text-sm text-destructive">{describeProjectError(mutationError)}</p>
       ) : null}
 
       <Button

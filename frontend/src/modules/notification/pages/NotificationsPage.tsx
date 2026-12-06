@@ -30,10 +30,7 @@ import { WorkflowTab } from "../components/WorkflowTab";
 export function NotificationsPage() {
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">通知</h1>
-        <p className="text-sm text-muted-foreground">模板、工作流与投递 Provider 的租户级配置。</p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">通知</h1>
 
       <Tabs defaultValue="templates">
         <TabsList>

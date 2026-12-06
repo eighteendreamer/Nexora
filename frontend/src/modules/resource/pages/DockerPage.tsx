@@ -99,12 +99,7 @@ export function DockerPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Docker</h1>
-          <p className="text-sm text-muted-foreground">
-            一台服务器上的容器 / 镜像 / 卷 / 网络 / Compose 项目。数据来自最近一次发现。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">Docker</h1>
         <div className="flex items-end gap-2">
           <ResourceServerSelect value={serverId} onChange={setServerId} />
           <Can permission={RESOURCE_PERMISSIONS.CLEAN}>
@@ -142,7 +137,7 @@ export function DockerPage() {
               data.networks.length === 0 &&
               data.composeProjects.length === 0
             }
-            emptyText="这台服务器上还没有任何发现结果 —— 点上面的「立即发现」。"
+            emptyText="暂无发现结果"
             onRetry={() => void refetch()}
           >
             {data !== undefined && (

@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { useDeleteTaskComment, useTaskComments } from "../hooks/use-task-comments";
 import { describeTaskError, displayEmployeeName, formatDateTime } from "../lib/task-format";
 import { TASK_PERMISSIONS } from "../permissions";
-import { TASK_COMMENT_PAGINATION_NOTE, TASK_SUB_PAGE_SIZE, type TaskComment } from "../types";
+import { TASK_SUB_PAGE_SIZE, type TaskComment } from "../types";
 
 import { TaskCommentEditor } from "./TaskCommentEditor";
 
@@ -77,7 +77,7 @@ export function TaskCommentList({ taskId, enabled }: TaskCommentListProps) {
         loading={query.isLoading}
         error={query.error}
         empty={records.length === 0}
-        emptyText="还没有评论。评论用于记录复现信息与处理结论，比聊天记录更可追溯。"
+        emptyText="暂无评论"
         onRetry={() => void query.refetch()}
         skeletonRows={3}
       >
@@ -148,17 +148,12 @@ export function TaskCommentList({ taskId, enabled }: TaskCommentListProps) {
         </div>
       ) : null}
 
-      <p className="text-xs text-muted-foreground">{TASK_COMMENT_PAGINATION_NOTE}</p>
-
-      <Separator />
-
       {canComment ? (
-        <TaskCommentEditor taskId={taskId} parentCommentId={null} />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          添加评论需要权限「添加评论」（{TASK_PERMISSIONS.COMMENT}），请联系管理员开通。
-        </p>
-      )}
+        <>
+          <Separator />
+          <TaskCommentEditor taskId={taskId} parentCommentId={null} />
+        </>
+      ) : null}
 
       {remove.error !== null && remove.error !== undefined ? (
         <p className="text-sm text-destructive">{describeTaskError(remove.error)}</p>
@@ -172,9 +167,9 @@ export function TaskCommentList({ taskId, enabled }: TaskCommentListProps) {
           }
         }}
         title="删除评论"
-        description={`删除后评论内容不再显示（后端做软删除，但界面没有恢复入口）。${
+        description={`删除后评论内容将不再显示。${
           pendingDelete !== null && pendingDelete.replies.length > 0
-            ? `这条评论有 ${pendingDelete.replies.length} 条回复，它们会保留。`
+            ? `该评论有 ${pendingDelete.replies.length} 条回复将被保留。`
             : ""
         }`}
         destructive

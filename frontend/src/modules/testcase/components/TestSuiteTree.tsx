@@ -37,7 +37,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -207,9 +206,7 @@ export function TestSuiteTree({
       </div>
 
       {data.items.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          还没有套件。用例可以直接放在「未分组」下，套件不是必需的。
-        </p>
+        <p className="text-xs text-muted-foreground">暂无套件</p>
       ) : (
         <ul className="flex flex-col gap-0.5">
           {flatten(data.items, collapsed).map((row) => (
@@ -309,10 +306,6 @@ export function TestSuiteTree({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{renaming ? "重命名套件" : "新建套件"}</DialogTitle>
-            <DialogDescription>
-              同一层级下的套件名必须唯一。
-              {creatingUnder ? "新套件会成为所选套件的子套件。" : ""}
-            </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
             <Label htmlFor="suite-name">套件名称</Label>

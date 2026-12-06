@@ -96,9 +96,6 @@ export function RequirementRejectDialog({
             aria-invalid={trimmed === ""}
             onChange={(event) => setReason(event.target.value)}
           />
-          <p className="text-xs text-muted-foreground">
-            必填，最多 1000 个字符。写清「问题 + 期望」比「不行」有用得多。
-          </p>
         </div>
 
         {error !== null && error !== undefined ? (

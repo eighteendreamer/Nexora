@@ -105,163 +105,151 @@ export function TaskFilterBar({
   taskTypes = TASK_TYPES,
 }: TaskFilterBarProps) {
   return (
-    <div className="space-y-1">
-      <FilterBar
-        summary={`共 ${total.toLocaleString("zh-CN")} 条任务`}
-        actions={
-          <>
-            <Button size="sm" onClick={onQuery}>
-              查询
-            </Button>
-            <Button size="sm" variant="outline" onClick={onReset}>
-              重置
-            </Button>
-          </>
-        }
-        more={
-          <>
-            {showCycle ? (
-              <FilterField label="迭代" htmlFor="task-filter-cycle">
-                <TaskCycleSelect
-                  id="task-filter-cycle"
-                  projectId={scopeProjectId}
-                  value={draft.cycleId ?? null}
-                  onChange={(cycleId) => onChange({ ...draft, cycleId: cycleId ?? undefined })}
-                  emptyOptionLabel="全部迭代"
-                />
-              </FilterField>
-            ) : null}
-
-            <FilterField label="负责人" htmlFor="task-filter-assignee">
-              <TaskAssigneeSelect
-                id="task-filter-assignee"
+    <FilterBar
+      summary={`共 ${total.toLocaleString("zh-CN")} 条任务`}
+      actions={
+        <>
+          <Button size="sm" onClick={onQuery}>
+            查询
+          </Button>
+          <Button size="sm" variant="outline" onClick={onReset}>
+            重置
+          </Button>
+        </>
+      }
+      more={
+        <>
+          {showCycle ? (
+            <FilterField label="迭代" htmlFor="task-filter-cycle">
+              <TaskCycleSelect
+                id="task-filter-cycle"
                 projectId={scopeProjectId}
-                value={draft.assigneeEmployeeId ?? null}
-                onChange={(employeeId) =>
-                  onChange({ ...draft, assigneeEmployeeId: employeeId ?? undefined })
-                }
-                emptyOptionLabel="全部负责人"
+                value={draft.cycleId ?? null}
+                onChange={(cycleId) => onChange({ ...draft, cycleId: cycleId ?? undefined })}
+                emptyOptionLabel="全部迭代"
               />
             </FilterField>
+          ) : null}
 
-            {showMine ? (
-              <FilterField label="快捷筛选">
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    variant={draft.mineAssignee ? "default" : "outline"}
-                    size="sm"
-                    disabled={!mineAvailable}
-                    title={mineAvailable ? "只看我负责的任务" : mineUnavailableReason}
-                    onClick={() => onChange({ ...draft, mineAssignee: !draft.mineAssignee })}
-                  >
-                    我负责的
-                  </Button>
-                  <Button
-                    variant={draft.mineReporter ? "default" : "outline"}
-                    size="sm"
-                    disabled={!mineAvailable}
-                    title={mineAvailable ? "只看我提的任务" : mineUnavailableReason}
-                    onClick={() => onChange({ ...draft, mineReporter: !draft.mineReporter })}
-                  >
-                    我提的
-                  </Button>
-                </div>
-              </FilterField>
-            ) : null}
-          </>
-        }
-      >
-        <FilterField label="状态" htmlFor="task-filter-status">
-          <Select
-            value={draft.status === "" ? ALL : draft.status}
-            onValueChange={(next) => onChange({ ...draft, status: next === ALL ? "" : next })}
-          >
-            <SelectTrigger
-              id="task-filter-status"
-              className="h-8 w-32"
-              title="只能选一个状态（后端只接受单值）"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>全部状态</SelectItem>
-              {TASK_STATUSES.map((status) => (
-                <SelectItem key={status} value={status}>
-                  {taskStatusLabel(status)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FilterField>
-
-        <FilterField label="类型" htmlFor="task-filter-type">
-          <Select
-            value={draft.taskType === "" ? ALL : draft.taskType}
-            onValueChange={(next) => onChange({ ...draft, taskType: next === ALL ? "" : next })}
-          >
-            <SelectTrigger
-              id="task-filter-type"
-              className="h-8 w-32"
-              title="只能选一个类型（后端只接受单值）"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>全部类型</SelectItem>
-              {taskTypes.map((taskType) => (
-                <SelectItem key={taskType} value={taskType}>
-                  {taskTypeLabel(taskType)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </FilterField>
-
-        {showProject ? (
-          <FilterField label="项目" htmlFor="task-filter-project">
-            <Select
-              value={draft.projectId === undefined ? ALL : String(draft.projectId)}
-              onValueChange={(next) =>
-                onChange({ ...draft, projectId: next === ALL ? undefined : Number(next) })
+          <FilterField label="负责人" htmlFor="task-filter-assignee">
+            <TaskAssigneeSelect
+              id="task-filter-assignee"
+              projectId={scopeProjectId}
+              value={draft.assigneeEmployeeId ?? null}
+              onChange={(employeeId) =>
+                onChange({ ...draft, assigneeEmployeeId: employeeId ?? undefined })
               }
-            >
-              <SelectTrigger id="task-filter-project" className="h-8 w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>全部可见项目</SelectItem>
-                {projects.map((project) => (
-                  <SelectItem key={project.id} value={String(project.id)}>
-                    {project.code} · {project.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FilterField>
-        ) : null}
-
-        {showDueBefore ? (
-          <FilterField label="截止不晚于" htmlFor="task-filter-due-before">
-            <Input
-              id="task-filter-due-before"
-              type="date"
-              value={draft.dueBefore}
-              className="h-8 w-36"
-              onChange={(event) => onChange({ ...draft, dueBefore: event.target.value })}
+              emptyOptionLabel="全部负责人"
             />
           </FilterField>
-        ) : null}
-      </FilterBar>
 
-      {showMine && !mineAvailable && mineUnavailableReason !== undefined ? (
-        <p className="text-xs text-muted-foreground">{mineUnavailableReason}</p>
+          {showMine ? (
+            <FilterField label="快捷筛选">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant={draft.mineAssignee ? "default" : "outline"}
+                  size="sm"
+                  disabled={!mineAvailable}
+                  title={mineAvailable ? "只看我负责的任务" : mineUnavailableReason}
+                  onClick={() => onChange({ ...draft, mineAssignee: !draft.mineAssignee })}
+                >
+                  我负责的
+                </Button>
+                <Button
+                  variant={draft.mineReporter ? "default" : "outline"}
+                  size="sm"
+                  disabled={!mineAvailable}
+                  title={mineAvailable ? "只看我提的任务" : mineUnavailableReason}
+                  onClick={() => onChange({ ...draft, mineReporter: !draft.mineReporter })}
+                >
+                  我提的
+                </Button>
+              </div>
+            </FilterField>
+          ) : null}
+        </>
+      }
+    >
+      <FilterField label="状态" htmlFor="task-filter-status">
+        <Select
+          value={draft.status === "" ? ALL : draft.status}
+          onValueChange={(next) => onChange({ ...draft, status: next === ALL ? "" : next })}
+        >
+          <SelectTrigger
+            id="task-filter-status"
+            className="h-8 w-32"
+            title="只能选一个状态（后端只接受单值）"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>全部状态</SelectItem>
+            {TASK_STATUSES.map((status) => (
+              <SelectItem key={status} value={status}>
+                {taskStatusLabel(status)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </FilterField>
+
+      <FilterField label="类型" htmlFor="task-filter-type">
+        <Select
+          value={draft.taskType === "" ? ALL : draft.taskType}
+          onValueChange={(next) => onChange({ ...draft, taskType: next === ALL ? "" : next })}
+        >
+          <SelectTrigger
+            id="task-filter-type"
+            className="h-8 w-32"
+            title="只能选一个类型（后端只接受单值）"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>全部类型</SelectItem>
+            {taskTypes.map((taskType) => (
+              <SelectItem key={taskType} value={taskType}>
+                {taskTypeLabel(taskType)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </FilterField>
+
+      {showProject ? (
+        <FilterField label="项目" htmlFor="task-filter-project">
+          <Select
+            value={draft.projectId === undefined ? ALL : String(draft.projectId)}
+            onValueChange={(next) =>
+              onChange({ ...draft, projectId: next === ALL ? undefined : Number(next) })
+            }
+          >
+            <SelectTrigger id="task-filter-project" className="h-8 w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>全部可见项目</SelectItem>
+              {projects.map((project) => (
+                <SelectItem key={project.id} value={String(project.id)}>
+                  {project.code} · {project.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </FilterField>
       ) : null}
 
-      {scopeProjectId === null && (showCycle || draft.assigneeEmployeeId !== undefined) ? (
-        <p className="text-xs text-muted-foreground">
-          按「负责人」或「迭代」筛选需要先选定项目：两者都属于某个项目，而任务只带项目标识。
-        </p>
+      {showDueBefore ? (
+        <FilterField label="截止不晚于" htmlFor="task-filter-due-before">
+          <Input
+            id="task-filter-due-before"
+            type="date"
+            value={draft.dueBefore}
+            className="h-8 w-36"
+            onChange={(event) => onChange({ ...draft, dueBefore: event.target.value })}
+          />
+        </FilterField>
       ) : null}
-    </div>
+    </FilterBar>
   );
 }

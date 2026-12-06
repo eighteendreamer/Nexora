@@ -97,7 +97,9 @@ export function TestProjectDetailPage() {
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <h1 className="text-xl font-semibold tracking-tight">{testProjectDetail?.name ?? "加载中…"}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">
+            {testProjectDetail?.name ?? "加载中…"}
+          </h1>
           {testProjectDetail && (
             <span className="text-xs text-muted-foreground">
               {testProjectDetail.status === "ARCHIVED" ? "已归档" : "进行中"} ·{" "}
@@ -161,7 +163,7 @@ export function TestProjectDetailPage() {
           <TestCaseDegradationNotice degradations={degradations} />
 
           {casePage && casePage.records.length === 0 && (
-            <p className="text-sm text-muted-foreground">这个范围内还没有用例。</p>
+            <p className="text-sm text-muted-foreground">暂无用例</p>
           )}
 
           {casePage && casePage.records.length > 0 && (

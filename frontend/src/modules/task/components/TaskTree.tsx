@@ -89,9 +89,7 @@ export function TaskTree({ nodes, loading, error, onRetry, emptyText }: TaskTree
           >
             折叠全部
           </Button>
-          <span className="text-xs text-muted-foreground">
-            共 {rows.length} 行（折叠的节点不在此计数）
-          </span>
+          <span className="text-xs text-muted-foreground">共 {rows.length} 行</span>
         </div>
 
         <ul className="space-y-1">
@@ -136,12 +134,6 @@ export function TaskTree({ nodes, loading, error, onRetry, emptyText }: TaskTree
             </li>
           ))}
         </ul>
-
-        <p className="text-xs text-muted-foreground">
-          树的顺序由后端按路径前序给出（父在前、子紧随其后）。缩进用渲染层级而不是 后端的
-          <code className="font-mono">depth</code>——以子任务为根时{" "}
-          <code className="font-mono">depth</code> 会从中间值开始，直接用它会让整棵子树右移。
-        </p>
       </div>
     </DataState>
   );

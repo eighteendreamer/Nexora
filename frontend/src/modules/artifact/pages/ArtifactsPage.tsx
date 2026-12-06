@@ -41,7 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time-format";
-import { FileDropzone, MULTIPART_THRESHOLD } from "@/modules/storage";
+import { FileDropzone } from "@/modules/storage";
 import type { StorageObjectView } from "@/modules/storage/types";
 
 import { ArtifactStatusBadge, ArtifactTypeBadge } from "../components/ArtifactTypeBadge";
@@ -59,9 +59,6 @@ import type { Artifact, ArtifactFileType, ArtifactFilters, ArtifactKind } from "
 
 /** 文件类型下拉（与后端 `FileType` 的 7 个值一致）。 */
 const FILE_TYPES: ArtifactFileType[] = ["JAR", "ZIP", "TAR", "BINARY", "APK", "DEB", "RPM"];
-
-/** 允许上传的单文件上限（MiB —— 与 M19 的分片阈值一致）。 */
-const UPLOAD_LIMIT_MIB = Math.floor(MULTIPART_THRESHOLD / 1024 / 1024);
 
 /**
  * 登记表单的**文本字段**。
@@ -190,12 +187,7 @@ export function ArtifactsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">制品</h1>
-          <p className="text-muted-foreground text-sm">
-            制品是构建的产物：文件放在对象存储里，镜像只登记坐标（不自建 registry）。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">制品</h1>
         <Can permission={ARTIFACT_PERMISSIONS.MANAGE}>
           <Button onClick={openDialog} disabled={repositoryOptions.length === 0}>
             <Plus />
@@ -389,11 +381,7 @@ export function ArtifactsPage() {
         loading={artifacts.isLoading}
         error={artifacts.error}
         emptyText={
-          repositoryOptions.length === 0
-            ? "还没有制品仓库 —— 制品要先归到一个仓库（OCI 镜像 / 文件）。"
-            : hasFilter
-              ? "没有符合条件的制品。"
-              : "还没有制品 —— 每次构建产出一个制品，登记后可以下载与引用。"
+          repositoryOptions.length === 0 ? "暂无制品仓库" : hasFilter ? "无匹配制品" : "暂无制品"
         }
         emptyAction={
           repositoryOptions.length === 0 ? (
@@ -431,7 +419,6 @@ export function ArtifactsPage() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         title="登记制品"
-        description="文件类：先上传（三步），再登记（第四步）。镜像类：只登记坐标。"
         schema={registerSchema}
         defaultValues={EMPTY_VALUES}
         submitting={register.isPending}
@@ -465,11 +452,7 @@ export function ArtifactsPage() {
               <Input id="artifact-version" placeholder="1.2.3" {...form.register("version")} />
               {form.formState.errors.version ? (
                 <p className="text-destructive text-xs">{form.formState.errors.version.message}</p>
-              ) : (
-                <p className="text-muted-foreground text-xs">
-                  版本<strong>不可覆盖</strong> —— 要改内容就发新版本。
-                </p>
-              )}
+              ) : null}
             </div>
 
             <div className="space-y-2">
@@ -509,10 +492,6 @@ export function ArtifactsPage() {
                 <div className="space-y-2">
                   <Label>文件</Label>
                   <FileDropzone onUploaded={(object, file) => void handleUploaded(object, file)} />
-                  <p className="text-muted-foreground text-xs">
-                    ⚠️ 当前存储模块只支持 {UPLOAD_LIMIT_MIB} MiB
-                    以内的单文件上传（分片上传未接通）。
-                  </p>
                   {uploadedName !== "" ? (
                     <p className="text-xs">
                       已上传：{uploadedName}（{formatSize(sizeBytes, "FILE")}）
@@ -580,10 +559,10 @@ export function ArtifactsPage() {
             </div>
 
             {repositoryId === null ? (
-              <p className="text-muted-foreground text-xs">还差：选择仓库</p>
+              <p className="text-muted-foreground text-xs">请选择仓库</p>
             ) : null}
             {kind === "FILE" && storageKey === "" ? (
-              <p className="text-muted-foreground text-xs">还差：上传文件（上传后才会有存储键）</p>
+              <p className="text-muted-foreground text-xs">请先上传文件</p>
             ) : null}
             {register.error ? (
               <Alert variant="destructive">

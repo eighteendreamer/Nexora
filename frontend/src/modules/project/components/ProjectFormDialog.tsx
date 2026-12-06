@@ -182,11 +182,6 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "编辑项目" : "创建项目"}
-      description={
-        isEdit
-          ? "编码创建后不可修改；负责人变更请使用「转移负责人」（它是独立的高危操作）。"
-          : "创建后你与指定的负责人都会成为项目负责人（OWNER）。"
-      }
       schema={projectFormSchema}
       defaultValues={{
         organizationId: project === null ? "" : String(project.organizationId),
@@ -315,9 +310,6 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
                     onChange={(id) => form.setValue("leadEmployeeId", id)}
                     emptyOptionLabel="不指定（由我担任）"
                   />
-                  <p className="text-xs text-muted-foreground">
-                    指定后该员工自动成为项目负责人（OWNER）；不指定则由你（创建人）担任。
-                  </p>
                 </div>
               </div>
             )}
@@ -334,9 +326,6 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
                   {form.formState.errors.description.message}
                 </p>
               ) : null}
-              <p className="text-xs text-muted-foreground">
-                当前契约下「清空描述」无法表达：不传字段等于不修改。需要清空请先填一个占位内容。
-              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -349,14 +338,6 @@ export function ProjectFormDialog({ open, onOpenChange, project = null }: Projec
                 <Input id="project-target" type="date" {...form.register("targetDate")} />
               </div>
             </div>
-
-            {isEdit ? null : (
-              <p className="text-xs text-muted-foreground">
-                项目级自定义字段暂不能在创建时填写：写入口依赖 M04 尚未交付的
-                <code className="font-mono">CustomFieldWriteFacade</code>
-                ，填了会返回「依赖服务暂时不可用」。创建后可在设置页尝试填写。
-              </p>
-            )}
 
             {localError ? <p className="text-sm text-destructive">{localError}</p> : null}
           </>

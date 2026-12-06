@@ -169,7 +169,6 @@ export function OverviewPage() {
     <>
       <PageHeader
         title="监控总览"
-        description="服务器在线状态、最近一次采样与当前告警。离线服务器也会出现在列表里 —— 它最需要被看见。"
         actions={
           <Button asChild size="sm" variant="outline">
             <Link to="/monitor/alerts">全部告警</Link>
@@ -200,7 +199,10 @@ export function OverviewPage() {
           <h2 className="text-sm font-medium">最近告警</h2>
           <div className="flex items-center gap-3">
             <span className="text-xs text-muted-foreground">{alerts.data?.total ?? 0} 条</span>
-            <Link to="/monitor/alerts" className="text-xs text-muted-foreground hover:text-foreground">
+            <Link
+              to="/monitor/alerts"
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
               全部告警
             </Link>
           </div>
@@ -212,9 +214,7 @@ export function OverviewPage() {
               <Skeleton className="h-10" />
             </div>
           ) : alertRows.length === 0 ? (
-            <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-              还没有告警 —— 规则触发后会出现在这里。
-            </p>
+            <p className="px-4 py-6 text-center text-xs text-muted-foreground">暂无告警</p>
           ) : (
             <ul className="divide-y">
               {alertRows.map((alert) => (
@@ -235,9 +235,7 @@ export function OverviewPage() {
         {data.servers.length === 0 ? (
           <Card className="py-8">
             <CardContent className="px-4 text-center">
-              <p className="text-sm text-muted-foreground">
-                本租户还没有服务器 —— 请先在「服务器」页添加。
-              </p>
+              <p className="text-sm text-muted-foreground">暂无服务器</p>
               <Button asChild size="sm" className="mt-3">
                 <Link to="/servers">去添加服务器</Link>
               </Button>

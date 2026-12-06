@@ -22,7 +22,7 @@ import { useTaskTree } from "../hooks/use-task-tree";
 import { maxTreeLevel, taskTypeLabel } from "../lib/task-format";
 import { projectIssueListPath, projectTaskBoardPath } from "../lib/task-paths";
 import { TASK_PERMISSIONS } from "../permissions";
-import { TASK_TREE_DEPTH_HINT, TASK_TYPES } from "../types";
+import { TASK_TYPES } from "../types";
 
 /**
  * 项目内任务树 `/projects/:id/tasks/tree`（`07-ui-pages.md` §4.5）。
@@ -97,10 +97,6 @@ export function ProjectTaskTreePage() {
             <span className="text-foreground">任务树</span>
           </nav>
           <h1 className="text-xl font-semibold tracking-tight">任务树</h1>
-          <p className="text-sm text-muted-foreground">
-            按父子层级展示这个项目的全部任务。{TASK_TREE_DEPTH_HINT}；超出上限时后端会拒绝
-            并给出可读原因。
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -127,13 +123,6 @@ export function ProjectTaskTreePage() {
         </div>
       </div>
 
-      {archived ? (
-        <p className="text-xs text-muted-foreground">
-          项目已归档：任务树仍可查看，但不能新建任务或流转。归档横幅在上方（由 M06
-          的项目容器渲染）。
-        </p>
-      ) : null}
-
       {/*
         树的降级是<strong>本页必须显示</strong>的一条：节点数超过阈值时后端只返回顶层，
         不显示降级提示会让用户以为「这个项目只有几个任务」。
@@ -145,7 +134,9 @@ export function ProjectTaskTreePage() {
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="task-tree-type" className="shrink-0 text-xs text-muted-foreground">类型</Label>
+          <Label htmlFor="task-tree-type" className="shrink-0 text-xs text-muted-foreground">
+            类型
+          </Label>
           <Select
             value={applied.taskType === "" ? ALL_TYPES : applied.taskType}
             onValueChange={(next) => {
@@ -164,7 +155,6 @@ export function ProjectTaskTreePage() {
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">只能选一个类型（后端只接受单值）</p>
         </div>
 
         <span className="ml-auto text-sm text-muted-foreground">
@@ -179,7 +169,6 @@ export function ProjectTaskTreePage() {
           error={query.error}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
-          hint="筛选条件仍然保留在地址栏里，重试不会丢失它们。"
         />
       ) : (
         <TaskTree
@@ -187,11 +176,7 @@ export function ProjectTaskTreePage() {
           loading={query.isLoading}
           error={null}
           onRetry={() => void query.refetch()}
-          emptyText={
-            applied.taskType === ""
-              ? "这个项目还没有任务。用右上角的「新建任务」创建第一条。"
-              : "没有符合这个类型的任务。"
-          }
+          emptyText={applied.taskType === "" ? "暂无任务" : "没有符合条件的任务"}
         />
       )}
 

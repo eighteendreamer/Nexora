@@ -13,12 +13,11 @@
 import { useState } from "react";
 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 
 import { AuditActorCell } from "../components/AuditActorCell";
 import { AuditDetailDrawer } from "../components/AuditDetailDrawer";
 import { AuditFilterBar } from "../components/AuditFilterBar";
-import { AuditImmutabilityNote } from "../components/AuditImmutabilityNote";
 import { AuditResultBadge } from "../components/AuditResultBadge";
 import { usePlatformAuditList } from "../hooks/use-platform-audit";
 import {
@@ -116,22 +115,10 @@ export function PlatformAuditPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">平台级审计</h1>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">平台级审计</h1>
 
       <Alert>
-        <AlertTitle>你正在查看跨租户审计。每次查询都会产生一条审计记录。</AlertTitle>
-        <AlertDescription>
-          平台级查询自身会以 <span className="font-mono text-xs">highRisk = true</span> 留痕 （动作{" "}
-          <span className="font-mono text-xs">audit.platform.query</span>），并可能触发告警
-          ——这是设计意图而不是副作用：平台方看谁的审计，这件事本身要被记录。
-          <br />
-          本页返回所有租户（含平台级）的记录；当前后端接口不接受{" "}
-          <span className="font-mono text-xs">tenantId</span> 参数，因此
-          <span className="font-medium text-foreground">没有按租户缩小范围的选择器</span>
-          ，租户列只用于辨认记录归属。
-        </AlertDescription>
+        <AlertTitle>跨租户审计查询将记录审计日志。</AlertTitle>
       </Alert>
 
       <AuditFilterBar
@@ -164,7 +151,7 @@ export function PlatformAuditPage() {
         rowKey={(row) => row.id}
         loading={isLoading}
         error={error}
-        emptyText="该时间范围内没有平台级或跨租户审计记录。"
+        emptyText="该时间范围内暂无平台级审计记录"
         onRetry={() => void refetch()}
         pagination={{
           page,
@@ -173,8 +160,6 @@ export function PlatformAuditPage() {
           onPageChange: setPage,
         }}
       />
-
-      <AuditImmutabilityNote />
 
       <AuditDetailDrawer
         record={selected}

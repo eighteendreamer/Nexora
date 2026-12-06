@@ -21,7 +21,6 @@ import { RequirementTable } from "../components/RequirementTable";
 import { useRequirementPriorities } from "../hooks/use-requirement-priorities";
 import { useRequirementList } from "../hooks/use-requirements";
 import { useVisibleProjects } from "../hooks/use-visible-projects";
-import { isVisibleScopeTruncated } from "../lib/requirement-format";
 import { REQUIREMENT_TEMPLATES_PATH } from "../lib/requirement-paths";
 import { REQUIREMENT_PERMISSIONS } from "../permissions";
 import {
@@ -76,7 +75,6 @@ export function RequirementPoolPage() {
 
   const [draft, setDraft] = useState<RequirementFilterDraft>(applied.draft);
   const [createOpen, setCreateOpen] = useState(false);
-  const [projectHint, setProjectHint] = useState(false);
 
   /**
    * URL 变化时把草稿同步回来（浏览器前进 / 后退、以及点「查询」之后的归一）。
@@ -147,12 +145,7 @@ export function RequirementPoolPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">需求池</h1>
-          <p className="text-sm text-muted-foreground">
-            跨项目的需求列表。可见范围由数据范围决定，本页不做任何额外过滤。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">需求池</h1>
         <div className="flex flex-wrap items-center gap-2">
           {/* 模板管理是租户级配置、不属于任何项目，因此入口放在需求池头部（§4.1 的布局） */}
           <Button variant="outline" asChild>
@@ -168,18 +161,9 @@ export function RequirementPoolPage() {
         degradations={degradations}
         scopeHint="当前列表只包含「与我相关」的需求，并不是全部需求。"
         onFilterByProject={() => {
-          setProjectHint(true);
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
       />
-
-      {projectHint && isVisibleScopeTruncated(degradations) ? (
-        <p className="text-xs text-muted-foreground">
-          请在下方筛选栏的「项目」里选择具体项目后点「查询」——可见范围会从「与我相关」
-          变成「这个项目」。注意：如果同时打开了「仅看我相关的」，两个条件是<strong>叠加</strong>
-          的， 仍然可能看不到该项目里的全部需求。
-        </p>
-      ) : null}
 
       <RequirementFilters
         draft={draft}
@@ -218,7 +202,6 @@ export function RequirementPoolPage() {
           error={query.error}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
-          hint="列表条件仍然保留在地址栏里，重试不会丢失当前的筛选。"
         />
       ) : (
         <RequirementTable
@@ -239,11 +222,6 @@ export function RequirementPoolPage() {
               canCreate={can(REQUIREMENT_PERMISSIONS.CREATE)}
               onClearFilters={reset}
               onCreate={() => setCreateOpen(true)}
-              hint={
-                hasFilters
-                  ? undefined
-                  : "需求池是跨项目的列表，因此只显示你有权看到的项目里的需求。若你看不到某条需求，通常是可见范围或筛选条件的问题，而不是它不存在。"
-              }
             />
           }
           showProject

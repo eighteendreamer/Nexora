@@ -1,8 +1,7 @@
-import { Download, Info, Paperclip, Trash2 } from "lucide-react";
+import { Download, Paperclip, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { Can } from "@/app/permissions/Can";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
@@ -19,7 +18,6 @@ import { TASK_PERMISSIONS } from "../permissions";
 import {
   TASK_ATTACHMENT_STATUS_BADGE_CLASSES,
   TASK_ATTACHMENT_STATUS_LABELS,
-  TASK_ATTACHMENT_UPLOAD_NOTE,
   TASK_LIMITS,
   type TaskAttachment,
   type TaskAttachmentStatus,
@@ -123,20 +121,6 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
 
   return (
     <div className="space-y-4">
-      <Alert>
-        <Info />
-        <AlertTitle>附件上传后需要「核实」才会变成可用</AlertTitle>
-        <AlertDescription className="space-y-1">
-          <p>{TASK_ATTACHMENT_UPLOAD_NOTE}</p>
-          <p className="text-xs">
-            上传走对象存储（M19）：服务端预分配键 → 浏览器直传 → <strong>服务端核实</strong>。 ⚠️
-            「是否可用」由服务端的核实结果决定（客户端说了不算）， 因此上传完成后
-            <strong>可能需要稍候刷新</strong>才会显示「可用」。 ⚠️ 分片上传尚未接通，
-            <strong>超过 8 MiB 的文件暂时传不了</strong>。
-          </p>
-        </AlertDescription>
-      </Alert>
-
       <Can permission={TASK_PERMISSIONS.ATTACHMENT}>
         <div className="space-y-3 rounded-lg border p-3">
           <p className="text-sm font-medium">上传附件</p>
@@ -147,13 +131,12 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
 
           {overLimit ? (
             <p className="text-xs text-destructive">
-              附件数已达前端记录的上限 {TASK_LIMITS.ATTACHMENT_MAX_COUNT} 个
-              （实际以服务端配置为准）。请先删除不再需要的记录。
+              附件数已达上限（{TASK_LIMITS.ATTACHMENT_MAX_COUNT} 个）。
             </p>
           ) : null}
 
           <span className="text-xs text-muted-foreground">
-            共 {records.length} / {TASK_LIMITS.ATTACHMENT_MAX_COUNT} 个（上限为前端兜底值）
+            共 {records.length} / {TASK_LIMITS.ATTACHMENT_MAX_COUNT} 个
           </span>
 
           {register.error !== null && register.error !== undefined ? (
@@ -166,7 +149,7 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
         loading={query.isLoading}
         error={query.error}
         empty={records.length === 0}
-        emptyText="还没有附件记录。附件只能登记元数据（见上方说明），不能上传文件本体。"
+        emptyText="暂无附件"
         onRetry={() => void query.refetch()}
         skeletonRows={3}
       >
@@ -256,9 +239,7 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
           }
         }}
         title="删除附件"
-        description={`这是物理删除：附件记录会被永久移除，外部对象键随之失效。${
-          pendingDelete === null ? "" : `（${pendingDelete.fileName}）`
-        }`}
+        description={`删除附件${pendingDelete === null ? "" : `「${pendingDelete.fileName}」`}后无法恢复。`}
         destructive
         confirmText="确认删除"
         submitting={remove.isPending}

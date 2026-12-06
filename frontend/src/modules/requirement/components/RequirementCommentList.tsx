@@ -14,11 +14,7 @@ import {
 } from "../hooks/use-requirement-comments";
 import { describeRequirementError, formatDateTime } from "../lib/requirement-format";
 import { REQUIREMENT_PERMISSIONS } from "../permissions";
-import {
-  REQUIREMENT_COMMENT_PAGINATION_NOTE,
-  REQUIREMENT_SUB_PAGE_SIZE,
-  type RequirementComment,
-} from "../types";
+import { REQUIREMENT_SUB_PAGE_SIZE, type RequirementComment } from "../types";
 
 import { RequirementCommentEditor } from "./RequirementCommentEditor";
 import { RequirementOwner } from "./RequirementOwner";
@@ -82,7 +78,7 @@ export function RequirementCommentList({ requirementId, enabled }: RequirementCo
         loading={query.isLoading}
         error={query.error}
         empty={records.length === 0}
-        emptyText="还没有评论。评论用于记录评审意见与决策依据，比聊天记录更可追溯。"
+        emptyText="暂无评论"
         onRetry={() => void query.refetch()}
         skeletonRows={3}
       >
@@ -153,17 +149,12 @@ export function RequirementCommentList({ requirementId, enabled }: RequirementCo
         </div>
       ) : null}
 
-      <p className="text-xs text-muted-foreground">{REQUIREMENT_COMMENT_PAGINATION_NOTE}</p>
-
-      <Separator />
-
       {canComment ? (
-        <RequirementCommentEditor requirementId={requirementId} parentCommentId={null} />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          添加评论需要权限「添加评论」（requirement:comment），请联系管理员开通。
-        </p>
-      )}
+        <>
+          <Separator />
+          <RequirementCommentEditor requirementId={requirementId} parentCommentId={null} />
+        </>
+      ) : null}
 
       {remove.error !== null && remove.error !== undefined ? (
         <p className="text-sm text-destructive">{describeRequirementError(remove.error)}</p>
@@ -177,9 +168,9 @@ export function RequirementCommentList({ requirementId, enabled }: RequirementCo
           }
         }}
         title="删除评论"
-        description={`删除后评论内容不再显示（后端做软删除，但界面没有恢复入口）。${
+        description={`删除后评论内容将不再显示。${
           pendingDelete !== null && pendingDelete.replies.length > 0
-            ? `这条评论有 ${pendingDelete.replies.length} 条回复，它们会保留。`
+            ? `该评论有 ${pendingDelete.replies.length} 条回复将被保留。`
             : ""
         }`}
         destructive

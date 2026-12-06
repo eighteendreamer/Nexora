@@ -60,7 +60,7 @@ export interface FileDropzoneProps {
 export function FileDropzone({ onUploaded, disabled, accept }: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<UploadProgressValue | null>(null);
-  const [error, setError] = useState<{ message: string; retryable: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>("");
   const [dragging, setDragging] = useState(false);
 
@@ -87,13 +87,7 @@ export function FileDropzone({ onUploaded, disabled, accept }: FileDropzoneProps
         },
         onError: (err: unknown) => {
           setProgress(null);
-          // ⚠️ 区分「功能还没做」与「这次失败了」—— 前者重试不会成功
-          setError({
-            message: err instanceof Error ? err.message : "上传失败",
-            // ⚠️ 分片上传已接通（2026-10-09），失败一律可重试 ——
-            //    此前这里靠 MultipartNotAvailableError 区分「功能还没做」。
-            retryable: true,
-          });
+          setError(err instanceof Error ? err.message : "上传失败");
         },
       },
     );
@@ -142,7 +136,6 @@ export function FileDropzone({ onUploaded, disabled, accept }: FileDropzoneProps
         }}
       >
         <p className="text-sm">把文件拖到这里，或点击选择</p>
-        <p className="text-muted-foreground mt-1 text-xs">超过 8 MiB 会自动走分片上传</p>
         <input
           ref={inputRef}
           type="file"
@@ -164,17 +157,7 @@ export function FileDropzone({ onUploaded, disabled, accept }: FileDropzoneProps
 
       {error ? (
         <div className="border-destructive/50 bg-destructive/5 rounded-md border p-3 text-sm">
-          <p className="text-destructive">{error.message}</p>
-          {error.retryable ? (
-            <p className="text-muted-foreground mt-1 text-xs">
-              可以重试；若持续失败请联系管理员检查对象存储
-            </p>
-          ) : (
-            // ⚠️ 不显示「重试」—— 重试不会成功，那会让用户反复试一件做不到的事
-            <p className="text-muted-foreground mt-1 text-xs">
-              这是功能尚未接通，不是本次失败，重试不会成功
-            </p>
-          )}
+          <p className="text-destructive">{error}</p>
           <Button variant="ghost" size="sm" className="mt-2" onClick={() => setError(null)}>
             知道了
           </Button>

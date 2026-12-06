@@ -184,11 +184,7 @@ export function TestCaseStepEditor({
         </TableBody>
       </Table>
 
-      {draft.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          还没有步骤。草稿允许 0 步，但<strong>提交生效</strong>前至少要写 1 步。
-        </p>
-      )}
+      {draft.length === 0 && <p className="text-sm text-muted-foreground">暂无步骤</p>}
 
       {error && (
         <p className="text-sm text-destructive" role="alert">
@@ -204,9 +200,6 @@ export function TestCaseStepEditor({
           <Button size="sm" disabled={replace.isPending} onClick={() => void submit()}>
             保存步骤
           </Button>
-          <span className="text-xs text-muted-foreground">
-            保存会<strong>整体替换</strong>全部步骤——删掉的行不会保留。
-          </span>
         </div>
       )}
     </div>

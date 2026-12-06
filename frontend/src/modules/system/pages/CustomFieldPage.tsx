@@ -125,7 +125,6 @@ function FieldFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "修改自定义字段" : "新建自定义字段"}
-      description="字段取值由各业务模块负责校验，本页只管定义；编码与字段类型创建后不可修改。"
       schema={fieldSchema}
       defaultValues={{
         entityType: definition?.entityType ?? defaultEntityType,
@@ -248,9 +247,6 @@ function FieldFormDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                换类型需要新建一个字段并把取值迁过去，因此类型不可修改
-              </p>
             </div>
           </div>
 
@@ -483,12 +479,7 @@ export function CustomFieldPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">自定义字段</h1>
-          <p className="text-sm text-muted-foreground">
-            按业务对象类型分组；字段取值由各业务模块负责校验，本页只管定义
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">自定义字段</h1>
         <Can permission={SYSTEM_PERMISSIONS.CUSTOM_FIELD_MANAGE}>
           <Button
             onClick={() =>

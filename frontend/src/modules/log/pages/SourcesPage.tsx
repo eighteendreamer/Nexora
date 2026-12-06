@@ -265,12 +265,7 @@ export function SourcesPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">日志源</h1>
-          <p className="text-muted-foreground text-xs">
-            源只停用、不删除 —— 删了配置，过去的日志就永远失去「它是什么」。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">日志源</h1>
         <Can permission={LOG_PERMISSIONS.SOURCE_MANAGE}>
           <Button
             size="sm"
@@ -310,7 +305,7 @@ export function SourcesPage() {
         rowKey={(source) => source.id}
         loading={sources.isLoading}
         error={sources.isError ? { message: describeLogError(sources.error) } : null}
-        emptyText="还没有日志源 —— 用右上角「新建源」添加第一条。"
+        emptyText="暂无日志源"
         onRetry={() => void sources.refetch()}
         pagination={{ page, pageSize: LOG_PAGE_SIZE, total, onPageChange: setPage }}
       />
@@ -352,11 +347,6 @@ export function SourcesPage() {
                   ))}
                 </SelectContent>
               </Select>
-              {editing ? (
-                <p className="text-muted-foreground text-xs">
-                  服务器不可更换（游标与历史日志都绑定在原服务器上）——需要换机请新建一条并停用旧的。
-                </p>
-              ) : null}
               {!editing && serverList.isError ? (
                 <p className="text-destructive text-xs">
                   无法加载服务器清单（需要「服务器」查看权限）—— 请联系管理员授予后重试。
@@ -381,11 +371,6 @@ export function SourcesPage() {
                   <SelectItem value="DOCKER">容器日志（容器名）</SelectItem>
                 </SelectContent>
               </Select>
-              {editing ? (
-                <p className="text-muted-foreground text-xs">
-                  类型不可修改，请新建一条并停用旧的。
-                </p>
-              ) : null}
             </div>
             {/* ⚠️ 按 kind 只显示那一个配置字段（不显示另两个 —— 避免「三个都填了」的请求被后端拒） */}
             {form.kind === "SYSTEMD" ? (

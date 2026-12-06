@@ -123,10 +123,6 @@ export function ProjectIssueListPage() {
             <span className="text-foreground">缺陷</span>
           </nav>
           <h1 className="text-xl font-semibold tracking-tight">缺陷</h1>
-          <p className="text-sm text-muted-foreground">
-            这个项目里的缺陷、事故、改进与技术债。缺陷就是任务，只是类型不同——
-            点任意一行会进入同一个任务详情页。
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -152,12 +148,6 @@ export function ProjectIssueListPage() {
           </Can>
         </div>
       </div>
-
-      {archived ? (
-        <p className="text-xs text-muted-foreground">
-          项目已归档：缺陷仍可查看，但不能新建或流转。归档横幅在上方（由 M06 的项目容器渲染）。
-        </p>
-      ) : null}
 
       <TaskFilterBar
         draft={draft}
@@ -193,7 +183,6 @@ export function ProjectIssueListPage() {
           error={query.error}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
-          hint="筛选条件仍然保留在地址栏里，重试不会丢失它们。"
         />
       ) : (
         <TaskTable
@@ -216,7 +205,6 @@ export function ProjectIssueListPage() {
               onCreate={() => setCreateOpen(true)}
               createLabel="新建缺陷"
               createDisabledReason={archived ? archivedReason : undefined}
-              hint="这个项目还没有缺陷。发现的问题记在这里，谁在修、修到哪一步都会体现在这里。"
             />
           }
         />

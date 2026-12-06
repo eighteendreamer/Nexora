@@ -148,18 +148,7 @@ export function TestSuiteMoveDialog({
               </option>
             ))}
           </select>
-          <p className="text-xs text-muted-foreground">
-            候选里<strong>不包含</strong>它自己、它的后代、以及它的<strong>当前父</strong>——
-            前两者会造成环，最后一项等于没移动，后端都会拒绝。
-            树深上限与同级重名由后端判定，本列表不做过滤。
-          </p>
         </div>
-
-        {noChange && (
-          <p className="text-xs text-muted-foreground" role="status">
-            请选择一个新的父级（当前选中的就是它现在的位置）。
-          </p>
-        )}
 
         {error && (
           <p className="text-sm text-destructive" role="alert">

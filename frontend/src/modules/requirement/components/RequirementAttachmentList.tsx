@@ -1,8 +1,7 @@
-import { Download, Info, Paperclip, Trash2 } from "lucide-react";
+import { Download, Paperclip, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { Can } from "@/app/permissions/Can";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
@@ -126,17 +125,6 @@ export function RequirementAttachmentList({
 
   return (
     <div className="space-y-4">
-      <Alert>
-        <Info />
-        <AlertTitle>附件上传后需要「核实」才会变成可用</AlertTitle>
-        <AlertDescription>
-          上传走对象存储（M19）：服务端预分配键 → 浏览器直传 → <strong>服务端核实</strong>。 ⚠️
-          「是否可用」由服务端的核实结果决定（客户端说了不算）， 因此上传完成后
-          <strong>可能需要稍候刷新</strong>才会显示「可用」。 ⚠️ 分片上传尚未接通，
-          <strong>超过 8 MiB 的文件暂时传不了</strong>。
-        </AlertDescription>
-      </Alert>
-
       <div className="flex flex-wrap items-center gap-2">
         <Can permission={REQUIREMENT_PERMISSIONS.ATTACHMENT}>
           {/* ⚠️ 上传由 M19 的 FileDropzone 负责（三步：预分配 → 直传 → 核实）；
@@ -145,7 +133,7 @@ export function RequirementAttachmentList({
         </Can>
 
         <span className="text-xs text-muted-foreground">
-          已 {rows.length} / {REQUIREMENT_LIMITS.ATTACHMENT_MAX_COUNT}（前端兜底上限）
+          {rows.length} / {REQUIREMENT_LIMITS.ATTACHMENT_MAX_COUNT}
         </span>
       </div>
 
@@ -161,7 +149,7 @@ export function RequirementAttachmentList({
         loading={query.isLoading}
         error={query.error}
         empty={rows.length === 0}
-        emptyText="还没有附件。附件用于存放原型、截图、外部文档链接等。"
+        emptyText="暂无附件"
         onRetry={() => void query.refetch()}
         skeletonRows={3}
       >
@@ -183,12 +171,7 @@ export function RequirementAttachmentList({
               <AttachmentStatusBadge status={attachment.uploadStatus} />
 
               {exceedsAttachmentSizeLimit(attachment.fileSize) ? (
-                <span
-                  className="text-xs text-destructive"
-                  title="超过前端兜底上限；真实上限由后端配置决定，保存时以后端判定为准"
-                >
-                  超过前端兜底上限
-                </span>
+                <span className="text-xs text-destructive">文件超出大小限制</span>
               ) : null}
 
               <span
@@ -254,11 +237,6 @@ export function RequirementAttachmentList({
         </ul>
       </DataState>
 
-      <p className="text-xs text-muted-foreground">
-        上传状态只允许「上传中 → 可用 / 失败」与「失败 → 上传中」（与后端一致），
-        因此每行只会出现合法的目标状态按钮。
-      </p>
-
       {updateStatus.error !== null && updateStatus.error !== undefined ? (
         <p className="text-sm text-destructive">{describeRequirementError(updateStatus.error)}</p>
       ) : null}
@@ -275,7 +253,7 @@ export function RequirementAttachmentList({
           }
         }}
         title="删除附件"
-        description={`将删除附件记录「${pendingDelete?.fileName ?? ""}」。删除不可恢复；对象存储尚未交付，因此没有文件本体需要一并清理。`}
+        description={`删除附件「${pendingDelete?.fileName ?? ""}」后无法恢复。`}
         destructive
         confirmText="确认删除"
         submitting={remove.isPending}

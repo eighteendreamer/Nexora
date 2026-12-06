@@ -245,12 +245,6 @@ export function PipelineDetailPage() {
           </div>
         </div>
 
-        {!canManage ? (
-          <p className="text-muted-foreground text-xs">
-            你没有编辑权限（需要 ci:pipeline:manage）—— 以下为当前定义，只读。
-          </p>
-        ) : null}
-
         <CodeEditor
           id="pipeline-yaml"
           value={yamlText}
@@ -259,10 +253,6 @@ export function PipelineDetailPage() {
           disabled={!canManage}
           ariaLabel="流水线定义（YAML）"
         />
-
-        <p className="text-muted-foreground text-xs">
-          平台不支持 YAML 锚点（&amp;）/ 别名（*）/ 类型标签（!!）—— 需要复用时请把写法展开。
-        </p>
 
         {updatePipeline.isError ? (
           <Alert variant="destructive">
@@ -308,9 +298,6 @@ export function PipelineDetailPage() {
             ))}
           </SelectContent>
         </Select>
-        <p className="text-muted-foreground text-xs">
-          改执行器与改定义一样，保存后成为新修订（修订号 +1）。
-        </p>
       </div>
 
       {/* ⑤ 历史区 */}
@@ -325,7 +312,7 @@ export function PipelineDetailPage() {
           runs={history.data?.records ?? []}
           loading={history.isLoading}
           error={history.isError ? { message: describeCiError(history.error) } : null}
-          emptyText="这条流水线还没有运行记录。"
+          emptyText="暂无运行记录"
           showPipelineColumn={false}
           onRetry={() => void history.refetch()}
           pagination={{
@@ -350,7 +337,7 @@ export function PipelineDetailPage() {
         open={reloadOpen}
         onOpenChange={setReloadOpen}
         title="重新载入最新定义？"
-        description="未保存的改动将丢失 —— 服务端已是别人保存的版本。"
+        description="未保存的改动将丢失，确认重新载入最新版本？"
         destructive
         confirmText="重新载入"
         onConfirm={() => void reload()}
@@ -361,7 +348,7 @@ export function PipelineDetailPage() {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title="删除这条流水线？"
-        description="运行历史与修订会保留；定义不再可触发（软删）。"
+        description="删除后该流水线不可再触发，运行历史将保留。"
         destructive
         confirmText="确认删除"
         submitting={deletePipeline.isPending}

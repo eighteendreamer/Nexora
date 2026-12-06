@@ -27,14 +27,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { usePermission } from "@/app/permissions/permission-context";
 
 import { TestCaseStatusBadge } from "../components/TestCaseStatusBadge";
 import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNotice";
 import { usePoolTestCases } from "../hooks/use-test-cases";
 import { formatDateTime } from "../lib/testcase-format";
 import { TESTCASE_PATHS } from "../lib/testcase-paths";
-import { TESTCASE_PERMISSIONS } from "../permissions";
 import type { TestCaseStatus } from "../types";
 
 /** 状态筛选项（**单值**——后端不接受多值）。 */
@@ -50,7 +48,6 @@ const STATUS_OPTIONS: Array<{ value: "" | TestCaseStatus; label: string }> = [
  * 用例池页。
  */
 export function TestCasePoolPage() {
-  const { can } = usePermission();
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState<"" | TestCaseStatus>("");
   const [pageNumber, setPageNumber] = useState(1);
@@ -75,10 +72,7 @@ export function TestCasePoolPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">测试用例</h1>
-          <p className="text-sm text-muted-foreground">跨项目的用例池，按你可见的项目范围收窄</p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">测试用例</h1>
       </header>
 
       <div className="flex flex-wrap gap-2">
@@ -119,9 +113,7 @@ export function TestCasePoolPage() {
       <TestCaseDegradationNotice degradations={degradations} />
 
       {data && data.records.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          没有符合条件的用例。若你认为应该能看到更多， 可能是你的可见项目范围不包含它们。
-        </p>
+        <p className="text-sm text-muted-foreground">没有符合条件的用例</p>
       )}
 
       {data && data.records.length > 0 && (
@@ -183,12 +175,6 @@ export function TestCasePoolPage() {
             </div>
           </div>
         </>
-      )}
-
-      {!can(TESTCASE_PERMISSIONS.VIEW) && (
-        <p className="text-sm text-muted-foreground">
-          你没有查看测试用例的权限（{TESTCASE_PERMISSIONS.VIEW}）。
-        </p>
       )}
     </div>
   );

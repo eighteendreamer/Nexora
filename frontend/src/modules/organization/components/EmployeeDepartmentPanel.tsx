@@ -112,10 +112,7 @@ export function EmployeeDepartmentPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          一人可属多部门；把某部门设为主部门时，后端会自动清除该员工其它部门的主部门标记。
-        </p>
+      <div className="flex justify-end">
         <Can permission={ORGANIZATION_PERMISSIONS.EMPLOYEE_MANAGE}>
           <Button size="sm" onClick={() => setAddOpen(true)}>
             添加部门
@@ -137,7 +134,6 @@ export function EmployeeDepartmentPanel({
         open={addOpen}
         onOpenChange={setAddOpen}
         title="添加部门归属"
-        description="加入时间可空；主部门同一时间只能有一个。"
         schema={addSchema}
         defaultValues={{ departmentId: "", isPrimary: "NO", joinedAt: "" }}
         submitText="添加"

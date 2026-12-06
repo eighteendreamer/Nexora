@@ -170,13 +170,7 @@ export function RepositoriesPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">制品仓库</h1>
-          <p className="text-muted-foreground text-sm">
-            仓库 = 类型（OCI / 文件）+ 保留期。类型<strong>建后不可改</strong>
-            ；仓库不可删，只可停用。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">制品仓库</h1>
         <Can permission={ARTIFACT_PERMISSIONS.MANAGE}>
           <Button onClick={openCreate}>
             <Plus />
@@ -287,7 +281,7 @@ export function RepositoriesPage() {
         rowKey={(repository) => repository.id}
         loading={repositories.isLoading}
         error={repositories.error}
-        emptyText="还没有制品仓库 —— 制品要先归到一个仓库（OCI 镜像 / 文件）。"
+        emptyText="暂无制品仓库"
         emptyAction={
           <Can permission={ARTIFACT_PERMISSIONS.MANAGE}>
             <Button variant="outline" onClick={openCreate}>
@@ -303,7 +297,6 @@ export function RepositoriesPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         title={editing === null ? "新建制品仓库" : "编辑制品仓库"}
-        description="仓库类型决定能放什么，建后不可改；保留期 0 = 永久。"
         schema={repositorySchema}
         defaultValues={
           editing === null
@@ -346,11 +339,6 @@ export function RepositoriesPage() {
                   <SelectItem value="OCI">OCI 镜像（只登记坐标）</SelectItem>
                 </SelectContent>
               </Select>
-              {editing !== null ? (
-                <p className="text-muted-foreground text-xs">
-                  ⚠️ 仓库类型建后不可改（一个仓库里混 OCI 与文件会让「怎么下载」没有统一答案）。
-                </p>
-              ) : null}
             </div>
 
             <div className="space-y-2">
@@ -366,8 +354,7 @@ export function RepositoriesPage() {
                 </p>
               ) : (
                 <p className="text-muted-foreground text-xs">
-                  上限 {limits.data?.maxRetentionDays ?? "—"} 天（租户可收紧）。 ⚠️
-                  保留期只影响「是否标为已过期」，<strong>不会自动删</strong>。
+                  上限 {limits.data?.maxRetentionDays ?? "—"} 天
                 </p>
               )}
             </div>
@@ -410,12 +397,8 @@ export function RepositoriesPage() {
         description={
           pendingShorten === null ? null : (
             <>
-              缩短到 {pendingShorten.values.retentionDays} 天后，
-              <strong>
-                该仓库下已登记的 {pendingShorten.repository.artifactCount}{" "}
-                个制品会立刻变成「已过期」
-              </strong>
-              （仍可下载，但会出现在待清理列表里）。清理是另一个动作，不会自动发生。
+              缩短到 {pendingShorten.values.retentionDays} 天后，该仓库下已登记的{" "}
+              {pendingShorten.repository.artifactCount} 个制品将立刻标记为已过期，后续可手动清理。
             </>
           )
         }
@@ -438,10 +421,8 @@ export function RepositoriesPage() {
         description={
           pendingPurge === null ? null : (
             <>
-              将删除「{pendingPurge.name}」下<strong>所有已过期</strong>的制品登记（
-              {pendingPurge.expiredCount} 个）。 ⚠️ 本模块只删登记记录，
-              <strong>对象存储里的字节不会被删除</strong>
-              （需在「存储」页按 storage:delete 删除）。
+              将删除「{pendingPurge.name}」下所有已过期的制品登记（{pendingPurge.expiredCount}{" "}
+              个）。对象存储中的文件不会一并删除，需在「存储」页清理。
             </>
           )
         }

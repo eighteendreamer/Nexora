@@ -416,12 +416,7 @@ export function RulesPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">告警规则</h1>
-          <p className="text-muted-foreground text-sm">
-            改一条规则会静默改变告警行为 —— 保存前会再确认一次
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">告警规则</h1>
         <Can permission={MONITOR_PERMISSIONS.RULE_MANAGE}>
           <Button size="sm" onClick={() => setCreating(true)}>
             新建规则
@@ -435,7 +430,7 @@ export function RulesPage() {
         rowKey={(rule) => rule.id}
         loading={rules.isLoading}
         error={rules.isError ? { message: describeMonitorError(rules.error) } : null}
-        emptyText="还没有告警规则 —— 没有规则就不会有任何告警。"
+        emptyText="暂无告警规则"
         onRetry={() => void rules.refetch()}
         pagination={{
           page,

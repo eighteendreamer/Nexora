@@ -84,10 +84,6 @@ export function ProjectLayout() {
       return (
         <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
           <p className="text-lg font-semibold">项目不存在或你没有访问权限</p>
-          <p className="max-w-md text-sm text-muted-foreground">
-            出于安全考虑，两种情况返回同一个提示：如果提示「不存在」就说明不可见，那么
-            知道一个项目标识是否存在就足以枚举出项目。请确认链接是否正确，或联系管理员确认你的数据范围。
-          </p>
           {backToList}
         </div>
       );
@@ -97,9 +93,7 @@ export function ProjectLayout() {
       return (
         <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
           <p className="text-2xl font-semibold">403</p>
-          <p className="text-sm text-muted-foreground">
-            你缺少查看项目的权限（需要 project:view）。请确认链接是否正确，或联系管理员开通权限。
-          </p>
+          <p className="text-sm text-muted-foreground">无权限查看此项目</p>
           {apiError?.traceId ? (
             <p className="text-xs text-muted-foreground">追踪号 {apiError.traceId}</p>
           ) : null}
@@ -168,16 +162,6 @@ export function ProjectLayout() {
             <span className="text-lg">{project.name}</span>
             <ProjectStatusBadge status={project.status} />
             <ProjectRoleBadge role={myRole} />
-            {myRole !== null ? null : governor ? (
-              <span className="text-xs text-muted-foreground">
-                你不是本项目成员，但你的数据范围是「全部」：后端按「治理者」把你在本项目内
-                视作负责人，写操作会被放行（并记入审计）。界面上的写操作按钮已按此放开。
-              </span>
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                你不是本项目成员：界面上的写操作按钮会被隐藏。如需操作本项目，请让项目负责人把你加为成员。
-              </span>
-            )}
           </div>
 
           <Tabs

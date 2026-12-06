@@ -98,8 +98,6 @@ export function EmployeeDetailPage() {
 }
 
 function ProfileTab({ detail, onEdit }: { detail: EmployeeDetail; onEdit: () => void }) {
-  const resigned = detail.status === "RESIGNED";
-
   return (
     <div className="space-y-4">
       <Card>
@@ -127,17 +125,12 @@ function ProfileTab({ detail, onEdit }: { detail: EmployeeDetail; onEdit: () => 
         <CardHeader>
           <CardTitle className="text-sm">状态操作</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent>
           <EmployeeStatusActions
             organizationId={detail.organizationId}
             employeeId={detail.id}
             status={detail.status}
           />
-          {resigned ? (
-            <p className="text-xs text-muted-foreground">
-              员工已离职：不可再变更岗位与部门 / 团队归属，档案仅保留留档信息。
-            </p>
-          ) : null}
         </CardContent>
       </Card>
     </div>

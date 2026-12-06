@@ -92,12 +92,7 @@ export function ReleasesPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">发布</h1>
-          <p className="text-muted-foreground text-sm">
-            一次发布 = 一次受控变更。受保护环境的发布要<strong>别人批</strong>，且执行前可以取消。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">发布</h1>
         <Can permission={DEPLOY_PERMISSIONS.RELEASE_CREATE}>
           <Button onClick={() => setCreateOpen(true)}>
             <Plus />
@@ -234,13 +229,7 @@ export function ReleasesPage() {
         rowKey={(release) => release.id}
         loading={releases.isLoading}
         error={releases.error}
-        emptyText={
-          noEnvironment
-            ? "还没有环境 —— 部署要先有环境（生产环境建议设为受保护）。"
-            : noTarget
-              ? "还没有部署目标 —— 发布要知道往哪台机器、哪个目录发。"
-              : "还没有发布记录。"
-        }
+        emptyText={noEnvironment ? "暂无环境" : noTarget ? "暂无部署目标" : "暂无发布记录"}
         emptyAction={
           noEnvironment ? (
             <Button variant="outline" asChild>
@@ -277,7 +266,6 @@ export function ReleasesPage() {
           }
         }}
         title="新建发布"
-        description="发起后：受保护环境落「待审批」（需要别人批）；普通环境直接「已批准」，等你点开始执行。"
         schema={createSchema}
         defaultValues={EMPTY_FORM}
         submitText="发起"
@@ -347,10 +335,6 @@ export function ReleasesPage() {
                 placeholder="harbor.example.com/app:1.2.3"
                 {...form.register("artifactRef")}
               />
-              <p className="text-muted-foreground text-xs">
-                制品引用只是<strong>记录</strong>（平台当前不下载它）—— 它会被作为{" "}
-                <code>NX_RELEASE_ARTIFACT</code> 传给部署脚本。
-              </p>
             </div>
           </>
         )}
@@ -361,12 +345,6 @@ export function ReleasesPage() {
           <AlertDescription>{describeDeployError(releases.error)}</AlertDescription>
         </Alert>
       ) : null}
-
-      {/* ⚠️ 自动刷新：有活跃发布时 5 秒一次（`DEPLOY_RELEASE_REFETCH_MS` 的唯一消费点在这里） */}
-      <p className="text-muted-foreground text-xs">
-        有进行中的发布时本页每 {Math.round(DEPLOY_RELEASE_REFETCH_MS / 1000)} 秒自动刷新一次；
-        全部结束时停止。
-      </p>
     </div>
   );
 }

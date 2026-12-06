@@ -54,12 +54,7 @@ export function SchemaPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Schema 浏览</h1>
-        <p className="text-muted-foreground text-sm">
-          结构是<strong>实时</strong>从目标库读的（不落库）——库改了结构，这里刷新即可见。
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">Schema 浏览</h1>
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-72 space-y-1">
@@ -89,13 +84,11 @@ export function SchemaPage() {
         loading={connections.isLoading}
         error={connections.error}
         empty={records.length === 0}
-        emptyText="还没有数据库连接 —— 先到「数据库连接」页新建一条"
+        emptyText="暂无数据库连接"
         onRetry={() => void connections.refetch()}
       >
         {selected === null ? (
-          <p className="text-muted-foreground py-8 text-center text-sm">
-            选择一条连接后开始浏览它的库结构。
-          </p>
+          <p className="text-muted-foreground py-8 text-center text-sm">请选择一条连接</p>
         ) : (
           // ⚠️ key = 连接 id：切连接时整棵树重建（含所有展开状态与缓存的子树）
           <DatabaseTree key={selected.id} connection={selected} />
@@ -235,7 +228,7 @@ function TablesPanel({
       />
       {nodes.length === 0 ? (
         <p className="text-muted-foreground text-xs">
-          {keyword === "" ? "这个层里没有表或视图" : "没有匹配的表（换个关键字试试）"}
+          {keyword === "" ? "暂无表或视图" : "无匹配表"}
         </p>
       ) : (
         nodes.map((table) => (
@@ -249,9 +242,7 @@ function TablesPanel({
         ))
       )}
       {tables.data?.truncated ? (
-        <p className="text-xs text-amber-600">
-          仅显示前 {nodes.length} 张表 —— 输入关键字收窄（截断不是错误）
-        </p>
+        <p className="text-xs text-amber-600">仅显示前 {nodes.length} 张表，请输入关键字缩小范围</p>
       ) : null}
     </div>
   );

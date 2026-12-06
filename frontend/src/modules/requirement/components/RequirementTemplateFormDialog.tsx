@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -143,10 +142,6 @@ export function RequirementTemplateFormDialog({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{editing ? "编辑需求模板" : "新建需求模板"}</DialogTitle>
-          <DialogDescription>
-            模板为新建需求预填默认值（类型 / 优先级 / 负责人 / 截止日 / 自定义字段）。
-            {editing ? "已用该模板创建的需求不受影响。" : "创建需求时可选，也可以不用模板。"}
-          </DialogDescription>
         </DialogHeader>
 
         {/* 只在打开时挂载：关闭即卸载，表单状态天然是干净的（同 RequirementFormDialog） */}
@@ -297,18 +292,11 @@ function RequirementTemplateFormBody({
         <legend className="px-1 text-sm font-medium">作用域</legend>
 
         {editing ? (
-          <div className="space-y-1">
-            <p className="text-sm">
-              {template?.projectId === null
-                ? "租户级（所有项目可用）"
-                : `项目：${selectedProject?.name ?? `#${template?.projectId}`}`}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              归属项目<strong>不可变更</strong>
-              ：后端不接受该字段的修改（传不同值会返回 400，而不是静默忽略）。
-              需要另一个作用域时请新建一个模板。
-            </p>
-          </div>
+          <p className="text-sm">
+            {template?.projectId === null
+              ? "租户级（所有项目可用）"
+              : `项目：${selectedProject?.name ?? `#${template?.projectId}`}`}
+          </p>
         ) : (
           <div className="space-y-3">
             <div className="space-y-2">
@@ -362,16 +350,8 @@ function RequirementTemplateFormBody({
                 {errors.projectId ? (
                   <p className="text-xs text-destructive">{errors.projectId.message}</p>
                 ) : null}
-                <p className="text-xs text-muted-foreground">
-                  只列出可见的、未归档的项目。项目级模板对该项目的成员可见（与租户级模板一起出现在可选列表里）。
-                </p>
               </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                「租户级」不是「没选项目」——它是一个明确的取值（
-                <code className="font-mono">projectId = null</code>）， 表示所有项目都能用这个模板。
-              </p>
-            )}
+            ) : null}
           </div>
         )}
       </fieldset>
@@ -417,10 +397,7 @@ function RequirementTemplateFormBody({
             </SelectContent>
           </Select>
           {priorities.unavailable ? (
-            <p className="text-xs text-muted-foreground">
-              字典服务（M04）不可用，暂时不能设置默认优先级——选项来自租户的 PRIORITY 字典，
-              前端不能硬编码。
-            </p>
+            <p className="text-xs text-muted-foreground">优先级选项加载失败</p>
           ) : null}
         </div>
       </div>
@@ -440,10 +417,6 @@ function RequirementTemplateFormBody({
           }
           emptyOptionLabel="不预设"
         />
-        <p className="text-xs text-muted-foreground">
-          员工列表需要企业范围，而模板响应里没有企业标识，因此这里用可见项目所属的企业推断
-          （指定项目时用该项目所属企业）。推断不出来时选择器会禁用。
-        </p>
       </div>
 
       <div className="space-y-2">
@@ -464,27 +437,7 @@ function RequirementTemplateFormBody({
         {errors.defaultDueOffsetDays ? (
           <p className="text-xs text-destructive">{errors.defaultDueOffsetDays.message}</p>
         ) : null}
-        <p className="text-xs text-muted-foreground">
-          留空表示不预设截止日。这是相对天数（不是具体日期），由后端在创建需求时换算。
-        </p>
       </div>
-
-      {editing && template !== null ? (
-        <div className="space-y-1 rounded-lg border p-3">
-          <p className="text-xs text-muted-foreground">
-            这个模板已有{" "}
-            <span className="font-medium text-foreground">
-              {Object.keys(template.defaultCustomFields).length}
-            </span>{" "}
-            项自定义字段默认值。本表单不修改它们，但保存时会<strong>原样保留</strong>
-            （后端把「不传该字段」理解为「清空」，因此这里必须回传）。
-          </p>
-          <p className="text-xs text-muted-foreground">
-            界面也不提供「停用」：模板列表只返回启用中的模板，停用之后在界面上再也找不到它，
-            也就无法重新启用。
-          </p>
-        </div>
-      ) : null}
 
       {mutationError !== null && mutationError !== undefined ? (
         <div className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3">

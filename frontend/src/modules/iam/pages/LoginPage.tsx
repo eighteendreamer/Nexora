@@ -105,10 +105,6 @@ export function LoginPage() {
             <Button type="submit" className="w-full" disabled={submitting}>
               {submitting ? "登录中…" : "登录"}
             </Button>
-
-            <p className="text-xs text-muted-foreground">
-              登录失败不会区分「账号不存在」与「密码错误」——这是后端的刻意设计， 避免账号被枚举。
-            </p>
           </form>
         </CardContent>
       </Card>

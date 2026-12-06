@@ -8,7 +8,6 @@ import {
 
 import { useRequirementTree } from "../hooks/use-requirement-tree";
 import { collectSubtreeIds, flattenTree, requirementTypeLabel } from "../lib/requirement-format";
-import { REQUIREMENT_TREE_DEPTH_HINT } from "../types";
 
 /**
  * 父需求选择器（**只列同项目、且排除自己与自己的子树**）。
@@ -71,16 +70,11 @@ export function RequirementParentPicker({
 
   if (!enabled) {
     return (
-      <div className="space-y-2">
-        <Select disabled>
-          <SelectTrigger id={id} className="w-full">
-            <SelectValue placeholder="请先选择项目" />
-          </SelectTrigger>
-        </Select>
-        <p className="text-xs text-muted-foreground">
-          父需求必须与需求同属一个项目，因此需要先确定项目。
-        </p>
-      </div>
+      <Select disabled>
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue placeholder="请先选择项目" />
+        </SelectTrigger>
+      </Select>
     );
   }
 
@@ -123,21 +117,10 @@ export function RequirementParentPicker({
         </SelectContent>
       </Select>
 
-      <p className="text-xs text-muted-foreground">
-        {REQUIREMENT_TREE_DEPTH_HINT}；只能选择同一项目下的需求，且不会列出自己与自己的子需求
-        （那会形成环）。
-      </p>
-
-      {tree.isError ? (
-        <p className="text-xs text-muted-foreground">
-          需求树加载失败，暂时无法列出候选父需求。可以先不设置父需求，稍后通过「移动」补上。
-        </p>
-      ) : null}
+      {tree.isError ? <p className="text-xs text-muted-foreground">需求树加载失败</p> : null}
 
       {tree.data !== undefined && (tree.data.data.total ?? 0) > 0 && nodes.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          需求树被收窄为只返回顶层节点（节点数超过阈值），因此候选列表可能不完整。
-        </p>
+        <p className="text-xs text-muted-foreground">节点过多，仅展示顶层节点</p>
       ) : null}
     </div>
   );

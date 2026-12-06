@@ -74,7 +74,6 @@ export function ProjectCycleFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "编辑迭代" : "新建迭代"}
-      description="新建的迭代状态为「计划中」，需要显式激活；同一时间只能有一个进行中的迭代。"
       schema={cycleFormSchema}
       defaultValues={{
         name: cycle?.name ?? "",
@@ -150,8 +149,7 @@ export function ProjectCycleFormDialog({
 
             {draftOverlapping.length > 0 ? (
               <p className="text-xs text-muted-foreground">
-                提示：与 {draftOverlapping.map((item) => item.name).join("、")} 的日期重叠。
-                重叠是允许的——限制只在于「同一时间只能有一个进行中的迭代」。
+                与 {draftOverlapping.map((item) => item.name).join("、")} 的日期重叠。
               </p>
             ) : null}
 

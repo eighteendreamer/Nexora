@@ -33,7 +33,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -244,12 +243,7 @@ export function RepositoriesPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">仓库</h1>
-          <p className="text-muted-foreground text-xs">
-            流水线挂在仓库下 —— 这是整条链的起点。webhook 凭据只在创建 / 轮换时显示一次。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">仓库</h1>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => void repositories.refetch()}>
             <RefreshCw className="mr-1 size-3.5" />
@@ -276,7 +270,7 @@ export function RepositoriesPage() {
         rowKey={(repository) => repository.id}
         loading={repositories.isLoading}
         error={repositories.isError ? { message: describeCiError(repositories.error) } : null}
-        emptyText="还没有仓库 —— 用右上角「新建仓库」添加第一条（流水线要有地方挂）。"
+        emptyText="暂无仓库"
         onRetry={() => void repositories.refetch()}
         pagination={{ page, pageSize: CI_PAGE_SIZE, total, onPageChange: setPage }}
       />
@@ -294,9 +288,6 @@ export function RepositoriesPage() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>新建仓库</DialogTitle>
-            <DialogDescription>
-              创建后会<strong>只显示一次</strong> webhook token —— 请当场保存。
-            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3">
@@ -355,10 +346,6 @@ export function RepositoriesPage() {
                   setCreateForm({ ...createForm, checkoutSecretKey: event.target.value })
                 }
               />
-              <p className="text-muted-foreground text-xs">
-                引用「秘密」里的<strong>键名</strong>（不是值）—— 脚本用 $NX_SECRET_&lt;键&gt; 读。
-                创建后不可修改（改它 = 删建）。
-              </p>
             </div>
             {createRepository.isError ? (
               <p className="text-destructive text-sm">{describeCiError(createRepository.error)}</p>
@@ -391,9 +378,6 @@ export function RepositoriesPage() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>编辑仓库：{editTarget?.name ?? ""}</DialogTitle>
-            <DialogDescription>
-              提供商与仓库地址不可修改 —— 换它们等于换了一个仓库，请新建一条并停用旧的。
-            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3">
@@ -450,7 +434,7 @@ export function RepositoriesPage() {
           }
         }}
         title="轮换 webhook token？"
-        description="旧 token 立即失效 —— 已配置的 webhook 需要更新为新值。"
+        description="轮换后旧 token 将立即失效，需更新仓库中的 webhook 配置。"
         destructive
         confirmText="确认轮换"
         submitting={rotateWebhook.isPending}
@@ -479,7 +463,7 @@ export function RepositoriesPage() {
           }
         }}
         title="删除这个仓库？"
-        description="流水线与运行历史保留；webhook 不再触发（软删）。"
+        description="删除后 webhook 不再触发，流水线与运行历史将保留。"
         destructive
         confirmText="确认删除"
         submitting={deleteRepository.isPending}

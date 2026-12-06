@@ -6,7 +6,7 @@
  * 2. 「声明的权限」不是运行时边界（`01` D2304）。
  * 两者都在页面上**主动说明** —— 不写的话，用户会得到一个错误的心智模型。
  */
-import { AlertTriangle, CheckCircle2, Plus, ShieldAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Plus } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -97,14 +97,8 @@ export function PluginsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">插件</h1>
-          <p className="text-sm text-muted-foreground">
-            ⚠️ 本平台当前版本不会装载插件代码 —— 「登记为可用」只表示平台认可这条登记，
-            不影响任何运行时行为。
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">插件</h1>
         <Can permission={PLUGIN_PERMISSIONS.MANAGE}>
           <Button variant="outline" onClick={() => setCreating(true)}>
             <Plus className="mr-1 h-4 w-4" />
@@ -112,14 +106,6 @@ export function PluginsPage() {
           </Button>
         </Can>
       </header>
-
-      <Alert>
-        <ShieldAlert className="h-4 w-4" />
-        <AlertDescription>
-          不提供「上传插件包」：本平台的 JVM 无法沙箱化第三方代码（JDK 21 已移除 SecurityManager），
-          装载上传的 jar 等于把服务器交给它。插件以「登记 + 审核」的方式管理。
-        </AlertDescription>
-      </Alert>
 
       {mutationError ? (
         <Alert variant="destructive">
@@ -177,7 +163,7 @@ export function PluginsPage() {
         loading={plugins.isLoading}
         error={plugins.error}
         onRetry={() => void plugins.refetch()}
-        emptyText="还没有插件登记 —— 点「登记插件」声明一个实现。"
+        emptyText="暂无插件登记"
         pagination={{
           page,
           pageSize: PLUGIN_PAGE_SIZE,
@@ -263,11 +249,7 @@ export function PluginsPage() {
             cell: (row: PluginRegistration) => (
               <div className="space-y-0.5 text-xs text-muted-foreground">
                 <div>依赖：{describeDependencies(row.dependencies)}</div>
-                {/* ⚠️ 「声明」两个字不能省 —— 它不是运行时边界 */}
-                <div>
-                  声明的权限（⚠️ 仅声明，不强制）：
-                  {describeDeclaredPermissions(row.declaredPermissions)}
-                </div>
+                <div>声明权限：{describeDeclaredPermissions(row.declaredPermissions)}</div>
               </div>
             ),
           },
@@ -413,11 +395,7 @@ function SavePluginDialog({
         onOpenChange(next);
       }}
       title={isEdit ? `编辑登记：${existing?.pluginId}` : "登记插件"}
-      description={
-        isEdit
-          ? "⚠️ 保存后之前的校验结果会作废，并且会自动取消可用 —— 请保存后重新校验一次。"
-          : "登记只是声明「平台有一个实现」。⚠️ 不会装载代码；登记后还要校验才能登记为可用。"
-      }
+      description={isEdit ? "保存后需重新校验并启用。" : undefined}
       submitText={isEdit ? "保存" : "确认登记"}
       schema={saveSchema}
       defaultValues={{
@@ -560,9 +538,6 @@ function SavePluginDialog({
               placeholder="billing:payment"
               {...form.register("permissions")}
             />
-            <p className="text-xs text-muted-foreground">
-              ⚠️ 仅作声明，平台不会据此强制（JDK 21 无法沙箱化第三方代码）。
-            </p>
           </div>
         </>
       )}

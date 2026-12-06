@@ -265,10 +265,7 @@ export function UserDetailPage() {
               </TabsContent>
 
               <TabsContent value="roles" className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-muted-foreground">
-                    角色决定「能做什么」，数据范围决定「能操作哪些数据」；两者在分配时一起确定。
-                  </p>
+                <div className="flex justify-end">
                   <Can permission={IAM_PERMISSIONS.ROLE_ASSIGN}>
                     <Button size="sm" onClick={() => setAssignOpen(true)}>
                       授予角色

@@ -148,7 +148,7 @@ export function ProjectCyclePage() {
                 ) : null}
 
                 {row.status === "COMPLETED" ? (
-                  <span className="text-xs text-muted-foreground">已关闭的迭代不可修改</span>
+                  <span className="text-xs text-muted-foreground">—</span>
                 ) : (
                   <Button
                     variant="outline"
@@ -184,12 +184,7 @@ export function ProjectCyclePage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">迭代</h1>
-          <p className="text-sm text-muted-foreground">
-            同一时间只能有一个进行中的迭代。新建的迭代是「计划中」，需要显式激活。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">迭代</h1>
         <Can permission={PROJECT_PERMISSIONS.CYCLE_MANAGE}>
           <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
             {() => (
@@ -230,16 +225,9 @@ export function ProjectCyclePage() {
         rowKey={(row) => row.id}
         loading={cycles.isLoading}
         error={cycles.error}
-        emptyText="还没有迭代。迭代是时间盒，通常按周或双周创建。"
+        emptyText="暂无迭代"
         onRetry={() => void cycles.refetch()}
       />
-
-      <p className="text-xs text-muted-foreground">
-        「完成」列（迭代内任务完成数）第一阶段不显示：那个数字属于任务模块，
-        本项目模块不持有它，显示 0 会被误读成「一个任务都没完成」。
-      </p>
-
-      {writable ? null : <p className="text-xs text-muted-foreground">项目已归档，迭代为只读。</p>}
 
       <ProjectCycleFormDialog
         open={createOpen}
@@ -270,9 +258,8 @@ export function ProjectCyclePage() {
         title="关闭迭代"
         description={
           <span>
-            关闭后本迭代变为「已完成」，且不能重新激活。M06 不会搬运未完成的任务——
-            需要搬运请在任务模块里手动处理。即将关闭：
-            <span className="ml-1 font-medium">{closing?.name}</span>
+            关闭后迭代「<span className="font-medium">{closing?.name}</span>
+            」将变为已完成，且不能重新激活。
           </span>
         }
         confirmText="确认关闭"
@@ -285,10 +272,7 @@ export function ProjectCyclePage() {
           close.mutate(closing.id, {
             onSuccess: (result) => {
               setClosing(null);
-              setCloseHint(
-                result.unfinishedHint ??
-                  "本迭代已关闭。未完成的任务不会被自动搬运，请在任务模块中处理。",
-              );
+              setCloseHint(result.unfinishedHint ?? "本迭代已关闭。");
             },
           });
         }}
@@ -302,12 +286,7 @@ export function ProjectCyclePage() {
           }
         }}
         title="删除迭代"
-        description={
-          <span>
-            迭代「{deleting?.name}」将被删除。只有「计划中」的迭代可以删除；
-            删除后无法恢复（它还没有承载任何已完成的历史）。
-          </span>
-        }
+        description={<span>删除迭代「{deleting?.name}」后无法恢复。</span>}
         destructive
         confirmText="确认删除"
         submitting={remove.isPending}

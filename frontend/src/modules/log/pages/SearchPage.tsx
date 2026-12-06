@@ -419,16 +419,8 @@ export function SearchPage() {
         </Alert>
       ) : null}
 
-      {following ? (
-        <p className="text-muted-foreground text-xs">
-          跟随中：每 3 秒追加一次新日志（只显示打开跟随之后的行）。手动滚动不会被拽回底部。
-        </p>
-      ) : null}
-
       {applied === null ? (
-        <p className="text-muted-foreground text-sm">
-          请设置时间范围（与可选的筛选条件）后点「检索」。
-        </p>
+        <p className="text-muted-foreground text-sm">点击「检索」查询日志</p>
       ) : null}
 
       {/* 结果区 */}
@@ -455,10 +447,6 @@ export function SearchPage() {
               </button>
               {expanded?.line.timestamp === line.timestamp && expanded.line.line === line.line ? (
                 <div className="bg-muted/30 px-3 py-2">
-                  <p className="text-muted-foreground mb-1 text-xs">
-                    上下文是「命中时刻 ± 5 分钟的时间窗」，不保证与命中行相邻 N 行
-                    （中间若有未采集的时段，窗口里不会有那些行）。
-                  </p>
                   {expanded.busy ? (
                     <p className="text-muted-foreground text-xs">
                       <Loader2 className="mr-1 inline size-3 animate-spin" />

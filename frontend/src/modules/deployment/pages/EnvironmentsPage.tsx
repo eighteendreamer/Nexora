@@ -130,12 +130,7 @@ export function EnvironmentsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">环境</h1>
-          <p className="text-muted-foreground text-sm">
-            环境 = 分组 + 审批策略。受保护环境的发布必须由<strong>他人</strong>审批（不能自批）。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">环境</h1>
         <Can permission={DEPLOY_PERMISSIONS.CONFIG_MANAGE}>
           <Button onClick={openCreate}>
             <Plus />
@@ -207,7 +202,7 @@ export function EnvironmentsPage() {
         rowKey={(environment) => environment.id}
         loading={environments.isLoading}
         error={environments.error}
-        emptyText="还没有环境 —— 部署要先有环境（生产环境建议设为受保护）。"
+        emptyText="暂无环境"
         emptyAction={
           <Can permission={DEPLOY_PERMISSIONS.CONFIG_MANAGE}>
             <Button variant="outline" onClick={openCreate}>
@@ -229,7 +224,6 @@ export function EnvironmentsPage() {
           }
         }}
         title={editing === null ? "新建环境" : `编辑环境 · ${editing.name}`}
-        description="保护级别决定「发布是否需要第二个人同意」—— 它比环境名字重要得多。"
         schema={environmentSchema}
         defaultValues={
           editing === null
@@ -271,12 +265,7 @@ export function EnvironmentsPage() {
               ) : null}
             </div>
             <div className="flex items-center justify-between rounded-md border p-3">
-              <div className="space-y-0.5">
-                <Label htmlFor="environment-protected">受保护（发布必须经他人审批）</Label>
-                <p className="text-muted-foreground text-xs">
-                  开启后，这个环境的发布落「待审批」，且<strong>发起人不能自己批</strong>。
-                </p>
-              </div>
+              <Label htmlFor="environment-protected">受保护（发布必须经他人审批）</Label>
               <Switch
                 id="environment-protected"
                 checked={form.watch("protectionLevel") === "PROTECTED"}
@@ -300,13 +289,7 @@ export function EnvironmentsPage() {
         title="将关闭审批"
         destructive
         confirmText="确认关闭审批"
-        description={
-          <span>
-            把「{editing?.name}」改成<strong>普通</strong>之后，这个环境的发布
-            <strong>不再需要第二个人同意</strong>，也不再产生「待审批」记录。
-            （这次改动本身会进审计。）
-          </span>
-        }
+        description={`将「${editing?.name ?? ""}」改为普通环境后，该环境的发布将不再需要他人审批。`}
         submitting={updateEnvironment.isPending}
         error={updateEnvironment.error}
         onConfirm={confirmDowngrade}

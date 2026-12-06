@@ -27,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -230,9 +229,6 @@ function TemplateFormDialog({
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{isEdit ? `编辑模板：${template.code}` : "新建模板"}</DialogTitle>
-          <DialogDescription>
-            正文只做 <code className="font-mono">{"${name}"}</code> 变量替换，不做模板语言。
-          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
@@ -245,13 +241,6 @@ function TemplateFormDialog({
               onChange={(event) => setCode(event.target.value)}
               placeholder="task.assigned"
             />
-            {isEdit ? (
-              // ⚠️ 模板码是**被引用的一端** —— 改了会让工作流指向不存在的模板，
-              //    而那个错误**只在发送时**才暴露
-              <p className="text-xs text-muted-foreground">
-                模板码不可修改 —— 要换码请新建模板并改工作流。
-              </p>
-            ) : null}
           </div>
 
           <div className="space-y-1">

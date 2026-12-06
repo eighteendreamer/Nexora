@@ -59,17 +59,12 @@ export function TaskCycleSelect({
 
   if (!enabled) {
     return (
-      <div className="space-y-2">
-        <Input
-          id={id}
-          disabled
-          placeholder="请先选择项目"
-          title="迭代属于某个项目，因此需要先确定项目"
-        />
-        <p className="text-xs text-muted-foreground">
-          先确定「项目」，才能列出该项目的迭代——迭代是 M06 的概念，任务只引用它。
-        </p>
-      </div>
+      <Input
+        id={id}
+        disabled
+        placeholder="请先选择项目"
+        title="迭代属于某个项目，因此需要先确定项目"
+      />
     );
   }
 
@@ -107,18 +102,12 @@ export function TaskCycleSelect({
           ))}
 
           {rows.length === 0 && !cycles.isLoading ? (
-            <div className="px-2 py-1.5 text-xs text-muted-foreground">
-              这个项目还没有迭代（可在项目的「迭代」页创建）
-            </div>
+            <div className="px-2 py-1.5 text-xs text-muted-foreground">暂无迭代</div>
           ) : null}
         </SelectContent>
       </Select>
 
-      {cycles.isError ? (
-        <p className="text-xs text-muted-foreground">
-          迭代列表加载失败（M06 可能不可用）。任务仍可保存，只是暂时不能改迭代。
-        </p>
-      ) : null}
+      {cycles.isError ? <p className="text-xs text-muted-foreground">迭代列表加载失败</p> : null}
     </div>
   );
 }

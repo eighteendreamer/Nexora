@@ -85,7 +85,6 @@ function CreateOrganizationDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="新建企业"
-      description="企业编码创建后不可修改，请谨慎填写。"
       schema={createSchema}
       defaultValues={{ code: "", name: "", shortName: "", industry: "", scale: "" }}
       submitText="创建"
@@ -165,12 +164,7 @@ export function OrganizationListPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">企业管理</h1>
-          <p className="text-sm text-muted-foreground">
-            企业是租户内部的组织实体；一个租户可以有多个企业
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">企业管理</h1>
         <Can permission={ORGANIZATION_PERMISSIONS.CREATE}>
           <Button onClick={() => setCreateOpen(true)}>新建企业</Button>
         </Can>
@@ -223,7 +217,7 @@ export function OrganizationListPage() {
         rowKey={(row) => row.id}
         loading={isLoading}
         error={error}
-        emptyText="还没有企业。创建第一个企业，开始搭建组织结构。"
+        emptyText="暂无企业"
         emptyAction={
           <Can permission={ORGANIZATION_PERMISSIONS.CREATE}>
             <Button onClick={() => setCreateOpen(true)}>新建企业</Button>

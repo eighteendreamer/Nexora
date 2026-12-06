@@ -77,10 +77,7 @@ export function TaskTypeChangeDialog({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>变更任务类型</DialogTitle>
-          <DialogDescription>
-            类型决定这条任务有哪些可执行动作，因此这是一次
-            <strong>高危改动</strong>，需要二次确认。
-          </DialogDescription>
+          <DialogDescription>变更类型会影响该任务可执行的操作。</DialogDescription>
         </DialogHeader>
 
         {/* 只在打开时挂载：关闭即卸载，下次打开时选择状态天然是干净的，
@@ -204,9 +201,6 @@ function TaskTypeChangeBody({
             </label>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">
-          只有缺陷（Bug）有「确认修复」与「重新打开」两个环节。
-        </p>
       </div>
 
       <MutationError error={changeType.error} conflict={conflict} />
@@ -219,10 +213,6 @@ function TaskTypeChangeBody({
           下一步：确认变更
         </Button>
       </DialogFooter>
-
-      {unchanged ? (
-        <p className="text-xs text-muted-foreground">当前选择与现状相同，改选之后才能继续。</p>
-      ) : null}
     </div>
   );
 }

@@ -92,10 +92,7 @@ export function EmployeeTeamPanel({ organizationId, employeeId }: EmployeeTeamPa
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          团队角色是自由文本描述，与权限角色无关（权限归 Nexora_IAM）。
-        </p>
+      <div className="flex justify-end">
         <Can permission={ORGANIZATION_PERMISSIONS.EMPLOYEE_MANAGE}>
           <Button size="sm" onClick={() => setAddOpen(true)}>
             添加团队

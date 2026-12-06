@@ -164,12 +164,7 @@ export function RequirementActionBar({
       ) : null}
 
       {actions.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          当前状态（{requirement.status}）下没有可执行的操作。
-          {requirement.status === "CANCELLED"
-            ? "需求已取消，这是终态。"
-            : "如需继续推进，请先让有权限的人执行上一步流转。"}
-        </p>
+        <p className="text-sm text-muted-foreground">当前状态无可执行操作</p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {actions.map((action) => {
@@ -204,16 +199,6 @@ export function RequirementActionBar({
           </Button>
         </div>
       )}
-
-      {/*
-        四眼原则的常驻说明：D99 的 `canReview` 字段后端尚未返回，
-        因此无法在点击前禁用，只能把规则写在这里 + 失败时给出专门解释。
-      */}
-      <p className="text-xs text-muted-foreground">
-        批准与驳回不能由需求的创建者本人执行（四眼原则）。 若你正是创建者，这两个按钮会
-        <b>提前禁用</b>并说明原因（依据后端返回的
-        <code>canReview</code>，决策 D99）。
-      </p>
 
       {error !== null && error !== undefined ? (
         <Alert variant="destructive">
@@ -299,7 +284,7 @@ export function RequirementActionBar({
         open={dialogAction === "reopen"}
         onOpenChange={(open) => setDialogAction(open ? "reopen" : null)}
         title="重开需求"
-        description={`重开会把「${requirement.code}」从「已完成」退回「开发中」，它会重新出现在进行中的需求里。历史与评论不受影响。`}
+        description={`重开后「${requirement.code}」将退回至「开发中」。`}
         confirmText="确认重开"
         submitting={workflow.isPending && workflow.runningAction === "reopen"}
         error={workflow.runningAction === "reopen" ? error : null}
@@ -311,9 +296,7 @@ export function RequirementActionBar({
         open={dialogAction === "approve"}
         onOpenChange={(open) => setDialogAction(open ? "approve" : null)}
         title="批准需求"
-        description={`批准后「${requirement.code}」可以开始开发。${
-          requirement.asGovernor ? "你正以管理员身份操作，本次批准会被记入审计。" : ""
-        }`}
+        description={`批准后「${requirement.code}」将进入可开发状态。`}
         confirmText="确认批准"
         submitting={workflow.isPending && workflow.runningAction === "approve"}
         error={workflow.runningAction === "approve" ? error : null}

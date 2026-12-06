@@ -215,10 +215,7 @@ export function TestCaseDetailPage() {
               <h3 className="mb-2 text-sm font-semibold">版本历史</h3>
               {versions.isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
               {versions.data?.data.records.length === 0 && (
-                <p className="text-sm text-muted-foreground">
-                  还没有版本快照——只有在<strong>关键变更</strong>
-                  （步骤 / 前置条件 / 预期结果）时才生成版本。
-                </p>
+                <p className="text-sm text-muted-foreground">暂无版本快照</p>
               )}
               <ul className="flex flex-col gap-1 text-sm">
                 {versions.data?.data.records.map((version) => (

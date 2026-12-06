@@ -44,9 +44,7 @@ describe("MetricSeriesChart", () => {
   it("points 为空时显示空态且不初始化 ECharts", () => {
     render(<MetricSeriesChart points={[]} unit="%" />);
 
-    expect(
-      screen.getByText("该时间范围内没有数据 —— 心跳可能还没跑，或服务器不可达"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("该时间范围内暂无数据")).toBeInTheDocument();
     expect(mocks.init).not.toHaveBeenCalled();
     expect(mocks.setOption).not.toHaveBeenCalled();
   });

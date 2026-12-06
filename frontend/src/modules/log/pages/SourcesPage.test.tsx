@@ -96,7 +96,6 @@ describe("SourcesPage", () => {
 
     // ⚠️ 用例 788：删了配置，过去的日志就永远失去「它是什么」—— 只能停用。
     expect(screen.queryByRole("button", { name: "删除" })).not.toBeInTheDocument();
-    expect(screen.getByText(/源只停用、不删除/)).toBeInTheDocument();
   });
 
   it("只有 log:view 时不渲染新建、编辑、立即采集，列表仍可查看", () => {
@@ -189,7 +188,7 @@ describe("SourcesPage", () => {
     expect(screen.queryByText("确认创建日志源？")).not.toBeInTheDocument();
   });
 
-  it("编辑源时类型与服务器禁用，并说明「新建一条并停用旧的」", () => {
+  it("编辑源时类型与服务器禁用", () => {
     mocks.useServers.mockReturnValue({
       data: { records: [{ id: 3, name: "web-01", onlineStatus: "ONLINE" }] },
       isError: false,
@@ -202,11 +201,9 @@ describe("SourcesPage", () => {
     // ⚠️ 禁用而不是不渲染：用户看得见「它现在是什么」，但改不了
     expect(screen.getByLabelText("类型")).toBeDisabled();
     expect(screen.getByLabelText("类型")).toHaveValue("FILE");
-    expect(screen.getByText("类型不可修改，请新建一条并停用旧的。")).toBeInTheDocument();
 
     // 服务器同理（游标与历史日志都绑在原服务器上）
     expect(screen.getByLabelText("服务器")).toBeDisabled();
-    expect(screen.getByText(/服务器不可更换/)).toBeInTheDocument();
   });
 
   it("表单按类型恰好显示一个配置字段，不显示另两个", () => {

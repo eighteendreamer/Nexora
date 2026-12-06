@@ -62,11 +62,6 @@ function LabelFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "编辑标签" : "新建标签"}
-      description={
-        isEdit
-          ? "编码创建后不可修改：它会被任务模块引用，改了会让已有引用失效。"
-          : "编码在项目内唯一，创建后不可修改。"
-      }
       schema={labelFormSchema}
       defaultValues={{
         code: label?.code ?? "",
@@ -195,12 +190,7 @@ export function ProjectLabelManager({ projectId, labels, writable }: ProjectLabe
   return (
     <div className="space-y-3 rounded-lg border p-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-medium">标签管理</h2>
-          <p className="text-xs text-muted-foreground">
-            标签是项目内私有的：项目 A 的「高优」与项目 B 的「高优」是两个不同的标签。
-          </p>
-        </div>
+        <h2 className="text-sm font-medium">标签管理</h2>
         <Can permission={PROJECT_PERMISSIONS.LABEL_MANAGE}>
           <Button
             variant="outline"
@@ -291,9 +281,7 @@ export function ProjectLabelManager({ projectId, labels, writable }: ProjectLabe
         }}
         title="删除标签"
         description={
-          dialog?.kind === "delete"
-            ? `标签「${dialog.label.name}」的定义将被删除。M06 不检查任务模块是否仍在引用它——若仍被引用，需要由任务模块自行告警。`
-            : ""
+          dialog?.kind === "delete" ? `删除标签「${dialog.label.name}」后无法恢复。` : ""
         }
         destructive
         confirmText="确认删除"

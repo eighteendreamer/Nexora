@@ -27,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -91,11 +90,6 @@ const EMPTY_FORM: ConnectionForm = {
   username: "",
   password: "",
 };
-
-/**
- * 页头的一句话说明（§六 的建议文案首发处）。
- */
-const READONLY_HINT = "建议为目标库准备只读账号：平台仍会强制会话只读，账号是最后一道防线。";
 
 export function ConnectionsPage() {
   const tenantId = useAuthStore((state) => state.tenantId);
@@ -306,10 +300,7 @@ export function ConnectionsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">数据库连接</h1>
-          <p className="text-muted-foreground text-sm">{READONLY_HINT}</p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">数据库连接</h1>
         {hasBusinessTenant ? (
           <Can permission={DATABASE_PERMISSIONS.CONNECTION_MANAGE}>
             <Button onClick={openCreate}>
@@ -333,7 +324,7 @@ export function ConnectionsPage() {
         loading={connections.isLoading}
         error={connections.error}
         empty={records.length === 0}
-        emptyText="还没有数据库连接（新建第一个）"
+        emptyText="暂无数据库连接"
         emptyAction={
           hasBusinessTenant ? (
             <Can permission={DATABASE_PERMISSIONS.CONNECTION_MANAGE}>
@@ -354,7 +345,7 @@ export function ConnectionsPage() {
             columns={columns}
             rows={records}
             rowKey={(connection) => connection.id}
-            emptyText="还没有数据库连接"
+            emptyText="暂无数据库连接"
           />
         </div>
       </DataState>
@@ -388,9 +379,6 @@ export function ConnectionsPage() {
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? "编辑连接" : "新建连接"}</DialogTitle>
-            <DialogDescription>
-              平台将用这组参数连接目标库 —— ⚠️ 连接串不接受手写 URL（防参数注入）。
-            </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
             <div className="space-y-1">
@@ -423,9 +411,6 @@ export function ConnectionsPage() {
                     <SelectItem value="MYSQL">MySQL</SelectItem>
                   </SelectContent>
                 </Select>
-                {editing ? (
-                  <p className="text-muted-foreground text-xs">类型不可修改（换类型 = 新建）</p>
-                ) : null}
               </div>
               <div className="col-span-2 space-y-1">
                 <Label htmlFor="db-host">主机</Label>
@@ -447,9 +432,7 @@ export function ConnectionsPage() {
                 />
               </div>
               <div className="col-span-2 space-y-1">
-                <Label htmlFor="db-database">
-                  默认库{form.kind === "POSTGRESQL" ? "（PG 留空 = 连默认库）" : ""}
-                </Label>
+                <Label htmlFor="db-database">默认库</Label>
                 <Input
                   id="db-database"
                   value={form.databaseName}
@@ -517,9 +500,7 @@ export function ConnectionsPage() {
               </div>
             </div>
             {credentialPairInvalid ? (
-              <p className="text-destructive text-xs">
-                账号与密码必须成对提供（只填其一会被拒绝）—— 轮换时会替换整对凭据。
-              </p>
+              <p className="text-destructive text-xs">账号与密码必须成对填写。</p>
             ) : null}
           </div>
           <DialogFooter>
@@ -538,9 +519,9 @@ export function ConnectionsPage() {
         open={confirming}
         onOpenChange={setConfirming}
         title={editing ? "确认修改这条连接？" : "确认创建这条连接？"}
-        description={`将让平台以账号「${form.username || "（沿用原凭据）"}」连接 ${form.host}:${form.port}${
+        description={`确认以账号「${form.username || "沿用原凭据"}」连接 ${form.host}:${form.port}${
           form.databaseName ? `/${form.databaseName}` : ""
-        } —— 确认这是你要的目标吗？`}
+        }？`}
         confirmText={editing ? "确认保存" : "确认创建"}
         submitting={createConnection.isPending || updateConnection.isPending}
         error={createConnection.error ?? updateConnection.error}
@@ -558,8 +539,8 @@ export function ConnectionsPage() {
         title={toggling?.status === "ENABLED" ? "停用这条连接？" : "启用这条连接？"}
         description={
           toggling?.status === "ENABLED"
-            ? "停用后不可执行查询（测试连接仍可用）；随时可以再启用。"
-            : "启用后该连接可被执行查询（仍受只读防线与限额约束）。"
+            ? "停用后不可执行查询，随时可重新启用。"
+            : "启用后该连接可执行只读查询。"
         }
         confirmText={toggling?.status === "ENABLED" ? "确认停用" : "确认启用"}
         submitting={updateConnection.isPending}
@@ -591,12 +572,7 @@ export function ConnectionsPage() {
           }
         }}
         title="删除这条连接？"
-        description={
-          <span>
-            删除后连接与凭据都会从平台移除；⚠️ <strong>历史中的查询记录会保留</strong>
-            （连接名以快照保存）。这个动作不可撤销。
-          </span>
-        }
+        description="删除后连接与凭据将被移除，历史查询记录会保留。此操作不可撤销。"
         destructive
         confirmText="确认删除"
         submitting={deleteConnection.isPending}

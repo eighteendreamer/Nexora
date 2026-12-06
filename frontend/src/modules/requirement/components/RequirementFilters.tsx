@@ -104,151 +104,143 @@ export function RequirementFilters({
   ownerOrganizationId = null,
 }: RequirementFiltersProps) {
   return (
-    <div className="space-y-1">
-      <FilterBar
-        summary={`共 ${total.toLocaleString("zh-CN")} 条需求`}
-        actions={
-          <>
-            <Button size="sm" onClick={onQuery}>
-              查询
-            </Button>
-            <Button size="sm" variant="outline" onClick={onReset}>
-              重置
-            </Button>
-          </>
-        }
-        more={
-          <>
-            {showProject ? (
-              <FilterField label="项目" htmlFor="requirement-filter-project">
-                <Select
-                  value={draft.projectId === undefined ? ALL_PROJECTS : String(draft.projectId)}
-                  onValueChange={(next) =>
-                    onChange({
-                      ...draft,
-                      projectId: next === ALL_PROJECTS ? undefined : Number(next),
-                    })
-                  }
-                >
-                  <SelectTrigger id="requirement-filter-project" className="h-8 w-44">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL_PROJECTS}>全部可见项目</SelectItem>
-                    {projects.map((project) => (
-                      <SelectItem key={project.id} value={String(project.id)}>
-                        {project.code} · {project.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </FilterField>
-            ) : null}
-
-            <FilterField label="截止日期" htmlFor="requirement-filter-due-after">
-              <div className="flex items-center gap-1">
-                <Input
-                  id="requirement-filter-due-after"
-                  type="date"
-                  value={draft.dueAfter}
-                  className="h-8 w-36"
-                  aria-label="截止日期下界"
-                  onChange={(event) => onChange({ ...draft, dueAfter: event.target.value })}
-                />
-                <span className="text-xs text-muted-foreground">至</span>
-                <Input
-                  type="date"
-                  value={draft.dueBefore}
-                  className="h-8 w-36"
-                  aria-label="截止日期上界"
-                  onChange={(event) => onChange({ ...draft, dueBefore: event.target.value })}
-                />
-              </div>
-            </FilterField>
-
-            <FilterField label="仅看我相关的" htmlFor="requirement-filter-mine">
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="requirement-filter-mine"
-                  checked={draft.mine}
-                  onCheckedChange={(checked) => onChange({ ...draft, mine: checked })}
-                />
-                <span className="text-xs text-muted-foreground">我提的 + 我负责的</span>
-              </div>
-            </FilterField>
-
-            <FilterField label="负责人" htmlFor="requirement-filter-owner">
-              <RequirementOwnerPicker
-                id="requirement-filter-owner"
-                organizationId={ownerOrganizationId}
-                value={draft.ownerEmployeeId ?? null}
-                onChange={(employeeId) =>
-                  onChange({ ...draft, ownerEmployeeId: employeeId ?? undefined })
+    <FilterBar
+      summary={`共 ${total.toLocaleString("zh-CN")} 条需求`}
+      actions={
+        <>
+          <Button size="sm" onClick={onQuery}>
+            查询
+          </Button>
+          <Button size="sm" variant="outline" onClick={onReset}>
+            重置
+          </Button>
+        </>
+      }
+      more={
+        <>
+          {showProject ? (
+            <FilterField label="项目" htmlFor="requirement-filter-project">
+              <Select
+                value={draft.projectId === undefined ? ALL_PROJECTS : String(draft.projectId)}
+                onValueChange={(next) =>
+                  onChange({
+                    ...draft,
+                    projectId: next === ALL_PROJECTS ? undefined : Number(next),
+                  })
                 }
-                emptyOptionLabel="全部负责人"
-              />
+              >
+                <SelectTrigger id="requirement-filter-project" className="h-8 w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_PROJECTS}>全部可见项目</SelectItem>
+                  {projects.map((project) => (
+                    <SelectItem key={project.id} value={String(project.id)}>
+                      {project.code} · {project.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </FilterField>
-          </>
-        }
-      >
-        <MultiSelectFilter
-          id="requirement-filter-status"
-          label="状态"
-          options={REQUIREMENT_STATUSES.map((status) => ({
-            value: status,
-            label: requirementStatusLabel(status),
-          }))}
-          selected={draft.statuses}
-          onChange={(statuses) => onChange({ ...draft, statuses })}
-        />
+          ) : null}
 
-        <MultiSelectFilter
-          id="requirement-filter-type"
-          label="类型"
-          options={REQUIREMENT_TYPES.map((type) => ({
-            value: type,
-            label: requirementTypeLabel(type),
-          }))}
-          selected={draft.types}
-          onChange={(types) => onChange({ ...draft, types })}
-        />
+          <FilterField label="截止日期" htmlFor="requirement-filter-due-after">
+            <div className="flex items-center gap-1">
+              <Input
+                id="requirement-filter-due-after"
+                type="date"
+                value={draft.dueAfter}
+                className="h-8 w-36"
+                aria-label="截止日期下界"
+                onChange={(event) => onChange({ ...draft, dueAfter: event.target.value })}
+              />
+              <span className="text-xs text-muted-foreground">至</span>
+              <Input
+                type="date"
+                value={draft.dueBefore}
+                className="h-8 w-36"
+                aria-label="截止日期上界"
+                onChange={(event) => onChange({ ...draft, dueBefore: event.target.value })}
+              />
+            </div>
+          </FilterField>
 
-        <MultiSelectFilter
-          id="requirement-filter-priority"
-          label="优先级"
-          options={priorityOptions.map((option) => ({
-            value: option.code,
-            label: option.label,
-          }))}
-          selected={draft.priorities}
-          onChange={(priorities) => onChange({ ...draft, priorities })}
-          disabled={priorityUnavailable}
-          disabledHint="字典服务不可用，暂时无法按优先级筛选"
-          emptyHint="租户的 PRIORITY 字典里没有启用中的字典项"
-        />
+          <FilterField label="仅看我相关的" htmlFor="requirement-filter-mine">
+            <div className="flex items-center gap-2">
+              <Switch
+                id="requirement-filter-mine"
+                checked={draft.mine}
+                onCheckedChange={(checked) => onChange({ ...draft, mine: checked })}
+              />
+              <span className="text-xs text-muted-foreground">我提的 + 我负责的</span>
+            </div>
+          </FilterField>
 
-        <FilterField label="关键字" htmlFor="requirement-filter-keyword">
-          <Input
-            id="requirement-filter-keyword"
-            value={draft.keyword}
-            placeholder="标题关键字"
-            className="h-8 w-48"
-            onChange={(event) => onChange({ ...draft, keyword: event.target.value })}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                onQuery();
+          <FilterField label="负责人" htmlFor="requirement-filter-owner">
+            <RequirementOwnerPicker
+              id="requirement-filter-owner"
+              organizationId={ownerOrganizationId}
+              value={draft.ownerEmployeeId ?? null}
+              onChange={(employeeId) =>
+                onChange({ ...draft, ownerEmployeeId: employeeId ?? undefined })
               }
-            }}
-          />
-        </FilterField>
-      </FilterBar>
+              emptyOptionLabel="全部负责人"
+            />
+          </FilterField>
+        </>
+      }
+    >
+      <MultiSelectFilter
+        id="requirement-filter-status"
+        label="状态"
+        options={REQUIREMENT_STATUSES.map((status) => ({
+          value: status,
+          label: requirementStatusLabel(status),
+        }))}
+        selected={draft.statuses}
+        onChange={(statuses) => onChange({ ...draft, statuses })}
+      />
 
-      {ownerOrganizationId === null && draft.ownerEmployeeId === undefined ? (
-        <p className="text-xs text-muted-foreground">
-          按「负责人」筛选需要先选定项目：员工接口必须指定企业，而需求只带项目标识。
-        </p>
-      ) : null}
-    </div>
+      <MultiSelectFilter
+        id="requirement-filter-type"
+        label="类型"
+        options={REQUIREMENT_TYPES.map((type) => ({
+          value: type,
+          label: requirementTypeLabel(type),
+        }))}
+        selected={draft.types}
+        onChange={(types) => onChange({ ...draft, types })}
+      />
+
+      <MultiSelectFilter
+        id="requirement-filter-priority"
+        label="优先级"
+        options={priorityOptions.map((option) => ({
+          value: option.code,
+          label: option.label,
+        }))}
+        selected={draft.priorities}
+        onChange={(priorities) => onChange({ ...draft, priorities })}
+        disabled={priorityUnavailable}
+        disabledHint="优先级选项暂不可用"
+        emptyHint="暂无优先级选项"
+      />
+
+      <FilterField label="关键字" htmlFor="requirement-filter-keyword">
+        <Input
+          id="requirement-filter-keyword"
+          value={draft.keyword}
+          placeholder="标题关键字"
+          className="h-8 w-48"
+          onChange={(event) => onChange({ ...draft, keyword: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              onQuery();
+            }
+          }}
+        />
+      </FilterField>
+    </FilterBar>
   );
 }
 

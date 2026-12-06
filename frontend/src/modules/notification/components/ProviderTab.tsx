@@ -29,7 +29,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -296,7 +295,6 @@ function ProviderFormDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{isEdit ? `编辑 Provider：${provider.code}` : "新建 Provider"}</DialogTitle>
-          <DialogDescription>改 Provider 等于改投递目标，保存前会再确认一次。</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
@@ -386,10 +384,6 @@ function ProviderFormDialog({
               placeholder={isEdit ? "留空 = 不修改" : "可留空"}
               data-testid="provider-secret"
             />
-            <p className="text-xs text-muted-foreground">
-              口令<strong>加密后存库</strong>，保存后不再显示。
-              {isEdit ? "留空表示保持原口令不变。" : ""}
-            </p>
           </div>
 
           {isEdit && provider.hasSecret ? (

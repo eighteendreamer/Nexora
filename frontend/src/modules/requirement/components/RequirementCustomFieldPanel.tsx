@@ -9,11 +9,7 @@ import {
   useReplaceCustomFieldValues,
   useRequirementCustomFields,
 } from "../hooks/use-requirement-custom-fields";
-import {
-  describeRequirementError,
-  isConcurrentModification,
-  isDependencyUnavailable,
-} from "../lib/requirement-format";
+import { describeRequirementError, isConcurrentModification } from "../lib/requirement-format";
 import { REQUIREMENT_PERMISSIONS } from "../permissions";
 import type { CustomFieldDefinition, RequirementDetail } from "../types";
 
@@ -109,9 +105,7 @@ export function RequirementCustomFieldPanel({
   if (definitions.length === 0) {
     return (
       <div className="space-y-2">
-        <p className="text-xs text-muted-foreground">
-          自定义字段当前不可用（字段定义由系统模块维护）。这不影响需求的其它信息。
-        </p>
+        <p className="text-xs text-muted-foreground">暂无自定义字段</p>
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
@@ -126,20 +120,10 @@ export function RequirementCustomFieldPanel({
           </Button>
           {recovery.isError ? (
             <span className="text-xs text-muted-foreground">
-              仍不可用：{describeRequirementError(recovery.error)}
+              {describeRequirementError(recovery.error)}
             </span>
           ) : null}
         </div>
-        {recovery.isError ? (
-          <p className="text-xs text-muted-foreground">
-            {isDependencyUnavailable(recovery.error)
-              ? "依赖服务暂时不可用，稍后重试即可。"
-              : "若持续失败，请把下面的错误码与追踪号提供给管理员。"}
-            {recovery.error instanceof ApiError
-              ? `（${recovery.error.code}${recovery.error.traceId ? ` · ${recovery.error.traceId}` : ""}）`
-              : ""}
-          </p>
-        ) : null}
       </div>
     );
   }
@@ -172,12 +156,6 @@ export function RequirementCustomFieldPanel({
         )}
       </div>
 
-      {readOnly ? (
-        <p className="text-xs text-muted-foreground">
-          需求已结束（已完成或已取消），自定义字段为只读。
-        </p>
-      ) : null}
-
       {editing ? (
         <div className="space-y-3">
           <RequirementCustomFieldForm
@@ -187,11 +165,6 @@ export function RequirementCustomFieldPanel({
               setDraft((previous) => ({ ...previous, [fieldId]: value }))
             }
           />
-
-          <p className="text-xs text-muted-foreground">
-            保存是<strong>整体替换</strong>：提交的是全部字段的当前取值。
-            空值会清空该字段，而不是「保持不变」。
-          </p>
 
           {replace.error !== null && replace.error !== undefined ? (
             <Alert variant={concurrent ? "default" : "destructive"}>

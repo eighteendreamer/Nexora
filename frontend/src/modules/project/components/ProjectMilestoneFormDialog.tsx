@@ -52,7 +52,6 @@ export function ProjectMilestoneFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "编辑里程碑" : "新建里程碑"}
-      description="里程碑的进度由任务模块根据任务推导，因此这里没有进度字段。"
       schema={milestoneFormSchema}
       defaultValues={{
         name: milestone?.name ?? "",
@@ -110,9 +109,6 @@ export function ProjectMilestoneFormDialog({
             <div className="space-y-2">
               <Label htmlFor="milestone-target">目标日期</Label>
               <Input id="milestone-target" type="date" {...form.register("targetDate")} />
-              <p className="text-xs text-muted-foreground">
-                不填日期的里程碑会单独归入「未设日期」一组。
-              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="milestone-sort">排序值</Label>

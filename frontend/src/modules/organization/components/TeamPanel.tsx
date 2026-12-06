@@ -50,7 +50,6 @@ function TeamFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "修改团队" : "新建团队"}
-      description={isEdit ? "团队编码不可修改。" : "团队编码创建后不可修改。"}
       schema={teamSchema}
       defaultValues={{
         code: team?.code ?? "",
@@ -163,10 +162,7 @@ export function TeamPanel({ organizationId }: { organizationId: number }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          团队是跨部门的协作单元，扁平结构，不构成层级。
-        </p>
+      <div className="flex justify-end">
         <Can permission={ORGANIZATION_PERMISSIONS.TEAM_MANAGE}>
           <Button size="sm" onClick={() => setEditing({ team: null, open: true })}>
             新建团队

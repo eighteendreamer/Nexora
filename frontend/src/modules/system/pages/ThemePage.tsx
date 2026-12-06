@@ -136,9 +136,6 @@ function ThemeEditor({ theme }: { theme: Theme }) {
               </span>
             </div>
           </div>
-          <p className="pt-3 text-xs text-muted-foreground">
-            预览使用当前编辑值（未填写的变量回落到设计基线）；保存后才会写入租户主题。
-          </p>
         </CardContent>
       </Card>
     </div>
@@ -154,12 +151,7 @@ export function ThemePage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">主题</h1>
-        <p className="text-sm text-muted-foreground">
-          只开放白名单变量，不支持任意 CSS —— 那是注入风险，也会让主题变成不可控的黑盒
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">主题</h1>
 
       <DataState
         loading={isLoading}

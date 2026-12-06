@@ -23,7 +23,6 @@ import type { ReactNode } from "react";
 
 import { DataState } from "@/components/data-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { ProjectDocLinkList } from "../components/ProjectDocLinkList";
@@ -36,7 +35,7 @@ import {
   formatLocalDate,
   formatPercent,
 } from "../lib/project-format";
-import { PROJECT_PERMISSIONS, roleAtLeastOrGovernor } from "../permissions";
+import { roleAtLeastOrGovernor } from "../permissions";
 import { useProjectContext } from "../project-context";
 
 /** 一行「标签 : 值」。 */
@@ -100,21 +99,8 @@ export function ProjectOverviewPage() {
                 <ProjectRoleBadge role={myRole} />
               </InfoRow>
               <InfoRow label="治理者">
-                {governor ? (
-                  <span>是（数据范围为「全部」，本项目内等同负责人）</span>
-                ) : (
-                  <span className="text-muted-foreground">否</span>
-                )}
+                {governor ? <span>是</span> : <span className="text-muted-foreground">否</span>}
               </InfoRow>
-              <p className="text-xs text-muted-foreground">
-                数据范围为「全部」的调用方在后端会被当作本项目的隐式负责人（可执行归档等操作）。
-                这一事实由后端在项目详情里返回（{governor ? "当前为是" : "当前为否"}），
-                因此界面上的写操作按钮与它保持一致——不再出现「按钮点不动而后端其实放行」。
-              </p>
-              <Separator />
-              <p className="text-xs text-muted-foreground">
-                加入时间未显示：详情响应没有返回当前用户对应的员工标识，无法定位到成员行。
-              </p>
             </CardContent>
           </Card>
 
@@ -137,8 +123,7 @@ export function ProjectOverviewPage() {
         <div className="rounded-lg border border-destructive/40 p-3 text-sm">
           <p className="font-medium">负责人可能已不在项目内</p>
           <p className="text-muted-foreground">
-            详情返回的在职成员里找不到这位负责人（可能已离职，也可能已被移出项目）。
-            建议尽快在「设置 → 危险操作」中转移负责人——负责人缺失会影响成员管理与归档。
+            该负责人不在当前在职成员中，请尽快在「设置」中转移负责人。
           </p>
         </div>
       ) : null}
@@ -159,9 +144,6 @@ export function ProjectOverviewPage() {
                 <span className="ml-2 font-mono text-xs text-muted-foreground">{field.code}</span>
               </InfoRow>
             ))}
-            <p className="text-xs text-muted-foreground">
-              取值编辑在「设置」页：写接口是整体替换，两处都能改会互相覆盖。
-            </p>
           </CardContent>
         </Card>
       )}
@@ -197,11 +179,6 @@ export function ProjectOverviewPage() {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   最后活动 {formatDateTime(statistics.data.lastActivityAt)}
-                  （这是项目自身的更新时间，不是任务最后更新时间）
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  本区块只含项目自身数据；任务 / 缺陷 / 需求 / 测试用例的统计由对应模块提供。
-                  这里不显示这些数字——不是 0，而是本模块不知道。
                 </p>
               </div>
             )}
@@ -214,13 +191,6 @@ export function ProjectOverviewPage() {
         links={project.docLinks}
         writable={!archived && roleAtLeastOrGovernor(myRole, "MEMBER", governor)}
       />
-
-      {roleAtLeastOrGovernor(myRole, "MEMBER", governor) ? null : (
-        <p className="text-xs text-muted-foreground">
-          文档链接的增删改需要「项目成员」及以上角色（权限点 {PROJECT_PERMISSIONS.UPDATE}）。
-          你可以正常查看已有链接。
-        </p>
-      )}
     </div>
   );
 }

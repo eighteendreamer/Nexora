@@ -14,12 +14,10 @@
 import { useState } from "react";
 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 import { AuditActorCell } from "../components/AuditActorCell";
 import { AuditDetailDrawer } from "../components/AuditDetailDrawer";
 import { AuditFilterBar } from "../components/AuditFilterBar";
-import { AuditImmutabilityNote } from "../components/AuditImmutabilityNote";
 import { AuditResultBadge } from "../components/AuditResultBadge";
 import { useHighRiskLogList } from "../hooks/use-high-risk-logs";
 import {
@@ -108,18 +106,7 @@ export function HighRiskLogPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">高危操作</h1>
-      </div>
-
-      <Alert>
-        <AlertTitle>本页列出所有被标记为高危的操作</AlertTitle>
-        <AlertDescription>
-          高危操作执行前需二次确认；标记为「被拒绝」的记录表示
-          <span className="font-medium text-foreground">尝试被系统拒绝</span>
-          ——它与「执行成功」是完全不同的安全信号，后者才代表系统状态真的被改变了。
-        </AlertDescription>
-      </Alert>
+      <h1 className="text-xl font-semibold tracking-tight">高危操作</h1>
 
       <AuditFilterBar
         preset={preset}
@@ -144,7 +131,7 @@ export function HighRiskLogPage() {
         rowKey={(row) => row.id}
         loading={isLoading}
         error={error}
-        emptyText="该时间范围内没有高危操作。这是一个好消息。"
+        emptyText="该时间范围内暂无高危操作"
         onRetry={() => void refetch()}
         pagination={{
           page,
@@ -153,8 +140,6 @@ export function HighRiskLogPage() {
           onPageChange: setPage,
         }}
       />
-
-      <AuditImmutabilityNote />
 
       <AuditDetailDrawer
         record={selected}

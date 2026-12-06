@@ -135,9 +135,7 @@ export function TriggerRunDialog({
             </Button>
           </div>
 
-          {rows.length === 0 ? (
-            <p className="text-muted-foreground text-xs">不覆盖时，使用租户级与流水线级的变量。</p>
-          ) : (
+          {rows.length > 0 ? (
             <div className="space-y-2">
               {rows.map((row, index) => (
                 <div key={index} className="flex items-center gap-2">
@@ -173,11 +171,7 @@ export function TriggerRunDialog({
                 </div>
               ))}
             </div>
-          )}
-
-          <p className="text-muted-foreground text-xs">
-            覆盖值<strong>只对本次运行生效</strong>、不落库、不写进审计 —— 它不改变流水线的配置。
-          </p>
+          ) : null}
 
           {triggerRun.isError ? (
             <Alert variant="destructive">

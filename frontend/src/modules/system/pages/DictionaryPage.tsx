@@ -74,11 +74,6 @@ function DictionaryTypeFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "修改字典类型" : "新建字典类型"}
-      description={
-        isEdit
-          ? "字典编码不可修改：它是各模块引用下拉项的稳定标识。"
-          : "字典编码创建后不可修改，请谨慎填写。"
-      }
       schema={typeSchema}
       defaultValues={{
         code: dictionaryType?.code ?? "",
@@ -173,7 +168,6 @@ function DictionaryItemFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "修改字典项" : "新建字典项"}
-      description={isEdit ? "字典项编码不可修改。" : undefined}
       schema={itemSchema}
       defaultValues={{
         code: item?.code ?? "",
@@ -400,12 +394,7 @@ export function DictionaryPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">字典</h1>
-          <p className="text-sm text-muted-foreground">
-            字典为各业务模块提供统一的下拉项来源；编码创建后不可修改
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">字典</h1>
         <Can permission={SYSTEM_PERMISSIONS.DICTIONARY_MANAGE}>
           <Button onClick={() => setTypeDialog({ kind: "create" })}>新建字典类型</Button>
         </Can>

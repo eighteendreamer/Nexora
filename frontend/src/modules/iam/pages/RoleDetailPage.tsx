@@ -153,14 +153,8 @@ export function RoleDetailPage() {
 
               <TabsContent value="permissions">
                 <Card>
-                  <CardHeader className="flex-row items-start justify-between">
-                    <div>
-                      <CardTitle className="text-sm">权限点</CardTitle>
-                      <p className="text-xs text-muted-foreground">
-                        保存为全量替换：未勾选的权限点会被移除。
-                        该变更影响所有持有此角色的用户，因此需要二次确认。
-                      </p>
-                    </div>
+                  <CardHeader className="flex-row items-center justify-between">
+                    <CardTitle className="text-sm">权限点</CardTitle>
                     <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
                       <Button
                         size="sm"
@@ -184,14 +178,8 @@ export function RoleDetailPage() {
               {canConfigureMenus ? (
                 <TabsContent value="menus">
                   <Card>
-                    <CardHeader className="flex-row items-start justify-between">
-                      <div>
-                        <CardTitle className="text-sm">菜单可见性</CardTitle>
-                        <p className="text-xs text-muted-foreground">
-                          只决定「谁能看见」，不决定能做什么——能力仍由权限点决定。
-                          保存为全量替换：未勾选的菜单会从该角色移除。
-                        </p>
-                      </div>
+                    <CardHeader className="flex-row items-center justify-between">
+                      <CardTitle className="text-sm">菜单可见性</CardTitle>
                       <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
                         <Button
                           size="sm"
@@ -208,9 +196,7 @@ export function RoleDetailPage() {
                           菜单目录加载失败：{String(menuTree.error)}
                         </p>
                       ) : (menuTree.data ?? []).length === 0 ? (
-                        <p className="text-sm text-muted-foreground">
-                          菜单尚未初始化。菜单由 M04 System 维护，当前无数据时无法配置。
-                        </p>
+                        <p className="text-sm text-muted-foreground">暂无可用菜单</p>
                       ) : (
                         <MenuPermissionTree
                           nodes={menuTree.data ?? []}
@@ -229,11 +215,6 @@ export function RoleDetailPage() {
                     <CardTitle className="text-sm">继承的父角色</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    <p className="text-xs text-muted-foreground">
-                      子角色继承父角色的全部权限点。禁止成环——候选列表已排除自身，
-                      后端还会再校验一次间接成环。
-                    </p>
-
                     {detail.data.parentRoles.length === 0 ? (
                       <p className="text-sm text-muted-foreground">未继承任何角色。</p>
                     ) : (
@@ -333,13 +314,7 @@ export function RoleDetailPage() {
                   </CardContent>
                 </Card>
 
-                {detail.data.role.builtIn ? (
-                  <Card className="border-dashed">
-                    <CardContent className="pt-6 text-sm text-muted-foreground">
-                      内置角色不可删除，也不可修改编码与作用域；其权限点可以被裁剪。
-                    </CardContent>
-                  </Card>
-                ) : (
+                {!detail.data.role.builtIn ? (
                   <Card className="border-destructive/40">
                     <CardHeader>
                       <CardTitle className="text-sm text-destructive">高危操作</CardTitle>
@@ -352,7 +327,7 @@ export function RoleDetailPage() {
                       </Can>
                     </CardContent>
                   </Card>
-                )}
+                ) : null}
               </TabsContent>
             </Tabs>
 
@@ -403,7 +378,6 @@ export function RoleDetailPage() {
               open={editOpen}
               onOpenChange={setEditOpen}
               title="修改角色"
-              description="角色编码与作用域不可修改。"
               schema={updateSchema}
               defaultValues={{
                 name: detail.data.role.name,

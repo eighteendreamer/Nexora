@@ -130,20 +130,14 @@ export function MetricSeriesChart({ points, unit, height = 320 }: MetricSeriesCh
   );
 
   if (points.length === 0) {
-    return (
-      <p className="text-muted-foreground py-12 text-center text-sm">
-        该时间范围内没有数据 —— 心跳可能还没跑，或服务器不可达
-      </p>
-    );
+    return <p className="text-muted-foreground py-12 text-center text-sm">该时间范围内暂无数据</p>;
   }
 
   // ⚠️ 「采到了样本但一次也没读到」是**合法状态**（`sampleCount > 0` 而 `avg === null`）——
   //    它与「真的空闲」必须分开说，否则读者会把空白当成 0。
   if (points.every((point) => point.avg === null)) {
     return (
-      <p className="text-muted-foreground py-12 text-center text-sm">
-        该时间范围内采到过样本，但没有任何可用读数（采集可能一直失败）
-      </p>
+      <p className="text-muted-foreground py-12 text-center text-sm">该时间范围内暂无可用读数</p>
     );
   }
 

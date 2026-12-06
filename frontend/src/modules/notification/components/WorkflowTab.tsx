@@ -28,7 +28,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -235,9 +234,6 @@ function WorkflowFormDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>{isEdit ? `编辑工作流：${workflow.eventCode}` : "新建工作流"}</DialogTitle>
-          <DialogDescription>
-            「哪个事件要通知、用哪个模板、走哪些渠道」—— 渠道不得重复。
-          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
@@ -250,9 +246,6 @@ function WorkflowFormDialog({
               onChange={(event) => setEventCode(event.target.value)}
               placeholder="task.assigned"
             />
-            {isEdit ? (
-              <p className="text-xs text-muted-foreground">事件码是工作流的身份，不可修改。</p>
-            ) : null}
           </div>
 
           <div className="space-y-1">

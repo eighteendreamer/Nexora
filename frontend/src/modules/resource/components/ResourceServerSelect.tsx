@@ -69,7 +69,7 @@ export function ResourceServerSelect({
 export function ServerRequiredHint() {
   return (
     <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-      请先选择一台服务器 —— 这些资源属于<strong>某台机器</strong>，不是整个租户的。
+      请先选择一台服务器
     </p>
   );
 }

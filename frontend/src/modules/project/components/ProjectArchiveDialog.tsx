@@ -78,9 +78,6 @@ export function ProjectArchiveDialog({ project, onOpenChange }: ProjectArchiveDi
             placeholder={project?.code}
             onChange={(event) => setTypedCode(event.target.value)}
           />
-          <p className="text-xs text-muted-foreground">
-            归档不做任何数据变更：不会关闭进行中的迭代，也不会移除成员。归档后写操作会被拒绝。
-          </p>
         </div>
 
         {apiError ? (

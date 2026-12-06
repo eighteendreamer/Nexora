@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -38,7 +37,6 @@ import {
   toDateInput,
 } from "../lib/requirement-format";
 import {
-  REQUIREMENT_LIMITS,
   REQUIREMENT_TYPES,
   REQUIREMENT_TYPE_DEPTH,
   REQUIREMENT_TYPE_LABELS,
@@ -194,11 +192,6 @@ export function RequirementFormDialog({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{editing ? "编辑需求" : "新建需求"}</DialogTitle>
-          <DialogDescription>
-            {editing
-              ? "保存时使用乐观锁：若这条需求已被他人修改，会提示你选择刷新还是覆盖。"
-              : "创建后需求处于「草稿」，可以自由修改；提交评审前必须关联项目。"}
-          </DialogDescription>
         </DialogHeader>
 
         {/* 只在打开时挂载：关闭即卸载，下次打开时表单状态天然是干净的 */}
@@ -369,7 +362,7 @@ function RequirementFormBody({
           id="requirement-description"
           {...form.register("description")}
           className="min-h-32"
-          placeholder="背景、目标、验收标准……（纯文本，换行会被保留；当前没有 Markdown 渲染库）"
+          placeholder="背景、目标、验收标准……"
         />
         {errors.description ? (
           <p className="text-xs text-destructive">{errors.description.message}</p>
@@ -377,7 +370,7 @@ function RequirementFormBody({
         {editing ? (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" {...form.register("clearDescription")} />
-            清空正文（与「不修改」不同：后端用 clear 标志表达「设为空」）
+            清空正文
           </label>
         ) : null}
       </div>
@@ -402,10 +395,6 @@ function RequirementFormBody({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">
-            类型表达「通常位于哪一层」，不强制层级：树深上限是{" "}
-            {REQUIREMENT_LIMITS.TREE_MAX_DEPTH + 1} 层。
-          </p>
         </div>
 
         <div className="space-y-2">
@@ -427,11 +416,9 @@ function RequirementFormBody({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">
-            {priorities.unavailable
-              ? "字典服务（M04）不可用，暂时不能设置优先级——选项来自租户的 PRIORITY 字典，前端不能硬编码。"
-              : "选项来自租户的 PRIORITY 字典（M04）；后端写入时会校验取值是否在字典内。"}
-          </p>
+          {priorities.unavailable ? (
+            <p className="text-xs text-muted-foreground">优先级选项加载失败</p>
+          ) : null}
           {editing ? (
             <label className="flex items-center gap-2 text-xs text-muted-foreground">
               <input type="checkbox" {...form.register("clearPriority")} />
@@ -472,15 +459,9 @@ function RequirementFormBody({
             </SelectContent>
           </Select>
         )}
-        <p className="text-xs text-muted-foreground">
-          {editing
-            ? "项目归属不可修改：换项目会改变需求的可见性归属，比改标题危险得多，需要独立的高危动作（当前接口也不接受该字段）。"
-            : "草稿可以留空；提交评审前必须关联项目——没有项目的需求提交后除创建者外没人看得见。只能选择你有权看到且未归档的项目。"}
-        </p>
         {!editing && visibleProjects.possiblyTruncated ? (
           <p className="text-xs text-muted-foreground">
-            可见项目超过 {visibleProjects.projects.length} 个，列表只显示前{" "}
-            {visibleProjects.projects.length} 个（按更新时间倒序）。请先在「项目」页面确认目标项目。
+            仅显示最近更新的前 {visibleProjects.projects.length} 个项目
           </p>
         ) : null}
         {!editing && selectedProjectRoleInsufficient ? (
@@ -533,9 +514,6 @@ function RequirementFormBody({
           {...form.register("dueDate")}
           className="w-48"
         />
-        <p className="text-xs text-muted-foreground">
-          允许早于今天（后端不拦）：过期未完成是正常现象，前端只提示、不阻止。
-        </p>
         {editing ? (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" {...form.register("clearDueDate")} />
@@ -574,15 +552,10 @@ function RequirementFormBody({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">
-            选中模板会预填类型 / 优先级 / 负责人 / 截止日期（<strong>已填的字段不会被覆盖</strong>
-            ）。提交时会同时带上模板标识，由后端补齐你没填的字段并校验自定义字段的默认值
-            ——因此模板的自定义字段默认值不需要（也无法）在这里编辑。
-          </p>
-          {selectedTemplate !== undefined ? (
+          {selectedTemplate !== undefined &&
+          Object.keys(selectedTemplate.defaultCustomFields).length > 0 ? (
             <p className="text-xs text-muted-foreground">
-              该模板会预填 {Object.keys(selectedTemplate.defaultCustomFields).length}{" "}
-              项自定义字段的默认值（由后端合并与校验）。
+              包含 {Object.keys(selectedTemplate.defaultCustomFields).length} 项自定义字段默认值
             </p>
           ) : null}
         </div>
@@ -643,10 +616,6 @@ function RequirementFormBody({
                   </Button>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">
-                「覆盖」会盖掉别人刚才的修改，因此需要再确认一次。后端不允许跳过版本检查，
-                所以这里不会静默重试。
-              </p>
             </div>
           ) : null}
 

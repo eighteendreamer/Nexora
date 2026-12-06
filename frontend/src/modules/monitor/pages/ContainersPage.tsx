@@ -131,12 +131,7 @@ export function ContainersPage() {
   return (
     <div className="space-y-4 p-6">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">容器监控</h1>
-          <p className="text-muted-foreground text-sm">
-            实时读数（每次抓取约 2 秒）：CPU 为单核百分比，多核容器可超 100%
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">容器监控</h1>
         <div className="flex items-center gap-2">
           <Select
             value={selectedServerId === null ? "" : String(selectedServerId)}

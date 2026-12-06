@@ -2,8 +2,6 @@ import { FilePlus2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
-import { TASK_PERMISSIONS } from "../permissions";
-
 /**
  * 任务列表的空态**补充内容**（提示 + 主操作）。
  *
@@ -36,8 +34,6 @@ export interface TaskEmptyStateProps {
   onClearFilters: () => void;
   /** 打开创建对话框。 */
   onCreate: () => void;
-  /** 「没有数据」时的补充说明。 */
-  hint?: string;
   /** 创建按钮的禁用原因（如项目已归档）；给出时按钮渲染为禁用 + `title`。 */
   createDisabledReason?: string;
   /** 创建按钮文案（缺陷列表传「新建缺陷」）。 */
@@ -49,7 +45,6 @@ export function TaskEmptyState({
   canCreate,
   onClearFilters,
   onCreate,
-  hint,
   createDisabledReason,
   createLabel = "新建任务",
 }: TaskEmptyStateProps) {
@@ -61,24 +56,16 @@ export function TaskEmptyState({
     );
   }
 
+  if (!canCreate) {
+    return null;
+  }
+
   const disabled = createDisabledReason !== undefined;
 
   return (
-    <div className="flex flex-col items-center gap-2">
-      {hint !== undefined ? (
-        <p className="max-w-md text-center text-xs text-muted-foreground">{hint}</p>
-      ) : null}
-
-      {canCreate ? (
-        <Button size="sm" disabled={disabled} title={createDisabledReason} onClick={onCreate}>
-          <FilePlus2 />
-          {createLabel}
-        </Button>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          创建任务需要权限「创建任务」（{TASK_PERMISSIONS.CREATE}），请联系管理员开通。
-        </p>
-      )}
-    </div>
+    <Button size="sm" disabled={disabled} title={createDisabledReason} onClick={onCreate}>
+      <FilePlus2 />
+      {createLabel}
+    </Button>
   );
 }

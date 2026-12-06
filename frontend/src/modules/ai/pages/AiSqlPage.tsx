@@ -60,13 +60,8 @@ export function AiSqlPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">智能 SQL</h1>
-          <p className="text-sm text-muted-foreground">
-            ⚠️ 生成只产出提案，不会自动执行 —— 执行需要另一个人（或你自己）看一眼 SQL 再确认。
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">智能 SQL</h1>
         <Can permission={AI_PERMISSIONS.INVOKE}>
           <Button onClick={() => setProposing(true)}>
             <Play className="mr-1 h-4 w-4" />
@@ -133,7 +128,7 @@ export function AiSqlPage() {
           rowKey={(row) => row.id}
           loading={proposals.isLoading}
           error={proposals.error}
-          emptyText="还没有提案 —— 点「生成 SQL 提案」，用自然语言描述你要查什么。"
+          emptyText="暂无提案"
           pagination={{
             page,
             pageSize: AI_PAGE_SIZE,
@@ -284,7 +279,6 @@ function ProposeDialog({
         onOpenChange(next);
       }}
       title="生成 SQL 提案"
-      description="⚠️ 只生成不执行。生成后会先做本地只读校验，再等你确认。"
       submitText="生成（会消耗一次调用额度）"
       schema={proposeSchema}
       defaultValues={{ connectionId: "", naturalLanguage: "" }}
@@ -306,9 +300,6 @@ function ProposeDialog({
           <div className="space-y-2">
             <Label htmlFor="ai-connection">数据库连接 id</Label>
             <Input id="ai-connection" placeholder="1" {...form.register("connectionId")} />
-            <p className="text-xs text-muted-foreground">
-              ⚠️ 连接在「数据库」页管理（本模块只存 id，凭据不出 M17）。
-            </p>
             {form.formState.errors.connectionId ? (
               <p className="text-xs text-destructive">
                 {form.formState.errors.connectionId.message}

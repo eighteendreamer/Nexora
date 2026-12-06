@@ -66,11 +66,6 @@ export function EmployeeFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "修改员工档案" : "新增员工"}
-      description={
-        isEdit
-          ? "工号不可修改。离职后档案只读（联系方式除外）。"
-          : "新增后初始状态为「待入职」，办理入职后转为「在职」。"
-      }
       schema={employeeSchema}
       defaultValues={{
         employeeNo: employee?.employeeNo ?? "",
@@ -162,9 +157,9 @@ export function EmployeeFormDialog({
               disabled={positionReadOnly}
               {...form.register("positionId")}
             />
-            <p className="text-xs text-muted-foreground">
-              {positionReadOnly ? "员工已离职，不可变更岗位" : "岗位在「岗位」页签维护"}
-            </p>
+            {positionReadOnly ? (
+              <p className="text-xs text-muted-foreground">员工已离职，不可变更岗位</p>
+            ) : null}
           </div>
         </>
       )}

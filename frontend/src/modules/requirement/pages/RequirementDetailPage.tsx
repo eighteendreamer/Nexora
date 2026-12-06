@@ -134,7 +134,6 @@ export function RequirementDetailPage() {
           error={query.error}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
-          hint="若这条需求刚被别人取消或移走，刷新后会看到最新状态。"
         />
       </div>
     );
@@ -335,10 +334,6 @@ export function RequirementDetailPage() {
             ) : (
               <p className="whitespace-pre-wrap text-sm">{requirement.description}</p>
             )}
-            <p className="text-xs text-muted-foreground">
-              描述按纯文本展示（换行会保留）。当前没有 Markdown 渲染库，因此 Markdown
-              语法不会被渲染。
-            </p>
           </section>
 
           <section className="space-y-2">

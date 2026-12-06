@@ -127,12 +127,7 @@ export function RequirementCustomFieldForm({
   disabled = false,
 }: RequirementCustomFieldFormProps) {
   if (definitions.length === 0) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        当前没有自定义字段定义。若你确信应该有，可能是自定义字段服务暂时不可用
-        ——可稍后用「重新加载自定义字段」重试，其它字段不受影响。
-      </p>
-    );
+    return <p className="text-xs text-muted-foreground">暂无自定义字段</p>;
   }
 
   return (
@@ -154,13 +149,9 @@ export function RequirementCustomFieldForm({
             onChange={(next) => onChange(String(definition.id), next)}
           />
 
-          <p className="text-xs text-muted-foreground">
-            类型：{definition.type}
-            {definition.required ? " · 必填" : ""}
-            {needsMultiValueHint(definition.type)
-              ? " · 多个值请用逗号分隔（接口未返回可选值列表，因此这里只能手填）"
-              : ""}
-          </p>
+          {needsMultiValueHint(definition.type) ? (
+            <p className="text-xs text-muted-foreground">多个值请用逗号分隔</p>
+          ) : null}
         </div>
       ))}
     </div>

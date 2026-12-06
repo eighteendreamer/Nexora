@@ -86,13 +86,7 @@ export function DiscoveryPanel({ serverId }: { serverId: number }) {
   return (
     <section className="flex flex-col gap-3 rounded-lg border p-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold">资源发现</h2>
-          <p className="text-sm text-muted-foreground">
-            一次发现会采集容器 / 镜像 / 卷 / 网络 / Compose / Nginx / 服务 / 端口 / 进程。 ⚠️ 它是
-            <strong>异步</strong>的（最多 120 秒），不会阻塞这个页面。
-          </p>
-        </div>
+        <h2 className="text-base font-semibold">资源发现</h2>
         <Can permission={RESOURCE_PERMISSIONS.DISCOVER}>
           <Button onClick={handleTrigger} disabled={triggerDiscovery.isPending}>
             {triggerDiscovery.isPending ? "正在触发…" : "立即发现"}

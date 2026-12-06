@@ -48,7 +48,7 @@ export interface RequirementCommentEditorProps {
 export function RequirementCommentEditor({
   requirementId,
   parentCommentId,
-  placeholder = "写下你的评论（纯文本，换行会被保留）",
+  placeholder = "写下你的评论",
   onSubmitted,
   autoFocus = false,
 }: RequirementCommentEditorProps) {
@@ -111,11 +111,6 @@ export function RequirementCommentEditor({
       {addComment.error !== null && addComment.error !== undefined ? (
         <p className="text-sm text-destructive">{describeRequirementError(addComment.error)}</p>
       ) : null}
-
-      <p className="text-xs text-muted-foreground">
-        内容按纯文本保存与展示（当前没有 Markdown 渲染库，因此 <code>**加粗**</code>{" "}
-        会原样显示）。单条最多 {CONTENT_MAX_LENGTH} 个字符。
-      </p>
     </div>
   );
 }

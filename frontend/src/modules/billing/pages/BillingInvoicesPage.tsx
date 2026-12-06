@@ -46,7 +46,7 @@ import {
   useUpdateInvoice,
   useUpdatePayment,
 } from "../hooks/use-billing";
-import { describeBillingError, BILLING_ERROR_MESSAGES } from "../lib/billing-error-messages";
+import { describeBillingError } from "../lib/billing-error-messages";
 import { describeInvoiceStatus, formatMoney, refundableMinor } from "../lib/billing-display";
 import { BILLING_PERMISSIONS } from "../permissions";
 import type { Invoice, InvoiceStatus } from "../types";
@@ -93,12 +93,7 @@ export function BillingInvoicesPage() {
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">账单与支付</h1>
-          <p className="text-sm text-muted-foreground">
-            ⚠️ 本平台未对接支付网关 —— 「确认到账」是人工声明，会写审计（操作人 + 金额）。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">账单与支付</h1>
         <div className="flex items-end gap-2">
           <div className="space-y-1">
             <Label className="text-xs">状态</Label>
@@ -140,9 +135,7 @@ export function BillingInvoicesPage() {
 
       {current.data === undefined ? (
         <Alert>
-          <AlertDescription>
-            还没有生效中的订阅 —— 先在「计费」页选一个套餐，才能生成账单。
-          </AlertDescription>
+          <AlertDescription>当前无生效订阅，无法生成账单。</AlertDescription>
         </Alert>
       ) : null}
 
@@ -158,7 +151,7 @@ export function BillingInvoicesPage() {
         loading={invoices.isLoading}
         error={invoices.error}
         onRetry={() => void invoices.refetch()}
-        emptyText="还没有账单 —— 点「生成账单」按当前订阅的账期出一张。"
+        emptyText="暂无账单"
         pagination={{
           page,
           pageSize: BILLING_PAGE_SIZE,
@@ -388,7 +381,7 @@ function PaymentPanel({
         rows={payments.data ?? []}
         rowKey={(row) => row.id}
         loading={payments.isLoading}
-        emptyText="还没有发起过支付。"
+        emptyText="暂无支付记录"
         columns={[
           { key: "provider", header: "渠道", cell: (row) => row.provider },
           {
@@ -524,7 +517,7 @@ function RefundDialog({
       description={`可退 ${formatMoney(refundable, payment.currency)}（已退 ${formatMoney(
         payment.refundedMinor,
         payment.currency,
-      )}，含在途）。⚠️ 理由必填 —— 退款要能解释给财务。`}
+      )}，含在途）。`}
       submitText="确认退款"
       schema={refundSchema}
       defaultValues={{ amountMinor: String(refundable), reason: "" }}
@@ -580,7 +573,7 @@ function CouponDialog({ invoice, onClose }: { invoice: Invoice | null; onClose: 
         }
       }}
       title={`对账单 #${invoice.id} 用券`}
-      description={`当前应付 ${formatMoney(invoice.totalMinor, invoice.currency)}。⚠️ 已支付的账单不能用券（钱已收，折扣无处落）。`}
+      description={`当前应付 ${formatMoney(invoice.totalMinor, invoice.currency)}`}
       submitText="使用"
       schema={couponSchema}
       defaultValues={{ code: "" }}
@@ -603,9 +596,6 @@ function CouponDialog({ invoice, onClose }: { invoice: Invoice | null; onClose: 
           {form.formState.errors.code ? (
             <p className="text-xs text-destructive">{form.formState.errors.code.message}</p>
           ) : null}
-          <p className="text-xs text-muted-foreground">
-            {BILLING_ERROR_MESSAGES.BILLING_COUPON_ALREADY_REDEEMED}
-          </p>
         </div>
       )}
     </FormDialog>

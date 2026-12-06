@@ -73,11 +73,7 @@ export function TaskCustomFieldForm({
   disabled = false,
 }: TaskCustomFieldFormProps) {
   if (fields.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        这个租户还没有为任务定义自定义字段（在「系统 → 自定义字段」里配置）。
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">暂无自定义字段</p>;
   }
 
   return (
@@ -101,24 +97,6 @@ export function TaskCustomFieldForm({
               disabled={disabled}
               onChange={(next) => onChange(field.fieldCode, next)}
             />
-
-            {field.fieldType === "multi_select" ? (
-              <p className="text-xs text-muted-foreground">
-                多值用英文逗号连接（例如 <code>a,b</code>）。后端把取值按字符串存储、
-                <strong>不定义分隔符</strong>
-                ，因此这个格式是前端约定，请勿在其它工具里改用别的写法。
-              </p>
-            ) : null}
-
-            <p className="text-xs text-muted-foreground">
-              字段编码 <span className="font-mono">{field.fieldCode}</span>
-              {field.options.length === 0 ? null : (
-                <>
-                  {" · "}
-                  可选值 {field.options.map((option) => option.code).join(" / ")}
-                </>
-              )}
-            </p>
           </div>
         );
       })}

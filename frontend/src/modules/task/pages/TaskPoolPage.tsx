@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
@@ -88,7 +88,6 @@ export function TaskPoolPage() {
 
   const [draft, setDraft] = useState<TaskFilterDraft>(applied.draft);
   const [createOpen, setCreateOpen] = useState(false);
-  const [projectHint, setProjectHint] = useState(false);
 
   const { can } = usePermission();
   const visibleProjects = useVisibleProjects();
@@ -159,7 +158,6 @@ export function TaskPoolPage() {
   const reset = () => {
     const empty = emptyTaskFilterDraft();
     setDraft(empty);
-    setProjectHint(false);
     apply(empty);
   };
 
@@ -172,12 +170,7 @@ export function TaskPoolPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">任务池</h1>
-          <p className="text-sm text-muted-foreground">
-            跨项目的任务与缺陷。可见范围由你的数据范围决定，本页不做任何额外过滤。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">任务池</h1>
         <Can permission={TASK_PERMISSIONS.CREATE}>
           <Button
             disabled={createDisabledReason !== undefined}
@@ -198,17 +191,9 @@ export function TaskPoolPage() {
         degradations={degradations}
         scopeHint="当前列表只包含「与你相关」的任务，并不是全部任务。"
         onFilterByProject={() => {
-          setProjectHint(true);
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
       />
-
-      {projectHint ? (
-        <p className="text-xs text-muted-foreground">
-          请在下方筛选栏的「项目」里选一个具体项目后点「查询」——可见范围会从「与我相关」
-          变成「这个项目」。选中项目后，「我负责的 / 我提的」也才能确定你是哪个员工。
-        </p>
-      ) : null}
 
       <TaskFilterBar
         draft={draft}
@@ -249,7 +234,6 @@ export function TaskPoolPage() {
           error={query.error}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
-          hint="筛选条件仍然保留在地址栏里，重试不会丢失当前的筛选。"
         />
       ) : (
         <TaskTable
@@ -271,24 +255,11 @@ export function TaskPoolPage() {
               onClearFilters={reset}
               onCreate={() => setCreateOpen(true)}
               createDisabledReason={createDisabledReason}
-              hint={
-                filtersActive
-                  ? undefined
-                  : "任务池是跨项目的列表，因此只显示你有权看到的项目里的任务。若你看不到某条任务，通常是可见范围或筛选条件的问题，而不是它不存在。"
-              }
             />
           }
           showProject
         />
       )}
-
-      <p className="text-xs text-muted-foreground">
-        排序固定为「最近更新在前」（后端不接受客户端排序参数）。列表接口只返回项目标识与
-        员工标识，因此「项目」「负责人」显示为编号——这比留空更容易排查。
-        <Link to="/projects" className="ml-1 hover:underline">
-          去项目列表
-        </Link>
-      </p>
 
       <TaskFormDialog
         open={createOpen}

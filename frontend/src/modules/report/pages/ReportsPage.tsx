@@ -97,12 +97,7 @@ export function ReportsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">报表</h1>
-          <p className="text-muted-foreground text-sm">
-            图表 = 数据集 + 类型 + 维度 + 度量。⚠️ 取数需要 <code>report:run</code>。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">报表</h1>
         <Can permission={REPORT_PERMISSIONS.MANAGE}>
           <Button onClick={() => setFormOpen(true)}>
             <Plus />
@@ -198,7 +193,7 @@ export function ReportsPage() {
         rowKey={(chart) => chart.id}
         loading={charts.isLoading}
         error={charts.error}
-        emptyText="还没有图表 —— 先建一个数据集（并校验），再建图表。"
+        emptyText="暂无图表"
         onRetry={() => void charts.refetch()}
         pagination={{
           page,
@@ -223,11 +218,6 @@ export function ReportsPage() {
               <AlertDescription>{warning}</AlertDescription>
             </Alert>
           ))}
-          {data.chartType === "FUNNEL" ? (
-            <p className="text-muted-foreground text-xs">
-              漏斗按值从大到小排列（与源数据顺序无关）。
-            </p>
-          ) : null}
           <ChartRenderer data={data} />
         </div>
       ) : null}
@@ -236,7 +226,6 @@ export function ReportsPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         title="新建图表"
-        description="⚠️ 类型与维度 / 度量的数量必须搭：TABLE 无维度无度量、KPI 1 度量、PIE/FUNNEL/RANKING 1 维度 1 度量、LINE/BAR/AREA 1–2 维度。"
         schema={schema}
         defaultValues={EMPTY}
         submitting={createChart.isPending}
@@ -278,7 +267,7 @@ export function ReportsPage() {
                 可选：
                 {(datasets.data?.records ?? [])
                   .map((item) => `${item.id}=${item.name}`)
-                  .join("、") || "（还没有数据集）"}
+                  .join("、") || "暂无数据集"}
               </p>
             </div>
             <div className="space-y-2">

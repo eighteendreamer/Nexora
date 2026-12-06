@@ -100,10 +100,7 @@ export function TriggersForm({ value, onChange, disabled = false }: TriggersForm
     <div className="space-y-4">
       {/* 手动 */}
       <div className="flex items-center justify-between">
-        <div>
-          <Label htmlFor="trigger-manual">手动触发</Label>
-          <p className="text-muted-foreground text-xs">允许在界面上点「触发」（以及 API 触发）。</p>
-        </div>
+        <Label htmlFor="trigger-manual">手动触发</Label>
         <Switch
           id="trigger-manual"
           checked={value.manual}
@@ -115,12 +112,7 @@ export function TriggersForm({ value, onChange, disabled = false }: TriggersForm
       {/* Webhook */}
       <div className="space-y-2 rounded-md border p-3">
         <div className="flex items-center justify-between">
-          <div>
-            <Label htmlFor="trigger-webhook">Webhook 触发</Label>
-            <p className="text-muted-foreground text-xs">
-              外部 Git 推事件时触发（需要在仓库页配置 webhook 地址）。
-            </p>
-          </div>
+          <Label htmlFor="trigger-webhook">Webhook 触发</Label>
           <Switch
             id="trigger-webhook"
             checked={webhook !== null}
@@ -146,9 +138,7 @@ export function TriggersForm({ value, onChange, disabled = false }: TriggersForm
               ))}
             </div>
             {webhook.events.length === 0 ? (
-              <p className="text-destructive text-xs">
-                至少要勾选一个事件 —— 否则这个 webhook 永远不会命中（后端会拒）。
-              </p>
+              <p className="text-destructive text-xs">请至少勾选一个事件。</p>
             ) : null}
 
             <div className="space-y-1">
@@ -168,12 +158,7 @@ export function TriggersForm({ value, onChange, disabled = false }: TriggersForm
       {/* 定时 */}
       <div className="space-y-2 rounded-md border p-3">
         <div className="flex items-center justify-between">
-          <div>
-            <Label htmlFor="trigger-schedule">定时触发</Label>
-            <p className="text-muted-foreground text-xs">
-              平台停机时错过的档期<strong>不补跑</strong>。
-            </p>
-          </div>
+          <Label htmlFor="trigger-schedule">定时触发</Label>
           <Switch
             id="trigger-schedule"
             checked={schedule !== null}
@@ -192,18 +177,11 @@ export function TriggersForm({ value, onChange, disabled = false }: TriggersForm
               value={schedule.cron}
               onChange={(event) => setCron(event.target.value)}
             />
-            <p className="text-muted-foreground text-xs">
-              语法不在前端校验 —— 保存后由后端给出具体错误。
-            </p>
           </div>
         ) : null}
       </div>
 
-      {!hasAny ? (
-        <p className="text-destructive text-xs">
-          至少要启用一种触发（手动 / Webhook / 定时）—— 否则流水线建了也永远不会跑。
-        </p>
-      ) : null}
+      {!hasAny ? <p className="text-destructive text-xs">请至少启用一种触发方式。</p> : null}
     </div>
   );
 }

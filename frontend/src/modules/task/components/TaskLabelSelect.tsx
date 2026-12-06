@@ -58,11 +58,7 @@ export function TaskLabelSelect({
   const labels = useLabelList(projectId ?? 0);
 
   if (!enabled) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        标签属于某个项目，因此需要先确定项目才能挂标签。
-      </p>
-    );
+    return <p className="text-xs text-muted-foreground">请先选择项目</p>;
   }
 
   const available = labels.data ?? [];
@@ -110,16 +106,12 @@ export function TaskLabelSelect({
             >
               {label.name}
             </Badge>
-            <span className="text-xs text-muted-foreground">
-              标签已删除（仍然挂着；取消勾选即可摘除）
-            </span>
+            <span className="text-xs text-muted-foreground">已删除</span>
           </label>
         ))}
 
         {available.length === 0 && orphaned.length === 0 && !labels.isLoading ? (
-          <p className="px-1 py-2 text-xs text-muted-foreground">
-            这个项目还没有标签（可在项目的「标签」页创建）
-          </p>
+          <p className="px-1 py-2 text-xs text-muted-foreground">暂无标签</p>
         ) : null}
 
         {labels.isLoading ? (
@@ -127,24 +119,14 @@ export function TaskLabelSelect({
         ) : null}
       </div>
 
-      <p className="text-xs text-muted-foreground">
-        保存时按<strong>整体替换</strong>提交：未勾选的标签会被摘掉。上限{" "}
-        {TASK_LIMITS.LABEL_MAX_COUNT} 个（前端兜底值，实际以服务端配置为准）。
-      </p>
-
       {overLimit ? (
         <p className="flex items-center gap-1 text-xs text-destructive">
           <AlertCircle className="size-3" />
-          已选 {selectedIds.length} 个，超过前端记录的上限 {TASK_LIMITS.LABEL_MAX_COUNT}
-          ——仍可提交，由后端给出最终判定。
+          已选 {selectedIds.length} 个（建议不超过 {TASK_LIMITS.LABEL_MAX_COUNT} 个）
         </p>
       ) : null}
 
-      {labels.isError ? (
-        <p className="text-xs text-muted-foreground">
-          标签列表加载失败（M06 可能不可用）。已挂上的标签仍会原样保留，除非你修改选择。
-        </p>
-      ) : null}
+      {labels.isError ? <p className="text-xs text-muted-foreground">标签列表加载失败</p> : null}
     </div>
   );
 }

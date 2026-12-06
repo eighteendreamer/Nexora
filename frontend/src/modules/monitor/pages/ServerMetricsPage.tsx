@@ -255,10 +255,7 @@ export function ServerMetricsPage() {
               指标清单加载失败：{describeMonitorError(kindsQuery.error)}
             </p>
           ) : dimensionMissing ? (
-            <p className="text-muted-foreground py-12 text-center text-sm">
-              这个指标按「维度」分开存储（挂载点 / 网卡 / 设备）—— 请先填维度。 ⚠️
-              不填就查会把所有维度混成一条曲线。
-            </p>
+            <p className="text-muted-foreground py-12 text-center text-sm">请先填写维度</p>
           ) : series.isPending ? (
             <Skeleton className="h-80 w-full" />
           ) : series.isError ? (
@@ -287,7 +284,7 @@ export function ServerMetricsPage() {
             </p>
           ) : latest.data === null ? (
             // ⚠️「从未采过」是正常结果（不是错误）—— 且必须与「采到 0 值」分开说
-            <p className="text-muted-foreground text-sm">从未采集到样本（心跳可能还没跑）。</p>
+            <p className="text-muted-foreground text-sm">暂无样本</p>
           ) : (
             <div className="space-y-2">
               <p className="text-muted-foreground text-xs">

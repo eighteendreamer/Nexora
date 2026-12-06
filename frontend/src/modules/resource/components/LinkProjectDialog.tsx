@@ -173,9 +173,7 @@ export function LinkProjectDialog({
             );
           })}
           {!projects.isPending && !projects.isError && records.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              当前没有可选的项目（你可能没有可见的项目）。
-            </p>
+            <p className="text-sm text-muted-foreground">暂无可选项目</p>
           )}
         </div>
 

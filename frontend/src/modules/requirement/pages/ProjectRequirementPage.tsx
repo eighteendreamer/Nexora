@@ -144,9 +144,6 @@ export function ProjectRequirementPage() {
             <span className="text-foreground">需求</span>
           </nav>
           <h1 className="text-xl font-semibold tracking-tight">需求</h1>
-          <p className="text-sm text-muted-foreground">
-            这个项目里的需求。可见性由项目决定，因此这里不受「可见项目过多」的影响。
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -169,12 +166,6 @@ export function ProjectRequirementPage() {
           </Can>
         </div>
       </div>
-
-      {archived ? (
-        <p className="text-xs text-muted-foreground">
-          项目已归档：需求仍可查看，但不能新建或流转。归档横幅在上方（由 M06 的项目容器渲染）。
-        </p>
-      ) : null}
 
       <RequirementDegradationNotice
         degradations={query.data?.degradations}
@@ -216,7 +207,6 @@ export function ProjectRequirementPage() {
           error={query.error}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
-          hint="筛选条件仍然保留在地址栏里，重试不会丢失它们。"
         />
       ) : (
         <RequirementTable
@@ -237,7 +227,6 @@ export function ProjectRequirementPage() {
               canCreate={can(REQUIREMENT_PERMISSIONS.CREATE)}
               onClearFilters={reset}
               onCreate={() => setCreateOpen(true)}
-              hint="这个项目还没有需求。把工作拆成需求后，谁在做、做到哪一步都会体现在这里。"
               createDisabledReason={archived ? archivedReason : undefined}
             />
           }

@@ -46,7 +46,7 @@ import {
   displayEmployeeName,
   formatDateTime,
 } from "../lib/project-format";
-import { PROJECT_PERMISSIONS, roleAtLeastOrGovernor } from "../permissions";
+import { PROJECT_PERMISSIONS } from "../permissions";
 import { useProjectContext } from "../project-context";
 import {
   MEMBER_PAGE_SIZE,
@@ -254,14 +254,9 @@ export function ProjectMemberPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            成员（{project.memberCount} / 上限 {PROJECT_LIMITS.MEMBER_MAX_COUNT}）
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            成员名单是敏感信息，因此「查看成员」是一个独立权限。已离职成员保留在列表中以便追溯。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">
+          成员（{project.memberCount} / 上限 {PROJECT_LIMITS.MEMBER_MAX_COUNT}）
+        </h1>
         <Can permission={PROJECT_PERMISSIONS.MEMBER_MANAGE}>
           <ProjectRoleGuard atLeast="OWNER" role={myRole} asGovernor={governor}>
             {() => (
@@ -292,7 +287,9 @@ export function ProjectMemberPage() {
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="member-filter-keyword" className="shrink-0 text-xs text-muted-foreground">关键字</Label>
+          <Label htmlFor="member-filter-keyword" className="shrink-0 text-xs text-muted-foreground">
+            关键字
+          </Label>
           <Input
             id="member-filter-keyword"
             value={keywordDraft}
@@ -308,7 +305,9 @@ export function ProjectMemberPage() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="member-filter-role" className="shrink-0 text-xs text-muted-foreground">项目角色</Label>
+          <Label htmlFor="member-filter-role" className="shrink-0 text-xs text-muted-foreground">
+            项目角色
+          </Label>
           <Select value={roleDraft} onValueChange={setRoleDraft}>
             <SelectTrigger id="member-filter-role" className="w-36">
               <SelectValue />
@@ -325,7 +324,9 @@ export function ProjectMemberPage() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="member-filter-status" className="shrink-0 text-xs text-muted-foreground">状态</Label>
+          <Label htmlFor="member-filter-status" className="shrink-0 text-xs text-muted-foreground">
+            状态
+          </Label>
           <Select
             value={statusDraft}
             onValueChange={(value) => setStatusDraft(value as MemberStatusFilter)}
@@ -361,11 +362,7 @@ export function ProjectMemberPage() {
         rowKey={(row) => row.id}
         loading={members.isLoading}
         error={members.error}
-        emptyText={
-          status === "ACTIVE"
-            ? "没有符合条件的在职成员。若刚添加过成员，请确认「状态」筛选是否包含了已离职成员。"
-            : "没有符合条件的成员。"
-        }
+        emptyText={status === "ACTIVE" ? "没有符合条件的在职成员" : "没有符合条件的成员"}
         onRetry={() => void members.refetch()}
         pagination={{
           page,
@@ -374,18 +371,6 @@ export function ProjectMemberPage() {
           onPageChange: setPage,
         }}
       />
-
-      <p className="text-xs text-muted-foreground">
-        批量添加是「整批生效或整批不生效」：若其中任何一名员工无效，则一条都不会加入，
-        且接口不会返回逐条明细——失败时请逐个确认成员有效性。
-      </p>
-
-      {roleAtLeastOrGovernor(myRole, "OWNER", governor) ? null : (
-        <p className="text-xs text-muted-foreground">
-          添加 / 移除成员与变更角色需要「项目负责人」角色（权限点{" "}
-          {PROJECT_PERMISSIONS.MEMBER_MANAGE}）。你可以正常查看成员名单。
-        </p>
-      )}
 
       <ProjectMemberPicker
         open={pickerOpen}

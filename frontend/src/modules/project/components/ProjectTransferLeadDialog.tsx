@@ -82,7 +82,7 @@ export function ProjectTransferLeadDialog({
         <DialogHeader>
           <DialogTitle>转移项目负责人</DialogTitle>
           <DialogDescription>
-            新负责人可以修改项目设置、管理成员、归档项目。此操作不可撤销——要撤销只能再转移一次。
+            新负责人将获得项目设置、成员管理和归档权限，此操作不可撤销。
           </DialogDescription>
         </DialogHeader>
 
@@ -120,9 +120,7 @@ export function ProjectTransferLeadDialog({
             </SelectContent>
           </Select>
           {candidates.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              当前没有可选的在职成员：转移前请先在成员页把他加入项目。
-            </p>
+            <p className="text-xs text-muted-foreground">暂无可选的在职成员</p>
           ) : null}
         </div>
 
@@ -134,9 +132,6 @@ export function ProjectTransferLeadDialog({
           />
           <Label htmlFor="transfer-keep-old-lead">原负责人保留负责人角色</Label>
         </div>
-        <p className="text-xs text-muted-foreground">
-          关闭后原负责人降为普通成员；若他是唯一的负责人，后端会拒绝（项目必须至少有一个负责人）。
-        </p>
 
         <div className="space-y-2">
           <Label htmlFor="transfer-confirm-name">

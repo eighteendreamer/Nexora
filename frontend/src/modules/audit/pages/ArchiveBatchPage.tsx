@@ -21,7 +21,6 @@ import { useState } from "react";
 import { z } from "zod";
 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -175,27 +174,13 @@ export function ArchiveBatchPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">归档批次</h1>
-          <p className="text-sm text-muted-foreground">
-            仅平台方可见；归档是本模块唯一能真正删除审计数据的动作
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-xl font-semibold tracking-tight">归档批次</h1>
         <Button onClick={() => setCreateOpen(true)}>
           <Plus />
           创建归档批次
         </Button>
       </div>
-
-      <Alert>
-        <AlertTitle>归档会把已超出在线保留期的审计数据导出到归档文件，并从在线表中分离</AlertTitle>
-        <AlertDescription>
-          归档后的数据仍可通过归档文件恢复，但不再出现在审计查询中。
-          「清除」是最后一步，会把分区表从数据库永久删除，仅归档文件可恢复——
-          本模块没有别的删除审计的入口，因此每一步都需要二次确认并全程留痕。
-        </AlertDescription>
-      </Alert>
 
       <DataTable
         columns={columns}
@@ -203,7 +188,7 @@ export function ArchiveBatchPage() {
         rowKey={(row) => row.id}
         loading={isLoading}
         error={error}
-        emptyText="还没有归档批次。当审计数据超出在线保留期后，可由平台方创建归档批次。"
+        emptyText="暂无归档批次"
         onRetry={() => void refetch()}
         pagination={{
           page,
@@ -263,10 +248,6 @@ export function ArchiveBatchPage() {
                     {form.formState.errors.targetUri.message}
                   </p>
                 ) : null}
-                <p className="text-xs text-muted-foreground">
-                  目标由你给出而不是服务端拼：归档目标与部署环境相关，写死在代码里会让
-                  「测试环境归档到生产目录」成为可能。服务端会校验路径在归档根目录内。
-                </p>
               </div>
             </>
           )}

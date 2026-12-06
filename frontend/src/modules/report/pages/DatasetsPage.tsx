@@ -63,12 +63,7 @@ export function DatasetsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">数据集</h1>
-          <p className="text-muted-foreground text-sm">
-            数据集 = 一条只读 SQL + 参数 + 列快照。⚠️ 校验会真的连库试跑一次。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">数据集</h1>
         <Can permission={REPORT_PERMISSIONS.MANAGE}>
           <Button onClick={() => setFormOpen(true)}>
             <Plus />
@@ -187,7 +182,7 @@ export function DatasetsPage() {
         rowKey={(dataset) => dataset.id}
         loading={datasets.isLoading}
         error={datasets.error}
-        emptyText="还没有数据集 —— 数据集是报表的取数单元（一条只读 SQL）。"
+        emptyText="暂无数据集"
         onRetry={() => void datasets.refetch()}
         pagination={{
           page,
@@ -201,7 +196,6 @@ export function DatasetsPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         title="新建数据集"
-        description="⚠️ 建完要「校验」一次才能被图表渲染。"
         schema={schema}
         defaultValues={EMPTY}
         submitting={createDataset.isPending}
@@ -223,9 +217,7 @@ export function DatasetsPage() {
           <>
             {/* ⚠️ AI 起草只预填名称/SQL/描述 —— 维度与图表类型属于「图表」，不属于数据集 */}
             <div className="flex items-center justify-between rounded-md border border-dashed p-2">
-              <span className="text-xs text-muted-foreground">
-                不知道怎么写？让 AI 起草一版（草稿不会保存，仍要你自己校验）
-              </span>
+              <span className="text-xs text-muted-foreground">AI 辅助起草</span>
               <AiReportDraftButton
                 connectionId={
                   /^\d+$/.test(form.watch("connectionId"))
@@ -250,9 +242,6 @@ export function DatasetsPage() {
             <div className="space-y-2">
               <Label htmlFor="dataset-connection">数据库连接 id</Label>
               <Input id="dataset-connection" placeholder="1" {...form.register("connectionId")} />
-              <p className="text-muted-foreground text-xs">
-                ⚠️ 连接在「数据库」页管理（本模块只存 id，凭据不出 M17）。
-              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="dataset-sql">SQL（支持 :name 命名参数）</Label>
@@ -289,7 +278,7 @@ export function DatasetsPage() {
             <>
               将删除「{pendingDelete.name}」。
               {pendingDelete.chartCount > 0 ? (
-                <strong>它仍被 {pendingDelete.chartCount} 个图表引用 —— 后端会拒绝（409）。</strong>
+                <strong>它仍被 {pendingDelete.chartCount} 个图表引用，无法直接删除。</strong>
               ) : null}
             </>
           )

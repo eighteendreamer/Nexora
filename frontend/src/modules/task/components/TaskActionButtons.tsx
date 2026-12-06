@@ -14,14 +14,9 @@ import {
   isWrongTaskTypeForAction,
   shouldRefreshAfterFailure,
 } from "../lib/task-format";
-import {
-  countUnknownActions,
-  isTaskSimpleAction,
-  orderAllowedActions,
-  TASK_ACTION_META,
-} from "../lib/task-status-flow";
+import { isTaskSimpleAction, orderAllowedActions, TASK_ACTION_META } from "../lib/task-status-flow";
 import { TASK_GOVERNOR_NOTICE } from "../permissions";
-import { supportsVerification, type TaskAction, type TaskDetail } from "../types";
+import type { TaskAction, TaskDetail } from "../types";
 
 import { TaskActionDialog } from "./TaskActionDialog";
 
@@ -97,7 +92,6 @@ export function TaskActionButtons({ task, onRefresh, refreshing = false }: TaskA
   });
 
   const actions = orderAllowedActions(task.allowedActions);
-  const unknownCount = countUnknownActions(task.allowedActions);
 
   const handleClick = (action: TaskAction) => {
     workflow.reset();
@@ -184,27 +178,6 @@ export function TaskActionButtons({ task, onRefresh, refreshing = false }: TaskA
           </Button>
         </div>
       )}
-
-      {/*
-        四眼原则的常驻说明：D99 的 `canVerify` 字段后端尚未返回，
-        因此无法在点击前禁用，只能把规则写在这里 + 失败时给出专门解释。
-        只在任务支持验证（Bug）时显示——非 Bug 任务根本没有这一步，
-        对它们显示这句话会让用户去找一个不存在的按钮。
-      */}
-      {supportsVerification(task.taskType) ? (
-        <p className="text-xs text-muted-foreground">
-          「确认修复」不能由负责人本人执行（四眼原则），治理者也不豁免。当前接口未返回
-          「我是否可以确认修复」的标记，因此按钮不会提前禁用——若你正好是负责人，
-          点击后会收到明确说明。
-        </p>
-      ) : null}
-
-      {unknownCount > 0 ? (
-        <p className="text-xs text-muted-foreground">
-          后端还提供了 {unknownCount} 个前端不认识的动作，已忽略。这通常意味着前端版本较旧，
-          请升级后再试。
-        </p>
-      ) : null}
 
       {error !== null && error !== undefined ? (
         <Alert variant="destructive">

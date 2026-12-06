@@ -121,10 +121,6 @@ export function ServerCommandPanel({ serverId }: ServerCommandPanelProps) {
                 </>
               ) : null}
             </p>
-            <p className="text-muted-foreground">
-              ⚠️ 危险命令策略只拦得住「手滑」与「习惯性粘贴」，<strong>拦不住有心人</strong> ——
-              请确认你确实要执行它。
-            </p>
             <Button size="sm" variant="destructive" onClick={() => run(true)}>
               确认执行
             </Button>

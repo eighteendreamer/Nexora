@@ -71,7 +71,6 @@ export function ProjectViewFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "编辑视图" : "新建视图"}
-      description="视图只是「保存的筛选配置」：内容（任务列表 / 看板）由任务模块渲染，本模块不解析筛选字段的含义。"
       schema={viewFormSchema}
       defaultValues={{
         name: view?.name ?? "",
@@ -127,7 +126,6 @@ export function ProjectViewFormDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">布局由任务模块解释，本模块只保存它。</p>
             </div>
           </div>
 
@@ -170,13 +168,8 @@ export function ProjectViewFormDialog({
                 添加条件
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
-              字段名与取值由任务模块定义，本模块不解析含义；取值支持 JSON （如{" "}
-              <span className="font-mono">[&quot;HIGH&quot;]</span>、
-              <span className="font-mono">42</span>），不是合法 JSON 时按字符串保存。
-            </p>
             {rows.length === 0 ? (
-              <p className="text-xs text-muted-foreground">暂无筛选条件（表示不过滤）。</p>
+              <p className="text-xs text-muted-foreground">暂无筛选条件</p>
             ) : null}
             <div className="space-y-2">
               {rows.map((row, index) => (
@@ -231,9 +224,6 @@ export function ProjectViewFormDialog({
             />
             <Label htmlFor="view-shared">团队共享</Label>
           </div>
-          <p className="text-xs text-muted-foreground">
-            不共享时只有你（以及项目负责人）能看到这个视图；创建后归属不可转移。
-          </p>
         </>
       )}
     </FormDialog>

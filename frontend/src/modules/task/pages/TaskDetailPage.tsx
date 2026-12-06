@@ -41,7 +41,7 @@ import {
   parsePathIds,
 } from "../lib/task-format";
 import { TASK_PERMISSIONS } from "../permissions";
-import { isReadOnlyTaskStatus, supportsVerification, TASK_TREE_DEPTH_HINT } from "../types";
+import { isReadOnlyTaskStatus } from "../types";
 
 /**
  * 任务详情 `/tasks/:taskId`（**本模块最核心的页面**；缺陷详情也是它）。
@@ -159,7 +159,6 @@ export function TaskDetailPage() {
           error={query.error}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
-          hint="任务不存在与无权访问返回同一个提示（后端刻意不区分）。若这条任务刚被别人取消或移走，刷新后会看到最新状态。"
         />
       </div>
     );
@@ -376,17 +375,6 @@ export function TaskDetailPage() {
         </Can>
       </div>
 
-      {supportsVerification(task.taskType) ? (
-        <p className="text-xs text-muted-foreground">
-          这是缺陷（Bug）：完成后还有「确认修复」一步，验证人不能是负责人本人（四眼原则）。
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          这是非缺陷任务：没有「确认修复」环节，完成后即终结。若需要验证环节，请用「变更类型」
-          （只在「待办」状态可用）。
-        </p>
-      )}
-
       <Separator />
 
       <Tabs
@@ -425,10 +413,6 @@ export function TaskDetailPage() {
             ) : (
               <p className="whitespace-pre-wrap text-sm">{task.description}</p>
             )}
-            <p className="text-xs text-muted-foreground">
-              描述按纯文本展示（换行会保留）。当前没有 Markdown 渲染库，因此 Markdown
-              语法不会被渲染。
-            </p>
           </section>
 
           <section className="space-y-2">
@@ -449,9 +433,7 @@ export function TaskDetailPage() {
           <section className="space-y-2">
             <h2 className="text-sm font-medium">关联与标签</h2>
             {task.labels.length === 0 && task.requirements.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                （没有挂标签，也没有关联需求）——到「关联」标签里添加。
-              </p>
+              <p className="text-sm text-muted-foreground">暂无标签和关联需求</p>
             ) : (
               <div className="space-y-2 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
@@ -479,10 +461,6 @@ export function TaskDetailPage() {
                     ))
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  这里是只读摘要（数据来自详情响应，不额外请求）。增删改在「关联」标签里 ——后端用
-                  <strong>一个</strong> <code>task:link:manage</code> 权限点覆盖两组关联的整体替换。
-                </p>
               </div>
             )}
           </section>
@@ -495,9 +473,7 @@ export function TaskDetailPage() {
               <Meta label="最后更新">{formatDateTime(task.updatedAt)}</Meta>
               <Meta label="更新者">{task.updatedBy}</Meta>
               <Meta label="完成时间">{formatDateTime(task.completedAt)}</Meta>
-              <Meta label="树深" hint={TASK_TREE_DEPTH_HINT}>
-                第 {task.depth + 1} 层（后端 `depth` 根 = 0）
-              </Meta>
+              <Meta label="树深">第 {task.depth + 1} 层</Meta>
               <Meta label="迭代">
                 {task.cycleId === null ? "未加入迭代" : `迭代 #${task.cycleId}`}
               </Meta>

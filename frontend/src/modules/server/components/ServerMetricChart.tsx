@@ -147,9 +147,7 @@ export function ServerMetricChart({ samples, height = 260 }: ServerMetricChartPr
 
   if (samples.length === 0) {
     return (
-      <p className="py-8 text-center text-sm text-muted-foreground">
-        最近 24 小时没有采集到指标（心跳可能还没跑，或服务器不可达）
-      </p>
+      <p className="py-8 text-center text-sm text-muted-foreground">最近 24 小时暂无指标数据</p>
     );
   }
 

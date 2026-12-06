@@ -96,13 +96,8 @@ export function BillingCatalogPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">商品与套餐</h1>
-          <p className="text-sm text-muted-foreground">
-            ⚠️ 平台级配置：这里的改动影响<strong>所有租户</strong>看到的价目表。
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">商品与套餐</h1>
         <Can permission={BILLING_PERMISSIONS.MANAGE}>
           <Button variant="outline" onClick={() => setCreatingProduct(true)}>
             <Plus className="mr-1 h-4 w-4" />
@@ -139,9 +134,7 @@ export function BillingCatalogPage() {
               </li>
             ))}
             {products.data?.length === 0 ? (
-              <li className="px-3 py-6 text-center text-sm text-muted-foreground">
-                还没有商品 —— 先建一个商品，再给它加套餐。
-              </li>
+              <li className="px-3 py-6 text-center text-sm text-muted-foreground">暂无商品</li>
             ) : null}
           </ul>
         </section>
@@ -166,9 +159,7 @@ export function BillingCatalogPage() {
             rowKey={(row) => row.id}
             loading={plans.isLoading}
             error={plans.error}
-            emptyText={
-              activeProduct === null ? "先选一个商品。" : "这个商品还没有套餐 —— 点「建套餐」。"
-            }
+            emptyText={activeProduct === null ? "请先选择商品" : "暂无套餐"}
             columns={[
               {
                 key: "name",
@@ -230,7 +221,7 @@ export function BillingCatalogPage() {
           rowKey={(row) => row.id}
           loading={coupons.isLoading}
           error={coupons.error}
-          emptyText="还没有优惠券。"
+          emptyText="暂无优惠券"
           columns={[
             { key: "code", header: "券码", cell: (row) => row.code },
             {
@@ -298,7 +289,6 @@ function CreateProductDialog({
         onOpenChange(next);
       }}
       title="建商品"
-      description="商品是「卖什么」；价格与周期在套餐上。"
       submitText="确认新建"
       schema={productSchema}
       defaultValues={{ code: "", name: "" }}
@@ -360,7 +350,6 @@ function CreatePlanDialog({
         onOpenChange(next);
       }}
       title="建套餐"
-      description="⚠️ 价格建后不可改 —— 调价请新建套餐（老订阅保持老价）。"
       submitText="确认新建"
       schema={planSchema}
       defaultValues={{
@@ -479,7 +468,6 @@ function EditPlanDialog({ plan, onOpenChange }: { plan: Plan | null; onOpenChang
         }
       }}
       title={`编辑套餐：${plan.name}`}
-      description="只能改名 / 启停。⚠️ 价格建后不可改。"
       submitText="保存"
       schema={editPlanSchema}
       defaultValues={{ name: plan.name, enabled: plan.enabled ? "on" : "off" }}
@@ -509,15 +497,11 @@ function EditPlanDialog({ plan, onOpenChange }: { plan: Plan | null; onOpenChang
               <p className="text-xs text-destructive">{form.formState.errors.name.message}</p>
             ) : null}
           </div>
-          {/* ⚠️ 价格：只读文本 + 说明（不是隐藏、不是禁用输入框） */}
           <div className="space-y-1 rounded-md bg-muted p-3">
             <div className="text-xs text-muted-foreground">价格（不可修改）</div>
             <div className="text-sm font-medium">
               {formatMoney(plan.priceMinor, plan.currency)} /{" "}
               {plan.billingPeriod === "MONTH" ? "月" : "年"}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              价格建后不可改 —— 调价请新建套餐（老订阅保持老价）。
             </div>
           </div>
           <div className="space-y-2">
@@ -570,7 +554,6 @@ function CreateCouponDialog({
         onOpenChange(next);
       }}
       title="建优惠券"
-      description="⚠️ 平台级：建出来所有租户都能用这个券码。百分比券建议配封顶，否则 100% 券 = 免费。"
       submitText="确认新建"
       schema={couponFormSchema}
       defaultValues={{

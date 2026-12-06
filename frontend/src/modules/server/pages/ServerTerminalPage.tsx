@@ -50,12 +50,7 @@ export function ServerTerminalPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">在线终端 · {data.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            单条会话一个 shell，空闲 30 分钟由服务端主动断开
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">在线终端 · {data.name}</h1>
         <Button variant="outline" asChild>
           <Link to={SERVER_PATHS.detail(serverId)}>返回详情</Link>
         </Button>

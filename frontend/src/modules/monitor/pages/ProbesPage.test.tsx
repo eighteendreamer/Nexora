@@ -86,9 +86,7 @@ describe("ProbesPage", () => {
 
     renderPage([MONITOR_PERMISSIONS.VIEW, MONITOR_PERMISSIONS.PROBE_MANAGE]);
 
-    expect(
-      screen.getByText("还没有探测项 —— 用右上角「新建探测项」添加第一个。"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("暂无探测项")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 });

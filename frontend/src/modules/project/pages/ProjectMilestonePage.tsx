@@ -141,12 +141,7 @@ export function ProjectMilestonePage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">里程碑</h1>
-          <p className="text-sm text-muted-foreground">
-            按目标日期排列；完成与重开都可以来回切换（误标完成是常见操作）。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">里程碑</h1>
         <Can permission={PROJECT_PERMISSIONS.MILESTONE_MANAGE}>
           <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
             {() => (
@@ -173,7 +168,7 @@ export function ProjectMilestonePage() {
         loading={milestones.isLoading}
         error={milestones.error}
         empty={rows.length === 0}
-        emptyText="还没有里程碑。里程碑用来标记时间轴上的关键节点，例如版本发布或内测。"
+        emptyText="暂无里程碑"
         onRetry={() => void milestones.refetch()}
         skeletonRows={4}
       >
@@ -181,18 +176,12 @@ export function ProjectMilestonePage() {
           {dated.map((milestone) => renderRow(milestone, formatLocalDate(milestone.targetDate)))}
           {undated.length === 0 ? null : (
             <>
-              <p className="pt-3 text-xs text-muted-foreground">
-                未设目标日期（单独分组：不按空日期混排，避免依赖数据库的 NULL 排序规则）
-              </p>
+              <p className="pt-3 text-xs text-muted-foreground">未设目标日期</p>
               {undated.map((milestone) => renderRow(milestone, "未设日期"))}
             </>
           )}
         </div>
       </DataState>
-
-      <p className="text-xs text-muted-foreground">
-        这里没有「进度」字段：里程碑的进度由任务模块根据任务推导，本项目模块不持有它。
-      </p>
 
       <ProjectMilestoneFormDialog
         open={createOpen}
@@ -219,12 +208,7 @@ export function ProjectMilestonePage() {
           }
         }}
         title="删除里程碑"
-        description={
-          <span>
-            里程碑「{deleting?.name}」将被删除。它不承载业务数据（任务不挂在里程碑上），
-            因此删除不会影响任务，但删除后无法恢复。
-          </span>
-        }
+        description={<span>删除里程碑「{deleting?.name}」后无法恢复。</span>}
         destructive
         confirmText="确认删除"
         submitting={remove.isPending}

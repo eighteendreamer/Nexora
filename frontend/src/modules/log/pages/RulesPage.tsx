@@ -266,12 +266,7 @@ export function RulesPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">日志规则</h1>
-          <p className="text-muted-foreground text-xs">
-            规则盯一个源：窗口内命中 ≥ 阈值即告警；恢复时发一次恢复通知（带持续时长）。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">日志规则</h1>
         <Can permission={LOG_PERMISSIONS.RULE_MANAGE}>
           <Button
             size="sm"
@@ -294,7 +289,7 @@ export function RulesPage() {
         rowKey={(rule) => rule.id}
         loading={rules.isLoading}
         error={rules.isError ? { message: describeLogError(rules.error) } : null}
-        emptyText="还没有日志规则 —— 用右上角「新建规则」创建第一条。"
+        emptyText="暂无日志规则"
         onRetry={() => void rules.refetch()}
         pagination={{ page, pageSize: LOG_PAGE_SIZE, total, onPageChange: setPage }}
       />

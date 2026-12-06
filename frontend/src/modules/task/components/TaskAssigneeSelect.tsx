@@ -84,17 +84,12 @@ export function TaskAssigneeSelect({
 
   if (!enabled) {
     return (
-      <div className="space-y-2">
-        <Input
-          id={id}
-          disabled
-          placeholder="请先选择项目"
-          title="负责人从项目成员中选择，因此需要先确定项目"
-        />
-        <p className="text-xs text-muted-foreground">
-          先确定「项目」，才能列出该项目的成员——负责人必须是项目成员，否则后端会拒绝。
-        </p>
-      </div>
+      <Input
+        id={id}
+        disabled
+        placeholder="请先选择项目"
+        title="负责人从项目成员中选择，因此需要先确定项目"
+      />
     );
   }
 
@@ -142,31 +137,19 @@ export function TaskAssigneeSelect({
           ))}
 
           {rows.length === 0 && !members.isLoading ? (
-            <div className="px-2 py-1.5 text-xs text-muted-foreground">
-              这个项目还没有在职成员，因此无法指定负责人
-            </div>
+            <div className="px-2 py-1.5 text-xs text-muted-foreground">暂无在职成员</div>
           ) : null}
         </SelectContent>
       </Select>
 
       {valueIsInactive ? (
-        <p className="text-xs text-destructive">
-          当前负责人已不在项目内（后端 <code className="font-mono">assigneeActive = false</code>
-          ）。任务仍然可以推进， 但建议改派给在职成员——被移出项目的人通常不会再处理它。
-        </p>
+        <p className="text-xs text-destructive">当前负责人已不在项目内，建议改派给在职成员。</p>
       ) : null}
 
-      {members.isError ? (
-        <p className="text-xs text-muted-foreground">
-          项目成员加载失败（M06 可能不可用），暂时无法列出候选人。这不影响任务的其它字段。
-        </p>
-      ) : null}
+      {members.isError ? <p className="text-xs text-muted-foreground">项目成员加载失败</p> : null}
 
       {possiblyTruncated ? (
-        <p className="text-xs text-muted-foreground">
-          项目成员超过 {MEMBER_LIMIT} 人，列表只显示前 {rows.length} 人。若找不到目标成员，
-          请先到项目页面确认其成员身份。
-        </p>
+        <p className="text-xs text-muted-foreground">仅显示前 {rows.length} 名成员</p>
       ) : null}
     </div>
   );

@@ -160,9 +160,7 @@ export function ReleaseDetailPage() {
             失败于「{formatStage(detail.failedStage)}」
             {detail.status === "ROLLED_BACK" ? "（已自动回滚）" : ""}
           </AlertTitle>
-          <AlertDescription>
-            详细输出见下方阶段时间线。要再发一次请到列表新建；要回退请用「回滚」。
-          </AlertDescription>
+          <AlertDescription>详细输出见下方阶段时间线。</AlertDescription>
         </Alert>
       )}
 
@@ -211,11 +209,6 @@ export function ReleaseDetailPage() {
           </Can>
         ) : null}
 
-        {isOwnRelease && detail.status === "PENDING_APPROVAL" ? (
-          <p className="text-muted-foreground text-xs">
-            不能审批自己发起的发布（四眼原则）—— 请让其他人处理。
-          </p>
-        ) : null}
         {actionHint === null ? null : <p className="text-muted-foreground text-xs">{actionHint}</p>}
       </div>
 
@@ -224,7 +217,7 @@ export function ReleaseDetailPage() {
         <h2 className="text-sm font-semibold">阶段时间线</h2>
         {timeline.length === 0 ? (
           <p className="text-muted-foreground text-sm">
-            {detail.status === "RUNNING" ? "正在执行，稍候…" : "还没有执行记录。"}
+            {detail.status === "RUNNING" ? "正在执行…" : "暂无执行记录"}
           </p>
         ) : (
           <div className="space-y-2">
@@ -260,19 +253,13 @@ export function ReleaseDetailPage() {
                   </pre>
                 )}
                 {step.truncated ? (
-                  <p className="text-muted-foreground mt-1 text-xs">
-                    本段输出被截断（上限见限额）—— 截断是状态位，不是错误。
-                  </p>
+                  <p className="text-muted-foreground mt-1 text-xs">本段输出已截断</p>
                 ) : null}
               </div>
             ))}
           </div>
         )}
       </div>
-
-      <p className="text-muted-foreground text-xs">
-        部署输出<strong>未脱敏</strong> —— 请不要在部署脚本里打印凭据。
-      </p>
 
       {/* ④ 动作的确认弹窗 */}
       <ConfirmDialog
@@ -285,7 +272,7 @@ export function ReleaseDetailPage() {
         }}
         title="审批通过"
         confirmText="通过"
-        description="通过后这条发布进入「已批准」—— 之后由执行人点「开始执行」。审批本身会进审计。"
+        description="通过后该发布进入「已批准」，可执行部署。"
         submitting={approve.isPending}
         error={approve.error}
         onConfirm={() => {
@@ -309,7 +296,7 @@ export function ReleaseDetailPage() {
         requireReason
         reasonLabel="拒绝理由（必填）"
         confirmText="拒绝"
-        description="拒绝会终止这条发布（终态）。理由会写进审计 —— 它是「为什么没发」的全部答案。"
+        description="拒绝后将终止本次发布，此操作不可撤销。"
         submitting={reject.isPending}
         error={reject.error}
         onConfirm={(reason) => {
@@ -328,7 +315,7 @@ export function ReleaseDetailPage() {
         title="取消发布"
         destructive
         confirmText="取消发布"
-        description="取消后这条发布结束（不会对目标机做任何变更）。执行中不能取消。"
+        description="取消后该发布将终止，不会对目标机产生变更。"
         submitting={cancel.isPending}
         error={cancel.error}
         onConfirm={() => {
@@ -354,7 +341,7 @@ export function ReleaseDetailPage() {
               {detail.kind === "ROLLBACK" ? formatStage("ROLLBACK") : formatStage("DEPLOY")} →{" "}
               {formatStage("HEALTH_CHECK")}
             </strong>{" "}
-            的顺序在目标机上执行。 执行<strong>不能中途取消</strong> —— 结束后可发起回滚。
+            的顺序在目标机上执行，执行期间不可取消。
           </span>
         }
         submitting={start.isPending}
@@ -379,9 +366,8 @@ export function ReleaseDetailPage() {
         confirmText="发起回滚发布"
         description={
           <span>
-            将对「{detail.environmentNameSnapshot} / {detail.targetNameSnapshot}」发起一次
-            <strong>回滚发布</strong>（回到上一个成功版本）—— 它会
-            <strong>再走一遍审批与五段流程</strong>，不是瞬时撤销。
+            将对「{detail.environmentNameSnapshot} / {detail.targetNameSnapshot}
+            」发起回滚发布（回到上一个成功版本），需按发布流程审批与执行。
           </span>
         }
         submitting={rollback.isPending}

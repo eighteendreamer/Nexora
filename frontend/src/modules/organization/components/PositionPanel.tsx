@@ -65,7 +65,6 @@ function PositionFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "修改岗位" : "新建岗位"}
-      description={isEdit ? "岗位编码不可修改。" : "岗位编码创建后不可修改。"}
       schema={positionSchema}
       defaultValues={{
         code: position?.code ?? "",
@@ -203,10 +202,7 @@ export function PositionPanel({ organizationId }: { organizationId: number }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          岗位是 HR 概念，与权限角色（Nexora_IAM）不建立强制映射。
-        </p>
+      <div className="flex justify-end">
         <Can permission={ORGANIZATION_PERMISSIONS.POSITION_MANAGE}>
           <Button size="sm" onClick={() => setEditing({ position: null, open: true })}>
             新建岗位

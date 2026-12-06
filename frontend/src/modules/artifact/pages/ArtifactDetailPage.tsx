@@ -164,11 +164,6 @@ export function ArtifactDetailPage() {
         </Can>
       </div>
 
-      <p className="text-muted-foreground text-xs">
-        下载需要 <code>artifact:download</code>（本模块）<strong>与</strong>{" "}
-        <code>storage:download</code>（存储模块）—— 缺一个都会被拒。
-      </p>
-
       {downloadError !== null ? (
         <Alert variant="destructive">
           <AlertDescription>{describeArtifactError(downloadError)}</AlertDescription>
@@ -188,7 +183,7 @@ export function ArtifactDetailPage() {
         </div>
         <div className="space-y-1">
           <dt className="text-muted-foreground text-xs">
-            {detail.kind === "FILE" ? "存储键（取字节的凭据）" : "OCI 坐标"}
+            {detail.kind === "FILE" ? "存储键" : "OCI 坐标"}
           </dt>
           <dd className="font-mono text-xs break-all">
             {detail.kind === "FILE" ? (detail.storageKey ?? "—") : formatOciCoordinate(detail)}
@@ -243,9 +238,7 @@ export function ArtifactDetailPage() {
         confirmText="确认删除"
         description={
           <>
-            将删除「{detail.version}」的<strong>登记记录</strong>。 ⚠️ 对象存储里的字节
-            <strong>不会在这里被删除</strong> —— 需在「存储」页按 storage:delete
-            清理；发布历史里的引用字符串会保留。
+            将删除「{detail.version}」的登记记录。对象存储中的文件不会一并删除，需在「存储」页清理。
           </>
         }
         submitting={deleteArtifact.isPending}

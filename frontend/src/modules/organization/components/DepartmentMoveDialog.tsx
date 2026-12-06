@@ -97,9 +97,6 @@ export function DepartmentMoveDialog({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
-              候选列表已排除自身与自身后代，避免部门树成环
-            </p>
           </div>
 
           <div className="space-y-2">

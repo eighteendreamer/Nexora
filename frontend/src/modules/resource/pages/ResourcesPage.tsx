@@ -16,7 +16,6 @@
  */
 import { useState } from "react";
 
-import { Can } from "@/app/permissions/Can";
 import { DataState } from "@/components/data-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +41,6 @@ import { ContainerStateBadge } from "../components/ResourceBadges";
 import { ResourceServerSelect } from "../components/ResourceServerSelect";
 import { useContainerList } from "../hooks/use-resources";
 import { formatPorts, shortId } from "../lib/resource-format";
-import { RESOURCE_PERMISSIONS } from "../permissions";
 import type { ContainerState } from "../types";
 
 /** 「全部」的哨兵值（Radix 不接受空串）。 */
@@ -85,15 +83,16 @@ export function ResourcesPage() {
     <div className="flex flex-col gap-4">
       <header>
         <h1 className="text-xl font-semibold tracking-tight">资源</h1>
-        <p className="text-sm text-muted-foreground">
-          跨服务器的容器清单。⚠️ 资源是<strong>发现出来的</strong>，不是手工登记的 ——
-          先在一台服务器上触发发现，它才会出现在这里。
-        </p>
       </header>
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="resource-filter-server" className="shrink-0 text-xs text-muted-foreground">服务器</Label>
+          <Label
+            htmlFor="resource-filter-server"
+            className="shrink-0 text-xs text-muted-foreground"
+          >
+            服务器
+          </Label>
           <ResourceServerSelect
             value={serverId}
             onChange={(next) => {
@@ -103,7 +102,9 @@ export function ResourcesPage() {
           />
         </div>
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="resource-filter-state" className="shrink-0 text-xs text-muted-foreground">状态</Label>
+          <Label htmlFor="resource-filter-state" className="shrink-0 text-xs text-muted-foreground">
+            状态
+          </Label>
           <Select
             value={state ?? ANY}
             onValueChange={(next) => {
@@ -125,7 +126,12 @@ export function ResourcesPage() {
           </Select>
         </div>
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="resource-filter-keyword" className="shrink-0 text-xs text-muted-foreground">名称关键字</Label>
+          <Label
+            htmlFor="resource-filter-keyword"
+            className="shrink-0 text-xs text-muted-foreground"
+          >
+            名称关键字
+          </Label>
           <Input
             id="resource-filter-keyword"
             className="w-56"
@@ -146,7 +152,7 @@ export function ResourcesPage() {
         loading={isPending}
         error={isError ? error : undefined}
         empty={records.length === 0}
-        emptyText="还没有发现到任何容器 —— 先在「Docker」页选一台服务器触发发现。"
+        emptyText="暂无容器"
         onRetry={() => void refetch()}
       >
         <Table>
@@ -214,16 +220,6 @@ export function ResourcesPage() {
           </Button>
         </div>
       </div>
-
-      {/* ⚠️ 这里的「清理」是**服务器级**的，因此只在该页有服务器筛选时出现 */}
-      {serverId !== null && (
-        <Can permission={RESOURCE_PERMISSIONS.CLEAN}>
-          <p className="text-xs text-muted-foreground">
-            服务器级清理（<code className="font-mono">docker system prune</code>）在「Docker」页 ——
-            它可能删掉别的项目的镜像。
-          </p>
-        </Can>
-      )}
     </div>
   );
 }

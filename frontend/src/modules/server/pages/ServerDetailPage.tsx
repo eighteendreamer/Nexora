@@ -138,7 +138,7 @@ export function ServerDetailPage() {
               主机密钥指纹：<code className="font-mono">{data.hostKeyFingerprint}</code>
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">尚未记录主机密钥（还没成功连接过）</p>
+            <p className="text-xs text-muted-foreground">尚未记录主机密钥</p>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -236,7 +236,7 @@ export function ServerDetailPage() {
       <section className="space-y-3 rounded-lg border p-4">
         <h2 className="text-sm font-medium">监听端口</h2>
         {data.ports.length === 0 ? (
-          <p className="text-sm text-muted-foreground">还没有采集到端口（心跳可能还没跑）</p>
+          <p className="text-sm text-muted-foreground">暂无监听端口</p>
         ) : (
           <Table>
             <TableHeader>
@@ -272,7 +272,7 @@ export function ServerDetailPage() {
             <dd>{formatDateTime(data.hostKey.firstSeenAt)}</dd>
           </dl>
         ) : (
-          <p className="text-sm text-muted-foreground">尚未记录（连接测试成功后自动记录）</p>
+          <p className="text-sm text-muted-foreground">尚未记录</p>
         )}
       </section>
 

@@ -122,9 +122,7 @@ export function ProjectMemberPicker({
         <DialogHeader>
           <DialogTitle>添加项目成员</DialogTitle>
           <DialogDescription>
-            成员数 {memberCount} / 上限 {PROJECT_LIMITS.MEMBER_MAX_COUNT}。批量添加是
-            「整批生效或整批不生效」：若其中任何一名员工无效（不存在、已离职、已在项目中），
-            则一条都不会加入——请逐个确认成员有效性。
+            成员数 {memberCount} / {PROJECT_LIMITS.MEMBER_MAX_COUNT}
           </DialogDescription>
         </DialogHeader>
 
@@ -178,9 +176,7 @@ export function ProjectMemberPicker({
             <p className="p-2 text-sm text-destructive">{describeProjectError(employees.error)}</p>
           ) : null}
           {!employees.isLoading && !employees.isError && candidates.length === 0 ? (
-            <p className="p-2 text-sm text-muted-foreground">
-              没有匹配的在职员工。只能添加在职员工——已离职员工不可加入项目。
-            </p>
+            <p className="p-2 text-sm text-muted-foreground">没有匹配的在职员工</p>
           ) : null}
           {candidates.map((employee) => {
             const alreadyMember = existing.has(employee.id);
@@ -251,12 +247,7 @@ export function ProjectMemberPicker({
         ) : null}
 
         {addMembers.isError ? (
-          <div className="space-y-1">
-            <p className="text-sm text-destructive">{describeProjectError(addMembers.error)}</p>
-            <p className="text-xs text-muted-foreground">
-              整批未生效：没有任何成员被加入。请逐个确认成员有效性（是否存在、是否在职、是否已在项目中）后重试。
-            </p>
-          </div>
+          <p className="text-sm text-destructive">{describeProjectError(addMembers.error)}</p>
         ) : null}
 
         <DialogFooter>

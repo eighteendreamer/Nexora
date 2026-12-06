@@ -91,12 +91,7 @@ export function ServerFilesPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">文件管理 · {server?.name ?? ""}</h1>
-          <p className="text-sm text-muted-foreground">
-            只读 + 受限上传。删除 / 移动请在终端里执行命令（那样会被记录）
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">文件管理 · {server?.name ?? ""}</h1>
         <Button variant="outline" asChild>
           <Link to={SERVER_PATHS.detail(serverId)}>返回详情</Link>
         </Button>
@@ -209,11 +204,6 @@ export function ServerFilesPage() {
       <Can permission={SERVER_PERMISSIONS.FILE_WRITE}>
         <section className="space-y-2 rounded-lg border p-4">
           <h2 className="text-sm font-medium">上传文件</h2>
-          <p className="text-xs text-muted-foreground">
-            目标目录必须在白名单内（默认 <code className="font-mono">/tmp</code>、
-            <code className="font-mono">/var/tmp</code>、<code className="font-mono">/home</code>、
-            <code className="font-mono">/opt/nexora</code>）。
-          </p>
           <div className="flex flex-wrap items-center gap-2">
             <Input
               type="file"

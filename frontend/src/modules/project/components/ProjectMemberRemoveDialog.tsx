@@ -65,19 +65,13 @@ export function ProjectMemberRemoveDialog({
         <DialogHeader>
           <DialogTitle>移除项目成员</DialogTitle>
           <DialogDescription>
-            移除后他将不再属于本项目，并会看不到本项目的内容（数据范围会随之收窄）。
-            移除不会影响他在任务 / 缺陷中已指派的工作，那需要在对应模块里重新指派。
+            移除后该成员将失去本项目的访问权限，其已指派的任务不受影响。
           </DialogDescription>
         </DialogHeader>
 
         <p className="text-sm">
           即将移除：<span className="font-medium">{displayName}</span>
           <span className="ml-2 text-muted-foreground">员工标识 #{member?.employeeId}</span>
-        </p>
-
-        <p className="text-xs text-muted-foreground">
-          成员记录不会被删除，只会标记为「已离职（被移出项目）」——「谁曾经在这个项目里」
-          需要可追溯。若他是项目负责人，请先转移负责人。
         </p>
 
         <div className="flex items-center gap-3">

@@ -200,16 +200,7 @@ function TaskActionBody({
             aria-invalid={trimmed === ""}
             onChange={(event) => setReason(event.target.value)}
           />
-          <p className="text-xs text-muted-foreground">
-            必填，最多 {TASK_LIMITS.REASON_MAX_LENGTH} 个字符。
-          </p>
         </div>
-      ) : null}
-
-      {task.governor ? (
-        <p className="text-xs text-muted-foreground">
-          你正以管理员身份（治理者）操作，本次操作会被记入审计。
-        </p>
       ) : null}
 
       {error !== null && error !== undefined ? (

@@ -74,10 +74,7 @@ export function TaskMoveDialog({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>移动任务</DialogTitle>
-          <DialogDescription>
-            改变这条任务在树里的位置。<strong>它的所有子任务会被一起移动</strong>
-            （层级关系不变，但路径会整体改写）。
-          </DialogDescription>
+          <DialogDescription>移动该任务及其所有子任务到新的位置。</DialogDescription>
         </DialogHeader>
 
         {/* 只在打开时挂载：关闭即卸载，下次打开时选择状态天然是干净的，
@@ -187,8 +184,7 @@ function TaskMoveBody({
           <Alert variant="destructive">
             <AlertTitle>可能超出层级上限</AlertTitle>
             <AlertDescription>
-              {TASK_TREE_DEPTH_HINT}，而这次移动会让它变成第 {projectedDepth + 1} 层。
-              后端会拒绝并返回「层级超限」。这里的上限是前端兜底值，实际以服务端配置为准。
+              {TASK_TREE_DEPTH_HINT}，移动后将成为第 {projectedDepth + 1} 层。
             </AlertDescription>
           </Alert>
         ) : null}
@@ -257,12 +253,6 @@ function TaskMoveBody({
           下一步：确认移动
         </Button>
       </DialogFooter>
-
-      {unchanged ? (
-        <p className="text-xs text-muted-foreground">
-          当前选择的父任务与现状相同，改选之后才能继续。
-        </p>
-      ) : null}
     </div>
   );
 }

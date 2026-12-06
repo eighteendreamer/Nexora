@@ -39,9 +39,7 @@ describe("ProbeDetailPage", () => {
     renderPage();
 
     expect(screen.getByText("还没有探测记录。")).toBeInTheDocument();
-    expect(
-      screen.getByText("还没有探测记录 —— 定时探测到点后会写，或在列表页点「立即探测」。"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("暂无探测记录")).toBeInTheDocument();
     expect(screen.queryByText("可用率")).not.toBeInTheDocument();
     expect(screen.queryByText("0%")).not.toBeInTheDocument();
   });

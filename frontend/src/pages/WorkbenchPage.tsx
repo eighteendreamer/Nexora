@@ -85,7 +85,6 @@ export function WorkbenchPage() {
     <>
       <PageHeader
         title="工作台"
-        description="这里汇总了你当前租户的关键入口与最近更新。"
         actions={
           <Button asChild size="sm">
             <Link to="/projects">进入项目</Link>
@@ -141,9 +140,7 @@ export function WorkbenchPage() {
                     to={`/projects/${row.id}`}
                     className="flex items-center gap-2 px-4 py-2 text-[13px] hover:bg-accent/60"
                   >
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {row.code}
-                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{row.code}</span>
                     <span className="truncate">{row.name}</span>
                   </Link>
                 </li>
@@ -173,9 +170,7 @@ export function WorkbenchPage() {
                     to={`/requirements/${row.id}`}
                     className="flex items-center gap-2 px-4 py-2 text-[13px] hover:bg-accent/60"
                   >
-                    <span className="font-mono text-[11px] text-muted-foreground">
-                      {row.code}
-                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{row.code}</span>
                     <span className="truncate">{row.title}</span>
                   </Link>
                 </li>

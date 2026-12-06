@@ -60,7 +60,6 @@ export function DepartmentFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "修改部门" : parentId ? "新建下级部门" : "新建根部门"}
-      description={isEdit ? "部门编码不可修改。" : "部门编码创建后不可修改，请谨慎填写。"}
       schema={departmentSchema}
       defaultValues={{
         code: department?.code ?? "",

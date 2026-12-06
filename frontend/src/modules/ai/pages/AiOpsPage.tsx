@@ -51,13 +51,8 @@ export function AiOpsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">智能分析</h1>
-          <p className="text-sm text-muted-foreground">
-            ⚠️ 一次分析 = 一次付费调用，且会把上下文发给模型服务商。请勿粘贴密钥或个人敏感信息。
-          </p>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight">智能分析</h1>
         <Can permission={AI_PERMISSIONS.INVOKE}>
           <Button onClick={() => setAnalyzing(true)}>
             <Play className="mr-1 h-4 w-4" />
@@ -96,7 +91,7 @@ export function AiOpsPage() {
           rowKey={(row) => row.id}
           loading={analyses.isLoading}
           error={analyses.error}
-          emptyText="还没有分析记录。"
+          emptyText="暂无分析记录"
           pagination={{
             page,
             pageSize: AI_PAGE_SIZE,
@@ -186,7 +181,6 @@ function AnalyzeDialog({
         onOpenChange(next);
       }}
       title="开始分析"
-      description="只把下面的上下文发给模型 —— 它看不到你的系统，也读不到别的数据。"
       submitText="分析（会消耗一次调用额度）"
       schema={analyzeSchema}
       defaultValues={{ subject: "", context: "" }}

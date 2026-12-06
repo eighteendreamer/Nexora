@@ -26,14 +26,6 @@ export interface ProjectEmptyStateProps {
   onClearFilters: () => void;
   /** 打开创建对话框。 */
   onCreate: () => void;
-  /**
-   * 「没有项目」时的补充说明。
-   *
-   * 由调用方给出而不是写死：`scope=all` 的空态要解释「可见范围由数据范围决定」，
-   * 而 `scope=my` 的空态要解释「我的项目 = 你作为在职成员参与的项目」——
-   * 两者原因不同，用同一句话会把用户引到错误的排查方向上。
-   */
-  hint?: string;
 }
 
 export function ProjectEmptyState({
@@ -41,7 +33,6 @@ export function ProjectEmptyState({
   canCreate,
   onClearFilters,
   onCreate,
-  hint = "如果你认为应该能看到项目，请联系管理员检查你的数据范围——项目的可见范围由数据范围决定，本页不做额外过滤。",
 }: ProjectEmptyStateProps) {
   if (hasFilters) {
     return (
@@ -51,19 +42,14 @@ export function ProjectEmptyState({
     );
   }
 
+  if (!canCreate) {
+    return null;
+  }
+
   return (
-    <div className="flex flex-col items-center gap-2">
-      <p className="max-w-md text-center text-xs text-muted-foreground">{hint}</p>
-      {canCreate ? (
-        <Button size="sm" onClick={onCreate}>
-          <FolderPlus />
-          创建项目
-        </Button>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          创建项目需要「创建项目」权限，请联系管理员开通。
-        </p>
-      )}
-    </div>
+    <Button size="sm" onClick={onCreate}>
+      <FolderPlus />
+      创建项目
+    </Button>
   );
 }

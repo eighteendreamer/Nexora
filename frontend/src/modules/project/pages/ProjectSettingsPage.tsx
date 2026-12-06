@@ -40,7 +40,7 @@ import {
   formatDateTime,
   formatLocalDate,
 } from "../lib/project-format";
-import { PROJECT_PERMISSIONS, roleAtLeastOrGovernor } from "../permissions";
+import { PROJECT_PERMISSIONS } from "../permissions";
 import { useProjectContext } from "../project-context";
 
 /** 只读的「标签 : 值」行。 */
@@ -62,17 +62,10 @@ export function ProjectSettingsPage() {
   const [archiveOpen, setArchiveOpen] = useState(false);
 
   const writable = !archived;
-  /** 「负责人及以上」：治理者（数据范围为全部）在后端等同 OWNER，因此也算达标。 */
-  const isOwner = roleAtLeastOrGovernor(myRole, "OWNER", governor);
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">设置</h1>
-        <p className="text-sm text-muted-foreground">
-          项目基本信息、项目级自定义字段、标签与危险操作。
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">设置</h1>
 
       <Card>
         <CardHeader>
@@ -83,20 +76,13 @@ export function ProjectSettingsPage() {
             <span className="font-mono" title="编码创建后不可修改（更新接口也不接受该字段）">
               {project.code}
             </span>
-            <span className="ml-2 text-xs text-muted-foreground">创建后不可修改</span>
           </FieldRow>
           <FieldRow label="名称">{project.name}</FieldRow>
           <FieldRow label="归属企业">
             {displayOrganizationName(project.organizationId, project.organizationName)}
-            <span className="ml-2 text-xs text-muted-foreground">
-              暂不支持改归属：平台没有「当前用户可见的企业列表」接口，做成手输企业标识的输入框不可用。
-            </span>
           </FieldRow>
           <FieldRow label="负责人">
             {displayEmployeeName(project.leadEmployeeId, project.leadEmployeeName)}
-            <span className="ml-2 text-xs text-muted-foreground">
-              变更请使用下方的「转移负责人」
-            </span>
           </FieldRow>
           <FieldRow label="开始日期">{formatLocalDate(project.startDate)}</FieldRow>
           <FieldRow label="目标日期">{formatLocalDate(project.targetDate)}</FieldRow>
@@ -126,31 +112,13 @@ export function ProjectSettingsPage() {
               </ProjectRoleGuard>
             </Can>
           </div>
-
-          {isOwner ? null : (
-            <p className="text-xs text-muted-foreground">
-              修改项目基本信息需要「项目负责人」角色（权限点 {PROJECT_PERMISSIONS.UPDATE}）。
-            </p>
-          )}
         </CardContent>
       </Card>
 
-      <Can
-        permission={PROJECT_PERMISSIONS.CUSTOM_FIELD_MANAGE}
-        fallback={
-          <p className="text-xs text-muted-foreground">
-            你没有「写项目自定义字段」权限（{PROJECT_PERMISSIONS.CUSTOM_FIELD_MANAGE}），
-            因此这里不显示编辑表单；已有取值可以在「概览」页查看。
-          </p>
-        }
-      >
+      <Can permission={PROJECT_PERMISSIONS.CUSTOM_FIELD_MANAGE}>
         <ProjectRoleGuard atLeast="MEMBER" role={myRole} asGovernor={governor}>
           {() =>
-            project.customFields.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                本项目没有启用中的自定义字段定义。字段定义由系统管理模块维护， 在这里只能填写取值。
-              </p>
-            ) : (
+            project.customFields.length === 0 ? null : (
               <ProjectCustomFieldForm projectId={project.id} fields={project.customFields} />
             )
           }
@@ -175,21 +143,13 @@ export function ProjectSettingsPage() {
       <Separator />
 
       <section className="space-y-3">
-        <div>
-          <h2 className="text-sm font-medium">危险操作</h2>
-          <p className="text-xs text-muted-foreground">
-            这些操作影响面较大，但都是正常生命周期的一部分（因此用中性边框而不是红色警示）。
-          </p>
-        </div>
+        <h2 className="text-sm font-medium">危险操作</h2>
 
         <div className="space-y-3 rounded-lg border p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-sm font-medium">转移负责人</p>
-              <p className="text-xs text-muted-foreground">
-                把项目控制权交给其他在职成员。新负责人可以修改项目设置、管理成员、归档项目。
-                此操作不可撤销——要撤销只能再转移一次。
-              </p>
+              <p className="text-xs text-muted-foreground">将项目控制权转移给其他在职成员。</p>
             </div>
             <Can permission={PROJECT_PERMISSIONS.UPDATE}>
               <ProjectRoleGuard atLeast="OWNER" role={myRole} asGovernor={governor}>
@@ -214,7 +174,7 @@ export function ProjectSettingsPage() {
             <div>
               <p className="text-sm font-medium">归档项目</p>
               <p className="text-xs text-muted-foreground">
-                归档后，本项目的所有内容将变为只读，包括任务、缺陷、需求、测试用例。归档可恢复。
+                归档后项目内容将变为只读，可随时恢复。
               </p>
             </div>
             <Can permission={PROJECT_PERMISSIONS.ARCHIVE}>
@@ -233,14 +193,6 @@ export function ProjectSettingsPage() {
               </ProjectRoleGuard>
             </Can>
           </div>
-
-          {isOwner ? null : (
-            <p className="text-xs text-muted-foreground">
-              危险操作需要「项目负责人」角色（权限点 {PROJECT_PERMISSIONS.ARCHIVE} /{" "}
-              {PROJECT_PERMISSIONS.UPDATE}）。若你的数据范围是「全部」，后端会把你在本项目内
-              视作负责人（治理者），界面同样按此放开这些按钮。
-            </p>
-          )}
         </div>
       </section>
 

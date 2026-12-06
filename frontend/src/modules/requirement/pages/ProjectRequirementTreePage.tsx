@@ -12,14 +12,10 @@ import { RequirementRoleGuard } from "../components/RequirementRoleGuard";
 import { RequirementSkeleton } from "../components/RequirementSkeleton";
 import { RequirementTree } from "../components/RequirementTree";
 import { useRequirementTree } from "../hooks/use-requirement-tree";
-import {
-  collectAllTreeIds,
-  countTreeNodes,
-  isVisibleScopeTruncated,
-} from "../lib/requirement-format";
+import { collectAllTreeIds, countTreeNodes } from "../lib/requirement-format";
 import { projectRequirementListPath } from "../lib/requirement-paths";
 import { REQUIREMENT_PERMISSIONS } from "../permissions";
-import { REQUIREMENT_TREE_DEPTH_HINT, type RequirementTreeNode } from "../types";
+import type { RequirementTreeNode } from "../types";
 
 /**
  * 项目内需求树 `/projects/:id/requirements/tree`（`07-ui-pages.md` §4.5）。
@@ -63,7 +59,6 @@ export function ProjectRequirementTreePage() {
 
   const nodes = tree.data?.data.items ?? [];
   const degradations = tree.data?.degradations;
-  const truncated = isVisibleScopeTruncated(degradations);
   /** 已加载的节点数（含未展开的子节点——它们已经在响应里了）。 */
   const loadedCount = countTreeNodes(nodes);
 
@@ -113,9 +108,6 @@ export function ProjectRequirementTreePage() {
             <span className="text-foreground">树视图</span>
           </nav>
           <h1 className="text-xl font-semibold tracking-tight">需求树</h1>
-          <p className="text-sm text-muted-foreground">
-            按层级看这个项目的需求拆解：{REQUIREMENT_TREE_DEPTH_HINT}。
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -153,14 +145,10 @@ export function ProjectRequirementTreePage() {
           error={tree.error}
           onRetry={() => void tree.refetch()}
           retrying={tree.isFetching}
-          hint="需求树一次性返回整个项目，节点过多时后端会降级为只返回顶层（不是错误）。"
         />
       ) : nodes.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-12 text-center">
           <p className="text-sm font-medium">这个项目还没有需求</p>
-          <p className="max-w-md text-xs text-muted-foreground">
-            从「史诗 → 需求 → 子需求」三层把工作拆开，父子关系会体现在这棵树上。
-          </p>
           {createButton("创建第一个需求")}
         </div>
       ) : (
@@ -174,25 +162,10 @@ export function ProjectRequirementTreePage() {
           />
 
           <p className="text-xs text-muted-foreground">
-            共 {loadedCount.toLocaleString("zh-CN")} 个已加载节点
-            {tree.data === undefined ? "" : `（接口报告 ${tree.data.data.total} 个）`}
-            。展开 / 折叠不会重新请求：整棵树已经在一次响应里返回。
+            共 {loadedCount.toLocaleString("zh-CN")} 个节点
           </p>
         </>
       )}
-
-      <p className="text-xs text-muted-foreground">
-        树里不显示负责人：需求树响应不含该字段（逐节点解析姓名会让一次请求放大成 N 次）， 请在
-        <Link to={projectRequirementListPath(project.id)}>列表视图</Link>查看负责人与截止日期。
-        改变层级（移动需求）请在需求详情页操作——它会连带改动全部后代，需要二次确认。
-      </p>
-
-      {truncated ? (
-        <p className="text-xs text-muted-foreground">
-          当前只返回了顶层节点，因此「添加子需求」的可用性以后端判定为准：层级上限为
-          {REQUIREMENT_TREE_DEPTH_HINT}，超出时后端会返回可读的错误说明。
-        </p>
-      ) : null}
 
       <RequirementFormDialog
         open={createOpen || addChildParent !== null}

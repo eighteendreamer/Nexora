@@ -40,7 +40,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-import { useCancelRun, useCiLimits, useRetryRun, useRun, useRunLogs } from "../hooks/use-cicd";
+import { useCancelRun, useRetryRun, useRun, useRunLogs } from "../hooks/use-cicd";
 import {
   CI_TONE_CLASS,
   describeRunStatus,
@@ -69,7 +69,6 @@ export function RunDetailPage() {
   const validId = Number.isFinite(runId) ? runId : null;
 
   const run = useRun(validId);
-  const limits = useCiLimits();
   const logs = useRunLogs(validId);
   const cancelRun = useCancelRun();
   const retryRun = useRetryRun();
@@ -235,11 +234,9 @@ export function RunDetailPage() {
           {logs.loading ? (
             <p className="text-muted-foreground text-sm">正在加载日志…</p>
           ) : logs.error !== null ? (
-            <p className="text-destructive text-sm">日志加载失败 —— 稍后会自动重试。</p>
+            <p className="text-destructive text-sm">日志加载失败，稍后自动重试。</p>
           ) : logs.segments.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              还没有日志段 —— 运行可能仍在排队（等待执行线程接单）。
-            </p>
+            <p className="text-muted-foreground text-sm">暂无日志</p>
           ) : (
             <div className="space-y-1">
               {logs.segments.map((segment) => (
@@ -266,19 +263,12 @@ export function RunDetailPage() {
         ) : null}
       </div>
 
-      <p className="text-muted-foreground text-xs">
-        {active ? "运行中：日志每 3 秒增量拉取，结束即停止。" : "这次运行已结束，日志不再变化。"}
-        {limits.data === undefined
-          ? ""
-          : ` · 单段输出上限 ${limits.data.logSegmentMaxKb} KB（超出会截断）`}
-      </p>
-
       {/* 重试确认（⚠️ 428 —— 文案说清「从头重跑」） */}
       <ConfirmDialog
         open={retryOpen}
         onOpenChange={setRetryOpen}
         title="重试这次运行？"
-        description="会创建一个新的运行，从头重跑（不是从失败点继续）—— CI 步骤的幂等性不由平台保证。"
+        description="将创建一次新的运行并从头执行。"
         confirmText="确认重试"
         submitting={retryRun.isPending}
         error={retryRun.error}

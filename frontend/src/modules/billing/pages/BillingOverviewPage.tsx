@@ -70,11 +70,8 @@ export function BillingOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
+      <header>
         <h1 className="text-xl font-semibold tracking-tight">计费概览</h1>
-        <p className="text-sm text-muted-foreground">
-          当前套餐、待付账单与本月用量。⚠️ 本平台未对接支付网关，收款由人工确认。
-        </p>
       </header>
 
       {current.isError ? (
@@ -166,9 +163,8 @@ export function BillingOverviewPage() {
         <SummaryCard
           title="下次到期"
           value={subscription ? formatAbsoluteTime(subscription.currentPeriodEnd) : "—"}
-          hint="到期后不再续费（本平台无自动扣款）"
         />
-        <SummaryCard title="本月用量" value={String(usageTotal)} hint="只记不扣 —— 不参与出账" />
+        <SummaryCard title="本月用量" value={String(usageTotal)} />
       </section>
 
       <section className="space-y-2">
@@ -232,12 +228,12 @@ function NoSubscription({
   );
 }
 
-function SummaryCard({ title, value, hint }: { title: string; value: string; hint: string }) {
+function SummaryCard({ title, value, hint }: { title: string; value: string; hint?: string }) {
   return (
     <div className="rounded-lg border p-4">
       <div className="text-xs text-muted-foreground">{title}</div>
       <div className="mt-1 text-lg font-semibold">{value}</div>
-      <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
+      {hint ? <div className="mt-1 text-xs text-muted-foreground">{hint}</div> : null}
     </div>
   );
 }
@@ -247,7 +243,7 @@ function RecentInvoices({ invoices }: { invoices: Invoice[] }) {
     <DataTable
       rows={invoices}
       rowKey={(row) => row.id}
-      emptyText="还没有账单 —— 需要时在「账单」页点「生成账单」。"
+      emptyText="暂无账单"
       columns={[
         {
           key: "period",

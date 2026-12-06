@@ -44,15 +44,16 @@ export function ApplicationsPage() {
     <div className="flex flex-col gap-4">
       <header>
         <h1 className="text-xl font-semibold tracking-tight">应用</h1>
-        <p className="text-sm text-muted-foreground">
-          把发现出来的应用关联到项目。⚠️ <strong>关联由人确认</strong> ——
-          平台只给建议（以及它为什么这么建议），不会替你决定。
-        </p>
       </header>
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="application-filter-server" className="shrink-0 text-xs text-muted-foreground">服务器</Label>
+          <Label
+            htmlFor="application-filter-server"
+            className="shrink-0 text-xs text-muted-foreground"
+          >
+            服务器
+          </Label>
           <ResourceServerSelect
             value={serverId}
             onChange={(next) => {
@@ -62,7 +63,12 @@ export function ApplicationsPage() {
           />
         </div>
         <div className="flex items-center gap-1.5">
-          <Label htmlFor="application-filter-keyword" className="shrink-0 text-xs text-muted-foreground">应用名 / 身份</Label>
+          <Label
+            htmlFor="application-filter-keyword"
+            className="shrink-0 text-xs text-muted-foreground"
+          >
+            应用名 / 身份
+          </Label>
           <Input
             id="application-filter-keyword"
             className="w-64"
@@ -83,7 +89,7 @@ export function ApplicationsPage() {
         loading={isPending}
         error={isError ? error : undefined}
         empty={records.length === 0}
-        emptyText="还没有发现到任何应用 —— 先在「Docker」页选一台服务器触发发现。"
+        emptyText="暂无发现的应用"
         onRetry={() => void refetch()}
       >
         <ApplicationTable applications={records} />

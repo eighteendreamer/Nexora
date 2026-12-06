@@ -71,12 +71,7 @@ export function DepartmentPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">部门树</h1>
-          <p className="text-sm text-muted-foreground">
-            部门树使用物化路径，移动部门会重建整棵子树的层级
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">部门树</h1>
         <Can permission={ORGANIZATION_PERMISSIONS.DEPARTMENT_MANAGE}>
           <Button onClick={() => setDialog({ kind: "create", parentId: null })}>新建根部门</Button>
         </Can>

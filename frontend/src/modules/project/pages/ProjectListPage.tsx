@@ -127,12 +127,7 @@ export function ProjectListPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">项目</h1>
-          <p className="text-sm text-muted-foreground">
-            列表只显示你有权看到的项目——可见范围由数据范围决定，本页不做任何额外过滤。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">项目</h1>
         {hasBusinessTenant ? (
           <Can permission={PROJECT_PERMISSIONS.CREATE}>
             <Button onClick={() => setCreateOpen(true)}>
@@ -218,11 +213,6 @@ export function ProjectListPage() {
             canCreate={hasBusinessTenant && can(PROJECT_PERMISSIONS.CREATE)}
             onClearFilters={handleReset}
             onCreate={() => setCreateOpen(true)}
-            hint={
-              scope === "my"
-                ? "「我的项目」= 你作为在职成员参与的项目。若你确实参与了项目却看不到，请确认你的员工档案是否已绑定当前账号。"
-                : undefined
-            }
           />
         }
       />

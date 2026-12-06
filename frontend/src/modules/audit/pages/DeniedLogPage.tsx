@@ -15,13 +15,11 @@
 import { useState } from "react";
 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { AuditActorCell } from "../components/AuditActorCell";
 import { AuditDetailDrawer } from "../components/AuditDetailDrawer";
 import { AuditFilterBar } from "../components/AuditFilterBar";
-import { AuditImmutabilityNote } from "../components/AuditImmutabilityNote";
 import { AuditResultBadge } from "../components/AuditResultBadge";
 import { useDeniedLogList } from "../hooks/use-denied-logs";
 import {
@@ -170,18 +168,7 @@ export function DeniedLogPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">权限拒绝</h1>
-      </div>
-
-      <Alert>
-        <AlertTitle>本页列出被拒绝的权限请求</AlertTitle>
-        <AlertDescription>
-          连续多条同一用户对同一权限的拒绝记录是异常信号，可能是权限配置错误或越权尝试。 本页
-          <span className="font-medium text-foreground">不做去重</span>
-          ——重复的拒绝是真实信号。
-        </AlertDescription>
-      </Alert>
+      <h1 className="text-xl font-semibold tracking-tight">权限拒绝</h1>
 
       <AuditFilterBar
         preset={preset}
@@ -213,7 +200,7 @@ export function DeniedLogPage() {
             rowKey={(row) => row.id}
             loading={isLoading}
             error={error}
-            emptyText="该时间范围内没有权限拒绝记录。"
+            emptyText="该时间范围内暂无权限拒绝记录"
             onRetry={() => void refetch()}
             pagination={{
               page,
@@ -225,23 +212,17 @@ export function DeniedLogPage() {
         </TabsContent>
 
         <TabsContent value="operators">
-          <p className="pb-2 text-xs text-muted-foreground">
-            聚合只覆盖当前页的 {records.length} 条记录（后端没有拒绝记录的聚合接口，
-            用分页数据冒充全量会得出错误的次数）。
-          </p>
           <DataTable
             columns={aggregateColumns}
             rows={aggregates}
             rowKey={(row) => row.key}
             loading={isLoading}
             error={error}
-            emptyText="该时间范围内没有权限拒绝记录。"
+            emptyText="该时间范围内暂无权限拒绝记录"
             onRetry={() => void refetch()}
           />
         </TabsContent>
       </Tabs>
-
-      <AuditImmutabilityNote />
 
       <AuditDetailDrawer
         record={selected}

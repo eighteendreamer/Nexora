@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -85,18 +84,12 @@ export function RequirementOwnerPicker({
 
   if (!enabled) {
     return (
-      <div className="space-y-2">
-        <Input
-          id={id}
-          disabled
-          placeholder="请先选择项目"
-          title="负责人从项目所属企业的员工中选择，因此需要先确定项目"
-        />
-        <p className="text-xs text-muted-foreground">
-          先选择「项目」，才能列出该企业下的员工——M02 的员工接口必须指定企业，
-          而需求本身只带项目标识。
-        </p>
-      </div>
+      <Input
+        id={id}
+        disabled
+        placeholder="请先选择项目"
+        title="负责人从项目所属企业的员工中选择，因此需要先确定项目"
+      />
     );
   }
 
@@ -134,22 +127,10 @@ export function RequirementOwnerPicker({
         </SelectContent>
       </Select>
 
-      {employees.isError ? (
-        <p className="text-xs text-muted-foreground">
-          员工列表加载失败（组织模块可能不可用）。这不影响需求的其它字段。
-        </p>
-      ) : null}
+      {employees.isError ? <p className="text-xs text-muted-foreground">员工列表加载失败</p> : null}
 
       {value !== null && !rows.some((employee) => employee.id === value) ? (
-        <p className="text-xs text-muted-foreground">
-          当前负责人（员工 #{value}）不在本次搜索结果里——它仍然被保留，除非你改成别人或清空。
-        </p>
-      ) : null}
-
-      {emptyOptionLabel !== undefined ? (
-        <Label className="text-xs font-normal text-muted-foreground">
-          「{emptyOptionLabel}」会清空负责人（后端用 clear 标志表达，与「不修改」不同）。
-        </Label>
+        <p className="text-xs text-muted-foreground">当前已选：员工 #{value}</p>
       ) : null}
     </div>
   );

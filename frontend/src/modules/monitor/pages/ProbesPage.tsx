@@ -150,9 +150,6 @@ function ProbeFormDialog({
                   ))}
                 </SelectContent>
               </Select>
-              {probe !== null && (
-                <p className="text-muted-foreground text-xs">类型不可修改，请新建一条并停用旧的</p>
-              )}
             </div>
             <div className="space-y-1">
               <Label htmlFor="probe-server">服务器（TCP / 端口探测必填）</Label>
@@ -326,12 +323,7 @@ export function ProbesPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">探测项</h1>
-          <p className="text-muted-foreground text-sm">
-            探测失败是结果不是错误 —— 它回答的正是「目标通不通」
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">探测项</h1>
         <Can permission={MONITOR_PERMISSIONS.PROBE_MANAGE}>
           <Button size="sm" onClick={() => setCreating(true)}>
             新建探测项
@@ -373,7 +365,7 @@ export function ProbesPage() {
         rowKey={(probe) => probe.id}
         loading={probes.isLoading}
         error={probes.isError ? { message: describeMonitorError(probes.error) } : null}
-        emptyText="还没有探测项 —— 用右上角「新建探测项」添加第一个。"
+        emptyText="暂无探测项"
         onRetry={() => void probes.refetch()}
         pagination={{
           page,

@@ -105,7 +105,6 @@ export function RequirementCancelDialog({
             aria-invalid={trimmed === ""}
             onChange={(event) => setReason(event.target.value)}
           />
-          <p className="text-xs text-muted-foreground">必填，最多 1000 个字符。</p>
         </div>
 
         <div className="space-y-2 rounded-lg border p-3">
@@ -128,16 +127,8 @@ export function RequirementCancelDialog({
             </Label>
           </div>
 
-          <p className="text-xs text-muted-foreground">
-            {cascadeCancel
-              ? "这些子需求会被一并取消（同样是终态）。"
-              : "不勾选时子需求保持当前状态、仍可继续推进——它们不会被自动取消，也不会阻止本次取消。"}
-          </p>
-
           {unfinished.isError ? (
-            <p className="text-xs text-muted-foreground">
-              无法预览未完成的子需求（这不影响取消操作）。实际取消数量以后端返回为准。
-            </p>
+            <p className="text-xs text-muted-foreground">无法预览未完成的子需求</p>
           ) : null}
 
           {cascadeCancel && unfinishedChildren.length > 0 ? (

@@ -106,11 +106,7 @@ function ConfigFormDialog({
       open
       onOpenChange={onOpenChange}
       title={`配置 ${config.key}`}
-      description={
-        config.editable
-          ? "保存后会创建（或更新）租户级覆盖；如需回落到平台默认，请用「恢复默认」。"
-          : "该参数只允许通过配置文件注入，弹窗仅供查看。"
-      }
+      description={config.editable ? undefined : "该参数仅支持配置文件注入，不可编辑。"}
       schema={schema}
       defaultValues={{ value: initialValue, description: config.description ?? "" }}
       submitText={config.editable ? "保存" : "关闭"}
@@ -189,10 +185,7 @@ function ConfigFormDialog({
           </div>
 
           {config.origin === "TENANT" && config.editable ? (
-            <div className="flex items-center justify-between rounded-md border p-3">
-              <p className="text-xs text-muted-foreground">
-                恢复默认会删除租户级覆盖（不是把平台值写回），之后该参数回到「继承」状态。
-              </p>
+            <div className="flex justify-end">
               <Button type="button" variant="outline" size="sm" onClick={onReset}>
                 恢复默认
               </Button>
@@ -285,12 +278,7 @@ export function ConfigPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">系统参数</h1>
-        <p className="text-sm text-muted-foreground">
-          两级配置：租户可覆盖平台默认值；「恢复默认」是删除租户覆盖，不是把平台值写回
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">系统参数</h1>
 
       <div className="flex items-center gap-3">
         <Input
@@ -304,9 +292,6 @@ export function ConfigPage() {
             重置
           </Button>
         ) : null}
-        <span className="text-xs text-muted-foreground">
-          前缀是字面匹配（startsWith），筛 storage 请带上点号
-        </span>
       </div>
 
       <DataState

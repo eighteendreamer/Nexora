@@ -24,21 +24,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AuditActorCell } from "../components/AuditActorCell";
 import { AuditDetailDrawer } from "../components/AuditDetailDrawer";
 import { AuditFilterBar } from "../components/AuditFilterBar";
-import { AuditImmutabilityNote } from "../components/AuditImmutabilityNote";
 import { AuditResultBadge } from "../components/AuditResultBadge";
 import { useLoginLogList, useLoginStatistics } from "../hooks/use-login-logs";
 import {
   DEFAULT_TIME_RANGE_PRESET,
   formatTimestamp,
   presetRange,
-  statisticsAvailable,
   TIME_RANGE_PRESETS,
   type TimeRangePreset,
 } from "../lib/audit-query";
 import {
   AUDIT_PAGE_SIZE,
   AUDIT_QUERY_MAX_DAYS,
-  AUDIT_STATISTICS_MAX_DAYS,
   LOGIN_ACTIONS,
   type AuditLogRecord,
   type AuditStatistics,
@@ -66,7 +63,6 @@ export function LoginLogPage() {
   const statistics = useLoginStatistics(range);
 
   const records = data?.records ?? [];
-  const statsReady = statisticsAvailable(range);
 
   const columns: DataTableColumn<AuditLogRecord>[] = [
     {
@@ -145,12 +141,7 @@ export function LoginLogPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">登录日志</h1>
-        <p className="text-sm text-muted-foreground">
-          登录成功 / 失败 / 登出三个动作的审计记录；过滤条件由服务端固定，界面只提供时间范围
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">登录日志</h1>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Card>
@@ -178,12 +169,6 @@ export function LoginLogPage() {
           </CardContent>
         </Card>
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        {statsReady
-          ? `统计来自统计接口的动作 Top 10（窗口上限 ${AUDIT_STATISTICS_MAX_DAYS} 天）；显示「—」表示该动作未进入 Top 10 或窗口内没有记录——「未进入 Top 10」与「确实是 0 条」是两回事。`
-          : `统计接口的窗口上限为 ${AUDIT_STATISTICS_MAX_DAYS} 天，当前时间范围超出，未加载统计。`}
-      </p>
 
       <AuditFilterBar
         preset={preset}
@@ -217,7 +202,7 @@ export function LoginLogPage() {
         rowKey={(row) => row.id}
         loading={isLoading}
         error={error}
-        emptyText="该时间范围内没有登录记录。"
+        emptyText="该时间范围内暂无登录记录"
         onRetry={() => void refetch()}
         pagination={{
           page,
@@ -226,8 +211,6 @@ export function LoginLogPage() {
           onPageChange: setPage,
         }}
       />
-
-      <AuditImmutabilityNote />
 
       <AuditDetailDrawer
         record={selected}

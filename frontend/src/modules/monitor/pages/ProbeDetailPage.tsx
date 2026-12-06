@@ -101,9 +101,7 @@ export function ProbeDetailPage() {
               {probe.enabled ? null : <Badge variant="secondary">已停用</Badge>}
             </>
           ) : probes.isSuccess ? (
-            <span className="text-muted-foreground text-xs">
-              未找到该探测项（可能已被删除）—— 记录仍可查看
-            </span>
+            <span className="text-muted-foreground text-xs">未找到该探测项</span>
           ) : null}
         </div>
       </div>
@@ -127,7 +125,7 @@ export function ProbeDetailPage() {
         rowKey={(record) => `${record.probedAt}-${record.latencyMs ?? "x"}`}
         loading={results.isLoading}
         error={results.isError ? { message: describeMonitorError(results.error) } : null}
-        emptyText="还没有探测记录 —— 定时探测到点后会写，或在列表页点「立即探测」。"
+        emptyText="暂无探测记录"
         onRetry={() => void results.refetch()}
         pagination={{
           page,

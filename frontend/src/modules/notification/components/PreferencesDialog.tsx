@@ -167,9 +167,7 @@ export function PreferencesDialog({
         {preferencesQuery.isLoading || templatesQuery.isLoading ? (
           <div className="py-6 text-center text-sm text-muted-foreground">加载中…</div>
         ) : categories.length === 0 ? (
-          <div className="py-6 text-center text-sm text-muted-foreground">
-            还没有任何模板分类 —— 先建一个模板，它的首段就是分类。
-          </div>
+          <div className="py-6 text-center text-sm text-muted-foreground">还没有任何模板分类</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

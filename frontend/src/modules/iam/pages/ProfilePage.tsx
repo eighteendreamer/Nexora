@@ -15,7 +15,7 @@ import { usePermission } from "@/app/permissions/permission-context";
 import { FormDialog } from "@/components/form/form-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -57,12 +57,7 @@ export function ProfilePage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">我的资料</h1>
-        <p className="text-sm text-muted-foreground">
-          这里是你的登录身份与生效权限；权限由角色决定，需要变更请联系管理员
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">我的资料</h1>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -123,9 +118,6 @@ export function ProfilePage() {
         <Card className="flex flex-col justify-between">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm">账号安全</CardTitle>
-            <CardDescription className="text-xs">
-              修改密码后你在其它设备上的会话会立即失效
-            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
@@ -142,16 +134,11 @@ export function ProfilePage() {
 
       <Card>
         <CardHeader className="pb-3">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
-              <CardTitle className="text-sm">生效权限点</CardTitle>
-              <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">
-                {permissions.length} 项
-              </Badge>
-            </div>
-            <CardDescription className="text-xs">
-              由生效角色聚合生成，按业务域 → 模块 → 子资源以权限树展示
-            </CardDescription>
+          <div className="flex items-center gap-2">
+            <CardTitle className="text-sm">生效权限点</CardTitle>
+            <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">
+              {permissions.length} 项
+            </Badge>
           </div>
         </CardHeader>
         <CardContent>

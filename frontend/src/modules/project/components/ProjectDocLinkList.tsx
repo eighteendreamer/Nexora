@@ -71,7 +71,6 @@ function DocLinkFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "编辑文档链接" : "添加文档链接"}
-      description="只保存链接，不保存文档内容；协议仅支持 http / https。"
       schema={docLinkFormSchema}
       defaultValues={{
         title: link?.title ?? "",
@@ -158,7 +157,7 @@ export function ProjectDocLinkList({ projectId, links, writable }: ProjectDocLin
         <div>
           <h2 className="text-sm font-medium">文档链接</h2>
           <p className="text-xs text-muted-foreground">
-            {links.length} / 上限 {PROJECT_LIMITS.DOC_LINK_MAX_COUNT}。只保存链接，不抓取内容。
+            {links.length} / {PROJECT_LIMITS.DOC_LINK_MAX_COUNT}
           </p>
         </div>
         <Can permission={PROJECT_PERMISSIONS.UPDATE}>

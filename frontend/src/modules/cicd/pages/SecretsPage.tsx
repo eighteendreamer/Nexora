@@ -30,7 +30,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -111,9 +110,7 @@ export function SecretsPage() {
     setDialogOpen(false);
     setForm(emptyForm());
     setRevealValue(false);
-    setSavedNotice(
-      `已保存「${saved.key}」（轮换号 ${saved.rotationNo}）—— 值无法再取回；要换值请再建一次（轮换号 +1）。`,
-    );
+    setSavedNotice(`已保存「${saved.key}」（轮换 #${saved.rotationNo}），值保存后不可查看。`);
   }
 
   const submitDisabled = form.key.trim() === "" || form.value === "";
@@ -159,12 +156,7 @@ export function SecretsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">秘密</h1>
-          <p className="text-muted-foreground text-xs">
-            值写入后<strong>无法取回</strong>（write-only）—— 脚本用 $NX_SECRET_&lt;键&gt; 读取。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">秘密</h1>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => void secrets.refetch()}>
             <RefreshCw className="mr-1 size-3.5" />
@@ -225,14 +217,10 @@ export function SecretsPage() {
         rowKey={(secret) => secret.id}
         loading={secrets.isLoading}
         error={secrets.isError ? { message: describeCiError(secrets.error) } : null}
-        emptyText="还没有秘密 —— 用右上角「新建秘密」添加（值写入后不可读回）。"
+        emptyText="暂无秘密"
         onRetry={() => void secrets.refetch()}
         pagination={{ page, pageSize: CI_PAGE_SIZE, total, onPageChange: setPage }}
       />
-
-      <p className="text-muted-foreground text-xs">
-        行上没有「查看」「编辑」—— 秘密的值不会回显。要换值请再建一次（轮换号 +1）。
-      </p>
 
       {/* 新建（⚠️ 428 —— confirmed 在 body） */}
       <Dialog
@@ -248,9 +236,6 @@ export function SecretsPage() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>新建秘密</DialogTitle>
-            <DialogDescription>
-              值保存后<strong>无法取回</strong> —— 请确认它来自可信来源（不要临时拼凑）。
-            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3">
@@ -262,9 +247,6 @@ export function SecretsPage() {
                 value={form.key}
                 onChange={(event) => setForm({ ...form, key: event.target.value })}
               />
-              <p className="text-muted-foreground text-xs">
-                形如 ABC_1（大写字母开头，只含大写字母 / 数字 / 下划线）。与变量不能同名。
-              </p>
             </div>
 
             <div className="space-y-1">
@@ -309,15 +291,10 @@ export function SecretsPage() {
                   {revealValue ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                 </Button>
               </div>
-              <p className="text-muted-foreground text-xs">
-                显隐开关只影响输入回显 —— 保存后它仍然是 write-only。
-              </p>
             </div>
 
             <div className="rounded-md border border-amber-600/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              保存后<strong>无法取回</strong>；脚本用 $NX_SECRET_&lt;键&gt; 读取；
-              <strong>不要</strong>把值打印进构建日志 —— 平台只脱敏自己注入的原始值，
-              脚本自己打印的变体（拼接 / 编码 / 子串）不受控。
+              保存后不可查看，请勿在构建日志中明文打印。
             </div>
 
             {createSecret.isError ? (
@@ -348,7 +325,7 @@ export function SecretsPage() {
           }
         }}
         title="删除这个秘密？"
-        description="使用该键的脚本步骤会拿不到值（运行会失败）—— 先改 pipeline 再删。"
+        description="删除后引用该秘密的流水线步骤将失败，确认删除？"
         destructive
         confirmText="确认删除"
         submitting={deleteSecret.isPending}

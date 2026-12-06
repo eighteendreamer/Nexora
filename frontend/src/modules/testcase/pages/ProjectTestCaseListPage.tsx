@@ -80,10 +80,7 @@ export function ProjectTestCaseListPage() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">测试用例</h1>
-          <p className="text-sm text-muted-foreground">本项目下的全部用例</p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">测试用例</h1>
         {/* 新建时必须先选一个测试项目——用例必然属于一个测试项目。
             这里让用户在已有测试项目里选一个，而不是替他猜。 */}
         {can(TESTCASE_PERMISSIONS.CREATE) &&
@@ -177,7 +174,7 @@ export function ProjectTestCaseListPage() {
       {isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
 
       {data && data.records.length === 0 && (
-        <p className="text-sm text-muted-foreground">本项目下还没有用例。</p>
+        <p className="text-sm text-muted-foreground">暂无用例</p>
       )}
 
       {data && data.records.length > 0 && (

@@ -93,12 +93,7 @@ export function QueryPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">SQL 查询</h1>
-        <p className="text-muted-foreground text-sm">
-          只读查询：单条 SELECT / WITH / EXPLAIN —— 平台强制会话只读，被拒时给出规则号。
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">SQL 查询</h1>
 
       {/* ① 工具条 */}
       <div className="flex flex-wrap items-end gap-3">
@@ -127,9 +122,7 @@ export function QueryPage() {
           <Play className="mr-1 size-4" />
           执行
         </Button>
-        <span className="text-muted-foreground pb-2 text-xs">
-          Ctrl/⌘ + Enter 执行 · 查询将被记录（审计与查询历史）
-        </span>
+        <span className="text-muted-foreground pb-2 text-xs">Ctrl/⌘ + Enter 执行</span>
       </div>
 
       {/* ② 编辑器（⚠️ 共享层 `CodeEditor` —— TD-15 上提；行为与原内联写法一致） */}
@@ -167,7 +160,6 @@ export function QueryPage() {
               <span className="text-amber-600">
                 已截断为 {result.rowCount.toLocaleString("zh-CN")} 行
                 {maxRows !== undefined ? `（上限 ${maxRows.toLocaleString("zh-CN")}）` : ""}
-                —— 加 WHERE / LIMIT 收窄
               </span>
             ) : (
               <span className="text-emerald-600">
@@ -185,9 +177,7 @@ export function QueryPage() {
 
           {result.rowCount === 0 ? (
             <Alert>
-              <AlertDescription>
-                查询成功，没有匹配的行（这与「执行失败」是两回事）。
-              </AlertDescription>
+              <AlertDescription>查询成功，无匹配行。</AlertDescription>
             </Alert>
           ) : (
             <ResultTable result={result} />

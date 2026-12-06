@@ -27,8 +27,6 @@ export interface RequirementEmptyStateProps {
   onClearFilters: () => void;
   /** 打开创建对话框。 */
   onCreate: () => void;
-  /** 「没有数据」时的补充说明。 */
-  hint?: string;
   /** 创建按钮的禁用原因（如项目已归档）；给出时按钮渲染为禁用 + `title`。 */
   createDisabledReason?: string;
 }
@@ -38,7 +36,6 @@ export function RequirementEmptyState({
   canCreate,
   onClearFilters,
   onCreate,
-  hint,
   createDisabledReason,
 }: RequirementEmptyStateProps) {
   if (hasFilters) {
@@ -49,24 +46,16 @@ export function RequirementEmptyState({
     );
   }
 
+  if (!canCreate) {
+    return null;
+  }
+
   const disabled = createDisabledReason !== undefined;
 
   return (
-    <div className="flex flex-col items-center gap-2">
-      {hint !== undefined ? (
-        <p className="max-w-md text-center text-xs text-muted-foreground">{hint}</p>
-      ) : null}
-
-      {canCreate ? (
-        <Button size="sm" disabled={disabled} title={createDisabledReason} onClick={onCreate}>
-          <FilePlus2 />
-          新建需求
-        </Button>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          创建需求需要权限「创建需求」（requirement:create），请联系管理员开通。
-        </p>
-      )}
-    </div>
+    <Button size="sm" disabled={disabled} title={createDisabledReason} onClick={onCreate}>
+      <FilePlus2 />
+      新建需求
+    </Button>
   );
 }

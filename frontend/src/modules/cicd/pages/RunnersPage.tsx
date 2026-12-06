@@ -68,12 +68,7 @@ export function RunnersPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">执行器</h1>
-          <p className="text-muted-foreground text-xs">
-            执行器就是「服务器」模块里的机器 —— 本页只读；要加机器请到「服务器」模块。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">执行器</h1>
         <Button size="sm" variant="outline" onClick={() => void runners.refetch()}>
           <RefreshCw className="mr-1 size-3.5" />
           刷新
@@ -93,17 +88,9 @@ export function RunnersPage() {
         rowKey={(runner) => runner.serverId}
         loading={runners.isLoading}
         error={runners.isError ? { message: describeCiError(runners.error) } : null}
-        emptyText={
-          degradationText === null
-            ? "「服务器」模块里还没有服务器 —— 先到那里添加一台，流水线才有地方跑。"
-            : "未取得执行器（见上方说明）。"
-        }
+        emptyText={degradationText === null ? "暂无执行器" : "未取得执行器"}
         onRetry={() => void runners.refetch()}
       />
-
-      <p className="text-muted-foreground text-xs">
-        「被引用」为空说明这台机器当前没被任何流水线使用 —— 要么用它，要么清理它。
-      </p>
     </div>
   );
 }

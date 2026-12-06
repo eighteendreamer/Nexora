@@ -75,10 +75,7 @@ export function TenantListPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">租户管理</h1>
-          <p className="text-sm text-muted-foreground">平台级租户的创建、配置与生命周期管理</p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">租户管理</h1>
         <Can permission={TENANT_PERMISSIONS.CREATE}>
           <Button onClick={() => setCreateOpen(true)}>新建租户</Button>
         </Can>
@@ -132,7 +129,7 @@ export function TenantListPage() {
         rowKey={(tenant) => tenant.id}
         loading={isLoading}
         error={error}
-        emptyText="还没有租户。创建第一个租户，开始使用 Nexora。"
+        emptyText="暂无租户"
         emptyAction={
           <Can permission={TENANT_PERMISSIONS.CREATE}>
             <Button onClick={() => setCreateOpen(true)}>新建租户</Button>
@@ -212,9 +209,6 @@ function CreateTenantDialog({ open, onOpenChange }: CreateTenantDialogProps) {
           <div className="space-y-2">
             <Label htmlFor="tenant-owner">所有者用户标识</Label>
             <Input id="tenant-owner" placeholder="u-10086" {...form.register("ownerUserId")} />
-            <p className="text-xs text-muted-foreground">
-              用户校验依赖 Nexora_IAM（M03），当前尚未接入
-            </p>
             {form.formState.errors.ownerUserId ? (
               <p className="text-xs text-destructive">
                 {form.formState.errors.ownerUserId.message}

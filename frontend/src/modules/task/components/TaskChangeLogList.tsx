@@ -69,17 +69,11 @@ export function TaskChangeLogList({ taskId, enabled }: TaskChangeLogListProps) {
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-muted-foreground">
-        变更记录按时间倒序（最近的在最前）。接口<strong>不支持按分类筛选</strong>
-        （传分类会返回 400），因此下面的分组<strong>只针对本页数据</strong>
-        ——本页没有某类变更，不代表整条任务没有。
-      </p>
-
       <DataState
         loading={query.isLoading}
         error={query.error}
         empty={records.length === 0}
-        emptyText="还没有变更记录。创建、修改、流转与移动都会留下记录。"
+        emptyText="暂无变更记录"
         onRetry={() => void query.refetch()}
         skeletonRows={4}
       >

@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -57,9 +56,6 @@ export function TaskAssignDialog({ open, onOpenChange, task }: TaskAssignDialogP
       <DialogContent>
         <DialogHeader>
           <DialogTitle>分配负责人</DialogTitle>
-          <DialogDescription>
-            负责人必须是项目成员，否则后端会拒绝。清空选择表示取消负责人。
-          </DialogDescription>
         </DialogHeader>
 
         {open ? <TaskAssignBody task={task} onClose={() => onOpenChange(false)} /> : null}
@@ -101,10 +97,7 @@ function TaskAssignBody({ task, onClose }: { task: TaskDetail; onClose: () => vo
           <p className="text-sm text-destructive">{describeTaskError(error)}</p>
 
           {conflict ? (
-            <p className="text-xs text-muted-foreground">
-              你的选择<strong>仍在对话框里</strong>，没有丢失。平台在错误响应里
-              <strong>不返回最新版本号</strong>，因此请关闭对话框、刷新页面后再改一次。
-            </p>
+            <p className="text-xs text-muted-foreground">请关闭对话框、刷新页面后再试。</p>
           ) : null}
 
           {error instanceof ApiError ? (

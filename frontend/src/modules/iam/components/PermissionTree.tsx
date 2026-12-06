@@ -68,11 +68,7 @@ export function PermissionTree({
   };
 
   if (permissions.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        权限点尚未注册。请检查各模块是否正常启动——权限点在应用启动时扫描注册。
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">暂无已注册的权限点</p>;
   }
 
   return (

@@ -8,7 +8,6 @@ import { DataState } from "@/components/data-state";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -31,7 +30,7 @@ import {
   today,
 } from "../lib/task-format";
 import { TASK_PERMISSIONS } from "../permissions";
-import { TASK_LIMITS, TASK_SUB_PAGE_SIZE, type TaskWorkLog } from "../types";
+import { TASK_SUB_PAGE_SIZE, type TaskWorkLog } from "../types";
 
 import { TaskTextarea } from "./TaskTextarea";
 
@@ -97,9 +96,6 @@ export function TaskWorkLogPanel({ taskId, enabled, currentEmployeeId }: TaskWor
           <span className="ml-1 font-medium">
             {totalHours === null ? "—" : formatHours(totalHours)}
           </span>
-          <span className="ml-1 text-xs text-muted-foreground">
-            （后端按全部记录汇总，不是本页合计）
-          </span>
         </p>
 
         <Can permission={TASK_PERMISSIONS.WORKLOG}>
@@ -120,19 +116,11 @@ export function TaskWorkLogPanel({ taskId, enabled, currentEmployeeId }: TaskWor
         </Can>
       </div>
 
-      {currentEmployeeId === null ? (
-        <p className="text-xs text-muted-foreground">
-          「登记工时」需要知道你是哪个员工，而接口要求显式传员工标识。当前无法从项目成员里
-          匹配到你的账号（可能你不是该项目成员，或账号尚未绑定员工），因此该按钮不可用。
-          查看与修改已有记录不受影响。
-        </p>
-      ) : null}
-
       <DataState
         loading={query.isLoading}
         error={query.error}
         empty={records.length === 0}
-        emptyText="还没有工时记录。工时是报表（M13）的输入，请按实际投入登记。"
+        emptyText="暂无工时记录"
         onRetry={() => void query.refetch()}
         skeletonRows={3}
       >
@@ -240,7 +228,7 @@ export function TaskWorkLogPanel({ taskId, enabled, currentEmployeeId }: TaskWor
           }
         }}
         title="删除工时记录"
-        description="删除后不可追溯（工时是报表的输入）。这条记录会被永久移除，不会保留历史。"
+        description="删除该工时记录后无法恢复。"
         destructive
         confirmText="确认删除"
         submitting={remove.isPending}
@@ -286,11 +274,6 @@ function WorkLogFormDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{workLog === null ? "登记工时" : "修改工时"}</DialogTitle>
-          <DialogDescription>
-            {workLog === null
-              ? "日期不能是未来（后端会拒绝）。工时用于报表汇总，请按实际投入填写。"
-              : "修改需要带上版本号（乐观锁）；若这条记录已被他人改动，会提示刷新后重试。"}
-          </DialogDescription>
         </DialogHeader>
 
         {open ? (
@@ -376,7 +359,7 @@ function WorkLogFormBody({
           记录：<span className="font-mono text-xs">{formatLocalDate(workLog.workDate)}</span>
           <span className="ml-2">{formatHours(workLog.hours)} 小时</span>
           <span className="ml-2 text-xs text-muted-foreground">
-            {displayEmployeeName(workLog.employeeId)}（不可改人）
+            {displayEmployeeName(workLog.employeeId)}
           </span>
         </p>
       )}
@@ -393,7 +376,6 @@ function WorkLogFormBody({
             max={today()}
             onChange={(event) => setWorkDate(event.target.value)}
           />
-          <p className="text-xs text-muted-foreground">不能晚于今天（后端会拒绝未来的日期）。</p>
         </div>
 
         <div className="space-y-2">
@@ -407,9 +389,6 @@ function WorkLogFormBody({
             aria-invalid={hours.trim() !== "" && !hoursValid}
             onChange={(event) => setHours(event.target.value)}
           />
-          <p className="text-xs text-muted-foreground">
-            必须大于 0 且不超过 {TASK_LIMITS.WORK_LOG_MAX_HOURS}（前端兜底值，实际以服务端为准）。
-          </p>
         </div>
       </div>
 
@@ -436,12 +415,6 @@ function WorkLogFormBody({
           {submitting ? "保存中…" : workLog === null ? "登记" : "保存修改"}
         </Button>
       </DialogFooter>
-
-      {employeeId === null ? (
-        <p className="text-xs text-muted-foreground">
-          无法确定员工身份，因此不能提交——接口要求显式传员工标识。
-        </p>
-      ) : null}
     </div>
   );
 }

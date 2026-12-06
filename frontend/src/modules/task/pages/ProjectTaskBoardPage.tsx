@@ -123,10 +123,6 @@ export function ProjectTaskBoardPage() {
             <span className="text-foreground">看板</span>
           </nav>
           <h1 className="text-xl font-semibold tracking-tight">看板</h1>
-          <p className="text-sm text-muted-foreground">
-            按状态分列，一次看全（最多 {TASK_BOARD_PAGE_SIZE} 条）。卡片上不做动作——
-            点卡片进详情，用「可执行操作」按钮流转，避免拖拽做出非法跳步。
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -153,12 +149,6 @@ export function ProjectTaskBoardPage() {
         </div>
       </div>
 
-      {archived ? (
-        <p className="text-xs text-muted-foreground">
-          项目已归档：看板仍可查看，但不能新建任务或流转。归档横幅在上方（由 M06 的项目容器渲染）。
-        </p>
-      ) : null}
-
       <TaskDegradationNotice
         degradations={degradations}
         scopeHint="本页的可见范围由项目决定，不会因「可见项目过多」而收窄。"
@@ -178,26 +168,22 @@ export function ProjectTaskBoardPage() {
         <p className="text-xs text-muted-foreground">
           当前迭代：{cycle.name}
           {cycle.startDate === null ? "" : `（${cycle.startDate} ~ ${cycle.endDate ?? "未定"}）`}
-          。迭代信息来自 M06；迭代服务不可用时这里会显示降级提示。
         </p>
       ) : null}
 
       {truncated ? (
         <p className="text-xs text-muted-foreground">
-          这个项目的任务超过 {TASK_BOARD_PAGE_SIZE} 条，看板只显示最近更新的前{" "}
-          {TASK_BOARD_PAGE_SIZE} 条（共 {total} 条）。请用「迭代」或「负责人」收窄，
-          或到任务树查看全部。
+          仅显示最近更新的前 {TASK_BOARD_PAGE_SIZE} 条（共 {total} 条）
         </p>
       ) : null}
 
       {unplaced.length > 0 ? (
         <p className="text-xs text-muted-foreground">
-          另有 {unplaced.length} 条不在看板上：已取消 / 已重新打开 / 已验证的任务不显示为列
-          （看板只看「活的任务」）。它们可以在
+          另有 {unplaced.length} 条任务未在看板列中显示，可在
           <Link to={projectTaskTreePath(project.id)} className="mx-1 hover:underline">
             任务树
           </Link>
-          里找到。
+          查看。
         </p>
       ) : null}
 
@@ -206,7 +192,6 @@ export function ProjectTaskBoardPage() {
           error={query.error}
           onRetry={() => void query.refetch()}
           retrying={query.isFetching}
-          hint="筛选条件仍然保留在地址栏里，重试不会丢失它们。"
         />
       ) : query.isLoading ? (
         <TaskSkeleton variant="board" />
@@ -216,9 +201,7 @@ export function ProjectTaskBoardPage() {
 
           {items.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {filtersActive
-                ? "没有符合条件的任务。"
-                : "这个项目还没有任务。用右上角的「新建任务」创建第一条。"}
+              {filtersActive ? "没有符合条件的任务" : "暂无任务"}
             </p>
           ) : null}
         </>

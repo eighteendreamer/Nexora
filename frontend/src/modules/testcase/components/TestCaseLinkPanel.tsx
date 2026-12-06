@@ -208,11 +208,6 @@ export function TestCaseLinkPanel({
         )}
       </section>
 
-      <p className="text-xs text-muted-foreground">
-        候选里<strong>不包含</strong>跨项目的、以及已结束/已归档的目标——
-        后端一定会拒绝它们。真正的判定在后端。
-      </p>
-
       {error && (
         <p className="text-sm text-destructive" role="alert">
           {error}

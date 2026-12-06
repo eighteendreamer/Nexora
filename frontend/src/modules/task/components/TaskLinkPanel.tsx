@@ -8,7 +8,6 @@ import { Separator } from "@/components/ui/separator";
 
 import { useReplaceTaskLabels, useReplaceTaskRequirements } from "../hooks/use-task-links";
 import { describeTaskError } from "../lib/task-format";
-import { TASK_PERMISSIONS } from "../permissions";
 import type { TaskDetail, TaskLabel, TaskRequirement } from "../types";
 
 import { TaskLabelSelect } from "./TaskLabelSelect";
@@ -156,9 +155,7 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
             ) : null}
           </div>
         ) : task.requirements.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            没有关联需求。关联后可以从需求侧追溯「为它做了哪些开发工作」。
-          </p>
+          <p className="text-sm text-muted-foreground">暂无关联需求</p>
         ) : (
           <ul className="space-y-2">
             {task.requirements.map((item) => (
@@ -169,13 +166,6 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
 
         {requirementResult === null ? null : (
           <p className="text-xs text-muted-foreground">{requirementResult}</p>
-        )}
-
-        {editingRequirements ? null : (
-          <p className="text-xs text-muted-foreground">
-            关联需求要求「同一项目 + 未结束 + 非草稿」；保存时按整体替换提交，
-            未出现的需求会被解除关联。需要权限「{TASK_PERMISSIONS.LINK_MANAGE}」。
-          </p>
         )}
       </section>
 
@@ -248,7 +238,7 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
             ) : null}
           </div>
         ) : task.labels.length === 0 ? (
-          <p className="text-sm text-muted-foreground">没有标签。</p>
+          <p className="text-sm text-muted-foreground">暂无标签</p>
         ) : (
           <ul className="flex flex-wrap gap-2">
             {task.labels.map((label) => (

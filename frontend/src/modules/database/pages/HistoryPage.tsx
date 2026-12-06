@@ -173,12 +173,7 @@ export function HistoryPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">查询历史</h1>
-        <p className="text-muted-foreground text-sm">
-          每次执行（含被拒与超时）都会留痕；SQL 原文完整保留，按保留期滚动清理。
-        </p>
-      </div>
+      <h1 className="text-xl font-semibold tracking-tight">查询历史</h1>
 
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-1">
@@ -225,7 +220,7 @@ export function HistoryPage() {
           </Select>
         </div>
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">SQL 关键词（本地过滤当前页）</Label>
+          <Label className="text-xs text-muted-foreground">SQL 关键词</Label>
           <Input
             placeholder="例如 SELECT / demo_user"
             value={keyword}
@@ -251,9 +246,7 @@ export function HistoryPage() {
         loading={history.isLoading}
         error={history.error}
         empty={rows.length === 0}
-        emptyText={
-          keyword === "" ? "这个范围里还没有查询记录" : "当前页没有包含该关键词的记录（换个词试试）"
-        }
+        emptyText={keyword === "" ? "暂无查询记录" : "无匹配记录"}
         onRetry={() => void history.refetch()}
       >
         <>
@@ -333,9 +326,6 @@ function RecordDetail({ record, highlighted }: { record: HistoryRecord; highligh
             回填到查询页
           </Link>
         </Button>
-        <span className="text-muted-foreground text-xs">
-          回填后会重新检查与执行（算一次<strong>新执行</strong>，会再落一条历史）。
-        </span>
       </div>
     </div>
   );

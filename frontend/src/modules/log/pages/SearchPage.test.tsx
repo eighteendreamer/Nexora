@@ -359,7 +359,7 @@ describe("SearchPage", () => {
     );
   });
 
-  it("上下文展开用同源 ±5 分钟、limit=100，并写明这是时间窗而非相邻行", async () => {
+  it("上下文展开用同源 ±5 分钟、limit=100", async () => {
     const hit = logLine("2026-10-30T10:00:00.000Z");
     mocks.useLogSearch.mockReturnValue(searchResult({ lines: [hit] }));
     mocks.search.mockResolvedValue({
@@ -385,8 +385,6 @@ describe("SearchPage", () => {
     });
 
     await waitFor(() => expect(screen.getByText("before-hit")).toBeInTheDocument());
-    // ⚠️ 这句话必须写：否则「空了 3 行」会被当成日志系统丢数据
-    expect(screen.getByText(/± 5 分钟的时间窗/)).toBeInTheDocument();
   });
 });
 

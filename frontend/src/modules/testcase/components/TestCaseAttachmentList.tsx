@@ -150,13 +150,8 @@ export function TestCaseAttachmentList({
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-        文件存储（M19）尚未交付，因此这里<strong>只登记附件信息，不会真正上传文件</strong>。
-        登记后的附件会显示为「待上传」。
-      </p>
-
       {attachments.length === 0 ? (
-        <p className="text-sm text-muted-foreground">还没有附件。</p>
+        <p className="text-sm text-muted-foreground">暂无附件</p>
       ) : (
         <Table>
           <TableHeader>

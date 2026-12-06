@@ -249,10 +249,6 @@ export function ContainerActions({ container }: { container: ResourceContainerRe
             <DialogDescription>
               退出码 {outcome?.exitCode ?? "—"} · 耗时{" "}
               {formatDurationMs(outcome?.durationMs ?? null)}
-              {" · "}
-              <span className="text-muted-foreground">
-                输出<strong>原样返回，不做脱敏</strong>（那是这台机器上服务自己的输出）
-              </span>
             </DialogDescription>
           </DialogHeader>
           {/* ⚠️ 独立的滚动区 —— 与页面共用滚动条会让「滚到日志结尾」变成「滚动了整个页面」 */}

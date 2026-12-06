@@ -9,7 +9,6 @@ import {
   useTaskCustomFields,
 } from "../hooks/use-task-custom-fields";
 import { describeTaskError, isVersionConflict } from "../lib/task-format";
-import { TASK_PERMISSIONS } from "../permissions";
 import type { TaskDetail } from "../types";
 
 import { TaskCustomFieldForm } from "./TaskCustomFieldForm";
@@ -137,7 +136,7 @@ export function TaskCustomFieldPanel({
         loading={query.isLoading}
         error={query.error}
         empty={fields.length === 0}
-        emptyText="这个租户没有为任务定义自定义字段。"
+        emptyText="暂无自定义字段"
         onRetry={() => void query.refetch()}
         skeletonRows={3}
       >
@@ -164,13 +163,6 @@ export function TaskCustomFieldPanel({
           </dl>
         )}
       </DataState>
-
-      <p className="text-xs text-muted-foreground">
-        保存时按<strong>整体替换</strong>提交（未出现的字段会被清空），因此这里提交的是
-        全部字段的当前取值。自定义字段与基本信息<strong>不能在同一次保存里改</strong>
-        ——这个接口不返回新的版本号，合并提交会让第二次写入拿到过期版本。 需要权限「
-        {TASK_PERMISSIONS.CUSTOM_FIELD_MANAGE}」。
-      </p>
 
       {replace.error !== null && replace.error !== undefined ? (
         <p className={conflict ? "text-sm" : "text-sm text-destructive"}>

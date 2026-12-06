@@ -99,7 +99,7 @@ export function TestCaseLinkEditor({
   return (
     <div className="flex flex-col gap-2">
       {draft.length === 0 ? (
-        <p className="text-sm text-muted-foreground">还没有外部链接。</p>
+        <p className="text-sm text-muted-foreground">暂无外部链接</p>
       ) : (
         <Table>
           <TableHeader>
@@ -168,9 +168,6 @@ export function TestCaseLinkEditor({
           <Button size="sm" disabled={replace.isPending} onClick={() => void submit()}>
             保存链接
           </Button>
-          <span className="text-xs text-muted-foreground">
-            保存会<strong>整体替换</strong>全部链接。
-          </span>
         </div>
       )}
     </div>

@@ -118,10 +118,7 @@ export function InvitationPanel({ organizationId }: { organizationId: number }) 
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          邀请令牌仅在发出时返回一次，请及时转交被邀请人。
-        </p>
+      <div className="flex justify-end">
         <Can permission={ORGANIZATION_PERMISSIONS.INVITATION_MANAGE}>
           <Button size="sm" onClick={() => setSendOpen(true)}>
             发出邀请
@@ -143,7 +140,6 @@ export function InvitationPanel({ organizationId }: { organizationId: number }) 
         open={sendOpen}
         onOpenChange={setSendOpen}
         title="发出邀请"
-        description="员工 id 可空——允许先邀请再补档案。"
         schema={sendSchema}
         defaultValues={{ email: "", employeeId: "", expiresInDays: "" }}
         submitText="发出邀请"

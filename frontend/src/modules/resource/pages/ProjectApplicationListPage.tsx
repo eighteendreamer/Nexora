@@ -50,17 +50,13 @@ export function ProjectApplicationListPage() {
     <div className="flex flex-col gap-4">
       <header>
         <h2 className="text-lg font-semibold">应用</h2>
-        <p className="text-sm text-muted-foreground">
-          归属于这个项目的应用。⚠️ <strong>未确认关联的应用不在这里</strong> ——
-          它们还没有归属，去「应用」页确认。
-        </p>
       </header>
 
       <DataState
         loading={isPending}
         error={isError ? error : undefined}
         empty={records.length === 0}
-        emptyText="这个项目还没有关联任何应用 —— 去「应用」页把发现出来的应用关联过来。"
+        emptyText="暂无关联的应用"
         onRetry={() => void refetch()}
       >
         <ApplicationTable applications={records} />

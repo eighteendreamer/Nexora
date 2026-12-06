@@ -48,12 +48,7 @@ export function DashboardsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">看板</h1>
-          <p className="text-muted-foreground text-sm">
-            看板 = 若干图表的 12 列网格布局。⚠️ 一个图坏了不影响其它图。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">看板</h1>
         <Can permission={REPORT_PERMISSIONS.MANAGE}>
           <Button onClick={() => setFormOpen(true)}>
             <Plus />
@@ -109,7 +104,7 @@ export function DashboardsPage() {
         rowKey={(dashboard) => dashboard.id}
         loading={dashboards.isLoading}
         error={dashboards.error}
-        emptyText="还没有看板 —— 看板把几个图表摆在一起。"
+        emptyText="暂无看板"
         onRetry={() => void dashboards.refetch()}
         pagination={{
           page,
@@ -146,7 +141,6 @@ export function DashboardsPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         title="新建看板"
-        description="布局：图表 id 逗号分隔，自动按 6 列宽、每行 2 个排列（12 列网格）。"
         schema={schema}
         defaultValues={EMPTY}
         submitting={createDashboard.isPending}

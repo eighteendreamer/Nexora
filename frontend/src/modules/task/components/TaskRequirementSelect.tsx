@@ -69,11 +69,7 @@ export function TaskRequirementSelect({
   );
 
   if (!enabled) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        需求必须与任务属于同一个项目，因此需要先确定项目才能关联需求。
-      </p>
-    );
+    return <p className="text-xs text-muted-foreground">请先选择项目</p>;
   }
 
   // M07 的项目内需求列表走 `api.getEnvelope`（它的读路径会带 `degradations`），
@@ -134,16 +130,12 @@ export function TaskRequirementSelect({
             >
               {item.status}
             </Badge>
-            <span className="text-xs text-muted-foreground">
-              已不可新增关联（仍挂着；取消勾选即可解除）
-            </span>
+            <span className="text-xs text-muted-foreground">已不可关联</span>
           </label>
         ))}
 
         {rows.length === 0 && orphaned.length === 0 && !requirements.isLoading ? (
-          <p className="px-1 py-2 text-xs text-muted-foreground">
-            这个项目里没有可关联的需求（草稿与已结束的需求不能关联）
-          </p>
+          <p className="px-1 py-2 text-xs text-muted-foreground">暂无可关联的需求</p>
         ) : null}
 
         {requirements.isLoading ? (
@@ -151,24 +143,15 @@ export function TaskRequirementSelect({
         ) : null}
       </div>
 
-      <p className="text-xs text-muted-foreground">
-        保存时按<strong>整体替换</strong>提交：未勾选的需求会被解除关联。上限{" "}
-        {TASK_LIMITS.REQUIREMENT_MAX_COUNT} 条（前端兜底值，实际以服务端配置为准）。
-        只列出本项目、未结束且非草稿的需求——草稿与已结束的需求后端会拒绝关联。
-      </p>
-
       {overLimit ? (
         <p className="flex items-center gap-1 text-xs text-destructive">
           <AlertCircle className="size-3" />
-          已选 {selectedIds.length} 条，超过前端记录的上限 {TASK_LIMITS.REQUIREMENT_MAX_COUNT}
-          ——仍可提交，由后端给出最终判定。
+          已选 {selectedIds.length} 条（建议不超过 {TASK_LIMITS.REQUIREMENT_MAX_COUNT} 条）
         </p>
       ) : null}
 
       {requirements.isError ? (
-        <p className="text-xs text-muted-foreground">
-          需求列表加载失败（M07 或 M06 可能不可用）。已关联的需求仍会原样保留， 除非你修改选择。
-        </p>
+        <p className="text-xs text-muted-foreground">需求列表加载失败</p>
       ) : null}
     </div>
   );

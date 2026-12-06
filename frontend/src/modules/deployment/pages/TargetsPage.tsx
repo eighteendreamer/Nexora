@@ -165,12 +165,7 @@ export function TargetsPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">部署目标</h1>
-          <p className="text-muted-foreground text-sm">
-            目标 = 一台服务器 + 一个目录 + 五段命令。改目标 = 改<strong>在目标机跑什么</strong>。
-          </p>
-        </div>
+        <h1 className="text-xl font-semibold tracking-tight">部署目标</h1>
         <Can permission={DEPLOY_PERMISSIONS.CONFIG_MANAGE}>
           <Button onClick={openCreate}>
             <Plus />
@@ -307,7 +302,7 @@ export function TargetsPage() {
         rowKey={(target) => target.id}
         loading={targets.isLoading}
         error={targets.error}
-        emptyText="还没有部署目标 —— 发布要知道往哪台机器、哪个目录发。"
+        emptyText="暂无部署目标"
         emptyAction={
           <Can permission={DEPLOY_PERMISSIONS.CONFIG_MANAGE}>
             <Button variant="outline" onClick={openCreate}>
@@ -335,7 +330,6 @@ export function TargetsPage() {
           }
         }}
         title={editing === null ? "新建部署目标" : `编辑部署目标 · ${editing.name}`}
-        description="⚠️ 这里写的是「在目标机上跑什么命令」—— 与流水线的 YAML 同级敏感。"
         schema={targetSchema}
         defaultValues={
           editing === null
@@ -389,17 +383,12 @@ export function TargetsPage() {
                     disabled
                   />
                 )}
-                <p className="text-muted-foreground text-xs">
-                  {editing === null
-                    ? "环境决定审批策略。"
-                    : "换环境 = 新建一个目标（不能改归属）。"}
-                </p>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label htmlFor="target-server">服务器编号（M10）</Label>
+                <Label htmlFor="target-server">服务器编号</Label>
                 <Input
                   id="target-server"
                   inputMode="numeric"
@@ -432,11 +421,6 @@ export function TargetsPage() {
                 minHeight={96}
                 placeholder={'set -e\ncd "$NX_DEPLOY_PATH"\n# …'}
               />
-              <p className="text-muted-foreground text-xs">
-                平台会注入 <code>NX_RELEASE_VERSION</code> / <code>NX_RELEASE_ARTIFACT</code> /{" "}
-                <code>NX_DEPLOY_PATH</code>（回滚段另有 <code>NX_ROLLBACK_TO</code>）；
-                <strong>不会</strong>自动 <code>cd</code>。
-              </p>
             </div>
 
             {COMMAND_FIELDS.map((field) => (
@@ -479,8 +463,7 @@ export function TargetsPage() {
             commands.backupCommand.trim() === "" ? (
               <Alert>
                 <AlertDescription className="text-xs">
-                  这个环境是<strong>受保护的</strong>：没有备份命令时，发布会被拒绝 （校验发生在
-                  <strong>发起时</strong>，所以现在可以保存）。
+                  受保护环境发起发布时必须配置备份命令。
                 </AlertDescription>
               </Alert>
             ) : null}
@@ -499,7 +482,7 @@ export function TargetsPage() {
         title={`删除部署目标 · ${pendingDelete?.name ?? ""}`}
         destructive
         confirmText="确认删除"
-        description="发布历史会保留；这个目标不再能发起新发布（软删）。"
+        description="删除后该目标不可再发起发布，历史记录将保留。"
         submitting={deleteTarget.isPending}
         error={deleteTarget.error}
         onConfirm={() => {
