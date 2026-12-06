@@ -27,6 +27,7 @@ public final class Dataset {
     private final ReportName name;
     private final String description;
     private final long connectionId;
+    private final Long projectId;
     private final SqlText sql;
     private final List<DatasetParameter> parameters;
     private final List<ColumnMeta> columns;
@@ -36,12 +37,14 @@ public final class Dataset {
     private final Instant updatedAt;
     private final Instant deletedAt;
 
+    @SuppressWarnings("ParameterNumber")
     private Dataset(
             Long id,
             long tenantId,
             ReportName name,
             String description,
             long connectionId,
+            Long projectId,
             SqlText sql,
             List<DatasetParameter> parameters,
             List<ColumnMeta> columns,
@@ -55,6 +58,7 @@ public final class Dataset {
         this.name = name;
         this.description = description;
         this.connectionId = connectionId;
+        this.projectId = projectId;
         this.sql = sql;
         this.parameters = parameters;
         this.columns = columns;
@@ -65,23 +69,26 @@ public final class Dataset {
         this.deletedAt = deletedAt;
     }
 
-    /**
-     * 新建数据集。
-     *
-     * @param tenantId     租户
-     * @param name         名字
-     * @param description  描述（可空）
-     * @param connectionId M17 的连接
-     * @param sqlText      SQL
-     * @param parameters   参数（可空）
-     * @param now          时间
-     * @return 聚合（未校验）
-     */
+    /** 新建数据集（兼容旧签名）。 */
     public static Dataset create(
             long tenantId,
             String name,
             String description,
             Long connectionId,
+            String sqlText,
+            List<DatasetParameter> parameters,
+            Instant now) {
+        return create(tenantId, name, description, connectionId, null, sqlText, parameters, now);
+    }
+
+    /** 新建数据集（含可选所属项目）。 */
+    @SuppressWarnings("ParameterNumber")
+    public static Dataset create(
+            long tenantId,
+            String name,
+            String description,
+            Long connectionId,
+            Long projectId,
             String sqlText,
             List<DatasetParameter> parameters,
             Instant now) {
@@ -95,6 +102,7 @@ public final class Dataset {
                 ReportName.of(name),
                 normalizeDescription(description),
                 connectionId,
+                normalizeProjectId(projectId),
                 new SqlText(sqlText),
                 DatasetParameter.parseList(parameters),
                 null,
@@ -105,24 +113,7 @@ public final class Dataset {
                 null);
     }
 
-    /**
-     * 从持久化恢复（不再校验形状）。
-     *
-     * @param id           标识
-     * @param tenantId     租户
-     * @param name         名字
-     * @param description  描述
-     * @param connectionId 连接
-     * @param sqlText      SQL
-     * @param parameters   参数
-     * @param columns      列快照（可空）
-     * @param validatedAt  校验时刻（可空）
-     * @param version      版本
-     * @param createdAt    创建
-     * @param updatedAt    更新
-     * @param deletedAt    删除
-     * @return 聚合
-     */
+    /** 从持久化恢复（兼容旧签名）。 */
     @SuppressWarnings("ParameterNumber")
     public static Dataset restore(
             Long id,
@@ -138,8 +129,31 @@ public final class Dataset {
             Instant createdAt,
             Instant updatedAt,
             Instant deletedAt) {
+        return restore(
+                id, tenantId, name, description, connectionId, null, sqlText, parameters,
+                columns, validatedAt, version, createdAt, updatedAt, deletedAt);
+    }
+
+    /** 从持久化恢复（含所属项目）。 */
+    @SuppressWarnings("ParameterNumber")
+    public static Dataset restore(
+            Long id,
+            long tenantId,
+            String name,
+            String description,
+            long connectionId,
+            Long projectId,
+            String sqlText,
+            List<DatasetParameter> parameters,
+            List<ColumnMeta> columns,
+            Instant validatedAt,
+            long version,
+            Instant createdAt,
+            Instant updatedAt,
+            Instant deletedAt) {
         return new Dataset(
-                id, tenantId, new ReportName(name), description, connectionId, new SqlText(sqlText),
+                id, tenantId, new ReportName(name), description, connectionId, projectId,
+                new SqlText(sqlText),
                 parameters == null ? List.of() : List.copyOf(parameters),
                 columns == null ? null : List.copyOf(columns),
                 validatedAt, version, createdAt, updatedAt, deletedAt);
@@ -199,7 +213,16 @@ public final class Dataset {
         if (newConnectionId == null || newConnectionId == connectionId) {
             return this;
         }
-        return copy(name, description, newConnectionId, sql, parameters, null, null, now);
+        return copy(name, description, newConnectionId, projectId, sql, parameters, null, null, now);
+    }
+
+    /** 改所属项目（null = 解绑；不影响 SQL 列快照）。 */
+    public Dataset changeProject(Long newProjectId, Instant now) {
+        Long normalized = normalizeProjectId(newProjectId);
+        if (java.util.Objects.equals(projectId, normalized)) {
+            return this;
+        }
+        return copy(name, description, connectionId, normalized, sql, parameters, columns, validatedAt, now);
     }
 
     /**
@@ -230,7 +253,7 @@ public final class Dataset {
                     ReportErrorCode.REPORT_ALREADY_DELETED, "该数据集已被删除");
         }
         return new Dataset(
-                id, tenantId, name, description, connectionId, sql, parameters, columns,
+                id, tenantId, name, description, connectionId, projectId, sql, parameters, columns,
                 validatedAt, version, createdAt, now, now);
     }
 
@@ -290,9 +313,32 @@ public final class Dataset {
             List<ColumnMeta> nextColumns,
             Instant nextValidatedAt,
             Instant now) {
+        return copy(
+                nextName, nextDescription, nextConnectionId, projectId, nextSql, nextParameters,
+                nextColumns, nextValidatedAt, now);
+    }
+
+    @SuppressWarnings("ParameterNumber")
+    private Dataset copy(
+            ReportName nextName,
+            String nextDescription,
+            long nextConnectionId,
+            Long nextProjectId,
+            SqlText nextSql,
+            List<DatasetParameter> nextParameters,
+            List<ColumnMeta> nextColumns,
+            Instant nextValidatedAt,
+            Instant now) {
         return new Dataset(
-                id, tenantId, nextName, nextDescription, nextConnectionId, nextSql, nextParameters,
-                nextColumns, nextValidatedAt, version, createdAt, now, deletedAt);
+                id, tenantId, nextName, nextDescription, nextConnectionId, nextProjectId, nextSql,
+                nextParameters, nextColumns, nextValidatedAt, version, createdAt, now, deletedAt);
+    }
+
+    private static Long normalizeProjectId(Long projectId) {
+        if (projectId != null && projectId <= 0) {
+            throw new NexoraException(ReportErrorCode.REPORT_NAME_INVALID, "所属项目标识非法");
+        }
+        return projectId;
     }
 
     /** @return 标识 */
@@ -318,6 +364,11 @@ public final class Dataset {
     /** @return 连接 */
     public long connectionId() {
         return connectionId;
+    }
+
+    /** @return 所属项目（可空） */
+    public Long projectId() {
+        return projectId;
     }
 
     /** @return SQL */

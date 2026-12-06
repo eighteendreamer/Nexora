@@ -42,6 +42,12 @@ public class PipelineRun {
     /** {@code failed_step_name} 上限（与库层 varchar(128) 同宽）。 */
     private static final int MAX_STEP_NAME_LENGTH = 128;
 
+    /** {@code git_branch} 上限（与库层 varchar(128) 同宽）。 */
+    private static final int MAX_GIT_BRANCH_LENGTH = 128;
+
+    /** {@code commit_sha} 上限（与库层 varchar(64) 同宽）。 */
+    private static final int MAX_COMMIT_SHA_LENGTH = 64;
+
     private Long id;
 
     private final long tenantId;
@@ -76,6 +82,12 @@ public class PipelineRun {
 
     private final Long retryOfRunId;
 
+    /** 本次运行对应的 Git 分支快照（可空）。 */
+    private final String gitBranch;
+
+    /** 本次运行对应的 Git 提交 SHA 快照（可空）。 */
+    private final String commitSha;
+
     private final Instant createdAt;
 
     private Instant updatedAt;
@@ -106,6 +118,50 @@ public class PipelineRun {
             String triggeredBy,
             Long retryOfRunId,
             Instant now) {
+        this(
+                tenantId,
+                pipelineId,
+                pipelineNameSnapshot,
+                repositoryId,
+                revisionNo,
+                runnerServerId,
+                triggerKind,
+                triggeredBy,
+                retryOfRunId,
+                null,
+                null,
+                now);
+    }
+
+    /**
+     * 新建运行（含可选 Git 分支与提交 SHA 快照）。
+     *
+     * @param tenantId             租户
+     * @param pipelineId           流水线
+     * @param pipelineNameSnapshot 名称快照
+     * @param repositoryId         归属仓库
+     * @param revisionNo           定义版本
+     * @param runnerServerId       执行目标
+     * @param triggerKind          触发来源
+     * @param triggeredBy          触发者
+     * @param retryOfRunId         重试链（可空）
+     * @param gitBranch            Git 分支（可空）
+     * @param commitSha            Git 提交 SHA（可空）
+     * @param now                  时间
+     */
+    public PipelineRun(
+            long tenantId,
+            long pipelineId,
+            String pipelineNameSnapshot,
+            long repositoryId,
+            int revisionNo,
+            long runnerServerId,
+            TriggerKind triggerKind,
+            String triggeredBy,
+            Long retryOfRunId,
+            String gitBranch,
+            String commitSha,
+            Instant now) {
         this.id = null;
         this.tenantId = tenantId;
         this.pipelineId = requirePositive(pipelineId, "流水线");
@@ -124,6 +180,8 @@ public class PipelineRun {
         this.startedAt = null;
         this.finishedAt = null;
         this.retryOfRunId = retryOfRunId;
+        this.gitBranch = normalizeGitBranch(gitBranch);
+        this.commitSha = normalizeCommitSha(commitSha);
         this.createdAt = now;
         this.updatedAt = now;
     }
@@ -144,6 +202,8 @@ public class PipelineRun {
             Instant startedAt,
             Instant finishedAt,
             Long retryOfRunId,
+            String gitBranch,
+            String commitSha,
             Instant createdAt,
             Instant updatedAt) {
         this.tenantId = tenantId;
@@ -160,31 +220,14 @@ public class PipelineRun {
         this.startedAt = startedAt;
         this.finishedAt = finishedAt;
         this.retryOfRunId = retryOfRunId;
+        this.gitBranch = gitBranch;
+        this.commitSha = commitSha;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
 
     /**
-     * 从持久层恢复（仓储专用）。
-     *
-     * @param id                   主键
-     * @param tenantId             租户
-     * @param pipelineId           流水线
-     * @param pipelineNameSnapshot 名称快照
-     * @param repositoryId         归属仓库
-     * @param revisionNo           定义版本
-     * @param runnerServerId       执行目标
-     * @param triggerKind          触发来源
-     * @param triggeredBy          触发者
-     * @param status               状态
-     * @param failedStepName       失败步名（可空）
-     * @param cancelRequested      取消位
-     * @param startedAt            开始时间（可空）
-     * @param finishedAt           结束时间（可空）
-     * @param retryOfRunId         重试链（可空）
-     * @param createdAt            创建时间
-     * @param updatedAt            更新时间
-     * @return 聚合
+     * 从持久层恢复（仓储专用，兼容旧签名）。
      */
     public static PipelineRun restore(
             Long id,
@@ -204,10 +247,39 @@ public class PipelineRun {
             Long retryOfRunId,
             Instant createdAt,
             Instant updatedAt) {
+        return restore(
+                id, tenantId, pipelineId, pipelineNameSnapshot, repositoryId, revisionNo,
+                runnerServerId, triggerKind, triggeredBy, status, failedStepName, cancelRequested,
+                startedAt, finishedAt, retryOfRunId, null, null, createdAt, updatedAt);
+    }
+
+    /**
+     * 从持久层恢复（含 Git 元数据）。
+     */
+    public static PipelineRun restore(
+            Long id,
+            long tenantId,
+            long pipelineId,
+            String pipelineNameSnapshot,
+            long repositoryId,
+            int revisionNo,
+            long runnerServerId,
+            TriggerKind triggerKind,
+            String triggeredBy,
+            RunStatus status,
+            String failedStepName,
+            boolean cancelRequested,
+            Instant startedAt,
+            Instant finishedAt,
+            Long retryOfRunId,
+            String gitBranch,
+            String commitSha,
+            Instant createdAt,
+            Instant updatedAt) {
         PipelineRun run = new PipelineRun(
                 tenantId, pipelineId, pipelineNameSnapshot, repositoryId, revisionNo, runnerServerId,
                 triggerKind, triggeredBy, status, failedStepName, cancelRequested, startedAt,
-                finishedAt, retryOfRunId, createdAt, updatedAt);
+                finishedAt, retryOfRunId, gitBranch, commitSha, createdAt, updatedAt);
         run.id = id;
         return run;
     }
@@ -360,6 +432,14 @@ public class PipelineRun {
         return retryOfRunId;
     }
 
+    public String gitBranch() {
+        return gitBranch;
+    }
+
+    public String commitSha() {
+        return commitSha;
+    }
+
     public Instant createdAt() {
         return createdAt;
     }
@@ -426,5 +506,27 @@ public class PipelineRun {
             throw new NexoraException(ErrorCode.BAD_REQUEST, field + "不能为空");
         }
         return value;
+    }
+
+    private static String normalizeGitBranch(String gitBranch) {
+        if (gitBranch == null || gitBranch.isBlank()) {
+            return null;
+        }
+        String trimmed = gitBranch.trim();
+        if (trimmed.length() > MAX_GIT_BRANCH_LENGTH || trimmed.chars().anyMatch(Character::isWhitespace)) {
+            throw new NexoraException(ErrorCode.BAD_REQUEST, "Git 分支名非法（1–128 字符，不可包含空白）");
+        }
+        return trimmed;
+    }
+
+    private static String normalizeCommitSha(String commitSha) {
+        if (commitSha == null || commitSha.isBlank()) {
+            return null;
+        }
+        String trimmed = commitSha.trim();
+        if (trimmed.length() > MAX_COMMIT_SHA_LENGTH || trimmed.chars().anyMatch(Character::isWhitespace)) {
+            throw new NexoraException(ErrorCode.BAD_REQUEST, "Git 提交 SHA 非法（1–64 字符，不可包含空白）");
+        }
+        return trimmed;
     }
 }

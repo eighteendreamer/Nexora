@@ -139,6 +139,7 @@ public class DatasetStoreImpl implements DatasetStore {
         entity.setName(dataset.name().value());
         entity.setDescription(dataset.description());
         entity.setConnectionId(dataset.connectionId());
+        entity.setProjectId(dataset.projectId());
         entity.setSqlText(dataset.sql().value());
         entity.setParameters(json.write(dataset.parameters(), "parameters"));
         entity.setColumnsSnapshot(json.write(dataset.columns(), "columns_snapshot"));
@@ -162,6 +163,7 @@ public class DatasetStoreImpl implements DatasetStore {
                 entity.getName(),
                 entity.getDescription(),
                 entity.getConnectionId(),
+                entity.getProjectId(),
                 entity.getSqlText(),
                 parameters,
                 columns,

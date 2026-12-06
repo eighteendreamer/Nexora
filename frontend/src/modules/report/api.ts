@@ -32,6 +32,7 @@ export const reportApi = {
     name: string;
     description?: string | null;
     connectionId: number;
+    projectId?: number | null;
     sqlText: string;
     parameters?: unknown[];
     confirmed: boolean;

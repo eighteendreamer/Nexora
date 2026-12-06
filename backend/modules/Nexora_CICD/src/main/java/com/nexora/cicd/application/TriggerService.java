@@ -112,6 +112,8 @@ public class TriggerService {
                 operator,
                 command.variablesOverride(),
                 null,
+                command.gitBranch(),
+                command.commitSha(),
                 now);
         writeSupport.audit(
                 runId, CiWriteSupport.ACTION_RUN_TRIGGERED, true, "手动触发运行 #" + runId);
@@ -155,7 +157,9 @@ public class TriggerService {
             return WebhookResult.notTriggered();
         }
 
-        String branch = WebhookEventMatcher.parseBranch(readRef(body));
+        WebhookRef payload = readPayload(body);
+        String branch = WebhookEventMatcher.parseBranch(payload == null ? null : payload.ref());
+        String commitSha = payload == null ? null : payload.resolvedCommitSha();
         List<Long> runIds = new ArrayList<>();
         for (CiPipeline pipeline : pipelineRepository.findEnabledByRepository(repo.tenantId(), repo.id())) {
             PipelineTriggers.WebhookTriggers webhook =
@@ -171,6 +175,8 @@ public class TriggerService {
                         "webhook:" + repo.id(),
                         null,
                         null,
+                        branch,
+                        commitSha,
                         now));
             } catch (NexoraException gateRejected) {
                 // 并发闸门被拒（已有活跃 run）→ 静默跳过（外部看到的仍是「没触发」）
@@ -185,14 +191,13 @@ public class TriggerService {
         return new WebhookResult(true, List.copyOf(runIds));
     }
 
-    /** 只读 body 的 {@code ref} 字段（垃圾 body 不报错——读不到 = 不匹配）。 */
-    private String readRef(String body) {
+    /** 只读 body 的 {@code ref} / {@code after} / {@code checkout_sha} 字段（垃圾 body 不报错）。 */
+    private WebhookRef readPayload(String body) {
         if (body == null || body.isBlank()) {
             return null;
         }
         try {
-            WebhookRef ref = jsonMapper.readValue(body, WebhookRef.class);
-            return ref == null ? null : ref.ref();
+            return jsonMapper.readValue(body, WebhookRef.class);
         } catch (tools.jackson.core.JacksonException notJson) {
             return null; // 外部形状不可控——读不到就是不匹配（04 §3.4 的「我们读什么」）
         }
@@ -280,6 +285,21 @@ public class TriggerService {
     }
 
     /** body 的只读投影（**只声明我们要读的字段**——其余忽略）。 */
-    private record WebhookRef(@JsonProperty("ref") String ref) {
+    private record WebhookRef(
+            @JsonProperty("ref") String ref,
+            @JsonProperty("after") String after,
+            @JsonProperty("checkout_sha") String checkoutSha) {
+
+        private static final String ZERO_SHA = "0000000000000000000000000000000000000000";
+
+        String resolvedCommitSha() {
+            if (checkoutSha != null && !checkoutSha.isBlank() && !ZERO_SHA.equals(checkoutSha.trim())) {
+                return checkoutSha.trim();
+            }
+            if (after != null && !after.isBlank() && !ZERO_SHA.equals(after.trim())) {
+                return after.trim();
+            }
+            return null;
+        }
     }
 }

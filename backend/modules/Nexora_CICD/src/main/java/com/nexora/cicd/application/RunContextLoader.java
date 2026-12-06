@@ -132,6 +132,21 @@ public class RunContextLoader {
     }
 
     /**
+     * 解析本次运行生效的 Git 分支（优先使用触发指定的分支，否则回落到仓库默认分支）。
+     */
+    public String resolveGitBranch(long tenantId, long repositoryId, String requestedBranch) {
+        if (requestedBranch != null && !requestedBranch.isBlank()) {
+            return requestedBranch.trim();
+        }
+        if (repositoryId <= 0) {
+            return null;
+        }
+        return gitRepositoryRepository.findById(tenantId, repositoryId)
+                .map(repo -> repo.defaultBranch().value())
+                .orElse(null);
+    }
+
+    /**
      * 装载本次运行的全部注入变量：内置运行时与 Git 仓库上下文打底 → 租户级 → pipeline 级 → 本次覆盖。
      *
      * @param run        运行记录
@@ -147,12 +162,18 @@ public class RunContextLoader {
         merged.put("CI_REVISION_NO", String.valueOf(run.revisionNo()));
         repository.ifPresent(repo -> {
             merged.put("GIT_REPO_URL", repo.repoUrl().value());
-            merged.put("GIT_BRANCH", repo.defaultBranch().value());
+            merged.put("GIT_BRANCH", run.gitBranch() != null ? run.gitBranch() : repo.defaultBranch().value());
             merged.put("GIT_PROVIDER", repo.providerKind().name());
             if (repo.checkoutSecretKey() != null && !repo.checkoutSecretKey().isBlank()) {
                 merged.put("GIT_CHECKOUT_SECRET_KEY", repo.checkoutSecretKey());
             }
         });
+        if (run.gitBranch() != null && !merged.containsKey("GIT_BRANCH")) {
+            merged.put("GIT_BRANCH", run.gitBranch());
+        }
+        if (run.commitSha() != null) {
+            merged.put("GIT_COMMIT_SHA", run.commitSha());
+        }
         merged.putAll(loadVariables(run.tenantId(), run.pipelineId(), override));
         return merged;
     }

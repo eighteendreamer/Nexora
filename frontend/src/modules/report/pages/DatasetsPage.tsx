@@ -4,11 +4,14 @@
  * ⚠️ 「校验」按钮需要 `report:run`（它**真的连库**）；没有 run 的人看不到它。
  * ⚠️ 未校验的行**醒目** —— 未校验的数据集渲染会 400。
  */
+import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
+import { usePermission } from "@/app/permissions/permission-context";
 import { DataTable } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -30,6 +33,7 @@ import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time-format";
 import { AiReportDraftButton } from "@/modules/ai/components/AiReportDraftButton";
 import { toDatasetFormValues } from "@/modules/ai/lib/report-draft";
 import { useConnectionOptions } from "@/modules/database/hooks/use-database";
+import { projectApi } from "@/modules/project/api";
 
 import {
   REPORT_PAGE_SIZE,
@@ -46,19 +50,27 @@ import type { Dataset } from "../types";
 const schema = z.object({
   name: z.string().min(1, "请填写名称").max(64, "名称不能超过 64 个字符"),
   connectionId: z.string().regex(/^\d+$/, "请选择数据库连接"),
+  projectId: z.string(),
   sqlText: z.string().min(1, "请填写 SQL").max(20000, "SQL 不能超过 20000 字符"),
   description: z.string().max(200, "描述不能超过 200 个字符"),
 });
 
 type Values = z.infer<typeof schema>;
 
-const EMPTY: Values = { name: "", connectionId: "", sqlText: "", description: "" };
+const EMPTY: Values = { name: "", connectionId: "", projectId: "", sqlText: "", description: "" };
 
 export function DatasetsPage() {
+  const { can } = usePermission();
+  const canViewProjects = can("project:view");
   const [keyword, setKeyword] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const datasets = useDatasets(keyword, page);
   const connections = useConnectionOptions();
+  const projects = useQuery({
+    queryKey: ["report", "projects"],
+    queryFn: async () => (await projectApi.list({ status: "ACTIVE", page: 1, pageSize: 100 })).data,
+    enabled: canViewProjects,
+  });
   const createDataset = useCreateDataset();
   const updateDataset = useUpdateDataset();
   const deleteDataset = useDeleteDataset();
@@ -71,6 +83,8 @@ export function DatasetsPage() {
 
   const connectionList = connections.data?.records ?? [];
   const connectionMap = new Map(connectionList.map((c) => [c.id, c]));
+  const projectList = projects.data?.records ?? [];
+  const projectNameById = new Map(projectList.map((p) => [p.id, p.name]));
   const records = datasets.data?.records ?? [];
 
   const openCreate = () => {
@@ -133,6 +147,18 @@ export function DatasetsPage() {
                 </span>
               );
             },
+          },
+          {
+            key: "project",
+            header: "所属项目",
+            cell: (dataset) =>
+              dataset.projectId != null ? (
+                <Link className="text-xs underline" to={`/projects/${dataset.projectId}`}>
+                  {projectNameById.get(dataset.projectId) ?? `项目 #${dataset.projectId}`}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground text-xs">—</span>
+              ),
           },
           {
             key: "columns",
@@ -246,6 +272,7 @@ export function DatasetsPage() {
             ? {
                 name: editing.name,
                 connectionId: String(editing.connectionId),
+                projectId: editing.projectId != null ? String(editing.projectId) : "",
                 sqlText: editing.sqlText,
                 description: editing.description ?? "",
               }
@@ -254,6 +281,7 @@ export function DatasetsPage() {
         submitting={createDataset.isPending || updateDataset.isPending}
         error={editing ? updateDataset.error : createDataset.error}
         onSubmit={(values) => {
+          const parsedProjectId = values.projectId === "" ? null : Number(values.projectId);
           if (editing) {
             updateDataset.mutate(
               {
@@ -262,6 +290,8 @@ export function DatasetsPage() {
                   name: values.name,
                   description: values.description === "" ? null : values.description,
                   connectionId: Number(values.connectionId),
+                  projectId: parsedProjectId ?? undefined,
+                  clearProject: parsedProjectId === null && editing.projectId != null,
                   sqlText: values.sqlText,
                   version: editing.version,
                   confirmed: true,
@@ -281,6 +311,7 @@ export function DatasetsPage() {
               name: values.name,
               description: values.description === "" ? null : values.description,
               connectionId: Number(values.connectionId),
+              projectId: parsedProjectId,
               sqlText: values.sqlText,
               confirmed: true,
             },
@@ -343,6 +374,32 @@ export function DatasetsPage() {
                   {form.formState.errors.connectionId.message}
                 </p>
               ) : null}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="dataset-project">所属项目（可选）</Label>
+              <Select
+                value={form.watch("projectId") || "none"}
+                onValueChange={(value) =>
+                  form.setValue("projectId", value === "none" ? "" : value)
+                }
+              >
+                <SelectTrigger id="dataset-project">
+                  <SelectValue placeholder="不关联项目" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">不关联</SelectItem>
+                  {projectList.map((project) => (
+                    <SelectItem key={project.id} value={String(project.id)}>
+                      {project.name}
+                    </SelectItem>
+                  ))}
+                  {editing?.projectId != null && !projectNameById.has(editing.projectId) ? (
+                    <SelectItem value={String(editing.projectId)}>
+                      项目 #{editing.projectId}
+                    </SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="dataset-sql">SQL（支持 :name 命名参数）</Label>

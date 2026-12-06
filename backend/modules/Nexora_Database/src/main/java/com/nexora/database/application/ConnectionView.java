@@ -42,6 +42,7 @@ public record ConnectionView(
         ConnectionParams params,
         Long serverId,
         String serverName,
+        Long projectId,
         String credentialUsername,
         int credentialRotationNo,
         ConnectionStatus status,

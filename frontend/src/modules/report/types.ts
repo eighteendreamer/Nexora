@@ -22,6 +22,7 @@ export interface Dataset {
   name: string;
   description: string | null;
   connectionId: number;
+  projectId?: number | null;
   sqlText: string;
   parameters: DatasetParameter[];
   columns: ColumnMeta[];

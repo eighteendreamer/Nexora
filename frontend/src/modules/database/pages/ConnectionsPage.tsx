@@ -14,10 +14,13 @@
  * 新建 / 修改 / 删除 / 启停都走 `manage` 权限 + 二次确认（428 机制的前端面）；
  * **删除的确认文案**必须写明「历史中的查询记录会保留（连接名以快照保存）」。
  */
+import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Power, Trash2, Zap } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
+import { usePermission } from "@/app/permissions/permission-context";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -41,6 +44,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
+import { projectApi } from "@/modules/project/api";
 import { useServers } from "@/modules/server/hooks/use-servers";
 
 import {
@@ -75,6 +79,7 @@ interface ConnectionForm {
   databaseName: string;
   requireSsl: boolean;
   serverId: number | null;
+  projectId: number | null;
   username: string;
   password: string;
 }
@@ -87,11 +92,14 @@ const EMPTY_FORM: ConnectionForm = {
   databaseName: "",
   requireSsl: false,
   serverId: null,
+  projectId: null,
   username: "",
   password: "",
 };
 
 export function ConnectionsPage() {
+  const { can } = usePermission();
+  const canViewProjects = can("project:view");
   const tenantId = useAuthStore((state) => state.tenantId);
   const hasBusinessTenant = tenantId != null && tenantId > 0;
   const [page, setPage] = useState(1);
@@ -115,6 +123,13 @@ export function ConnectionsPage() {
   //    不从本模块的连接列表派生（全新租户没有连接 → 派生会把第一个连接卡死）。
   const serverList = useServers({ pageNumber: 1, pageSize: 100 }, hasBusinessTenant);
   const servers = serverList.data?.records ?? [];
+  const projectList = useQuery({
+    queryKey: ["database", "projects"],
+    queryFn: async () => (await projectApi.list({ status: "ACTIVE", page: 1, pageSize: 100 })).data,
+    enabled: hasBusinessTenant && canViewProjects,
+  });
+  const projects = projectList.data?.records ?? [];
+  const projectNameById = new Map(projects.map((p) => [p.id, p.name]));
 
   const records = connections.data?.records ?? [];
   const total = connections.data?.total ?? 0;
@@ -149,6 +164,7 @@ export function ConnectionsPage() {
           ? connection.params["sslmode"] === "require"
           : connection.params["useSsl"] === "true",
       serverId: connection.serverId,
+      projectId: connection.projectId ?? null,
       username: "",
       password: "",
     });
@@ -171,6 +187,7 @@ export function ConnectionsPage() {
       databaseName: form.databaseName.trim() === "" ? null : form.databaseName.trim(),
       params: paramsOf(form),
       serverId: form.serverId,
+      projectId: form.projectId,
     };
     if (editing) {
       // 编辑：凭据成对给才带上（空 = 不轮换）；清空库名用显式标志
@@ -186,6 +203,8 @@ export function ConnectionsPage() {
           params: base.params,
           serverId: base.serverId ?? undefined,
           clearServer: base.serverId === null,
+          projectId: base.projectId ?? undefined,
+          clearProject: base.projectId === null && editing.projectId != null,
           ...(form.username !== "" ? { username: form.username, password: form.password } : {}),
           version: editing.version,
           confirmed: true,
@@ -244,6 +263,18 @@ export function ConnectionsPage() {
       key: "serverName",
       header: "服务器",
       cell: (connection) => connection.serverName ?? "—",
+    },
+    {
+      key: "project",
+      header: "所属项目",
+      cell: (connection) =>
+        connection.projectId != null ? (
+          <Link className="text-xs underline" to={`/projects/${connection.projectId}`}>
+            {projectNameById.get(connection.projectId) ?? `项目 #${connection.projectId}`}
+          </Link>
+        ) : (
+          <span className="text-muted-foreground text-xs">—</span>
+        ),
     },
     {
       key: "status",
@@ -477,6 +508,32 @@ export function ConnectionsPage() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div className="space-y-1">
+              <Label>所属项目（可选）</Label>
+              <Select
+                value={form.projectId === null ? "none" : String(form.projectId)}
+                onValueChange={(value) =>
+                  setForm({ ...form, projectId: value === "none" ? null : Number(value) })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="不关联项目" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">不关联</SelectItem>
+                  {projects.map((project) => (
+                    <SelectItem key={project.id} value={String(project.id)}>
+                      {project.name}
+                    </SelectItem>
+                  ))}
+                  {editing?.projectId != null && !projectNameById.has(editing.projectId) ? (
+                    <SelectItem value={String(editing.projectId)}>
+                      项目 #{editing.projectId}
+                    </SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">

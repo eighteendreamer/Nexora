@@ -44,9 +44,32 @@ public record UpdateConnectionCommand(
         Map<String, String> params,
         Long serverId,
         Boolean clearServer,
+        Long projectId,
+        Boolean clearProject,
         String username,
         String password,
         DatabaseKind kind,
         Long version,
         Boolean confirmed) {
+
+    /** 兼容旧签名的十四参构造。 */
+    public UpdateConnectionCommand(
+            String name,
+            ConnectionStatus status,
+            String host,
+            Integer port,
+            String databaseName,
+            Boolean clearDatabaseName,
+            Map<String, String> params,
+            Long serverId,
+            Boolean clearServer,
+            String username,
+            String password,
+            DatabaseKind kind,
+            Long version,
+            Boolean confirmed) {
+        this(
+                name, status, host, port, databaseName, clearDatabaseName, params,
+                serverId, clearServer, null, null, username, password, kind, version, confirmed);
+    }
 }

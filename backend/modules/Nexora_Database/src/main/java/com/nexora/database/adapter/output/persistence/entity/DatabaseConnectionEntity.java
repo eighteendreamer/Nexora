@@ -50,6 +50,9 @@ public class DatabaseConnectionEntity {
     /** 服务器引用（可空） */
     private Long serverId;
 
+    /** 所属项目引用（可空） */
+    private Long projectId;
+
     /** 凭据引用（1:1） */
     private Long credentialId;
 
@@ -162,6 +165,16 @@ public class DatabaseConnectionEntity {
     /** @param serverId 服务器引用 */
     public void setServerId(Long serverId) {
         this.serverId = serverId;
+    }
+
+    /** @return 所属项目引用 */
+    public Long getProjectId() {
+        return projectId;
+    }
+
+    /** @param projectId 所属项目引用 */
+    public void setProjectId(Long projectId) {
+        this.projectId = projectId;
     }
 
     /** @return 凭据引用 */

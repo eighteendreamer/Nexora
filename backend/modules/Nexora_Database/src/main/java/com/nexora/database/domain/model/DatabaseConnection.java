@@ -44,6 +44,9 @@ public class DatabaseConnection {
     /** 信息性引用（哪台机器上）；归属由应用层经 M10 校验。 */
     private Long serverId;
 
+    /** 可选所属项目引用（软引用 Nexora_Project）。 */
+    private Long projectId;
+
     /** 凭据引用（1:1，非空——创建必须同事务先建凭据）。 */
     private long credentialId;
 
@@ -89,6 +92,25 @@ public class DatabaseConnection {
             long credentialId,
             String operator,
             Instant now) {
+        this(
+                tenantId, name, kind, host, port, databaseName, params,
+                serverId, null, credentialId, operator, now);
+    }
+
+    /** 新建连接（含可选所属项目引用）。 */
+    public DatabaseConnection(
+            long tenantId,
+            ConnectionName name,
+            DatabaseKind kind,
+            HostName host,
+            PortNumber port,
+            DatabaseName databaseName,
+            ConnectionParams params,
+            Long serverId,
+            Long projectId,
+            long credentialId,
+            String operator,
+            Instant now) {
         this.id = null;
         this.tenantId = TenantContext.requireBusinessId(tenantId);
         this.name = requireName(name);
@@ -98,6 +120,7 @@ public class DatabaseConnection {
         this.databaseName = databaseName;
         this.params = params == null ? ConnectionParams.empty() : params;
         this.serverId = requireServerId(serverId);
+        this.projectId = requireProjectId(projectId);
         this.credentialId = requireCredentialId(credentialId);
         this.status = ConnectionStatus.ENABLED;
         this.version = 0;
@@ -108,28 +131,7 @@ public class DatabaseConnection {
         this.deletedAt = null;
     }
 
-    /**
-     * 从持久层恢复（**全状态**工厂——仓储专用）。
-     *
-     * @param id           主键
-     * @param tenantId     租户
-     * @param name         名称
-     * @param kind         家族
-     * @param host         主机
-     * @param port         端口
-     * @param databaseName 默认库（可空）
-     * @param params       参数
-     * @param serverId     服务器引用（可空）
-     * @param credentialId 凭据引用
-     * @param status       状态
-     * @param version      版本
-     * @param createdAt    创建时间
-     * @param createdBy    创建人
-     * @param updatedAt    更新时间
-     * @param updatedBy    更新人
-     * @param deletedAt    软删时间（可空）
-     * @return 聚合
-     */
+    /** 从持久层恢复（兼容旧签名）。 */
     public static DatabaseConnection restore(
             Long id,
             long tenantId,
@@ -148,9 +150,34 @@ public class DatabaseConnection {
             Instant updatedAt,
             String updatedBy,
             Instant deletedAt) {
+        return restore(
+                id, tenantId, name, kind, host, port, databaseName, params, serverId, null,
+                credentialId, status, version, createdAt, createdBy, updatedAt, updatedBy, deletedAt);
+    }
+
+    /** 从持久层恢复（含所属项目引用）。 */
+    public static DatabaseConnection restore(
+            Long id,
+            long tenantId,
+            ConnectionName name,
+            DatabaseKind kind,
+            HostName host,
+            PortNumber port,
+            DatabaseName databaseName,
+            ConnectionParams params,
+            Long serverId,
+            Long projectId,
+            long credentialId,
+            ConnectionStatus status,
+            long version,
+            Instant createdAt,
+            String createdBy,
+            Instant updatedAt,
+            String updatedBy,
+            Instant deletedAt) {
         DatabaseConnection connection = new DatabaseConnection(
-                tenantId, name, kind, host, port, databaseName, params, serverId, credentialId,
-                createdBy, createdAt);
+                tenantId, name, kind, host, port, databaseName, params, serverId, projectId,
+                credentialId, createdBy, createdAt);
         connection.id = id;
         connection.status = status;
         connection.version = version;
@@ -238,6 +265,20 @@ public class DatabaseConnection {
     public void unbindServer(String operator, Instant now) {
         requireNotDeleted();
         this.serverId = null;
+        touch(operator, now);
+    }
+
+    /** 绑定所属项目引用。 */
+    public void bindProject(long newProjectId, String operator, Instant now) {
+        requireNotDeleted();
+        this.projectId = requireProjectId(newProjectId);
+        touch(operator, now);
+    }
+
+    /** 解绑所属项目引用。 */
+    public void unbindProject(String operator, Instant now) {
+        requireNotDeleted();
+        this.projectId = null;
         touch(operator, now);
     }
 
@@ -343,6 +384,13 @@ public class DatabaseConnection {
         return serverId;
     }
 
+    private static Long requireProjectId(Long projectId) {
+        if (projectId != null && projectId <= 0) {
+            throw new NexoraException(DatabaseErrorCode.DATABASE_CONNECTION_TARGET_INVALID, "所属项目标识非法");
+        }
+        return projectId;
+    }
+
     private static long requireCredentialId(long credentialId) {
         if (credentialId <= 0) {
             throw new NexoraException(DatabaseErrorCode.DATABASE_CREDENTIAL_REQUIRED, "连接必须绑定凭据");
@@ -395,6 +443,11 @@ public class DatabaseConnection {
     /** @return 服务器引用（可空） */
     public Long serverId() {
         return serverId;
+    }
+
+    /** @return 所属项目引用（可空） */
+    public Long projectId() {
+        return projectId;
     }
 
     /** @return 凭据引用 */

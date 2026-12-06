@@ -74,12 +74,16 @@ export function TriggerRunDialog({
   onTriggered,
 }: TriggerRunDialogProps) {
   const [rows, setRows] = useState<OverrideRow[]>([]);
+  const [gitBranch, setGitBranch] = useState("");
+  const [commitSha, setCommitSha] = useState("");
   const triggerRun = useTriggerRun();
 
   /** 关闭时清空覆盖行（下次打开是干净的 —— 覆盖值不落库，界面也不该留）。 */
   function handleOpenChange(next: boolean) {
     if (!next) {
       setRows([]);
+      setGitBranch("");
+      setCommitSha("");
     }
     onOpenChange(next);
   }
@@ -95,14 +99,20 @@ export function TriggerRunDialog({
         override[key] = row.value;
       }
     }
+    const trimmedBranch = gitBranch.trim();
+    const trimmedSha = commitSha.trim();
     const result = await triggerRun.mutateAsync({
       pipelineId: target.id,
       payload: {
         variablesOverride: Object.keys(override).length === 0 ? undefined : override,
+        gitBranch: trimmedBranch === "" ? undefined : trimmedBranch,
+        commitSha: trimmedSha === "" ? undefined : trimmedSha,
         confirmed: true,
       },
     });
     setRows([]);
+    setGitBranch("");
+    setCommitSha("");
     onOpenChange(false);
     onTriggered(result.runId);
   }
@@ -122,6 +132,27 @@ export function TriggerRunDialog({
         </DialogHeader>
 
         <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="trigger-git-branch">Git 分支（可选）</Label>
+              <Input
+                id="trigger-git-branch"
+                placeholder="留空使用仓库默认分支"
+                value={gitBranch}
+                onChange={(event) => setGitBranch(event.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="trigger-commit-sha">提交 SHA（可选）</Label>
+              <Input
+                id="trigger-commit-sha"
+                placeholder="例如 a1b2c3d4"
+                value={commitSha}
+                onChange={(event) => setCommitSha(event.target.value)}
+              />
+            </div>
+          </div>
+
           <div className="flex items-center justify-between">
             <Label>变量覆盖（可留空）</Label>
             <Button

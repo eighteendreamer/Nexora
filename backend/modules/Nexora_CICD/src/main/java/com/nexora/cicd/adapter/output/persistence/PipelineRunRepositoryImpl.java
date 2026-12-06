@@ -265,6 +265,8 @@ public class PipelineRunRepositoryImpl implements PipelineRunRepository {
         entity.setStartedAt(run.startedAt());
         entity.setFinishedAt(run.finishedAt());
         entity.setRetryOfRunId(run.retryOfRunId());
+        entity.setGitBranch(run.gitBranch());
+        entity.setCommitSha(run.commitSha());
         entity.setCreatedAt(run.createdAt());
         entity.setUpdatedAt(run.updatedAt());
         return entity;
@@ -287,6 +289,8 @@ public class PipelineRunRepositoryImpl implements PipelineRunRepository {
                 entity.getStartedAt(),
                 entity.getFinishedAt(),
                 entity.getRetryOfRunId(),
+                entity.getGitBranch(),
+                entity.getCommitSha(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt());
     }

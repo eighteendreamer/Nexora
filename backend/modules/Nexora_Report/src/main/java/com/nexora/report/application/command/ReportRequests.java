@@ -33,30 +33,49 @@ public final class ReportRequests {
             String name,
             String description,
             Long connectionId,
+            Long projectId,
             String sqlText,
             List<DatasetParameter> parameters,
             Boolean confirmed) {
+
+        /** 兼容旧签名的六参构造。 */
+        public SaveDataset(
+                String name,
+                String description,
+                Long connectionId,
+                String sqlText,
+                List<DatasetParameter> parameters,
+                Boolean confirmed) {
+            this(name, description, connectionId, null, sqlText, parameters, confirmed);
+        }
     }
 
     /**
-     * 改数据集（⚠️ {@code null} = 不改）。
-     *
-     * @param name         新名字（可空）
-     * @param description  新描述（可空）
-     * @param connectionId 新连接（可空）
-     * @param sqlText      新 SQL（可空）
-     * @param parameters   新参数（可空）
-     * @param version      期望版本（必填）
-     * @param confirmed    二次确认
+     * 改数据集（⚠️ {@code null} = 不改；{@code clearProject = true} = 解绑项目）。
      */
+    @SuppressWarnings("ParameterNumber")
     public record UpdateDataset(
             String name,
             String description,
             Long connectionId,
+            Long projectId,
+            Boolean clearProject,
             String sqlText,
             List<DatasetParameter> parameters,
             Long version,
             Boolean confirmed) {
+
+        /** 兼容旧签名的七参构造。 */
+        public UpdateDataset(
+                String name,
+                String description,
+                Long connectionId,
+                String sqlText,
+                List<DatasetParameter> parameters,
+                Long version,
+                Boolean confirmed) {
+            this(name, description, connectionId, null, null, sqlText, parameters, version, confirmed);
+        }
     }
 
     /**

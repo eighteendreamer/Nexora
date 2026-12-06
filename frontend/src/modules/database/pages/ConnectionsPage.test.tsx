@@ -1,4 +1,6 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PermissionProvider } from "@/app/permissions/PermissionProvider";
@@ -25,10 +27,17 @@ afterEach(cleanup);
 
 function renderPage(tenantId: number) {
   useAuthStore.setState({ tenantId });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   return render(
-    <PermissionProvider permissions={["database:connection:manage"]}>
-      <ConnectionsPage />
-    </PermissionProvider>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <PermissionProvider permissions={["database:connection:manage"]}>
+          <ConnectionsPage />
+        </PermissionProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

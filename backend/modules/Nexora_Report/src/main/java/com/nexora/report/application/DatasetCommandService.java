@@ -57,6 +57,7 @@ public class DatasetCommandService {
                 request.name(),
                 request.description(),
                 request.connectionId(),
+                request.projectId(),
                 request.sqlText(),
                 request.parameters(),
                 now));
@@ -100,6 +101,11 @@ public class DatasetCommandService {
         }
         if (request.connectionId() != null) {
             updated = updated.changeConnection(request.connectionId(), now);
+        }
+        if (Boolean.TRUE.equals(request.clearProject())) {
+            updated = updated.changeProject(null, now);
+        } else if (request.projectId() != null) {
+            updated = updated.changeProject(request.projectId(), now);
         }
         if (request.sqlText() != null || request.parameters() != null) {
             updated = updated.changeSql(request.sqlText(), request.parameters(), now);

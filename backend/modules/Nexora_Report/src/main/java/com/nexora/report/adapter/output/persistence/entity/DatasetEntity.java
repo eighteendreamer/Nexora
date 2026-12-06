@@ -32,6 +32,9 @@ public class DatasetEntity {
     /** M17 的连接 id（⚠️ 不建跨模块外键） */
     private Long connectionId;
 
+    /** 可选所属项目 id（⚠️ 不建跨模块外键） */
+    private Long projectId;
+
     /** 只读 SQL 文本 */
     private String sqlText;
 
@@ -106,6 +109,16 @@ public class DatasetEntity {
     /** @param connectionId M17 的连接 id（⚠️ 不建跨模块外键） */
     public void setConnectionId(Long connectionId) {
         this.connectionId = connectionId;
+    }
+
+    /** @return 可选所属项目 id */
+    public Long getProjectId() {
+        return projectId;
+    }
+
+    /** @param projectId 可选所属项目 id */
+    public void setProjectId(Long projectId) {
+        this.projectId = projectId;
     }
 
     /** @return 只读 SQL 文本 */

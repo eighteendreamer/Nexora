@@ -145,7 +145,7 @@ public class ConnectionCommandService {
 
         DatabaseConnection connection = new DatabaseConnection(
                 tenantId, name, command.kind(), host, port, databaseName, params,
-                command.serverId(), savedCredential.id(), operator, now);
+                command.serverId(), command.projectId(), savedCredential.id(), operator, now);
         DatabaseConnection saved = connectionRepository.insertWithReservedId(connection, connectionId);
 
         writeSupport.audit(saved.id(), "database.connection.create", true,
@@ -227,6 +227,11 @@ public class ConnectionCommandService {
         } else if (command.serverId() != null) {
             validateServer(tenantId, command.serverId());
             connection.bindServer(command.serverId(), operator, now);
+        }
+        if (Boolean.TRUE.equals(command.clearProject())) {
+            connection.unbindProject(operator, now);
+        } else if (command.projectId() != null) {
+            connection.bindProject(command.projectId(), operator, now);
         }
 
         DatabaseConnection saved = writeSupport.updateConnection(connection);

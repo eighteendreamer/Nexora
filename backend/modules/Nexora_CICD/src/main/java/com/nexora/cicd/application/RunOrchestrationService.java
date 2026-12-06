@@ -153,13 +153,18 @@ public class RunOrchestrationService {
      */
     @Transactional
     public long submit(
-            long tenantId,
-            long pipelineId,
-            TriggerKind triggerKind,
-            String triggeredBy,
-            Map<String, String> variablesOverride,
-            Long retryOfRunId,
-            Instant now) {
+            long tenantId, long pipelineId, TriggerKind triggerKind, String triggeredBy,
+            Map<String, String> variablesOverride, Long retryOfRunId, Instant now) {
+        return submit(
+                tenantId, pipelineId, triggerKind, triggeredBy, variablesOverride, retryOfRunId, null, null, now);
+    }
+
+    /** 提交一次运行（带可选 Git 分支与提交 SHA 快照）。 */
+    @Transactional
+    public long submit(
+            long tenantId, long pipelineId, TriggerKind triggerKind, String triggeredBy,
+            Map<String, String> variablesOverride, Long retryOfRunId,
+            String gitBranch, String commitSha, Instant now) {
         // ① 覆盖值形状（与落库变量的规则完全一致——它会进 NX_VAR_ 前缀的命令文本）
         Map<String, String> override = RunContextLoader.validateOverride(variablesOverride);
         // ② pipeline 装载 + enabled 检查（三种触发共用——webhook 的停用在更外层静默）
@@ -183,18 +188,12 @@ public class RunOrchestrationService {
                             + "）—— 等它们结束再提交");
         }
 
+        String resolvedBranch = contextLoader.resolveGitBranch(tenantId, pipeline.repositoryId(), gitBranch);
         // ④ 落库（闸门冲突在仓储翻译成 CI_RUN_ALREADY_RUNNING）
         PipelineRun run = new PipelineRun(
-                tenantId,
-                pipeline.id(),
-                pipeline.name().value(),
-                pipeline.repositoryId(),
-                pipeline.revisionNo(),
-                pipeline.runnerServerId(),
-                triggerKind,
-                triggeredBy,
-                retryOfRunId,
-                now);
+                tenantId, pipeline.id(), pipeline.name().value(), pipeline.repositoryId(),
+                pipeline.revisionNo(), pipeline.runnerServerId(), triggerKind, triggeredBy,
+                retryOfRunId, resolvedBranch, commitSha, now);
         PipelineRun persisted = runRepository.insert(run);
         // ⑤ 提交执行线程（HTTP 立即返回——D101）
         //
@@ -287,7 +286,8 @@ public class RunOrchestrationService {
         com.nexora.core.application.CommandSupport.requireConfirmed(confirmed, "重试运行");
         PipelineRun original = requireRun(tenantId, runId);
         long newRunId = submit(
-                tenantId, original.pipelineId(), TriggerKind.RETRY, operator, Map.of(), runId, now);
+                tenantId, original.pipelineId(), TriggerKind.RETRY, operator, Map.of(), runId,
+                original.gitBranch(), original.commitSha(), now);
         writeSupport.audit(
                 newRunId, CiWriteSupport.ACTION_RUN_RETRIED, false,
                 "重试运行 #" + runId + " → 新 run #" + newRunId + "（" + original.pipelineNameSnapshot() + "）");
@@ -333,9 +333,15 @@ public class RunOrchestrationService {
             }
 
             RunLogWriter segments = new RunLogWriter(runLogRepository, tenantId, runId);
+            String branchText = run.gitBranch() != null
+                    ? run.gitBranch()
+                    : repository.map(repo -> repo.defaultBranch().value()).orElse("");
+            String shaSuffix = run.commitSha() != null
+                    ? "#" + run.commitSha().substring(0, Math.min(8, run.commitSha().length()))
+                    : "";
             String repoSummary = repository
                     .map(repo -> "，仓库=" + repo.name().value()
-                            + "（" + repo.repoUrl().value() + "@" + repo.defaultBranch().value() + "）")
+                            + "（" + repo.repoUrl().value() + "@" + branchText + shaSuffix + "）")
                     .orElse("");
             segments.write(
                     RunLogKind.RUN_META, null,

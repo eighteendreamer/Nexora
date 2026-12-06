@@ -119,6 +119,8 @@ export interface Run {
   triggerKind: TriggerKind;
   triggeredBy: string | null;
   revisionNo: number;
+  gitBranch?: string | null;
+  commitSha?: string | null;
   failedStepName: string | null;
   startedAt: string | null;
   finishedAt: string | null;
@@ -252,6 +254,8 @@ export interface UpdatePipelinePayload {
 export interface TriggerRunPayload {
   variablesOverride?: Record<string, string>;
   confirmed: boolean;
+  gitBranch?: string | null;
+  commitSha?: string | null;
 }
 
 /** 保存变量（端点 19 = **upsert**；⚠️ 无 428）。 */

@@ -34,6 +34,7 @@ export interface DatabaseConnectionView {
   serverId: number | null;
   /** 服务器名（M10 不可用时为 null → 界面显示「—」）。 */
   serverName: string | null;
+  projectId?: number | null;
   credential: CredentialSummary;
   status: ConnectionStatus;
   version: number;
@@ -50,6 +51,7 @@ export interface SaveConnectionPayload {
   databaseName?: string | null;
   params?: Record<string, string>;
   serverId?: number | null;
+  projectId?: number | null;
   username: string;
   password: string;
   /** 二次确认（高危 —— 缺省后端判 428）。 */
@@ -67,6 +69,8 @@ export interface UpdateConnectionPayload {
   params?: Record<string, string>;
   serverId?: number;
   clearServer?: boolean;
+  projectId?: number | null;
+  clearProject?: boolean;
   /** 账号与密码**成对**（只给其一后端 400 —— 半对更新是「不报错的错」）。 */
   username?: string;
   password?: string;

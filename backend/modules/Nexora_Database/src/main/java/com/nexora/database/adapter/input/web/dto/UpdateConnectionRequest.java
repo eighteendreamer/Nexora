@@ -43,11 +43,34 @@ public record UpdateConnectionRequest(
         Map<String, String> params,
         Long serverId,
         Boolean clearServer,
+        Long projectId,
+        Boolean clearProject,
         String username,
         String password,
         String kind,
         Long version,
         Boolean confirmed) {
+
+    /** 兼容旧签名的十四参构造。 */
+    public UpdateConnectionRequest(
+            String name,
+            String status,
+            String host,
+            Integer port,
+            String databaseName,
+            Boolean clearDatabaseName,
+            Map<String, String> params,
+            Long serverId,
+            Boolean clearServer,
+            String username,
+            String password,
+            String kind,
+            Long version,
+            Boolean confirmed) {
+        this(
+                name, status, host, port, databaseName, clearDatabaseName, params,
+                serverId, clearServer, null, null, username, password, kind, version, confirmed);
+    }
 
     /**
      * 转命令。
@@ -57,7 +80,8 @@ public record UpdateConnectionRequest(
     public UpdateConnectionCommand toCommand() {
         return new UpdateConnectionCommand(
                 name, parseStatus(status), host, port, databaseName, clearDatabaseName, params,
-                serverId, clearServer, username, password, parseKind(kind), version, confirmed);
+                serverId, clearServer, projectId, clearProject, username, password, parseKind(kind),
+                version, confirmed);
     }
 
     /**

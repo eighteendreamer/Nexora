@@ -41,9 +41,25 @@ public record SaveConnectionRequest(
         String databaseName,
         Map<String, String> params,
         Long serverId,
+        Long projectId,
         String username,
         String password,
         Boolean confirmed) {
+
+    /** 兼容旧签名的十参构造。 */
+    public SaveConnectionRequest(
+            String name,
+            String kind,
+            String host,
+            Integer port,
+            String databaseName,
+            Map<String, String> params,
+            Long serverId,
+            String username,
+            String password,
+            Boolean confirmed) {
+        this(name, kind, host, port, databaseName, params, serverId, null, username, password, confirmed);
+    }
 
     /**
      * 转命令。
@@ -52,7 +68,7 @@ public record SaveConnectionRequest(
      */
     public CreateConnectionCommand toCommand() {
         return new CreateConnectionCommand(
-                name, parseKind(kind), host, port, databaseName, params, serverId,
+                name, parseKind(kind), host, port, databaseName, params, serverId, projectId,
                 username, password, confirmed);
     }
 

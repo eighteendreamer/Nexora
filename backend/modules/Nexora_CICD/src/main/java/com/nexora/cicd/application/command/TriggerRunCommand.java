@@ -13,5 +13,14 @@ import java.util.Map;
  * @param confirmed         二次确认（高危——428）
  */
 public record TriggerRunCommand(
-        Long pipelineId, Map<String, String> variablesOverride, Boolean confirmed) {
+        Long pipelineId,
+        Map<String, String> variablesOverride,
+        Boolean confirmed,
+        String gitBranch,
+        String commitSha) {
+
+    /** 兼容旧签名的三参构造（不指定分支/提交时默认走仓库默认分支）。 */
+    public TriggerRunCommand(Long pipelineId, Map<String, String> variablesOverride, Boolean confirmed) {
+        this(pipelineId, variablesOverride, confirmed, null, null);
+    }
 }

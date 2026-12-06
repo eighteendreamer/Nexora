@@ -11,7 +11,16 @@ import java.util.Map;
  * @param variablesOverride 本次注入覆盖（可空——**只影响本次**，不落库、不进审计的值）
  * @param confirmed         二次确认
  */
-public record TriggerRunRequest(Map<String, String> variablesOverride, Boolean confirmed) {
+public record TriggerRunRequest(
+        Map<String, String> variablesOverride,
+        Boolean confirmed,
+        String gitBranch,
+        String commitSha) {
+
+    /** 兼容旧签名的两参构造。 */
+    public TriggerRunRequest(Map<String, String> variablesOverride, Boolean confirmed) {
+        this(variablesOverride, confirmed, null, null);
+    }
 
     /**
      * 转命令。
@@ -20,6 +29,6 @@ public record TriggerRunRequest(Map<String, String> variablesOverride, Boolean c
      * @return 命令
      */
     public TriggerRunCommand toCommand(long pipelineId) {
-        return new TriggerRunCommand(pipelineId, variablesOverride, confirmed);
+        return new TriggerRunCommand(pipelineId, variablesOverride, confirmed, gitBranch, commitSha);
     }
 }

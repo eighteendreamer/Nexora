@@ -96,8 +96,18 @@ export function RunsTable({
     },
     {
       key: "revision",
-      header: "修订",
-      cell: (run) => <span className="text-xs">#{run.revisionNo}</span>,
+      header: "分支 / 修订",
+      cell: (run) => (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span>#{run.revisionNo}</span>
+          {run.gitBranch ? <Badge variant="outline">{run.gitBranch}</Badge> : null}
+          {run.commitSha ? (
+            <code className="text-muted-foreground text-[11px]" title={run.commitSha}>
+              {run.commitSha.slice(0, 8)}
+            </code>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: "duration",

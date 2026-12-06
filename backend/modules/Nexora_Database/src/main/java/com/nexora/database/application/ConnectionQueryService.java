@@ -147,6 +147,7 @@ public class ConnectionQueryService {
                 connection.params(),
                 connection.serverId(),
                 serverName,
+                connection.projectId(),
                 credential.username().value(),
                 credential.rotationNo(),
                 connection.status(),

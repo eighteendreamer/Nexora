@@ -205,6 +205,7 @@ public class DatabaseConnectionRepositoryImpl implements DatabaseConnectionRepos
                 connection.databaseName() == null ? null : connection.databaseName().value());
         entity.setParams(serializeParams(connection.params()));
         entity.setServerId(connection.serverId());
+        entity.setProjectId(connection.projectId());
         entity.setCredentialId(connection.credentialId());
         entity.setStatus(connection.status().name());
         entity.setVersion(connection.version());
@@ -228,6 +229,7 @@ public class DatabaseConnectionRepositoryImpl implements DatabaseConnectionRepos
                 entity.getDatabaseName() == null ? null : new DatabaseName(entity.getDatabaseName()),
                 deserializeParams(entity.getParams()),
                 entity.getServerId(),
+                entity.getProjectId(),
                 entity.getCredentialId(),
                 ConnectionStatus.valueOf(entity.getStatus()),
                 entity.getVersion(),

@@ -156,6 +156,12 @@ export function RunDetailPage() {
               {formatRunStatus(effectiveStatus)}
             </Badge>
             <Badge variant="outline">修订 #{detail.revisionNo}</Badge>
+            {detail.gitBranch ? <Badge variant="outline">分支 {detail.gitBranch}</Badge> : null}
+            {detail.commitSha ? (
+              <Badge variant="outline" title={detail.commitSha}>
+                <span className="font-mono">{detail.commitSha.slice(0, 8)}</span>
+              </Badge>
+            ) : null}
             {detail.retryOfRunId === null ? null : (
               <Link className="text-xs underline" to={`/ci/runs/${detail.retryOfRunId}`}>
                 重试自 #{detail.retryOfRunId}

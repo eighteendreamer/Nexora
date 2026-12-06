@@ -60,6 +60,12 @@ public class CiRunEntity {
     /** 重试链（可空） */
     private Long retryOfRunId;
 
+    /** Git 分支快照（可空） */
+    private String gitBranch;
+
+    /** Git 提交 SHA 快照（可空） */
+    private String commitSha;
+
     /** 创建时间 */
     private Instant createdAt;
 
@@ -214,6 +220,26 @@ public class CiRunEntity {
     /** @param retryOfRunId 重试链 */
     public void setRetryOfRunId(Long retryOfRunId) {
         this.retryOfRunId = retryOfRunId;
+    }
+
+    /** @return Git 分支快照 */
+    public String getGitBranch() {
+        return gitBranch;
+    }
+
+    /** @param gitBranch Git 分支快照 */
+    public void setGitBranch(String gitBranch) {
+        this.gitBranch = gitBranch;
+    }
+
+    /** @return Git 提交 SHA 快照 */
+    public String getCommitSha() {
+        return commitSha;
+    }
+
+    /** @param commitSha Git 提交 SHA 快照 */
+    public void setCommitSha(String commitSha) {
+        this.commitSha = commitSha;
     }
 
     /** @return 创建时间 */
