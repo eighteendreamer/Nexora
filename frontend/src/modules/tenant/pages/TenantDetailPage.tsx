@@ -4,22 +4,38 @@
  * 对应 docs/modules/Nexora_Tenant/07-ui-pages.md §4.3：四个 Tab
  * （概览 / 配置 / 功能开关 / 成员）。
  */
+import { useMutation } from "@tanstack/react-query";
+import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
+import { z } from "zod";
 
+import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { Alert, AlertTitle } from "@/components/ui/alert";
+import { FormDialog } from "@/components/form/form-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { iamApi } from "@/modules/iam/api";
+import { IAM_PERMISSIONS } from "@/modules/iam/permissions";
 
 import { TenantStatusBadge } from "../components/TenantStatusBadge";
 import {
+  useAddMember,
   useChangeTenantStatus,
   useDeleteSetting,
   usePutFeature,
@@ -29,7 +45,7 @@ import {
   useTenantMembers,
   useTenantSettings,
 } from "../hooks/use-tenants";
-import type { TenantMember, TenantSetting, TenantStatusAction } from "../types";
+import type { MemberType, TenantMember, TenantSetting, TenantStatusAction } from "../types";
 
 /** 高危开关：开启前需要二次确认。与 05-permission-matrix.md §6 一致。 */
 const HIGH_RISK_FEATURES = new Set(["server-terminal", "server-command", "ai-sql"]);
@@ -385,10 +401,74 @@ function FeaturesTab({ tenantId }: { tenantId: number }) {
   );
 }
 
+const provisionUserSchema = z.object({
+  username: z
+    .string()
+    .regex(/^[a-zA-Z][a-zA-Z0-9_.-]{3,31}$/, "字母开头，4–32 位，可含字母、数字、_ . -"),
+  displayName: z.string().trim().min(1, "显示名不能为空").max(32, "显示名最多 32 个字符"),
+  password: z.string().min(8, "初始密码至少 8 位"),
+  email: z.string().trim().email("邮箱格式不合法").max(128).or(z.literal("")),
+  phone: z.string().trim().max(32, "手机号最多 32 个字符"),
+  roleCode: z.enum(["TENANT_OWNER", "TENANT_ADMIN", "TENANT_MEMBER"]),
+});
+
+const ROLE_TO_MEMBER_TYPE: Record<"TENANT_OWNER" | "TENANT_ADMIN" | "TENANT_MEMBER", MemberType> = {
+  TENANT_OWNER: "OWNER",
+  TENANT_ADMIN: "ADMIN",
+  TENANT_MEMBER: "MEMBER",
+};
+
 /** 成员 Tab。 */
 function MembersTab({ tenantId }: { tenantId: number }) {
   const members = useTenantMembers(tenantId);
   const detail = useTenantDetail(tenantId);
+  const addMember = useAddMember(tenantId);
+  const [provisionOpen, setProvisionOpen] = useState(false);
+  const [provisionNotice, setProvisionNotice] = useState<string | null>(null);
+
+  const provisionMutation = useMutation({
+    mutationFn: async (values: {
+      username: string;
+      displayName: string;
+      password: string;
+      email: string;
+      phone: string;
+      roleCode: string;
+    }) => {
+      const roleCode =
+        values.roleCode === "TENANT_ADMIN" || values.roleCode === "TENANT_MEMBER"
+          ? values.roleCode
+          : "TENANT_OWNER";
+      const created = await iamApi.provisionTenantUser(tenantId, {
+        username: values.username.trim(),
+        displayName: values.displayName.trim(),
+        password: values.password,
+        email: values.email.trim() === "" ? null : values.email.trim(),
+        phone: values.phone.trim() === "" ? null : values.phone.trim(),
+        roleCodes: [roleCode],
+        confirmed: true,
+      });
+      let memberSynced = true;
+      try {
+        await addMember.mutateAsync({
+          userId: String(created.id),
+          memberType: ROLE_TO_MEMBER_TYPE[roleCode],
+        });
+      } catch {
+        memberSynced = false;
+      }
+      return { created, roleCode, memberSynced };
+    },
+    onSuccess: ({ created, roleCode, memberSynced }) => {
+      setProvisionOpen(false);
+      setProvisionNotice(
+        `已为租户 #${tenantId} 开通账号「${created.username}」（用户 ID ${created.id}，角色 ${roleCode}）` +
+          (memberSynced
+            ? "，并已加入租户成员列表。"
+            : "；账号已可登录，请按需在成员表中同步登记。"),
+      );
+    },
+  });
 
   const ownerCount = detail.data?.ownerCount ?? 0;
 
@@ -425,15 +505,147 @@ function MembersTab({ tenantId }: { tenantId: number }) {
   ];
 
   return (
-    <DataTable
-      columns={columns}
-      rows={members.data ?? []}
-      rowKey={(member) => member.userId}
-      loading={members.isLoading}
-      error={members.error}
-      emptyText="该租户暂无成员。"
-      onRetry={() => void members.refetch()}
-    />
+    <div className="space-y-4">
+      <div className="flex items-center justify-end">
+        <Can permission={IAM_PERMISSIONS.PLATFORM_MANAGE}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              provisionMutation.reset();
+              setProvisionOpen(true);
+            }}
+          >
+            <UserPlus className="mr-1 h-4 w-4" />
+            开通租户账号
+          </Button>
+        </Can>
+      </div>
+
+      {provisionNotice ? (
+        <Alert>
+          <AlertDescription>{provisionNotice}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <DataTable
+        columns={columns}
+        rows={members.data ?? []}
+        rowKey={(member) => member.userId}
+        loading={members.isLoading}
+        error={members.error}
+        emptyText="该租户暂无成员。"
+        onRetry={() => void members.refetch()}
+      />
+
+      <FormDialog
+        open={provisionOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            provisionMutation.reset();
+          }
+          setProvisionOpen(open);
+        }}
+        title="开通租户账号"
+        description={`将在租户 #${tenantId} 内创建登录账号并授予对应租户角色（高危操作，记入平台审计）。`}
+        submitText="确认开通"
+        schema={provisionUserSchema}
+        defaultValues={{
+          username: "",
+          displayName: "",
+          password: "",
+          email: "",
+          phone: "",
+          roleCode: "TENANT_OWNER",
+        }}
+        submitting={provisionMutation.isPending}
+        error={provisionMutation.error}
+        onSubmit={(values) => provisionMutation.mutate(values)}
+      >
+        {(form) => (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="provision-username">登录名</Label>
+                <Input
+                  id="provision-username"
+                  placeholder="owner01"
+                  {...form.register("username")}
+                />
+                {form.formState.errors.username ? (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.username.message}
+                  </p>
+                ) : null}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="provision-display-name">显示名</Label>
+                <Input
+                  id="provision-display-name"
+                  placeholder="租户负责人"
+                  {...form.register("displayName")}
+                />
+                {form.formState.errors.displayName ? (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.displayName.message}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="provision-password">初始密码</Label>
+              <Input
+                id="provision-password"
+                type="password"
+                autoComplete="new-password"
+                {...form.register("password")}
+              />
+              {form.formState.errors.password ? (
+                <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
+              ) : null}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="provision-role">租户角色</Label>
+              <Select
+                value={form.watch("roleCode")}
+                onValueChange={(value) =>
+                  form.setValue(
+                    "roleCode",
+                    value as "TENANT_OWNER" | "TENANT_ADMIN" | "TENANT_MEMBER",
+                    { shouldValidate: true },
+                  )
+                }
+              >
+                <SelectTrigger id="provision-role">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="TENANT_OWNER">租户所有者（TENANT_OWNER）</SelectItem>
+                  <SelectItem value="TENANT_ADMIN">租户管理员（TENANT_ADMIN）</SelectItem>
+                  <SelectItem value="TENANT_MEMBER">租户成员（TENANT_MEMBER）</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="provision-email">邮箱（可选）</Label>
+                <Input id="provision-email" {...form.register("email")} />
+                {form.formState.errors.email ? (
+                  <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>
+                ) : null}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="provision-phone">手机号（可选）</Label>
+                <Input id="provision-phone" {...form.register("phone")} />
+                {form.formState.errors.phone ? (
+                  <p className="text-xs text-destructive">{form.formState.errors.phone.message}</p>
+                ) : null}
+              </div>
+            </div>
+          </>
+        )}
+      </FormDialog>
+    </div>
   );
 }
 

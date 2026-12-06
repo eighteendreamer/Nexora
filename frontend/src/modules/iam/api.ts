@@ -20,6 +20,7 @@ import type {
   LoginResult,
   MenuNode,
   Permission,
+  ProvisionPlatformTenantUserPayload,
   ReplaceRoleMenusPayload,
   ReplaceRolePermissionsPayload,
   ResetPasswordPayload,
@@ -76,6 +77,10 @@ export const iamApi = {
 
   /** 创建用户。 */
   createUser: (payload: CreateUserPayload) => api.post<User>(`${BASE}/users`, { body: payload }),
+
+  /** 平台管理员在指定租户内开通账号并授予租户角色（高危，需 confirmed）。 */
+  provisionTenantUser: (tenantId: number, payload: ProvisionPlatformTenantUserPayload) =>
+    api.post<User>(`${BASE}/platform/tenants/${tenantId}/users`, { body: payload }),
 
   /** 修改用户。登录名不可修改。 */
   updateUser: (userId: number, payload: UpdateUserPayload) =>

@@ -1,6 +1,7 @@
 package com.nexora.billing.application;
 
 import com.nexora.billing.domain.model.Invoice;
+import com.nexora.billing.domain.model.InvoiceStatus;
 import com.nexora.billing.domain.model.Payment;
 import com.nexora.billing.domain.model.Refund;
 import com.nexora.billing.domain.model.Subscription;
@@ -113,7 +114,7 @@ public class BillingQueryService {
     }
 
     /**
-     * 账单分页。
+     * 账单分页（全部状态）。
      *
      * @param tenantId 租户
      * @param page     页码
@@ -122,14 +123,30 @@ public class BillingQueryService {
      */
     @Transactional(readOnly = true)
     public PageResult<BillingViews.InvoiceView> invoices(long tenantId, int page, int pageSize) {
+        return invoices(tenantId, null, page, pageSize);
+    }
+
+    /**
+     * 账单分页（可选按状态过滤）。
+     *
+     * @param tenantId 租户
+     * @param status   账单状态（可空 = 全部）
+     * @param page     页码
+     * @param pageSize 每页条数
+     * @return 分页
+     */
+    @Transactional(readOnly = true)
+    public PageResult<BillingViews.InvoiceView> invoices(
+            long tenantId, InvoiceStatus status, int page, int pageSize) {
         int safePage = Math.max(1, page);
         int safeSize = Math.min(Math.max(1, pageSize), settings.pageMaxSize(tenantId));
-        List<Invoice> items = invoiceStore.findPage(tenantId, (safePage - 1) * safeSize, safeSize);
+        List<Invoice> items =
+                invoiceStore.findPage(tenantId, status, (safePage - 1) * safeSize, safeSize);
         return PageResult.of(
                 items.stream().map(BillingViews.InvoiceView::of).toList(),
                 safePage,
                 safeSize,
-                invoiceStore.count(tenantId));
+                invoiceStore.count(tenantId, status));
     }
 
     /**

@@ -63,21 +63,28 @@ public class InvoiceStoreImpl implements InvoiceStore {
     }
 
     @Override
-    public List<Invoice> findPage(long tenantId, int offset, int limit) {
+    public List<Invoice> findPage(long tenantId, InvoiceStatus status, int offset, int limit) {
         QueryWrapper query = QueryWrapper.create()
                 .from(BILLING_INVOICE_ENTITY)
-                .where(BILLING_INVOICE_ENTITY.TENANT_ID.eq(tenantId))
-                .orderBy(BILLING_INVOICE_ENTITY.CREATED_AT.desc())
+                .where(BILLING_INVOICE_ENTITY.TENANT_ID.eq(tenantId));
+        if (status != null) {
+            query.and(BILLING_INVOICE_ENTITY.STATUS.eq(status.name()));
+        }
+        query.orderBy(BILLING_INVOICE_ENTITY.CREATED_AT.desc())
                 .orderBy(BILLING_INVOICE_ENTITY.ID.desc())
                 .limit(Math.max(0, offset), Math.max(1, limit));
         return mapper.selectListByQuery(query).stream().map(this::toDomain).toList();
     }
 
     @Override
-    public long count(long tenantId) {
-        return mapper.selectCountByQuery(QueryWrapper.create()
+    public long count(long tenantId, InvoiceStatus status) {
+        QueryWrapper query = QueryWrapper.create()
                 .from(BILLING_INVOICE_ENTITY)
-                .where(BILLING_INVOICE_ENTITY.TENANT_ID.eq(tenantId)));
+                .where(BILLING_INVOICE_ENTITY.TENANT_ID.eq(tenantId));
+        if (status != null) {
+            query.and(BILLING_INVOICE_ENTITY.STATUS.eq(status.name()));
+        }
+        return mapper.selectCountByQuery(query);
     }
 
     @Override

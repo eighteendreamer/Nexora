@@ -54,7 +54,7 @@ export function usePlans(productId: number | null) {
 export function useInvoices(filters: BillingFilters, page: number) {
   return useQuery({
     queryKey: billingKeys.invoices(filters, page),
-    queryFn: () => billingApi.invoices(page, BILLING_PAGE_SIZE),
+    queryFn: () => billingApi.invoices(page, BILLING_PAGE_SIZE, filters.status),
     staleTime: 5_000,
   });
 }

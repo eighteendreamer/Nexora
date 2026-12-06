@@ -11,6 +11,7 @@ import type {
   BillingLimits,
   Coupon,
   Invoice,
+  InvoiceStatus,
   Payment,
   Plan,
   Product,
@@ -79,8 +80,10 @@ export const billingApi = {
   ) => api.patch<Subscription>(`/billing/subscriptions/${id}`, { body }),
 
   // ── 账单 ──────────────────────────────────────────────────────────
-  invoices: (page: number, pageSize: number) =>
-    api.get<PageResult<Invoice>>("/billing/invoices", { query: { page, pageSize } }),
+  invoices: (page: number, pageSize: number, status?: InvoiceStatus | null) =>
+    api.get<PageResult<Invoice>>("/billing/invoices", {
+      query: status ? { page, pageSize, status } : { page, pageSize },
+    }),
   /** 出账（⚠️ 同周期已存在时后端返回 200 + 已有那张，不报错）。 */
   issueInvoice: (subscriptionId: number, confirmed: boolean) =>
     api.post<Invoice>(`/billing/subscriptions/${subscriptionId}/invoices`, {

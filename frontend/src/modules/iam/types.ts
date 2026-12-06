@@ -144,6 +144,16 @@ export interface CreateUserPayload {
   phone?: string;
 }
 
+export interface ProvisionPlatformTenantUserPayload {
+  username: string;
+  displayName: string;
+  password: string;
+  email?: string | null;
+  phone?: string | null;
+  roleCodes: string[];
+  confirmed: boolean;
+}
+
 export interface UpdateUserPayload {
   displayName?: string;
   email?: string;

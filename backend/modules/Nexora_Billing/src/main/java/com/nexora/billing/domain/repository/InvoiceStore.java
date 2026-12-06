@@ -1,6 +1,7 @@
 package com.nexora.billing.domain.repository;
 
 import com.nexora.billing.domain.model.Invoice;
+import com.nexora.billing.domain.model.InvoiceStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -36,22 +37,46 @@ public interface InvoiceStore {
     Optional<Invoice> findByPeriod(long tenantId, long subscriptionId, Instant periodStart);
 
     /**
-     * 账单列表。
+     * 账单列表（可选按状态过滤）。
+     *
+     * @param tenantId 租户
+     * @param status   账单状态（可空 = 全部）
+     * @param offset   偏移
+     * @param limit    条数
+     * @return 列表（创建时间倒序）
+     */
+    List<Invoice> findPage(long tenantId, InvoiceStatus status, int offset, int limit);
+
+    /**
+     * 账单列表（全部状态）。
      *
      * @param tenantId 租户
      * @param offset   偏移
      * @param limit    条数
      * @return 列表（创建时间倒序）
      */
-    List<Invoice> findPage(long tenantId, int offset, int limit);
+    default List<Invoice> findPage(long tenantId, int offset, int limit) {
+        return findPage(tenantId, null, offset, limit);
+    }
 
     /**
-     * 条数。
+     * 条数（可选按状态过滤）。
+     *
+     * @param tenantId 租户
+     * @param status   账单状态（可空 = 全部）
+     * @return 条数
+     */
+    long count(long tenantId, InvoiceStatus status);
+
+    /**
+     * 条数（全部状态）。
      *
      * @param tenantId 租户
      * @return 条数
      */
-    long count(long tenantId);
+    default long count(long tenantId) {
+        return count(tenantId, null);
+    }
 
     /**
      * 乐观锁更新。

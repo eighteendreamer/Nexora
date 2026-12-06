@@ -11,6 +11,7 @@ export const IAM_PERMISSIONS = {
   ROLE_VIEW: "iam:role:view",
   ROLE_MANAGE: "iam:role:manage",
   ROLE_ASSIGN: "iam:role:assign",
+  PLATFORM_MANAGE: "iam:platform:manage",
 } as const;
 
 export type IamPermission = (typeof IAM_PERMISSIONS)[keyof typeof IAM_PERMISSIONS];

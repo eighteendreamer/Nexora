@@ -13,6 +13,7 @@ import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
+import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { FormDialog } from "@/components/form/form-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -34,9 +35,12 @@ import {
   useCreateCoupon,
   useCreatePlan,
   useCreateProduct,
+  useCreateSubscription,
+  useCurrentSubscription,
   usePlans,
   useProducts,
   useUpdatePlan,
+  useUpdateSubscription,
 } from "../hooks/use-billing";
 import { formatMoney } from "../lib/billing-display";
 import { describeBillingError } from "../lib/billing-error-messages";
@@ -85,13 +89,18 @@ export function BillingCatalogPage() {
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [creatingPlan, setCreatingPlan] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
+  const [subscribingPlan, setSubscribingPlan] = useState<Plan | null>(null);
   const [creatingCoupon, setCreatingCoupon] = useState(false);
 
   const products = useProducts();
   const plans = usePlans(selectedProduct);
   const coupons = useCoupons();
   const limits = useBillingLimits();
+  const currentSubscription = useCurrentSubscription();
+  const createSubscription = useCreateSubscription();
+  const updateSubscription = useUpdateSubscription();
 
+  const activeSubscription = currentSubscription.data ?? null;
   const activeProduct = selectedProduct ?? products.data?.[0]?.id ?? null;
 
   return (
@@ -193,13 +202,28 @@ export function BillingCatalogPage() {
               {
                 key: "actions",
                 header: "操作",
-                cell: (row: Plan) => (
-                  <Can permission={BILLING_PERMISSIONS.MANAGE}>
-                    <Button variant="ghost" size="sm" onClick={() => setEditingPlan(row)}>
-                      编辑
-                    </Button>
-                  </Can>
-                ),
+                cell: (row: Plan) => {
+                  const isCurrent = activeSubscription?.planId === row.id;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1">
+                      {isCurrent ? <Badge variant="outline">当前套餐</Badge> : null}
+                      <Can permission={BILLING_PERMISSIONS.MANAGE}>
+                        {row.enabled && !isCurrent ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSubscribingPlan(row)}
+                          >
+                            {activeSubscription ? "切换至此套餐" : "订阅"}
+                          </Button>
+                        ) : null}
+                        <Button variant="ghost" size="sm" onClick={() => setEditingPlan(row)}>
+                          编辑
+                        </Button>
+                      </Can>
+                    </div>
+                  );
+                },
               },
             ]}
           />
@@ -265,6 +289,63 @@ export function BillingCatalogPage() {
       />
       <EditPlanDialog plan={editingPlan} onOpenChange={() => setEditingPlan(null)} />
       <CreateCouponDialog open={creatingCoupon} onOpenChange={setCreatingCoupon} />
+      <ConfirmDialog
+        open={subscribingPlan !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            createSubscription.reset();
+            updateSubscription.reset();
+            setSubscribingPlan(null);
+          }
+        }}
+        title={
+          subscribingPlan
+            ? activeSubscription
+              ? `切换至套餐「${subscribingPlan.name}」？`
+              : `订阅套餐「${subscribingPlan.name}」？`
+            : "确认订阅"
+        }
+        description={
+          subscribingPlan
+            ? `价格 ${formatMoney(subscribingPlan.priceMinor, subscribingPlan.currency)} / ${
+                subscribingPlan.billingPeriod === "MONTH" ? "月" : "年"
+              }${
+                activeSubscription
+                  ? "。切换后当前订阅将按新套餐计费。"
+                  : subscribingPlan.trialDays > 0
+                    ? `，含 ${subscribingPlan.trialDays} 天试用期。`
+                    : "，确认后立即开始计费。"
+              }`
+            : ""
+        }
+        confirmText={activeSubscription ? "确认切换" : "确认订阅"}
+        submitting={createSubscription.isPending || updateSubscription.isPending}
+        error={createSubscription.error ?? updateSubscription.error}
+        onConfirm={() => {
+          if (subscribingPlan === null) {
+            return;
+          }
+          if (activeSubscription) {
+            updateSubscription.mutate(
+              {
+                id: activeSubscription.id,
+                body: {
+                  action: "CHANGE_PLAN",
+                  newPlanId: subscribingPlan.id,
+                  version: activeSubscription.version,
+                  confirmed: true,
+                },
+              },
+              { onSuccess: () => setSubscribingPlan(null) },
+            );
+            return;
+          }
+          createSubscription.mutate(
+            { planId: subscribingPlan.id, confirmed: true },
+            { onSuccess: () => setSubscribingPlan(null) },
+          );
+        }}
+      />
     </div>
   );
 }

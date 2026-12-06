@@ -4,6 +4,7 @@ import com.nexora.billing.application.BillingQueryService;
 import com.nexora.billing.application.BillingRequests;
 import com.nexora.billing.application.BillingViews;
 import com.nexora.billing.application.InvoiceCommandService;
+import com.nexora.billing.domain.model.InvoiceStatus;
 import com.nexora.core.common.response.PageResult;
 import com.nexora.core.common.response.Result;
 import com.nexora.core.security.RequiresPermission;
@@ -55,17 +56,20 @@ public class BillingInvoiceController {
     /**
      * 账单分页（端点 10）。
      *
+     * @param status   账单状态过滤（可空 = 全部）
      * @param page     页码
      * @param pageSize 每页条数
      * @return 分页
      */
     @GetMapping
     @RequiresPermission("billing:view")
-    @Operation(summary = "本租户账单（分页）")
+    @Operation(summary = "本租户账单（分页，支持按状态过滤）")
     public Result<PageResult<BillingViews.InvoiceView>> list(
+            @RequestParam(required = false) InvoiceStatus status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
-        return Result.success(queryService.invoices(TenantContext.requireId(), page, pageSize));
+        return Result.success(
+                queryService.invoices(TenantContext.requireId(), status, page, pageSize));
     }
 
     /**

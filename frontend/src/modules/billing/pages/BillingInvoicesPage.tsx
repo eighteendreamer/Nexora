@@ -249,9 +249,9 @@ export function BillingInvoicesPage() {
                   ) : null}
                 </Can>
                 <Can permission={BILLING_PERMISSIONS.PAYMENT}>
-                  {row.status === "OPEN" ? (
+                  {row.status === "OPEN" || row.status === "PAID" ? (
                     <Button size="sm" variant="ghost" onClick={() => setPayingInvoice(row)}>
-                      发起支付
+                      {row.status === "OPEN" ? "发起支付" : "支付 / 退款"}
                     </Button>
                   ) : null}
                 </Can>
@@ -428,7 +428,7 @@ function PaymentPanel({
                           paymentId: row.id,
                           amountMinor: row.amountMinor,
                           currency: row.currency,
-                          refundedMinor: 0,
+                          refundedMinor,
                         })
                       }
                     >
@@ -443,15 +443,17 @@ function PaymentPanel({
       />
 
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <Can permission={BILLING_PERMISSIONS.PAYMENT}>
-          <Button
-            variant="outline"
-            disabled={createPayment.isPending || succeeded !== null}
-            onClick={() => createPayment.mutate({ invoiceId: invoice.id })}
-          >
-            发起支付（MANUAL）
-          </Button>
-        </Can>
+        {invoice.status === "OPEN" ? (
+          <Can permission={BILLING_PERMISSIONS.PAYMENT}>
+            <Button
+              variant="outline"
+              disabled={createPayment.isPending || succeeded !== null}
+              onClick={() => createPayment.mutate({ invoiceId: invoice.id })}
+            >
+              发起支付（MANUAL）
+            </Button>
+          </Can>
+        ) : null}
         {succeeded ? (
           <span className="text-muted-foreground">
             已收 {formatMoney(succeeded.amountMinor, succeeded.currency)} · 已退{" "}
