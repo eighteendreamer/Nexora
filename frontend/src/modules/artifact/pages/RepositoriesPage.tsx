@@ -17,6 +17,7 @@
  */
 import { Boxes, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
@@ -422,7 +423,11 @@ export function RepositoriesPage() {
           pendingPurge === null ? null : (
             <>
               将删除「{pendingPurge.name}」下所有已过期的制品登记（{pendingPurge.expiredCount}{" "}
-              个）。对象存储中的文件不会一并删除，需在「存储」页清理。
+              个）。对象存储中的文件不会一并删除，需在「
+              <Link to="/storage" className="underline">
+                对象存储
+              </Link>
+              」页清理。
             </>
           )
         }

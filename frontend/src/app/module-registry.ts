@@ -18,6 +18,7 @@ import { projectModule } from "@/modules/project/module";
 import { requirementModule } from "@/modules/requirement/module";
 import { resourceModule } from "@/modules/resource/module";
 import { serverModule } from "@/modules/server/module";
+import { storageModule } from "@/modules/storage/module";
 import { systemModule } from "@/modules/system/module";
 import { taskModule } from "@/modules/task/module";
 import { testcaseModule } from "@/modules/testcase/module";
@@ -136,6 +137,7 @@ export const REGISTERED_MODULES: FrontendModule[] = [
   deploymentModule,
   artifactModule,
   reportModule,
+  storageModule,
   notificationModule,
   databaseModule,
   billingModule,
@@ -240,6 +242,7 @@ export const NAV_PERMISSIONS: Readonly<Record<string, string>> = {
   "/resources": "resource:view",
   "/resources/applications": "resource:view",
   "/servers": "server:view",
+  "/storage": "storage:view",
   "/system/menus": "system:menu:view",
   "/system/modules": "system:module:view",
   "/system/configs": "system:config:view",

@@ -27,6 +27,7 @@ import { logRoutes } from "@/modules/log/routes";
 import { monitorRoutes } from "@/modules/monitor/routes";
 import { resourceRoutes } from "@/modules/resource/routes";
 import { serverRoutes } from "@/modules/server/routes";
+import { storageRoutes } from "@/modules/storage/routes";
 import { systemApi } from "@/modules/system/api";
 import { applyThemeVariables, resetThemeVariables } from "@/modules/system/lib/apply-theme";
 import { SYSTEM_PERMISSIONS } from "@/modules/system/permissions";
@@ -145,6 +146,7 @@ function AuthenticatedApp() {
             {deploymentRoutes}
             {artifactRoutes}
             {reportRoutes}
+            {storageRoutes}
             {monitorRoutes}
             {notificationRoutes}
             {databaseRoutes}

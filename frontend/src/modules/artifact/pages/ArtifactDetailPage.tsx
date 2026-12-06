@@ -19,7 +19,7 @@
  */
 import { ArrowLeft, ClipboardCopy, Download, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
@@ -238,7 +238,11 @@ export function ArtifactDetailPage() {
         confirmText="确认删除"
         description={
           <>
-            将删除「{detail.version}」的登记记录。对象存储中的文件不会一并删除，需在「存储」页清理。
+            将删除「{detail.version}」的登记记录。对象存储中的文件不会一并删除，需在「
+            <Link to="/storage" className="underline">
+              对象存储
+            </Link>
+            」页清理。
           </>
         }
         submitting={deleteArtifact.isPending}

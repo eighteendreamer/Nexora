@@ -53,7 +53,16 @@ const GROUP_RULES: GroupRule[] = [
   {
     key: "platform",
     label: "平台管理",
-    prefixes: ["/tenants", "/organizations", "/system", "/billing", "/ai", "/plugins", "/audit"],
+    prefixes: [
+      "/tenants",
+      "/organizations",
+      "/system",
+      "/storage",
+      "/billing",
+      "/ai",
+      "/plugins",
+      "/audit",
+    ],
   },
 ];
 
