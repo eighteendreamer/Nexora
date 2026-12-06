@@ -26,7 +26,8 @@
  */
 import { useState } from "react";
 
-import { storageApi } from "@/modules/storage";
+import { Can } from "@/app/permissions/Can";
+import { FileDropzone, storageApi, type StorageObjectView } from "@/modules/storage";
 
 import {
   AlertDialog,
@@ -39,8 +40,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -51,10 +50,12 @@ import {
 } from "@/components/ui/table";
 
 import {
+  useConfirmTestCaseAttachment,
   useDeleteTestCaseAttachment,
   useRegisterTestCaseAttachment,
 } from "../hooks/use-test-case-mutations";
 import { formatDateTime, formatFileSize } from "../lib/testcase-format";
+import { TESTCASE_PERMISSIONS } from "../permissions";
 import type { TestCaseAttachment, UploadStatus } from "../types";
 
 /** 上传状态 → 显示文案。 */
@@ -80,36 +81,27 @@ export function TestCaseAttachmentList({
   attachments: TestCaseAttachment[];
   disabled?: boolean;
 }) {
-  const [fileName, setFileName] = useState("");
-  const [fileSize, setFileSize] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TestCaseAttachment | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const register = useRegisterTestCaseAttachment(testCaseId);
+  const confirm = useConfirmTestCaseAttachment(testCaseId);
   const remove = useDeleteTestCaseAttachment(testCaseId);
 
-  const submit = async () => {
+  const uploading = register.isPending || confirm.isPending;
+
+  const handleUploaded = async (object: StorageObjectView, file: File) => {
     setError(null);
-    const size = Number(fileSize);
-    if (fileName.trim() === "") {
-      setError("请填写文件名。");
-      return;
-    }
-    if (!Number.isFinite(size) || size < 0) {
-      setError("请填写非负的字节数。");
-      return;
-    }
     try {
-      await register.mutateAsync({
-        fileName: fileName.trim(),
-        fileSize: size,
-        contentType: null,
+      const attachmentId = await register.mutateAsync({
+        fileName: file.name.slice(0, 256),
+        fileSize: file.size,
+        contentType: file.type === "" ? null : file.type.slice(0, 255),
       });
-      setFileName("");
-      setFileSize("");
+      await confirm.mutateAsync({ attachmentId, storageKey: object.key });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "登记失败");
+      setError(cause instanceof Error ? cause.message : "上传附件失败");
     }
   };
 
@@ -192,9 +184,11 @@ export function TestCaseAttachmentList({
                 </TableCell>
                 {!disabled && (
                   <TableCell>
-                    <Button variant="ghost" size="sm" onClick={() => setDeleting(attachment)}>
-                      删除
-                    </Button>
+                    <Can permission={TESTCASE_PERMISSIONS.ATTACHMENT_DELETE}>
+                      <Button variant="ghost" size="sm" onClick={() => setDeleting(attachment)}>
+                        删除
+                      </Button>
+                    </Can>
                   </TableCell>
                 )}
               </TableRow>
@@ -216,28 +210,12 @@ export function TestCaseAttachmentList({
       )}
 
       {!disabled && (
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="grid gap-1">
-            <Label htmlFor="attachment-name">文件名</Label>
-            <Input
-              id="attachment-name"
-              value={fileName}
-              onChange={(event) => setFileName(event.target.value)}
-            />
-          </div>
-          <div className="grid gap-1">
-            <Label htmlFor="attachment-size">字节数</Label>
-            <Input
-              id="attachment-size"
-              inputMode="numeric"
-              value={fileSize}
-              onChange={(event) => setFileSize(event.target.value)}
-            />
-          </div>
-          <Button size="sm" disabled={register.isPending} onClick={() => void submit()}>
-            登记附件
-          </Button>
-        </div>
+        <Can permission={TESTCASE_PERMISSIONS.ATTACHMENT_ADD}>
+          <FileDropzone
+            onUploaded={(object, file) => void handleUploaded(object, file)}
+            disabled={uploading}
+          />
+        </Can>
       )}
 
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>

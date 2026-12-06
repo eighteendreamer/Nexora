@@ -299,7 +299,6 @@ export function ServerCredentialDialog({
                     value={plaintext}
                     placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
                     autoComplete="off"
-                    spellCheck={false}
                     className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                     onChange={(event) => setPlaintext(event.target.value)}
                   />

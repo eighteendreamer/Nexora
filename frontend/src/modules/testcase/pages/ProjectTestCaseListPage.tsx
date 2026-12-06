@@ -13,8 +13,18 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { Input } from "@/components/ui/input";
 import { usePermission } from "@/app/permissions/permission-context";
+import { ListPagination } from "@/components/list-pagination";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -27,6 +37,7 @@ import {
 import { TestCaseFormDialog } from "../components/TestCaseFormDialog";
 import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNotice";
 import { TestCaseStatusBadge } from "../components/TestCaseStatusBadge";
+import { useCreateTestProject } from "../hooks/use-test-case-mutations";
 import { useProjectTestCases } from "../hooks/use-test-cases";
 import { useTestProjects } from "../hooks/use-test-projects";
 import { TESTCASE_PERMISSIONS } from "../permissions";
@@ -68,6 +79,31 @@ export function ProjectTestCaseListPage() {
     ...(testProjects.data?.degradations ?? []),
   ];
   const [creatingUnder, setCreatingUnder] = useState<number | null>(null);
+  const [createProjectOpen, setCreateProjectOpen] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const [projectDescription, setProjectDescription] = useState("");
+  const [projectError, setProjectError] = useState<string | null>(null);
+  const createTestProject = useCreateTestProject(projectId);
+
+  const handleCreateTestProject = async () => {
+    setProjectError(null);
+    const trimmedName = projectName.trim();
+    if (trimmedName === "") {
+      setProjectError("请输入测试项目名称。");
+      return;
+    }
+    try {
+      await createTestProject.mutateAsync({
+        name: trimmedName,
+        description: projectDescription.trim() === "" ? null : projectDescription.trim(),
+      });
+      setProjectName("");
+      setProjectDescription("");
+      setCreateProjectOpen(false);
+    } catch (cause) {
+      setProjectError(cause instanceof Error ? cause.message : "创建测试项目失败");
+    }
+  };
 
   if (isError) {
     return (
@@ -81,12 +117,24 @@ export function ProjectTestCaseListPage() {
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold tracking-tight">测试用例</h1>
-        {/* 新建时必须先选一个测试项目——用例必然属于一个测试项目。
-            这里让用户在已有测试项目里选一个，而不是替他猜。 */}
-        {can(TESTCASE_PERMISSIONS.CREATE) &&
-          testProjectPage &&
-          testProjectPage.records.length > 0 && (
-            <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
+          {can(TESTCASE_PERMISSIONS.PROJECT_CREATE) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setProjectError(null);
+                setCreateProjectOpen(true);
+              }}
+            >
+              新建测试项目
+            </Button>
+          )}
+          {/* 新建时必须先选一个测试项目——用例必然属于一个测试项目。
+              这里让用户在已有测试项目里选一个，而不是替他猜。 */}
+          {can(TESTCASE_PERMISSIONS.CREATE) &&
+            testProjectPage &&
+            testProjectPage.records.length > 0 && (
               <label className="grid gap-1 text-xs" htmlFor="create-test-project">
                 新建到
                 <select
@@ -105,8 +153,8 @@ export function ProjectTestCaseListPage() {
                   ))}
                 </select>
               </label>
-            </div>
-          )}
+            )}
+        </div>
       </header>
 
       {/* 降级条放在列表之前、与空态并列：降级时列表可能整批缺失（§6.3） */}
@@ -119,6 +167,49 @@ export function ProjectTestCaseListPage() {
           testProjectId={creatingUnder}
         />
       )}
+
+      <Dialog open={createProjectOpen} onOpenChange={setCreateProjectOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>新建测试项目</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="grid gap-1">
+              <Label htmlFor="new-test-project-name">名称</Label>
+              <Input
+                id="new-test-project-name"
+                value={projectName}
+                onChange={(event) => setProjectName(event.target.value)}
+                placeholder="例如：核心功能回归"
+              />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="new-test-project-desc">描述（可选）</Label>
+              <Input
+                id="new-test-project-desc"
+                value={projectDescription}
+                onChange={(event) => setProjectDescription(event.target.value)}
+              />
+            </div>
+            {projectError && (
+              <p className="text-sm text-destructive" role="alert">
+                {projectError}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateProjectOpen(false)}>
+              取消
+            </Button>
+            <Button
+              disabled={createTestProject.isPending}
+              onClick={() => void handleCreateTestProject()}
+            >
+              创建
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 测试项目入口：套件树与「按测试项目浏览」都在那一页上。
           没有它，`/test-projects/:id` 是一条**无法到达**的路由。 */}
@@ -209,9 +300,13 @@ export function ProjectTestCaseListPage() {
               ))}
             </TableBody>
           </Table>
-          <p className="text-sm text-muted-foreground">
-            共 {data.total} 条，第 {data.page} 页
-          </p>
+          <ListPagination
+            page={pageNumber}
+            pageSize={data.pageSize}
+            total={data.total}
+            onChange={setPageNumber}
+            loading={isPending}
+          />
         </>
       )}
     </div>

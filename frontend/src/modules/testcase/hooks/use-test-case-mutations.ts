@@ -40,6 +40,16 @@ function invalidateAll(queryClient: ReturnType<typeof useQueryClient>): void {
   void queryClient.invalidateQueries({ queryKey: testCaseKeys.all });
 }
 
+/** 创建测试项目。 */
+export function useCreateTestProject(projectId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { name: string; description: string | null }) =>
+      testCaseApi.createTestProject(projectId, payload),
+    onSuccess: () => invalidateAll(queryClient),
+  });
+}
+
 /** 创建用例。 */
 export function useCreateTestCase(testProjectId: number) {
   const queryClient = useQueryClient();
@@ -123,12 +133,24 @@ export function useReplaceTestCaseLinks(testCaseId: number) {
   });
 }
 
-/** 登记附件元数据（**不做文件上传**——M19 Storage 未交付）。 */
+/** 登记附件元数据。 */
 export function useRegisterTestCaseAttachment(testCaseId: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: { fileName: string; fileSize: number; contentType: string | null }) =>
       testCaseApi.registerTestCaseAttachment(testCaseId, payload),
+    onSuccess: () => invalidateAll(queryClient),
+  });
+}
+
+/** 确认附件上传完成（`PENDING → READY`）。 */
+export function useConfirmTestCaseAttachment(testCaseId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { attachmentId: number; storageKey: string }) =>
+      testCaseApi.confirmTestCaseAttachment(testCaseId, payload.attachmentId, {
+        storageKey: payload.storageKey,
+      }),
     onSuccess: () => invalidateAll(queryClient),
   });
 }

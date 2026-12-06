@@ -278,13 +278,15 @@ export function ServerFormDialog({
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label>标签</Label>
-            <ServerTagSelect
-              value={form.watch("tagIds")}
-              onChange={(tagIds) => form.setValue("tagIds", tagIds)}
-            />
-          </div>
+          {!isEdit ? (
+            <div className="space-y-2">
+              <Label>标签</Label>
+              <ServerTagSelect
+                value={form.watch("tagIds")}
+                onChange={(tagIds) => form.setValue("tagIds", tagIds)}
+              />
+            </div>
+          ) : null}
 
           {error ? (
             <p className="text-sm text-destructive">

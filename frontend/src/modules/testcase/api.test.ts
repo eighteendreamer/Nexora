@@ -165,3 +165,17 @@ describe("不带 degradations 的读端点保持 api.get", () => {
     expect(result.totalSuites).toBe(0);
   });
 });
+
+describe("附件确认端点契约", () => {
+  it("confirmTestCaseAttachment 发送 PATCH /test-cases/{id}/attachments/{attachmentId}", async () => {
+    const fetchMock = stubFetch(() => envelope(null));
+
+    await testCaseApi.confirmTestCaseAttachment(42, 7, { storageKey: "t1/2026/demo.png" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/v1/test-cases/42/attachments/7");
+    expect(init?.method).toBe("PATCH");
+    expect(JSON.parse(String(init?.body))).toEqual({ storageKey: "t1/2026/demo.png" });
+  });
+});

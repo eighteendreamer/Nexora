@@ -55,12 +55,14 @@ import { ServerCommandPanel } from "../components/ServerCommandPanel";
 import { ServerCredentialSelect } from "../components/ServerCredentialSelect";
 import { ServerDeleteDialog } from "../components/ServerDeleteDialog";
 import { ServerEnvironmentBadge } from "../components/ServerEnvironmentBadge";
+import { ServerFormDialog } from "../components/ServerFormDialog";
 import { ServerMetricChart } from "../components/ServerMetricChart";
 import { ServerStatusBadge } from "../components/ServerStatusBadge";
 import { ServerTagSelect } from "../components/ServerTagSelect";
 import {
   useAssignCredential,
   useConfirmHostKey,
+  useReplaceServerTags,
   useRestartServer,
   useTestConnection,
 } from "../hooks/use-server-mutations";
@@ -93,8 +95,10 @@ export function ServerDetailPage() {
   const testMutation = useTestConnection(serverId);
   const restartMutation = useRestartServer(serverId);
   const credentialMutation = useAssignCredential();
+  const replaceTagsMutation = useReplaceServerTags(serverId);
   const confirmHostKeyMutation = useConfirmHostKey(serverId);
 
+  const [editOpen, setEditOpen] = useState(false);
   const [restartOpen, setRestartOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [hostKeyOpen, setHostKeyOpen] = useState(false);
@@ -144,6 +148,11 @@ export function ServerDetailPage() {
           )}
         </div>
         <div className="flex flex-wrap gap-2">
+          <Can permission={SERVER_PERMISSIONS.UPDATE}>
+            <Button variant="outline" onClick={() => setEditOpen(true)}>
+              编辑
+            </Button>
+          </Can>
           <Can permission={SERVER_PERMISSIONS.TEST}>
             <Button
               variant="outline"
@@ -324,14 +333,18 @@ export function ServerDetailPage() {
           <h2 className="text-sm font-medium">标签</h2>
           <ServerTagSelect
             value={data.tagIds}
-            onChange={(tagIds) => {
-              if (can(SERVER_PERMISSIONS.TAG_REPLACE)) {
-                // 标签替换是独立端点，这里只展示（编辑入口在列表页的表单里）
-                void tagIds;
-              }
-            }}
-            readOnly
+            disabled={replaceTagsMutation.isPending}
+            readOnly={!can(SERVER_PERMISSIONS.TAG_REPLACE)}
+            onChange={(tagIds) => replaceTagsMutation.mutate(tagIds)}
           />
+          {replaceTagsMutation.error ? (
+            <p className="text-xs text-destructive" role="alert">
+              更新标签失败：
+              {replaceTagsMutation.error instanceof Error
+                ? replaceTagsMutation.error.message
+                : "未知错误"}
+            </p>
+          ) : null}
         </div>
         <div className="space-y-2">
           <h2 className="text-sm font-medium">凭据</h2>
@@ -357,6 +370,8 @@ export function ServerDetailPage() {
       <Can permission={SERVER_PERMISSIONS.VIEW}>
         <ServerCommandPanel serverId={serverId} />
       </Can>
+
+      <ServerFormDialog open={editOpen} onOpenChange={setEditOpen} existing={data} />
 
       <ConfirmDialog
         open={restartOpen}

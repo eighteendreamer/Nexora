@@ -269,11 +269,18 @@ export const testCaseApi = {
   getTestCaseAttachments: (testCaseId: number) =>
     api.get<TestCaseAttachment[]>(`/test-cases/${testCaseId}/attachments`),
 
-  /** 登记附件元数据（**不做文件上传**——M19 Storage 未交付）。 */
+  /** 登记附件元数据（返回附件标识，随后配合 `confirmTestCaseAttachment` 完成 M19 核实）。 */
   registerTestCaseAttachment: (
     testCaseId: number,
     payload: { fileName: string; fileSize: number; contentType: string | null },
   ) => api.post<number>(`/test-cases/${testCaseId}/attachments`, { body: payload }),
+
+  /** 确认附件上传完成（`PENDING → READY`，服务端向 M19 复核 `storageKey`）。 */
+  confirmTestCaseAttachment: (
+    testCaseId: number,
+    attachmentId: number,
+    payload: { storageKey: string },
+  ) => api.patch<void>(`/test-cases/${testCaseId}/attachments/${attachmentId}`, { body: payload }),
 
   /** 删除附件（**高危 + 二次确认**）。`confirmed` 走 query。 */
   deleteTestCaseAttachment: (testCaseId: number, attachmentId: number, confirmed: boolean) =>
