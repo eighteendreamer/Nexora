@@ -22,6 +22,7 @@ import java.time.Instant;
  * @param revisionNo       当前修订号
  * @param lastRun          最近一次运行（{@code null} = 从未运行）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record PipelineView(
         long id,
         String name,
@@ -33,7 +34,25 @@ public record PipelineView(
         boolean enabled,
         long version,
         int revisionNo,
-        LastRun lastRun) {
+        LastRun lastRun,
+        Long projectId) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public PipelineView(
+            long id,
+            String name,
+            long repositoryId,
+            String repositoryName,
+            PipelineTriggers triggers,
+            long runnerServerId,
+            String runnerServerName,
+            boolean enabled,
+            long version,
+            int revisionNo,
+            LastRun lastRun) {
+        this(id, name, repositoryId, repositoryName, triggers, runnerServerId, runnerServerName,
+                enabled, version, revisionNo, lastRun, null);
+    }
 
     /**
      * 最近运行摘要（{@code 04} 端点 6 的定稿形状）。

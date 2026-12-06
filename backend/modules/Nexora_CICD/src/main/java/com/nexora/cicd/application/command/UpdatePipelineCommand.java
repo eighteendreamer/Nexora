@@ -14,11 +14,24 @@ package com.nexora.cicd.application.command;
  * @param version        期望版本（乐观锁——必填）
  * @param confirmed      二次确认（高危——428）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record UpdatePipelineCommand(
         String yamlText,
         TriggersSpec triggers,
         Long runnerServerId,
         Boolean enabled,
         Long version,
-        Boolean confirmed) {
+        Boolean confirmed,
+        Long projectId,
+        Boolean clearProject) {
+
+    public UpdatePipelineCommand(
+            String yamlText,
+            TriggersSpec triggers,
+            Long runnerServerId,
+            Boolean enabled,
+            Long version,
+            Boolean confirmed) {
+        this(yamlText, triggers, runnerServerId, enabled, version, confirmed, null, null);
+    }
 }

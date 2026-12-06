@@ -15,21 +15,31 @@ import com.nexora.artifact.application.command.UpdateRepositoryCommand;
  * @param version       期望版本（⚠️ 必填）
  * @param confirmed     二次确认（缺 → 428）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record UpdateRepositoryRequest(
         String name,
         Integer retentionDays,
         String description,
         Boolean enabled,
         Long version,
-        Boolean confirmed) {
+        Boolean confirmed,
+        Long projectId,
+        Boolean clearProject) {
 
-    /**
-     * 转命令。
-     *
-     * @return 命令
-     */
+    public UpdateRepositoryRequest(
+            String name,
+            Integer retentionDays,
+            String description,
+            Boolean enabled,
+            Long version,
+            Boolean confirmed) {
+        this(name, retentionDays, description, enabled, version, confirmed, null, null);
+    }
+
+    /** 转命令。 */
     public UpdateRepositoryCommand toCommand() {
         return new UpdateRepositoryCommand(
-                name, retentionDays, description, enabled, version, confirmed);
+                name, retentionDays, description, enabled, version, confirmed,
+                projectId, clearProject);
     }
 }

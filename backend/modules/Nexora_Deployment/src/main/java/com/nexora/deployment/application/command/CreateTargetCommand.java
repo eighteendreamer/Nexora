@@ -16,6 +16,7 @@ package com.nexora.deployment.application.command;
  * @param healthCheckIntervalSeconds 健康检查间隔（可空 → 5）
  * @param confirmed                二次确认（缺 → 428）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record CreateTargetCommand(
         Long environmentId,
         Long serverId,
@@ -28,5 +29,25 @@ public record CreateTargetCommand(
         String rollbackCommand,
         Integer healthCheckRetries,
         Integer healthCheckIntervalSeconds,
-        Boolean confirmed) {
+        Boolean confirmed,
+        Long projectId) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public CreateTargetCommand(
+            Long environmentId,
+            Long serverId,
+            String name,
+            String deployPath,
+            String preCheckCommand,
+            String backupCommand,
+            String deployCommand,
+            String healthCheckCommand,
+            String rollbackCommand,
+            Integer healthCheckRetries,
+            Integer healthCheckIntervalSeconds,
+            Boolean confirmed) {
+        this(environmentId, serverId, name, deployPath, preCheckCommand, backupCommand,
+                deployCommand, healthCheckCommand, rollbackCommand, healthCheckRetries,
+                healthCheckIntervalSeconds, confirmed, null);
+    }
 }

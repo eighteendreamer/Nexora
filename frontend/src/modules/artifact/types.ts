@@ -37,6 +37,7 @@ export interface ArtifactRepository {
   version: number;
   createdAt: string;
   updatedAt: string;
+  projectId?: number | null;
 }
 
 /** 制品（`04` §2.2 端点 4–7）。 */
@@ -122,6 +123,7 @@ export interface SaveRepositoryPayload {
   retentionDays: number;
   description?: string | null;
   confirmed: boolean;
+  projectId?: number | null;
 }
 
 /** 修改仓库请求（⚠️ `null` = 不改；**没有** `kind`）。 */
@@ -132,6 +134,8 @@ export interface UpdateRepositoryPayload {
   enabled?: boolean;
   version: number;
   confirmed: boolean;
+  projectId?: number | null;
+  clearProject?: boolean;
 }
 
 /** 登记制品请求（两类制品共用，字段互斥）。 */

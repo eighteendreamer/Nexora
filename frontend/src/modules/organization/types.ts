@@ -293,6 +293,8 @@ export interface UpdateEmployeePayload {
   workLocation?: string;
   managerEmployeeId?: number | null;
   clearManager?: boolean;
+  userId?: string;
+  clearUser?: boolean;
 }
 
 export interface OnboardEmployeePayload {

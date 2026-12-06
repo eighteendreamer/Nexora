@@ -142,6 +142,7 @@ public class DeployTargetRepositoryImpl implements DeployTargetRepository {
         entity.setTenantId(target.tenantId());
         entity.setEnvironmentId(target.environmentId());
         entity.setServerId(target.serverId());
+        entity.setProjectId(target.projectId());
         entity.setName(target.name().value());
         entity.setDeployPath(target.deployPath().value());
         entity.setPreCheckCommand(valueOf(target.preCheckCommand()));
@@ -165,6 +166,7 @@ public class DeployTargetRepositoryImpl implements DeployTargetRepository {
                 entity.getTenantId(),
                 entity.getEnvironmentId(),
                 entity.getServerId(),
+                entity.getProjectId(),
                 entity.getName(),
                 entity.getDeployPath(),
                 entity.getPreCheckCommand(),

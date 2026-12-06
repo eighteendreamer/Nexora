@@ -89,6 +89,7 @@ export interface Pipeline {
   version: number;
   revisionNo: number;
   lastRun: LastRun | null;
+  projectId?: number | null;
 }
 
 /** 流水线详情（端点 8 —— 含 `yamlText`）。 */
@@ -106,6 +107,7 @@ export interface PipelineDetail {
   version: number;
   createdAt: string;
   updatedAt: string;
+  projectId?: number | null;
 }
 
 /** 运行列表行（端点 12 —— ⚠️ 不含日志正文）。 */
@@ -231,6 +233,7 @@ export interface SavePipelinePayload {
   triggers: PipelineTriggers;
   runnerServerId: number;
   confirmed: boolean;
+  projectId?: number | null;
 }
 
 /** 修改流水线（⚠️ `version` 必填；保存 = 解析 + `revisionNo + 1`）。 */
@@ -241,6 +244,8 @@ export interface UpdatePipelinePayload {
   enabled?: boolean;
   version: number;
   confirmed: boolean;
+  projectId?: number | null;
+  clearProject?: boolean;
 }
 
 /** 手动触发（⚠️ 高危；`variablesOverride` **只影响本次、不落库**）。 */

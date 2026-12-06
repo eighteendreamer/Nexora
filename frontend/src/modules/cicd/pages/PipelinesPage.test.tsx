@@ -1,7 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PermissionProvider } from "@/app/permissions/PermissionProvider";
 import type { ApiEnvelope, Degradation, PageResult } from "@/lib/api-client";
 
 import { PipelinesPage } from "./PipelinesPage";
@@ -83,10 +85,15 @@ const degradation = (impact: string): Degradation => ({
 });
 
 function renderPage(): void {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <MemoryRouter>
-      <PipelinesPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <PermissionProvider permissions={[]}>
+        <MemoryRouter>
+          <PipelinesPage />
+        </MemoryRouter>
+      </PermissionProvider>
+    </QueryClientProvider>,
   );
 }
 

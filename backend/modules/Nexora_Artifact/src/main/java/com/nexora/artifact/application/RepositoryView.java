@@ -22,6 +22,7 @@ import java.time.Instant;
  * @param createdAt      创建时间
  * @param updatedAt      更新时间
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record RepositoryView(
         long id,
         String name,
@@ -33,16 +34,27 @@ public record RepositoryView(
         long expiredCount,
         long version,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Long projectId) {
 
-    /**
-     * 由聚合 + 计数装配。
-     *
-     * @param repository   聚合
-     * @param artifactCount 在用制品数
-     * @param expiredCount  已过期数
-     * @return 视图
-     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public RepositoryView(
+            long id,
+            String name,
+            String kind,
+            int retentionDays,
+            String description,
+            boolean enabled,
+            long artifactCount,
+            long expiredCount,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, name, kind, retentionDays, description, enabled, artifactCount, expiredCount,
+                version, createdAt, updatedAt, null);
+    }
+
+    /** 由聚合 + 计数装配。 */
     public static RepositoryView of(
             ArtifactRepository repository, long artifactCount, long expiredCount) {
         return new RepositoryView(
@@ -56,6 +68,7 @@ public record RepositoryView(
                 expiredCount,
                 repository.version(),
                 repository.createdAt(),
-                repository.updatedAt());
+                repository.updatedAt(),
+                repository.projectId());
     }
 }

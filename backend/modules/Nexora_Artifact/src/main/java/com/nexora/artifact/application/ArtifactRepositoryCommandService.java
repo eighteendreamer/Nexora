@@ -71,6 +71,7 @@ public class ArtifactRepositoryCommandService {
         ArtifactKind kind = ArtifactKind.parseOrNull(command.kind());
         ArtifactRepository created = repositoryStore.insert(ArtifactRepository.create(
                 tenantId,
+                command.projectId(),
                 command.name(),
                 kind,
                 command.retentionDays(),
@@ -127,6 +128,11 @@ public class ArtifactRepositoryCommandService {
         }
         if (command.enabled() != null) {
             updated = updated.setEnabled(command.enabled(), now);
+        }
+        if (Boolean.TRUE.equals(command.clearProject())) {
+            updated = updated.withProject(null, now);
+        } else if (command.projectId() != null) {
+            updated = updated.withProject(command.projectId(), now);
         }
         ArtifactRepository persisted = repositoryStore
                 .updateWithVersion(updated)

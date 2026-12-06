@@ -15,19 +15,28 @@ import com.nexora.cicd.application.command.UpdatePipelineCommand;
  * @param version        期望版本（乐观锁）
  * @param confirmed      二次确认
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record UpdatePipelineRequest(
         String yamlText,
         TriggersRequest triggers,
         Long runnerServerId,
         Boolean enabled,
         Long version,
-        Boolean confirmed) {
+        Boolean confirmed,
+        Long projectId,
+        Boolean clearProject) {
 
-    /**
-     * 转命令。
-     *
-     * @return 命令
-     */
+    public UpdatePipelineRequest(
+            String yamlText,
+            TriggersRequest triggers,
+            Long runnerServerId,
+            Boolean enabled,
+            Long version,
+            Boolean confirmed) {
+        this(yamlText, triggers, runnerServerId, enabled, version, confirmed, null, null);
+    }
+
+    /** 转命令。 */
     public UpdatePipelineCommand toCommand() {
         return new UpdatePipelineCommand(
                 yamlText,
@@ -35,6 +44,8 @@ public record UpdatePipelineRequest(
                 runnerServerId,
                 enabled,
                 version,
-                confirmed);
+                confirmed,
+                projectId,
+                clearProject);
     }
 }

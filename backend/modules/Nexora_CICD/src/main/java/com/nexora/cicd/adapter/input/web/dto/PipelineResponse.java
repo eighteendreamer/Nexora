@@ -19,6 +19,7 @@ import java.time.Instant;
  * @param revisionNo       当前修订号
  * @param lastRun          最近一次运行（{@code null} = 从未运行）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record PipelineResponse(
         long id,
         String name,
@@ -30,24 +31,31 @@ public record PipelineResponse(
         boolean enabled,
         long version,
         int revisionNo,
-        LastRunResponse lastRun) {
+        LastRunResponse lastRun,
+        Long projectId) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public PipelineResponse(
+            long id,
+            String name,
+            long repositoryId,
+            String repositoryName,
+            PipelineTriggers triggers,
+            long runnerServerId,
+            String runnerServerName,
+            boolean enabled,
+            long version,
+            int revisionNo,
+            LastRunResponse lastRun) {
+        this(id, name, repositoryId, repositoryName, triggers, runnerServerId, runnerServerName,
+                enabled, version, revisionNo, lastRun, null);
+    }
 
     /**
      * 最近运行摘要（{@code 04} 端点 6 的定稿形状）。
-     *
-     * @param runId      运行标识
-     * @param status     状态
-     * @param createdAt  创建时间
-     * @param finishedAt 结束时间（可空）
      */
     public record LastRunResponse(long runId, String status, Instant createdAt, Instant finishedAt) {
 
-        /**
-         * 由视图转换。
-         *
-         * @param lastRun 视图
-         * @return 响应
-         */
         public static LastRunResponse from(PipelineView.LastRun lastRun) {
             return new LastRunResponse(
                     lastRun.runId(), lastRun.status(), lastRun.createdAt(), lastRun.finishedAt());
@@ -56,9 +64,6 @@ public record PipelineResponse(
 
     /**
      * 由视图转换。
-     *
-     * @param view 视图
-     * @return 响应
      */
     public static PipelineResponse from(PipelineView view) {
         return new PipelineResponse(
@@ -72,6 +77,7 @@ public record PipelineResponse(
                 view.enabled(),
                 view.version(),
                 view.revisionNo(),
-                view.lastRun() == null ? null : LastRunResponse.from(view.lastRun()));
+                view.lastRun() == null ? null : LastRunResponse.from(view.lastRun()),
+                view.projectId());
     }
 }

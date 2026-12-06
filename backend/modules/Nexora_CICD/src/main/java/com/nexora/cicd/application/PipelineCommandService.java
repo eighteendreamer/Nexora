@@ -119,6 +119,7 @@ public class PipelineCommandService {
                 command.yamlText(),
                 triggers,
                 runnerServerId,
+                command.projectId(),
                 operator,
                 now);
         CiPipeline created = pipelineRepository.insert(pipeline);
@@ -154,7 +155,8 @@ public class PipelineCommandService {
 
         boolean hasDefinition = command.yamlText() != null;
         boolean hasEnabled = command.enabled() != null;
-        if (!hasDefinition && !hasEnabled) {
+        boolean hasProject = command.projectId() != null || Boolean.TRUE.equals(command.clearProject());
+        if (!hasDefinition && !hasEnabled && !hasProject) {
             throw new NexoraException(
                     ErrorCode.BAD_REQUEST, "没有可修改的内容（给出 yamlText 保存定义，或 enabled 启停）");
         }
@@ -167,6 +169,11 @@ public class PipelineCommandService {
             long runnerServerId = requireRunner(tenantId, command.runnerServerId());
             // 解析在聚合内——失败抛出且对象不变（02 §3.3 不变式 1）
             pipeline.update(command.yamlText(), triggers, runnerServerId, operator, now);
+        }
+        if (hasProject) {
+            pipeline.updateProject(
+                    Boolean.TRUE.equals(command.clearProject()) ? null : command.projectId(),
+                    operator, now);
         }
         if (hasEnabled) {
             if (command.enabled()) {

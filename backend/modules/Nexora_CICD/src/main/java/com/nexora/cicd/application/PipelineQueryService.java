@@ -103,7 +103,8 @@ public class PipelineQueryService {
                             runRepository
                                     .findLatestByPipeline(tenantId, pipeline.id())
                                     .map(PipelineView.LastRun::from)
-                                    .orElse(null)));
+                                    .orElse(null),
+                            pipeline.projectId()));
         }
         return new PipelinePage(
                 records, safePage, safeSize, pipelineRepository.count(tenantId), degraded);
@@ -157,7 +158,8 @@ public class PipelineQueryService {
                 pipeline.enabled(),
                 pipeline.version(),
                 pipeline.createdAt(),
-                pipeline.updatedAt());
+                pipeline.updatedAt(),
+                pipeline.projectId());
     }
 
     // ────────────────────────── 内部 ──────────────────────────

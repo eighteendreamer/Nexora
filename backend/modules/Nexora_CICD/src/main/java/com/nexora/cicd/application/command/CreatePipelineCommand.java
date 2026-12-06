@@ -19,5 +19,16 @@ public record CreatePipelineCommand(
         String yamlText,
         TriggersSpec triggers,
         Long runnerServerId,
-        Boolean confirmed) {
+        Boolean confirmed,
+        Long projectId) {
+
+    public CreatePipelineCommand(
+            String name,
+            Long repositoryId,
+            String yamlText,
+            TriggersSpec triggers,
+            Long runnerServerId,
+            Boolean confirmed) {
+        this(name, repositoryId, yamlText, triggers, runnerServerId, confirmed, null);
+    }
 }

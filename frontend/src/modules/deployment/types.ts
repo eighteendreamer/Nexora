@@ -65,6 +65,7 @@ export interface DeployTarget {
   version: number;
   createdAt: string;
   updatedAt: string;
+  projectId?: number | null;
 }
 
 /** 发布（端点 9 / 10 / 11 / 13–17）。 */
@@ -140,6 +141,8 @@ export interface SaveTargetPayload {
   enabled?: boolean;
   version?: number;
   confirmed: boolean;
+  projectId?: number | null;
+  clearProject?: boolean;
 }
 
 /** 发起发布的请求体。 */

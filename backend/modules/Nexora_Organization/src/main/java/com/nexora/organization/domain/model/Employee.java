@@ -507,6 +507,20 @@ public class Employee {
         touch(operatorId);
     }
 
+    /**
+     * 解除绑定账号。
+     *
+     * @param operatorId 操作人
+     */
+    public void unbindUser(String operatorId) {
+        assertNotResigned("解除账号绑定");
+        if (this.userId == null) {
+            return;
+        }
+        this.userId = null;
+        touch(operatorId);
+    }
+
     // ---------------------------------------------------------------- 查询
 
     /**

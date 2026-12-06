@@ -59,6 +59,9 @@ public class CiPipeline {
     /** 执行目标（= M10 服务器；**执行前每次校验归属与存在**——02 §3.1）。 */
     private long runnerServerId;
 
+    /** 归属项目标识（软引用 M06，可空）。 */
+    private Long projectId;
+
     private boolean enabled;
 
     private long version;
@@ -86,6 +89,7 @@ public class CiPipeline {
      * @param operator       操作者
      * @param now            时间
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public CiPipeline(
             long tenantId,
             long repositoryId,
@@ -93,6 +97,20 @@ public class CiPipeline {
             String yamlText,
             PipelineTriggers triggers,
             long runnerServerId,
+            String operator,
+            Instant now) {
+        this(tenantId, repositoryId, name, yamlText, triggers, runnerServerId, null, operator, now);
+    }
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public CiPipeline(
+            long tenantId,
+            long repositoryId,
+            PipelineName name,
+            String yamlText,
+            PipelineTriggers triggers,
+            long runnerServerId,
+            Long projectId,
             String operator,
             Instant now) {
         this.id = null;
@@ -105,6 +123,7 @@ public class CiPipeline {
         this.revisionNo = 1;
         this.triggers = require(triggers, "触发配置");
         this.runnerServerId = requirePositive(runnerServerId, "执行器服务器");
+        this.projectId = validateProjectId(projectId);
         this.enabled = true;
         this.version = 0;
         this.createdAt = now;
@@ -165,6 +184,7 @@ public class CiPipeline {
      * @param deletedAt      软删时间（可空）
      * @return 聚合
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public static CiPipeline restore(
             Long id,
             long tenantId,
@@ -182,10 +202,35 @@ public class CiPipeline {
             Instant updatedAt,
             String updatedBy,
             Instant deletedAt) {
+        return restore(id, tenantId, repositoryId, name, yamlText, parsed, revisionNo, triggers,
+                runnerServerId, null, enabled, version, createdAt, createdBy, updatedAt,
+                updatedBy, deletedAt);
+    }
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public static CiPipeline restore(
+            Long id,
+            long tenantId,
+            long repositoryId,
+            PipelineName name,
+            String yamlText,
+            PipelineDefinition parsed,
+            int revisionNo,
+            PipelineTriggers triggers,
+            long runnerServerId,
+            Long projectId,
+            boolean enabled,
+            long version,
+            Instant createdAt,
+            String createdBy,
+            Instant updatedAt,
+            String updatedBy,
+            Instant deletedAt) {
         CiPipeline pipeline = new CiPipeline(
                 tenantId, repositoryId, name, yamlText, parsed, revisionNo, triggers,
                 runnerServerId, createdBy, createdAt);
         pipeline.id = id;
+        pipeline.projectId = projectId;
         pipeline.enabled = enabled;
         pipeline.version = version;
         pipeline.updatedAt = updatedAt;
@@ -224,6 +269,17 @@ public class CiPipeline {
         this.triggers = require(newTriggers, "触发配置");
         this.runnerServerId = requirePositive(newRunner, "执行器服务器");
         this.revisionNo++;
+        touch(operator, now);
+    }
+
+    /** 更新关联项目（不涨修订号）。 */
+    public void updateProject(Long newProjectId, String operator, Instant now) {
+        requireNotDeleted();
+        Long validated = validateProjectId(newProjectId);
+        if (java.util.Objects.equals(this.projectId, validated)) {
+            return;
+        }
+        this.projectId = validated;
         touch(operator, now);
     }
 
@@ -308,6 +364,10 @@ public class CiPipeline {
         return runnerServerId;
     }
 
+    public Long projectId() {
+        return projectId;
+    }
+
     public boolean enabled() {
         return enabled;
     }
@@ -360,6 +420,16 @@ public class CiPipeline {
                     "流水线定义不能超过 64 KB，实际：" + bytes + " 字节");
         }
         return yamlText;
+    }
+
+    private static Long validateProjectId(Long projectId) {
+        if (projectId == null) {
+            return null;
+        }
+        if (projectId <= 0) {
+            throw new NexoraException(ErrorCode.BAD_REQUEST, "所属项目标识非法");
+        }
+        return projectId;
     }
 
     private static long requirePositive(long value, String field) {

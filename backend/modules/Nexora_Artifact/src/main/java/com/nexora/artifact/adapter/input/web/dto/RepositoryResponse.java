@@ -18,6 +18,7 @@ import java.time.Instant;
  * @param createdAt     创建时间
  * @param updatedAt     更新时间
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record RepositoryResponse(
         long id,
         String name,
@@ -29,14 +30,27 @@ public record RepositoryResponse(
         long expiredCount,
         long version,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Long projectId) {
 
-    /**
-     * 由视图转换。
-     *
-     * @param view 视图
-     * @return 响应
-     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public RepositoryResponse(
+            long id,
+            String name,
+            String kind,
+            int retentionDays,
+            String description,
+            boolean enabled,
+            long artifactCount,
+            long expiredCount,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, name, kind, retentionDays, description, enabled, artifactCount, expiredCount,
+                version, createdAt, updatedAt, null);
+    }
+
+    /** 由视图转换。 */
     public static RepositoryResponse from(RepositoryView view) {
         return new RepositoryResponse(
                 view.id(),
@@ -49,6 +63,7 @@ public record RepositoryResponse(
                 view.expiredCount(),
                 view.version(),
                 view.createdAt(),
-                view.updatedAt());
+                view.updatedAt(),
+                view.projectId());
     }
 }

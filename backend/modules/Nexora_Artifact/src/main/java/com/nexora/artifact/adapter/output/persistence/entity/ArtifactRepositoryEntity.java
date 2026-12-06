@@ -21,6 +21,9 @@ public class ArtifactRepositoryEntity {
     /** 租户 */
     private Long tenantId;
 
+    /** 所属项目（可空） */
+    private Long projectId;
+
     /** 名称（租户内唯一） */
     private String name;
 
@@ -63,6 +66,14 @@ public class ArtifactRepositoryEntity {
     /** @param tenantId 租户 */
     public void setTenantId(Long tenantId) {
         this.tenantId = tenantId;
+    }
+
+    public Long getProjectId() {
+        return projectId;
+    }
+
+    public void setProjectId(Long projectId) {
+        this.projectId = projectId;
     }
 
     /** @return 名称 */

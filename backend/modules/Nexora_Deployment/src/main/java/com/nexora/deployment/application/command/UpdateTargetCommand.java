@@ -20,6 +20,7 @@ package com.nexora.deployment.application.command;
  * @param version                    期望版本（必填 —— 乐观锁）
  * @param confirmed                  二次确认（缺 → 428）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record UpdateTargetCommand(
         String name,
         String deployPath,
@@ -32,5 +33,26 @@ public record UpdateTargetCommand(
         Integer healthCheckIntervalSeconds,
         Boolean enabled,
         Long version,
-        Boolean confirmed) {
+        Boolean confirmed,
+        Long projectId,
+        Boolean clearProject) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateTargetCommand(
+            String name,
+            String deployPath,
+            String preCheckCommand,
+            String backupCommand,
+            String deployCommand,
+            String healthCheckCommand,
+            String rollbackCommand,
+            Integer healthCheckRetries,
+            Integer healthCheckIntervalSeconds,
+            Boolean enabled,
+            Long version,
+            Boolean confirmed) {
+        this(name, deployPath, preCheckCommand, backupCommand, deployCommand, healthCheckCommand,
+                rollbackCommand, healthCheckRetries, healthCheckIntervalSeconds, enabled, version,
+                confirmed, null, null);
+    }
 }

@@ -198,6 +198,7 @@ public class CiPipelineRepositoryImpl implements CiPipelineRepository {
         entity.setRevisionNo(pipeline.revisionNo());
         entity.setTriggers(serialize(pipeline.triggers(), "触发配置"));
         entity.setRunnerServerId(pipeline.runnerServerId());
+        entity.setProjectId(pipeline.projectId());
         entity.setEnabled(pipeline.enabled());
         entity.setVersion(pipeline.version());
         entity.setCreatedBy(pipeline.createdBy());
@@ -219,6 +220,7 @@ public class CiPipelineRepositoryImpl implements CiPipelineRepository {
                 entity.getRevisionNo(),
                 deserialize(entity.getTriggers(), PipelineTriggers.class, "触发配置"),
                 entity.getRunnerServerId(),
+                entity.getProjectId(),
                 Boolean.TRUE.equals(entity.getEnabled()),
                 entity.getVersion(),
                 entity.getCreatedAt(),

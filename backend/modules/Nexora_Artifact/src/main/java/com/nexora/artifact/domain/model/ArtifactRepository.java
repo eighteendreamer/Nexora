@@ -22,6 +22,7 @@ public final class ArtifactRepository {
 
     private final Long id;
     private final long tenantId;
+    private final Long projectId;
     private final RepositoryName name;
     private final ArtifactKind kind;
     private final int retentionDays;
@@ -31,9 +32,11 @@ public final class ArtifactRepository {
     private final Instant createdAt;
     private final Instant updatedAt;
 
+    @SuppressWarnings("ParameterNumber")
     private ArtifactRepository(
             Long id,
             long tenantId,
+            Long projectId,
             RepositoryName name,
             ArtifactKind kind,
             int retentionDays,
@@ -44,6 +47,7 @@ public final class ArtifactRepository {
             Instant updatedAt) {
         this.id = id;
         this.tenantId = tenantId;
+        this.projectId = projectId;
         this.name = name;
         this.kind = kind;
         this.retentionDays = retentionDays;
@@ -74,12 +78,26 @@ public final class ArtifactRepository {
             String description,
             int maxRetentionDays,
             Instant now) {
+        return create(tenantId, null, name, kind, retentionDays, description, maxRetentionDays, now);
+    }
+
+    @SuppressWarnings("ParameterNumber")
+    public static ArtifactRepository create(
+            long tenantId,
+            Long projectId,
+            String name,
+            ArtifactKind kind,
+            Integer retentionDays,
+            String description,
+            int maxRetentionDays,
+            Instant now) {
         if (kind == null) {
             throw ArtifactShapes.badRequest("必须指定仓库类型（OCI 或 FILE）");
         }
         return new ArtifactRepository(
                 null,
                 tenantId,
+                projectId != null && projectId > 0 ? projectId : null,
                 RepositoryName.of(name),
                 kind,
                 requireRetention(retentionDays, maxRetentionDays),
@@ -117,67 +135,68 @@ public final class ArtifactRepository {
             long version,
             Instant createdAt,
             Instant updatedAt) {
+        return restore(id, tenantId, null, name, kind, retentionDays, description, enabled,
+                version, createdAt, updatedAt);
+    }
+
+    @SuppressWarnings("ParameterNumber")
+    public static ArtifactRepository restore(
+            Long id,
+            long tenantId,
+            Long projectId,
+            String name,
+            ArtifactKind kind,
+            int retentionDays,
+            String description,
+            boolean enabled,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
         return new ArtifactRepository(
-                id, tenantId, new RepositoryName(name), kind, retentionDays, description,
+                id, tenantId, projectId, new RepositoryName(name), kind, retentionDays, description,
                 enabled, version, createdAt, updatedAt);
     }
 
-    /**
-     * 改名。
-     *
-     * @param newName 新名称
-     * @param now     时间
-     * @return 新实例
-     */
+    /** 改名。 */
     public ArtifactRepository rename(String newName, Instant now) {
         return new ArtifactRepository(
-                id, tenantId, RepositoryName.of(newName), kind, retentionDays, description,
-                enabled, version, createdAt, now);
+                id, tenantId, projectId, RepositoryName.of(newName), kind, retentionDays,
+                description, enabled, version, createdAt, now);
     }
 
-    /**
-     * 改保留期。
-     *
-     * <p>⚠️ **缩短会让一批制品立刻变成「已过期」**（派生值）—— 审计必须写明新旧值
-     * （`01` D210）。
-     *
-     * @param newDays          新天数（`0` = 永久）
-     * @param maxRetentionDays 上限（配置）
-     * @param now              时间
-     * @return 新实例
-     */
+    /** 改保留期。 */
     public ArtifactRepository changeRetention(int newDays, int maxRetentionDays, Instant now) {
         return new ArtifactRepository(
-                id, tenantId, name, kind, requireRetention(newDays, maxRetentionDays), description,
-                enabled, version, createdAt, now);
+                id, tenantId, projectId, name, kind, requireRetention(newDays, maxRetentionDays),
+                description, enabled, version, createdAt, now);
     }
 
-    /**
-     * 改描述。
-     *
-     * @param text 新描述（空 → 清空）
-     * @param now  时间
-     * @return 新实例
-     */
+    /** 改描述。 */
     public ArtifactRepository changeDescription(String text, Instant now) {
         return new ArtifactRepository(
-                id, tenantId, name, kind, retentionDays, normalizeDescription(text),
+                id, tenantId, projectId, name, kind, retentionDays, normalizeDescription(text),
                 enabled, version, createdAt, now);
     }
 
-    /**
-     * 启用 / 停用（幂等）。
-     *
-     * @param target 目标态
-     * @param now    时间
-     * @return 新实例或自身
-     */
+    /** 改关联项目。 */
+    public ArtifactRepository withProject(Long newProjectId, Instant now) {
+        Long normalized = newProjectId != null && newProjectId > 0 ? newProjectId : null;
+        if (java.util.Objects.equals(this.projectId, normalized)) {
+            return this;
+        }
+        return new ArtifactRepository(
+                id, tenantId, normalized, name, kind, retentionDays, description,
+                enabled, version, createdAt, now);
+    }
+
+    /** 启用 / 停用（幂等）。 */
     public ArtifactRepository setEnabled(boolean target, Instant now) {
         if (enabled == target) {
             return this;
         }
         return new ArtifactRepository(
-                id, tenantId, name, kind, retentionDays, description, target, version, createdAt, now);
+                id, tenantId, projectId, name, kind, retentionDays, description, target, version,
+                createdAt, now);
     }
 
     /**
@@ -260,6 +279,11 @@ public final class ArtifactRepository {
     /** @return 租户 */
     public long tenantId() {
         return tenantId;
+    }
+
+    /** @return 关联项目标识（可空） */
+    public Long projectId() {
+        return projectId;
     }
 
     /** @return 名称 */

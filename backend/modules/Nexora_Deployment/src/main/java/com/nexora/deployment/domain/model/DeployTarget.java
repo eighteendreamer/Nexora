@@ -38,6 +38,7 @@ public final class DeployTarget {
     private final long tenantId;
     private final long environmentId;
     private final long serverId;
+    private final Long projectId;
     private final TargetName name;
     private final TargetPath deployPath;
     private final DeployCommand preCheckCommand;
@@ -53,11 +54,13 @@ public final class DeployTarget {
     private final Instant updatedAt;
     private final Instant deletedAt;
 
+    @SuppressWarnings("ParameterNumber")
     private DeployTarget(
             Long id,
             long tenantId,
             long environmentId,
             long serverId,
+            Long projectId,
             TargetName name,
             TargetPath deployPath,
             DeployCommand preCheckCommand,
@@ -76,6 +79,7 @@ public final class DeployTarget {
         this.tenantId = tenantId;
         this.environmentId = environmentId;
         this.serverId = serverId;
+        this.projectId = projectId;
         this.name = name;
         this.deployPath = deployPath;
         this.preCheckCommand = preCheckCommand;
@@ -111,10 +115,32 @@ public final class DeployTarget {
      * @param now             时间
      * @return 聚合（`id` 空、`version` = 0、`enabled` = true）
      */
+    @SuppressWarnings("ParameterNumber")
     public static DeployTarget create(
             long tenantId,
             long environmentId,
             long serverId,
+            String name,
+            String deployPath,
+            String preCheck,
+            String backup,
+            String deploy,
+            String healthCheck,
+            String rollback,
+            Integer healthRetries,
+            Integer healthInterval,
+            TargetLimits limits,
+            Instant now) {
+        return create(tenantId, environmentId, serverId, null, name, deployPath, preCheck, backup,
+                deploy, healthCheck, rollback, healthRetries, healthInterval, limits, now);
+    }
+
+    @SuppressWarnings("ParameterNumber")
+    public static DeployTarget create(
+            long tenantId,
+            long environmentId,
+            long serverId,
+            Long projectId,
             String name,
             String deployPath,
             String preCheck,
@@ -134,6 +160,7 @@ public final class DeployTarget {
                 tenantId,
                 environmentId,
                 serverId,
+                projectId != null && projectId > 0 ? projectId : null,
                 TargetName.of(name),
                 TargetPath.of(deployPath),
                 DeployCommand.optional(preCheck, "前置检查命令", limits.maxCommandLength()),
@@ -193,11 +220,38 @@ public final class DeployTarget {
             Instant createdAt,
             Instant updatedAt,
             Instant deletedAt) {
+        return restore(id, tenantId, environmentId, serverId, null, name, deployPath, preCheck,
+                backup, deploy, healthCheck, rollback, healthRetries, healthInterval, enabled,
+                version, createdAt, updatedAt, deletedAt);
+    }
+
+    @SuppressWarnings("ParameterNumber")
+    public static DeployTarget restore(
+            Long id,
+            long tenantId,
+            long environmentId,
+            long serverId,
+            Long projectId,
+            String name,
+            String deployPath,
+            String preCheck,
+            String backup,
+            String deploy,
+            String healthCheck,
+            String rollback,
+            int healthRetries,
+            int healthInterval,
+            boolean enabled,
+            long version,
+            Instant createdAt,
+            Instant updatedAt,
+            Instant deletedAt) {
         return new DeployTarget(
                 id,
                 tenantId,
                 environmentId,
                 serverId,
+                projectId,
                 new TargetName(name),
                 new TargetPath(deployPath),
                 DeployCommand.restore(preCheck),
@@ -256,6 +310,7 @@ public final class DeployTarget {
                 tenantId,
                 environmentId,
                 serverId,
+                projectId,
                 newName == null ? name : TargetName.of(newName),
                 newPath == null ? deployPath : TargetPath.of(newPath),
                 newPreCheck == null
@@ -283,12 +338,21 @@ public final class DeployTarget {
                 deletedAt);
     }
 
+    /** 更新关联项目标识。 */
+    public DeployTarget withProject(Long newProjectId, Instant now) {
+        Long normalized = newProjectId != null && newProjectId > 0 ? newProjectId : null;
+        if (java.util.Objects.equals(this.projectId, normalized)) {
+            return this;
+        }
+        return new DeployTarget(
+                id, tenantId, environmentId, serverId, normalized, name, deployPath,
+                preCheckCommand, backupCommand, deployCommand, healthCheckCommand, rollbackCommand,
+                healthCheckRetries, healthCheckIntervalSeconds, enabled, version,
+                createdAt, now, deletedAt);
+    }
+
     /**
      * 启用 / 停用（幂等 —— 已经是目标态时返回自身，时间不推进）。
-     *
-     * @param target  目标态
-     * @param now     时间
-     * @return 新实例或自身
      */
     public DeployTarget setEnabled(boolean target, Instant now) {
         if (enabled == target) {
@@ -299,6 +363,7 @@ public final class DeployTarget {
                 tenantId,
                 environmentId,
                 serverId,
+                projectId,
                 name,
                 deployPath,
                 preCheckCommand,
@@ -327,6 +392,7 @@ public final class DeployTarget {
                 tenantId,
                 environmentId,
                 serverId,
+                projectId,
                 name,
                 deployPath,
                 preCheckCommand,
@@ -438,6 +504,11 @@ public final class DeployTarget {
     /** @return M10 服务器 */
     public long serverId() {
         return serverId;
+    }
+
+    /** @return 关联项目标识（可空） */
+    public Long projectId() {
+        return projectId;
     }
 
     /** @return 名称 */

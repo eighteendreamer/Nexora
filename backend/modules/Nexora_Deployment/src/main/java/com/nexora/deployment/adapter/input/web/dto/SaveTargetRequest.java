@@ -18,6 +18,7 @@ import com.nexora.deployment.application.command.CreateTargetCommand;
  * @param healthCheckIntervalSeconds  健康检查间隔（可空 → 5）
  * @param confirmed                   二次确认
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record SaveTargetRequest(
         Long environmentId,
         Long serverId,
@@ -30,13 +31,29 @@ public record SaveTargetRequest(
         String rollbackCommand,
         Integer healthCheckRetries,
         Integer healthCheckIntervalSeconds,
-        Boolean confirmed) {
+        Boolean confirmed,
+        Long projectId) {
 
-    /**
-     * 转命令。
-     *
-     * @return 命令
-     */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public SaveTargetRequest(
+            Long environmentId,
+            Long serverId,
+            String name,
+            String deployPath,
+            String preCheckCommand,
+            String backupCommand,
+            String deployCommand,
+            String healthCheckCommand,
+            String rollbackCommand,
+            Integer healthCheckRetries,
+            Integer healthCheckIntervalSeconds,
+            Boolean confirmed) {
+        this(environmentId, serverId, name, deployPath, preCheckCommand, backupCommand,
+                deployCommand, healthCheckCommand, rollbackCommand, healthCheckRetries,
+                healthCheckIntervalSeconds, confirmed, null);
+    }
+
+    /** 转命令。 */
     public CreateTargetCommand toCommand() {
         return new CreateTargetCommand(
                 environmentId,
@@ -50,6 +67,7 @@ public record SaveTargetRequest(
                 rollbackCommand,
                 healthCheckRetries,
                 healthCheckIntervalSeconds,
-                confirmed);
+                confirmed,
+                projectId);
     }
 }

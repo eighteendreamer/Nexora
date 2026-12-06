@@ -36,6 +36,7 @@ import java.time.Instant;
  * @param createdAt              创建时间
  * @param updatedAt              更新时间
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record TargetView(
         long id,
         long environmentId,
@@ -54,15 +55,37 @@ public record TargetView(
         boolean enabled,
         long version,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Long projectId) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public TargetView(
+            long id,
+            long environmentId,
+            String environmentName,
+            long serverId,
+            String serverName,
+            String name,
+            String deployPath,
+            String preCheckCommand,
+            String backupCommand,
+            String deployCommand,
+            String healthCheckCommand,
+            String rollbackCommand,
+            int healthCheckRetries,
+            int healthCheckIntervalSeconds,
+            boolean enabled,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, environmentId, environmentName, serverId, serverName, name, deployPath,
+                preCheckCommand, backupCommand, deployCommand, healthCheckCommand, rollbackCommand,
+                healthCheckRetries, healthCheckIntervalSeconds, enabled, version, createdAt,
+                updatedAt, null);
+    }
 
     /**
      * 由聚合构造。
-     *
-     * @param target          聚合
-     * @param environmentName 环境名
-     * @param serverName      服务器名（可空 —— M10 不可用）
-     * @return 视图
      */
     public static TargetView of(DeployTarget target, String environmentName, String serverName) {
         return new TargetView(
@@ -83,7 +106,8 @@ public record TargetView(
                 target.enabled(),
                 target.version(),
                 target.createdAt(),
-                target.updatedAt());
+                target.updatedAt(),
+                target.projectId());
     }
 
     /**

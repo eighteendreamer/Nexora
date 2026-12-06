@@ -16,11 +16,14 @@
  *
  * 校验在**发起时**（`01` D204）—— 保存时只提醒（否则用户无法先建目标再补备份）。
  */
+import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
+import { usePermission } from "@/app/permissions/permission-context";
 import { CodeEditor } from "@/components/code-editor/code-editor";
 import { DataTable } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
@@ -37,6 +40,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { projectApi } from "@/modules/project/api";
+import { PROJECT_PERMISSIONS } from "@/modules/project/permissions";
 import { useServers } from "@/modules/server/hooks/use-servers";
 
 import {
@@ -55,6 +60,7 @@ import type { DeployTarget } from "../types";
 const targetSchema = z.object({
   environmentId: z.string().min(1, "请选择环境"),
   serverId: z.string().min(1, "请选择服务器"),
+  projectId: z.string().optional(),
   name: z.string().min(1, "请填写名称").max(64, "名称不能超过 64 个字符"),
   deployPath: z.string().min(1, "请填写部署目录").max(512, "目录不能超过 512 个字符"),
   deployCommand: z.string().min(1, "部署命令必填"),
@@ -67,6 +73,7 @@ type TargetFormValues = z.infer<typeof targetSchema>;
 const EMPTY_FORM: TargetFormValues = {
   environmentId: "",
   serverId: "",
+  projectId: "",
   name: "",
   deployPath: "/opt/app",
   deployCommand: "",
@@ -89,11 +96,20 @@ const COMMAND_FIELDS = [
 type CommandKey = (typeof COMMAND_FIELDS)[number]["key"];
 
 export function TargetsPage() {
+  const { can } = usePermission();
   const [environmentId, setEnvironmentId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const targets = useTargets(environmentId, page);
   const environments = useEnvironments();
   const servers = useServers({ pageNumber: 1, pageSize: 100 });
+  const projectsQuery = useQuery({
+    queryKey: ["deployment", "projects-lookup"],
+    queryFn: () => projectApi.list({ status: "ACTIVE", page: 1, pageSize: 100 }),
+    enabled: can(PROJECT_PERMISSIONS.VIEW),
+    staleTime: 60_000,
+  });
+  const projectList = projectsQuery.data?.data.records ?? [];
+  const projectNameById = new Map(projectList.map((p) => [p.id, `${p.name}（${p.code}）`]));
   const createTarget = useCreateTarget();
   const updateTarget = useUpdateTarget();
   const deleteTarget = useDeleteTarget();
@@ -136,9 +152,14 @@ export function TargetsPage() {
 
   const submit = (values: TargetFormValues) => {
     // ⚠️ 空串 = 清空可空段（与 `null`（不改）的语义不同 —— MEMORY 2.14）
+    const parsedProjectId = values.projectId && values.projectId.trim() !== ""
+      ? Number(values.projectId)
+      : null;
     const payload = {
       environmentId: Number(values.environmentId),
       serverId: Number(values.serverId),
+      projectId: parsedProjectId,
+      clearProject: editing !== null && parsedProjectId === null && editing.projectId != null,
       name: values.name,
       deployPath: values.deployPath,
       preCheckCommand: commands.preCheckCommand,
@@ -230,6 +251,21 @@ export function TargetsPage() {
             key: "environment",
             header: "环境",
             cell: (target) => <span className="text-sm">{target.environmentName}</span>,
+          },
+          {
+            key: "project",
+            header: "所属项目",
+            cell: (target) =>
+              target.projectId != null ? (
+                <Link
+                  className="text-xs text-primary hover:underline"
+                  to={`/projects/${target.projectId}/overview`}
+                >
+                  {projectNameById.get(target.projectId) ?? `项目 #${target.projectId}`}
+                </Link>
+              ) : (
+                <span className="text-xs text-muted-foreground">—</span>
+              ),
           },
           {
             key: "server",
@@ -339,6 +375,7 @@ export function TargetsPage() {
             : {
                 environmentId: String(editing.environmentId),
                 serverId: String(editing.serverId),
+                projectId: editing.projectId != null ? String(editing.projectId) : "",
                 name: editing.name,
                 deployPath: editing.deployPath,
                 deployCommand: editing.deployCommand,
@@ -429,6 +466,22 @@ export function TargetsPage() {
                   </p>
                 ) : null}
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="target-project">所属项目（可选）</Label>
+              <select
+                id="target-project"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                {...form.register("projectId")}
+              >
+                <option value="">不关联项目</option>
+                {projectList.map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.name}（{p.code}）
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="space-y-2">

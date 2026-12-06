@@ -110,6 +110,7 @@ public class ArtifactRepositoryStoreImpl implements ArtifactRepositoryStore {
         ArtifactRepositoryEntity entity = new ArtifactRepositoryEntity();
         entity.setId(repository.id());
         entity.setTenantId(repository.tenantId());
+        entity.setProjectId(repository.projectId());
         entity.setName(repository.name().value());
         entity.setKind(repository.kind().name());
         entity.setRetentionDays(repository.retentionDays());
@@ -125,6 +126,7 @@ public class ArtifactRepositoryStoreImpl implements ArtifactRepositoryStore {
         return ArtifactRepository.restore(
                 entity.getId(),
                 entity.getTenantId(),
+                entity.getProjectId(),
                 entity.getName(),
                 ArtifactKind.valueOf(entity.getKind()),
                 entity.getRetentionDays() == null ? 0 : entity.getRetentionDays(),

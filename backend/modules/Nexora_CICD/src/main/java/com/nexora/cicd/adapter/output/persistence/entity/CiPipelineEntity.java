@@ -51,6 +51,9 @@ public class CiPipelineEntity {
     /** 执行目标（= M10 服务器） */
     private Long runnerServerId;
 
+    /** 所属项目标识（可空） */
+    private Long projectId;
+
     /** 启用态 */
     private Boolean enabled;
 
@@ -160,6 +163,14 @@ public class CiPipelineEntity {
     /** @param runnerServerId 执行目标 */
     public void setRunnerServerId(Long runnerServerId) {
         this.runnerServerId = runnerServerId;
+    }
+
+    public Long getProjectId() {
+        return projectId;
+    }
+
+    public void setProjectId(Long projectId) {
+        this.projectId = projectId;
     }
 
     /** @return 启用态 */

@@ -172,6 +172,28 @@ public class EmployeeCommandService {
                 clearManager,
                 operatorId);
 
+        boolean clearUser = Boolean.TRUE.equals(command.clearUser());
+        String newUserId = command.userId() == null ? null : command.userId().trim();
+        boolean userChanged = false;
+        if (clearUser && employee.getUserId() != null) {
+            employee.unbindUser(operatorId);
+            userChanged = true;
+        } else if (!clearUser && newUserId != null && !newUserId.isEmpty()
+                && !newUserId.equals(employee.getUserId())) {
+            employeeRepository.findByUserId(tenantId, newUserId).ifPresent(other -> {
+                if (!other.getId().equals(employeeId)) {
+                    throw new NexoraException(
+                            OrganizationErrorCode.EMPLOYEE_ALREADY_BOUND,
+                            "登录账号 " + newUserId + " 已绑定员工 " + other.getEmployeeNo().value());
+                }
+            });
+            if (employee.getUserId() != null) {
+                employee.unbindUser(operatorId);
+            }
+            employee.bindUser(newUserId, operatorId);
+            userChanged = true;
+        }
+
         employee = employeeRepository.save(employee);
         CommandSupport.publish(eventPublisher, employee.pullDomainEvents());
         CommandSupport.audit(
@@ -182,7 +204,9 @@ public class EmployeeCommandService {
                 false,
                 // ⚠️ 只记「改了哪几部分」，不记字段值 —— 邮箱/电话是 PII，审计表不是档案表
                 "修改员工档案 " + employee.getEmployeeNo().value()
-                        + "（档案=" + profileProvided + "，岗位=" + (command.positionId() != null) + "）");
+                        + "（档案=" + profileProvided
+                        + "，岗位=" + (command.positionId() != null)
+                        + "，账号绑定=" + userChanged + "）");
         return employee;
     }
 

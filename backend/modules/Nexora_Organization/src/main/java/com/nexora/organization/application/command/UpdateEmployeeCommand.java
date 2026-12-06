@@ -19,10 +19,27 @@ public record UpdateEmployeeCommand(
         String employmentType,
         String workLocation,
         Long managerEmployeeId,
-        Boolean clearManager) {
+        Boolean clearManager,
+        String userId,
+        Boolean clearUser) {
 
     /** 兼容旧 4 参构造。 */
     public UpdateEmployeeCommand(String name, String email, String phone, Long positionId) {
-        this(name, email, phone, positionId, null, null, null, null);
+        this(name, email, phone, positionId, null, null, null, null, null, null);
+    }
+
+    /** 兼容旧 8 参构造。 */
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public UpdateEmployeeCommand(
+            String name,
+            String email,
+            String phone,
+            Long positionId,
+            String employmentType,
+            String workLocation,
+            Long managerEmployeeId,
+            Boolean clearManager) {
+        this(name, email, phone, positionId, employmentType, workLocation, managerEmployeeId,
+                clearManager, null, null);
     }
 }

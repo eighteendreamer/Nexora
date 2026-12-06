@@ -29,6 +29,7 @@ import java.time.Instant;
  * @param createdAt                 创建时间
  * @param updatedAt                 更新时间
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record TargetResponse(
         long id,
         long environmentId,
@@ -47,13 +48,37 @@ public record TargetResponse(
         boolean enabled,
         long version,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Long projectId) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public TargetResponse(
+            long id,
+            long environmentId,
+            String environmentName,
+            long serverId,
+            String serverName,
+            String name,
+            String deployPath,
+            String preCheckCommand,
+            String backupCommand,
+            String deployCommand,
+            String healthCheckCommand,
+            String rollbackCommand,
+            int healthCheckRetries,
+            int healthCheckIntervalSeconds,
+            boolean enabled,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, environmentId, environmentName, serverId, serverName, name, deployPath,
+                preCheckCommand, backupCommand, deployCommand, healthCheckCommand, rollbackCommand,
+                healthCheckRetries, healthCheckIntervalSeconds, enabled, version, createdAt,
+                updatedAt, null);
+    }
 
     /**
      * 由视图转换。
-     *
-     * @param view 视图
-     * @return 响应
      */
     public static TargetResponse from(TargetView view) {
         return new TargetResponse(
@@ -74,6 +99,7 @@ public record TargetResponse(
                 view.enabled(),
                 view.version(),
                 view.createdAt(),
-                view.updatedAt());
+                view.updatedAt(),
+                view.projectId());
     }
 }

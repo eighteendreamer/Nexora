@@ -17,11 +17,15 @@
  * 触发、启停、删除三个动作都改变平台对目标机的行为 —— 前端给确认面，
  * 但**真正的拦截在后端**（绕过前端直接调接口同样被拒）。
  */
+import { useQuery } from "@tanstack/react-query";
 import { Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
+import { usePermission } from "@/app/permissions/permission-context";
+import { projectApi } from "@/modules/project/api";
+import { PROJECT_PERMISSIONS } from "@/modules/project/permissions";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { CodeEditor } from "@/components/code-editor/code-editor";
@@ -72,6 +76,7 @@ interface CreateForm {
   name: string;
   repositoryId: number | null;
   runnerServerId: number | null;
+  projectId: number | null;
   yamlText: string;
   triggers: PipelineTriggers;
 }
@@ -82,6 +87,7 @@ function emptyForm(): CreateForm {
     name: "",
     repositoryId: null,
     runnerServerId: null,
+    projectId: null,
     yamlText: PIPELINE_TEMPLATE,
     triggers: { manual: true, webhook: null, schedule: null },
   };
@@ -94,10 +100,19 @@ function hasAnyTrigger(triggers: PipelineTriggers): boolean {
 
 export function PipelinesPage() {
   const navigate = useNavigate();
+  const { can } = usePermission();
   const [page, setPage] = useState(1);
   const pipelines = usePipelines(page);
   const repositories = useRepositoryOptions();
   const runners = useRunners();
+  const projectsQuery = useQuery({
+    queryKey: ["cicd", "projects-lookup"],
+    queryFn: () => projectApi.list({ status: "ACTIVE", page: 1, pageSize: 100 }),
+    enabled: can(PROJECT_PERMISSIONS.VIEW),
+    staleTime: 60_000,
+  });
+  const projectList = projectsQuery.data?.data.records ?? [];
+  const projectNameById = new Map(projectList.map((p) => [p.id, `${p.name}（${p.code}）`]));
   const createPipeline = useCreatePipeline();
   const updatePipeline = useUpdatePipeline();
   const deletePipeline = useDeletePipeline();
@@ -139,6 +154,7 @@ export function PipelinesPage() {
       yamlText: form.yamlText,
       triggers: form.triggers,
       runnerServerId: form.runnerServerId,
+      projectId: form.projectId,
       confirmed: true,
     });
     setCreateOpen(false);
@@ -163,6 +179,18 @@ export function PipelinesPage() {
       cell: (pipeline) => (
         <span className="text-xs">{pipeline.repositoryName ?? `#${pipeline.repositoryId}`}</span>
       ),
+    },
+    {
+      key: "project",
+      header: "所属项目",
+      cell: (pipeline) =>
+        pipeline.projectId != null ? (
+          <Link className="text-xs text-primary hover:underline" to={`/projects/${pipeline.projectId}/overview`}>
+            {projectNameById.get(pipeline.projectId) ?? `项目 #${pipeline.projectId}`}
+          </Link>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
     },
     {
       key: "triggers",
@@ -359,6 +387,28 @@ export function PipelinesPage() {
                   添加一个。
                 </p>
               ) : null}
+            </div>
+
+            <div className="space-y-1">
+              <Label htmlFor="pipeline-project">所属项目（可选）</Label>
+              <select
+                id="pipeline-project"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={form.projectId === null ? "" : String(form.projectId)}
+                onChange={(event) =>
+                  setForm({
+                    ...form,
+                    projectId: event.target.value ? Number(event.target.value) : null,
+                  })
+                }
+              >
+                <option value="">不关联项目</option>
+                {projectList.map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.name}（{p.code}）
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="space-y-1">

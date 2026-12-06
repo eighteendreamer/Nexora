@@ -27,6 +27,9 @@ public class DeployTargetEntity {
     /** M10 服务器 */
     private Long serverId;
 
+    /** 所属项目（可空） */
+    private Long projectId;
+
     /** 名称（同环境内唯一，软删后释放） */
     private String name;
 
@@ -107,6 +110,14 @@ public class DeployTargetEntity {
     /** @param serverId 服务器 */
     public void setServerId(Long serverId) {
         this.serverId = serverId;
+    }
+
+    public Long getProjectId() {
+        return projectId;
+    }
+
+    public void setProjectId(Long projectId) {
+        this.projectId = projectId;
     }
 
     /** @return 名称 */

@@ -103,6 +103,7 @@ public class DeployTargetCommandService {
                 tenantId,
                 command.environmentId(),
                 command.serverId(),
+                command.projectId(),
                 command.name(),
                 command.deployPath(),
                 command.preCheckCommand(),
@@ -159,6 +160,11 @@ public class DeployTargetCommandService {
         if (command.enabled() != null) {
             // ⚠️ 幂等：已经是目标态时 setEnabled 返回自身（时间不推进）
             updated = updated.setEnabled(command.enabled(), now);
+        }
+        if (Boolean.TRUE.equals(command.clearProject())) {
+            updated = updated.withProject(null, now);
+        } else if (command.projectId() != null) {
+            updated = updated.withProject(command.projectId(), now);
         }
         DeployTarget persisted =
                 targetRepository.updateWithVersion(updated).orElseThrow(DeployWriteSupport::concurrent);

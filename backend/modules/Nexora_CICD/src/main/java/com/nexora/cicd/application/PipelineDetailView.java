@@ -23,6 +23,7 @@ import java.time.Instant;
  * @param createdAt        创建时间
  * @param updatedAt        更新时间
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record PipelineDetailView(
         long id,
         String name,
@@ -36,5 +37,25 @@ public record PipelineDetailView(
         boolean enabled,
         long version,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Long projectId) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public PipelineDetailView(
+            long id,
+            String name,
+            long repositoryId,
+            String repositoryName,
+            String yamlText,
+            int revisionNo,
+            PipelineTriggers triggers,
+            long runnerServerId,
+            String runnerServerName,
+            boolean enabled,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, name, repositoryId, repositoryName, yamlText, revisionNo, triggers,
+                runnerServerId, runnerServerName, enabled, version, createdAt, updatedAt, null);
+    }
 }

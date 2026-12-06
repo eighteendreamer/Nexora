@@ -21,6 +21,7 @@ import java.time.Instant;
  * @param createdAt        创建时间
  * @param updatedAt        更新时间
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record PipelineDetailResponse(
         long id,
         String name,
@@ -34,13 +35,30 @@ public record PipelineDetailResponse(
         boolean enabled,
         long version,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Long projectId) {
+
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public PipelineDetailResponse(
+            long id,
+            String name,
+            long repositoryId,
+            String repositoryName,
+            String yamlText,
+            int revisionNo,
+            PipelineTriggers triggers,
+            long runnerServerId,
+            String runnerServerName,
+            boolean enabled,
+            long version,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, name, repositoryId, repositoryName, yamlText, revisionNo, triggers,
+                runnerServerId, runnerServerName, enabled, version, createdAt, updatedAt, null);
+    }
 
     /**
      * 由视图转换。
-     *
-     * @param view 视图
-     * @return 响应
      */
     public static PipelineDetailResponse from(PipelineDetailView view) {
         return new PipelineDetailResponse(
@@ -56,6 +74,7 @@ public record PipelineDetailResponse(
                 view.enabled(),
                 view.version(),
                 view.createdAt(),
-                view.updatedAt());
+                view.updatedAt(),
+                view.projectId());
     }
 }

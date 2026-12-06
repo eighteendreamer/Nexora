@@ -169,7 +169,8 @@ public class EmployeeController {
                 new UpdateEmployeeCommand(
                         request.name(), request.email(), request.phone(), request.positionId(),
                         request.employmentType(), request.workLocation(),
-                        request.managerEmployeeId(), request.clearManager()),
+                        request.managerEmployeeId(), request.clearManager(),
+                        request.userId(), request.clearUser()),
                 operatorResolver.resolve());
         return Result.success(EmployeeResponse.from(employee));
     }

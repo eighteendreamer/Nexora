@@ -1,7 +1,9 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PermissionProvider } from "@/app/permissions/PermissionProvider";
 import type { ApiEnvelope, Degradation, PageResult } from "@/lib/api-client";
 
 import { TargetsPage } from "./TargetsPage";
@@ -88,10 +90,15 @@ const queryStub = (data: unknown) => ({
 });
 
 function renderPage(): void {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <MemoryRouter>
-      <TargetsPage />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <PermissionProvider permissions={[]}>
+        <MemoryRouter>
+          <TargetsPage />
+        </MemoryRouter>
+      </PermissionProvider>
+    </QueryClientProvider>,
   );
 }
 

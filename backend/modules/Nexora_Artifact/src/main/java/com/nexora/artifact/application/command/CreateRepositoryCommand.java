@@ -10,5 +10,15 @@ package com.nexora.artifact.application.command;
  * @param confirmed     二次确认（缺 → 428）
  */
 public record CreateRepositoryCommand(
-        String name, String kind, Integer retentionDays, String description, Boolean confirmed) {
+        String name,
+        String kind,
+        Integer retentionDays,
+        String description,
+        Boolean confirmed,
+        Long projectId) {
+
+    public CreateRepositoryCommand(
+            String name, String kind, Integer retentionDays, String description, Boolean confirmed) {
+        this(name, kind, retentionDays, description, confirmed, null);
+    }
 }

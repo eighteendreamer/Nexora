@@ -21,13 +21,20 @@ public record SavePipelineRequest(
         String yamlText,
         TriggersRequest triggers,
         Long runnerServerId,
-        Boolean confirmed) {
+        Boolean confirmed,
+        Long projectId) {
 
-    /**
-     * 转命令。
-     *
-     * @return 命令
-     */
+    public SavePipelineRequest(
+            String name,
+            Long repositoryId,
+            String yamlText,
+            TriggersRequest triggers,
+            Long runnerServerId,
+            Boolean confirmed) {
+        this(name, repositoryId, yamlText, triggers, runnerServerId, confirmed, null);
+    }
+
+    /** 转命令。 */
     public CreatePipelineCommand toCommand() {
         return new CreatePipelineCommand(
                 name,
@@ -35,6 +42,7 @@ public record SavePipelineRequest(
                 yamlText,
                 triggers == null ? null : triggers.toSpec(),
                 runnerServerId,
-                confirmed);
+                confirmed,
+                projectId);
     }
 }

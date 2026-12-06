@@ -18,11 +18,24 @@ package com.nexora.artifact.application.command;
  * @param version       期望版本（⚠️ 必填 —— 乐观锁）
  * @param confirmed     二次确认（缺 → 428）
  */
+@SuppressWarnings("checkstyle:ParameterNumber")
 public record UpdateRepositoryCommand(
         String name,
         Integer retentionDays,
         String description,
         Boolean enabled,
         Long version,
-        Boolean confirmed) {
+        Boolean confirmed,
+        Long projectId,
+        Boolean clearProject) {
+
+    public UpdateRepositoryCommand(
+            String name,
+            Integer retentionDays,
+            String description,
+            Boolean enabled,
+            Long version,
+            Boolean confirmed) {
+        this(name, retentionDays, description, enabled, version, confirmed, null, null);
+    }
 }

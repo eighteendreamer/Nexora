@@ -12,14 +12,21 @@ import com.nexora.artifact.application.command.CreateRepositoryCommand;
  * @param confirmed     二次确认（缺 → 428）
  */
 public record SaveRepositoryRequest(
-        String name, String kind, Integer retentionDays, String description, Boolean confirmed) {
+        String name,
+        String kind,
+        Integer retentionDays,
+        String description,
+        Boolean confirmed,
+        Long projectId) {
 
-    /**
-     * 转命令。
-     *
-     * @return 命令
-     */
+    public SaveRepositoryRequest(
+            String name, String kind, Integer retentionDays, String description, Boolean confirmed) {
+        this(name, kind, retentionDays, description, confirmed, null);
+    }
+
+    /** 转命令。 */
     public CreateRepositoryCommand toCommand() {
-        return new CreateRepositoryCommand(name, kind, retentionDays, description, confirmed);
+        return new CreateRepositoryCommand(
+                name, kind, retentionDays, description, confirmed, projectId);
     }
 }

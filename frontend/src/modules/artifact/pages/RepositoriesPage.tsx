@@ -15,12 +15,14 @@
  *
  * 仓库不可删（`02` §2.2 不变式 4 —— 有制品引用）；要「不再使用」就停用。
  */
+import { useQuery } from "@tanstack/react-query";
 import { Boxes, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
+import { usePermission } from "@/app/permissions/permission-context";
 import { DataTable } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -38,6 +40,8 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time-format";
+import { projectApi } from "@/modules/project/api";
+import { PROJECT_PERMISSIONS } from "@/modules/project/permissions";
 
 import {
   ARTIFACT_TONE_CLASS,
@@ -59,6 +63,7 @@ import type { ArtifactKind, ArtifactRepository } from "../types";
 const repositorySchema = z.object({
   name: z.string().min(1, "请填写仓库名称").max(64, "名称不能超过 64 个字符"),
   kind: z.enum(["FILE", "OCI"]),
+  projectId: z.string().optional(),
   retentionDays: z.string().regex(/^\d+$/, "请填写天数（0 = 永久）"),
   description: z.string().max(200, "描述不能超过 200 个字符"),
 });
@@ -68,13 +73,23 @@ type RepositoryValues = z.infer<typeof repositorySchema>;
 const EMPTY_VALUES: RepositoryValues = {
   name: "",
   kind: "FILE",
+  projectId: "",
   retentionDays: "0",
   description: "",
 };
 
 export function RepositoriesPage() {
+  const { can } = usePermission();
   const repositories = useRepositories();
   const limits = useArtifactLimits();
+  const projectsQuery = useQuery({
+    queryKey: ["artifact", "projects-lookup"],
+    queryFn: () => projectApi.list({ status: "ACTIVE", page: 1, pageSize: 100 }),
+    enabled: can(PROJECT_PERMISSIONS.VIEW),
+    staleTime: 60_000,
+  });
+  const projectList = projectsQuery.data?.data.records ?? [];
+  const projectNameById = new Map(projectList.map((p) => [p.id, `${p.name}（${p.code}）`]));
   const createRepository = useCreateRepository();
   const updateRepository = useUpdateRepository();
   const purge = usePurgeArtifacts();
@@ -101,6 +116,8 @@ export function RepositoriesPage() {
 
   const submit = (values: RepositoryValues) => {
     const retentionDays = Number(values.retentionDays);
+    const parsedProjectId =
+      values.projectId && values.projectId.trim() !== "" ? Number(values.projectId) : null;
     if (editing === null) {
       createRepository.mutate(
         {
@@ -108,6 +125,7 @@ export function RepositoriesPage() {
           kind: values.kind as ArtifactKind,
           retentionDays,
           description: values.description === "" ? null : values.description,
+          projectId: parsedProjectId,
           confirmed: true,
         },
         { onSuccess: () => setFormOpen(false) },
@@ -126,6 +144,8 @@ export function RepositoriesPage() {
           name: values.name,
           retentionDays,
           description: values.description === "" ? null : values.description,
+          projectId: parsedProjectId,
+          clearProject: parsedProjectId === null && editing.projectId != null,
           version: editing.version,
           confirmed: true,
         },
@@ -139,6 +159,8 @@ export function RepositoriesPage() {
       return;
     }
     const { repository, values } = pendingShorten;
+    const parsedProjectId =
+      values.projectId && values.projectId.trim() !== "" ? Number(values.projectId) : null;
     updateRepository.mutate(
       {
         id: repository.id,
@@ -146,6 +168,8 @@ export function RepositoriesPage() {
           name: values.name,
           retentionDays: Number(values.retentionDays),
           description: values.description === "" ? null : values.description,
+          projectId: parsedProjectId,
+          clearProject: parsedProjectId === null && repository.projectId != null,
           version: repository.version,
           confirmed: true,
         },
@@ -207,6 +231,21 @@ export function RepositoriesPage() {
             key: "name",
             header: "名称",
             cell: (repository) => <span className="font-medium">{repository.name}</span>,
+          },
+          {
+            key: "project",
+            header: "所属项目",
+            cell: (repository) =>
+              repository.projectId != null ? (
+                <Link
+                  className="text-xs text-primary hover:underline"
+                  to={`/projects/${repository.projectId}/overview`}
+                >
+                  {projectNameById.get(repository.projectId) ?? `项目 #${repository.projectId}`}
+                </Link>
+              ) : (
+                <span className="text-xs text-muted-foreground">—</span>
+              ),
           },
           {
             key: "artifacts",
@@ -305,6 +344,7 @@ export function RepositoriesPage() {
             : {
                 name: editing.name,
                 kind: editing.kind,
+                projectId: editing.projectId != null ? String(editing.projectId) : "",
                 retentionDays: String(editing.retentionDays),
                 description: editing.description ?? "",
               }
@@ -340,6 +380,22 @@ export function RepositoriesPage() {
                   <SelectItem value="OCI">OCI 镜像（只登记坐标）</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="repository-project">所属项目（可选）</Label>
+              <select
+                id="repository-project"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                {...form.register("projectId")}
+              >
+                <option value="">不关联项目</option>
+                {projectList.map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.name}（{p.code}）
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="space-y-2">
