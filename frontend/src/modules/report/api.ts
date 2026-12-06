@@ -50,6 +50,8 @@ export const reportApi = {
     }),
   createChart: (body: Record<string, unknown>) => api.post<Chart>("/report/charts", { body }),
   chart: (id: number) => api.get<Chart>(`/report/charts/${id}`),
+  updateChart: (id: number, body: Record<string, unknown>) =>
+    api.patch<Chart>(`/report/charts/${id}`, { body }),
   deleteChart: (id: number, confirmed: boolean) =>
     api.delete<void>(`/report/charts/${id}`, { query: { confirmed } }),
   chartData: (id: number, params: RunParams) =>
@@ -60,6 +62,10 @@ export const reportApi = {
   createDashboard: (body: Record<string, unknown>) =>
     api.post<Dashboard>("/report/dashboards", { body }),
   dashboard: (id: number) => api.get<Dashboard>(`/report/dashboards/${id}`),
+  updateDashboard: (id: number, body: Record<string, unknown>) =>
+    api.patch<Dashboard>(`/report/dashboards/${id}`, { body }),
+  deleteDashboard: (id: number, confirmed: boolean) =>
+    api.delete<void>(`/report/dashboards/${id}`, { query: { confirmed } }),
   dashboardData: (id: number, params: RunParams) =>
     api.post<DashboardData>(`/report/dashboards/${id}/data`, { body: params }),
 };

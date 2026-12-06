@@ -30,16 +30,21 @@ import { describe, expect, it } from "vitest";
  * （共享层就是用来被大家 import 的）。
  */
 const ALLOWED: Readonly<Record<string, string>> = {
+  "ai -> database": "智能 SQL 提案选择器与列表解析需读数据库连接目录（M22 → M17）",
+  "artifact -> cicd": "制品登记选择来源构建需读 CI 运行列表（M16 → M14）",
   "artifact -> storage": "制品登记要读存储对象元数据（M16 → M19）",
   "audit -> iam": "审计日志要显示操作人姓名（M05 → M03）",
   "database -> iam": "用认证会话的租户 ID 判断是否提供创建业务连接入口（M17 → M03）",
   "database -> server": "库连接的可达性检查复用服务器的连接能力（M17 → M10）",
   "deployment -> iam": "发布单要显示审批人姓名（M15 → M03）",
+  "deployment -> server": "部署目标表单选择服务器需读服务器列表（M15 → M10）",
   "log -> server": "日志源可绑定到服务器（M13 → M10）",
   "monitor -> project": "监控按项目过滤（M12 → M06）",
+  "monitor -> server": "探测项表单选择服务器与名称解析需读服务器列表（M12 → M10）",
   "project -> iam": "项目成员选择要读用户目录（M06 → M03）",
   "project -> organization": "项目挂部门/企业（M06 → M02）",
   "report -> ai": "数据集表单上的「AI 起草」按钮（M18 → M22；组件在 AI 模块，只 import 一个入口）",
+  "report -> database": "数据集表单选择连接与列表解析需读数据库连接目录（M18 → M17）",
   "requirement -> organization": "需求挂部门（M07 → M02）",
   "requirement -> project": "需求属于项目（M07 → M06）",
   "requirement -> system": "需求用自定义字段（M07 → M04）",

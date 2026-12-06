@@ -37,6 +37,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useServers } from "@/modules/server/hooks/use-servers";
 
 import {
   DEPLOY_PAGE_SIZE,
@@ -53,7 +54,7 @@ import type { DeployTarget } from "../types";
 
 const targetSchema = z.object({
   environmentId: z.string().min(1, "请选择环境"),
-  serverId: z.string().min(1, "请填写服务器编号"),
+  serverId: z.string().min(1, "请选择服务器"),
   name: z.string().min(1, "请填写名称").max(64, "名称不能超过 64 个字符"),
   deployPath: z.string().min(1, "请填写部署目录").max(512, "目录不能超过 512 个字符"),
   deployCommand: z.string().min(1, "部署命令必填"),
@@ -92,6 +93,7 @@ export function TargetsPage() {
   const [page, setPage] = useState(1);
   const targets = useTargets(environmentId, page);
   const environments = useEnvironments();
+  const servers = useServers({ pageNumber: 1, pageSize: 100 });
   const createTarget = useCreateTarget();
   const updateTarget = useUpdateTarget();
   const deleteTarget = useDeleteTarget();
@@ -388,13 +390,30 @@ export function TargetsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label htmlFor="target-server">服务器编号</Label>
-                <Input
-                  id="target-server"
-                  inputMode="numeric"
-                  placeholder="31"
-                  {...form.register("serverId")}
-                />
+                <Label htmlFor="target-server">服务器</Label>
+                <Select
+                  value={form.watch("serverId")}
+                  onValueChange={(value) =>
+                    form.setValue("serverId", value, { shouldValidate: true })
+                  }
+                >
+                  <SelectTrigger id="target-server">
+                    <SelectValue placeholder="选择服务器" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(servers.data?.records ?? []).map((server) => (
+                      <SelectItem key={server.id} value={String(server.id)}>
+                        {server.name}（{server.host}:{server.port}）
+                      </SelectItem>
+                    ))}
+                    {editing !== null &&
+                    !(servers.data?.records ?? []).some((s) => s.id === editing.serverId) ? (
+                      <SelectItem value={String(editing.serverId)}>
+                        {editing.serverName ?? `服务器 #${editing.serverId}`}
+                      </SelectItem>
+                    ) : null}
+                  </SelectContent>
+                </Select>
                 {form.formState.errors.serverId ? (
                   <p className="text-destructive text-xs">
                     {form.formState.errors.serverId.message}

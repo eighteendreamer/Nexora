@@ -19,6 +19,10 @@ vi.mock("../hooks/use-monitor", () => ({
   useRunProbe: mocks.useRunProbe,
 }));
 
+vi.mock("@/modules/server/hooks/use-servers", () => ({
+  useServers: () => ({ data: { records: [] }, isLoading: false, error: null }),
+}));
+
 import { ProbesPage } from "./ProbesPage";
 
 describe("ProbesPage", () => {

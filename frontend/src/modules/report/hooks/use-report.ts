@@ -49,6 +49,17 @@ export function useCreateDataset() {
   });
 }
 
+export function useUpdateDataset() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) =>
+      reportApi.updateDataset(id, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [...reportKeys.all, "datasets"] });
+    },
+  });
+}
+
 export function useDeleteDataset() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -82,6 +93,17 @@ export function useCreateChart() {
   });
 }
 
+export function useUpdateChart() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) =>
+      reportApi.updateChart(id, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [...reportKeys.all, "charts"] });
+    },
+  });
+}
+
 export function useDeleteChart() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -105,6 +127,28 @@ export function useCreateDashboard() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: reportApi.createDashboard,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [...reportKeys.all, "dashboards"] });
+    },
+  });
+}
+
+export function useUpdateDashboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) =>
+      reportApi.updateDashboard(id, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [...reportKeys.all, "dashboards"] });
+    },
+  });
+}
+
+export function useDeleteDashboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, confirmed }: { id: number; confirmed: boolean }) =>
+      reportApi.deleteDashboard(id, confirmed),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [...reportKeys.all, "dashboards"] });
     },

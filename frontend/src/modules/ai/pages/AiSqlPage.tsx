@@ -19,9 +19,17 @@ import { FormDialog } from "@/components/form/form-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { formatAbsoluteTime } from "@/lib/time-format";
+import { useConnectionOptions } from "@/modules/database/hooks/use-database";
+import type { DatabaseConnectionView } from "@/modules/database/types";
 
 import {
   AI_PAGE_SIZE,
@@ -44,7 +52,7 @@ const TONE_CLASS: Record<string, string> = {
 };
 
 const proposeSchema = z.object({
-  connectionId: z.string().regex(/^\d+$/, "填数字（数据库连接的 id）"),
+  connectionId: z.string().regex(/^\d+$/, "请选择数据库连接"),
   naturalLanguage: z.string().min(1, "必填").max(2000, "最多 2000 字符"),
 });
 
@@ -55,6 +63,9 @@ export function AiSqlPage() {
   const [result, setResult] = useState<ExecuteResult | null>(null);
 
   const proposals = useProposals(page);
+  const connections = useConnectionOptions();
+  const connectionList = connections.data?.records ?? [];
+  const connectionMap = new Map(connectionList.map((c) => [c.id, c]));
   const execute = useExecuteProposal();
   const reject = useRejectProposal();
 
@@ -142,7 +153,12 @@ export function AiSqlPage() {
               cell: (row: SqlProposal) => (
                 <div className="max-w-xs">
                   <div className="text-sm">{row.naturalLanguage}</div>
-                  <div className="text-xs text-muted-foreground">连接 #{row.connectionId}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {(() => {
+                      const conn = connectionMap.get(row.connectionId);
+                      return conn ? `${conn.name}（${conn.host}）` : `连接 #${row.connectionId}`;
+                    })()}
+                  </div>
                 </div>
               ),
             },
@@ -215,7 +231,7 @@ export function AiSqlPage() {
         />
       </section>
 
-      <ProposeDialog open={proposing} onOpenChange={setProposing} />
+      <ProposeDialog open={proposing} onOpenChange={setProposing} connections={connectionList} />
 
       <ConfirmDialog
         open={executing !== null}
@@ -232,7 +248,12 @@ export function AiSqlPage() {
           <span className="space-y-1">
             <span className="block font-mono text-xs">{executing?.generatedSql}</span>
             <span className="block">
-              ⚠️ 它会被送到「连接 #{executing?.connectionId}」上以只读身份执行。
+              ⚠️ 它会被送到「
+              {executing
+                ? (connectionMap.get(executing.connectionId)?.name ??
+                  `连接 #${executing.connectionId}`)
+                : "—"}
+              」上以只读身份执行。
             </span>
             <span className="block">
               只读校验只能挡住写操作，挡不住「这条 SELECT 会不会把敏感数据读出来」——
@@ -264,9 +285,11 @@ export function AiSqlPage() {
 function ProposeDialog({
   open,
   onOpenChange,
+  connections,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  connections: DatabaseConnectionView[];
 }) {
   const propose = usePropose();
   return (
@@ -298,8 +321,24 @@ function ProposeDialog({
       {(form) => (
         <>
           <div className="space-y-2">
-            <Label htmlFor="ai-connection">数据库连接 id</Label>
-            <Input id="ai-connection" placeholder="1" {...form.register("connectionId")} />
+            <Label htmlFor="ai-connection">数据库连接</Label>
+            <Select
+              value={form.watch("connectionId")}
+              onValueChange={(value) =>
+                form.setValue("connectionId", value, { shouldValidate: true })
+              }
+            >
+              <SelectTrigger id="ai-connection">
+                <SelectValue placeholder="选择数据库连接" />
+              </SelectTrigger>
+              <SelectContent>
+                {connections.map((conn) => (
+                  <SelectItem key={conn.id} value={String(conn.id)}>
+                    {conn.name}（{conn.host}:{conn.port}/{conn.databaseName}）
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {form.formState.errors.connectionId ? (
               <p className="text-xs text-destructive">
                 {form.formState.errors.connectionId.message}

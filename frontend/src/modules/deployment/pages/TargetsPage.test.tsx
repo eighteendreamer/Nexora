@@ -40,6 +40,10 @@ vi.mock("../hooks/use-deployment", async (importOriginal) => {
   return { ...actual, ...mocks };
 });
 
+vi.mock("@/modules/server/hooks/use-servers", () => ({
+  useServers: () => ({ data: { records: [] }, isLoading: false, error: null }),
+}));
+
 vi.mock("@/app/permissions/Can", () => ({
   Can: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));

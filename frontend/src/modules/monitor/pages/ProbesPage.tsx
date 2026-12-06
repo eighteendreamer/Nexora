@@ -47,6 +47,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useServers } from "@/modules/server/hooks/use-servers";
+import type { ServerSummary } from "@/modules/server/types";
 
 import { MONITOR_PAGE_SIZE, useProbes, useRunProbe, useSaveProbe } from "../hooks/use-monitor";
 import { describeMonitorError } from "../lib/monitor-error-messages";
@@ -60,16 +62,20 @@ import type { Probe, ProbeKind, ProbeRunResult } from "../types";
  * ⚠️ `kind` 是选择器而不是输入框 —— `TCP` / `PORT` 需要服务器，
  * 而这一点由**提示文字**说明（后端仍会校验，前端只是提前告知）。
  */
+const NO_SERVER = "__none__";
+
 function ProbeFormDialog({
   open,
   onOpenChange,
   probe,
+  servers,
   onSubmit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** `null` = 新建 */
   probe: Probe | null;
+  servers: ServerSummary[];
   onSubmit: (body: Record<string, unknown>) => void;
 }) {
   const [kind, setKind] = useState<ProbeKind>(probe?.kind ?? "HTTP");
@@ -153,14 +159,25 @@ function ProbeFormDialog({
             </div>
             <div className="space-y-1">
               <Label htmlFor="probe-server">服务器（TCP / 端口探测必填）</Label>
-              <Input
-                id="probe-server"
-                type="number"
-                min={1}
-                placeholder="服务器 id，HTTP 可不填"
-                value={serverId}
-                onChange={(event) => setServerId(event.target.value)}
-              />
+              <Select
+                value={serverId === "" ? NO_SERVER : serverId}
+                onValueChange={(value) => setServerId(value === NO_SERVER ? "" : value)}
+              >
+                <SelectTrigger id="probe-server">
+                  <SelectValue placeholder="不绑定服务器（HTTP 适用）" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_SERVER}>不绑定服务器（HTTP 适用）</SelectItem>
+                  {servers.map((server) => (
+                    <SelectItem key={server.id} value={String(server.id)}>
+                      {server.name}（{server.host}）
+                    </SelectItem>
+                  ))}
+                  {serverId !== "" && !servers.some((s) => String(s.id) === serverId) ? (
+                    <SelectItem value={serverId}>服务器 #{serverId}</SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -246,6 +263,9 @@ export function ProbesPage() {
   const [runError, setRunError] = useState<string | null>(null);
 
   const probes = useProbes(page);
+  const serversQuery = useServers({ pageNumber: 1, pageSize: 100 });
+  const serverList = serversQuery.data?.records ?? [];
+  const serverMap = new Map(serverList.map((s) => [s.id, s]));
   const save = useSaveProbe();
   const run = useRunProbe();
 
@@ -265,8 +285,14 @@ export function ProbesPage() {
     {
       key: "server",
       header: "服务器",
-      headClassName: "w-24",
-      cell: (probe) => (probe.serverId === null ? "—" : `#${probe.serverId}`),
+      headClassName: "w-40",
+      cell: (probe) => {
+        if (probe.serverId === null) {
+          return "—";
+        }
+        const server = serverMap.get(probe.serverId);
+        return server ? `${server.name}（${server.host}）` : `#${probe.serverId}`;
+      },
     },
     {
       key: "interval",
@@ -378,6 +404,7 @@ export function ProbesPage() {
       <ProbeFormDialog
         open={creating || editing !== null}
         probe={editing}
+        servers={serverList}
         onOpenChange={(open) => {
           if (!open) {
             setCreating(false);

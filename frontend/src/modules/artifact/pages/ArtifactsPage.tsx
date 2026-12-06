@@ -41,6 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time-format";
+import { useRuns } from "@/modules/cicd/hooks/use-cicd";
 import { FileDropzone } from "@/modules/storage";
 import type { StorageObjectView } from "@/modules/storage/types";
 
@@ -99,6 +100,7 @@ export function ArtifactsPage() {
   const [page, setPage] = useState(1);
   const artifacts = useArtifacts(filters, page);
   const repositories = useRepositories();
+  const runs = useRuns({}, 1);
   const register = useRegisterArtifact();
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -546,11 +548,24 @@ export function ArtifactsPage() {
 
             <div className="space-y-2">
               <Label htmlFor="artifact-source-run">来源构建（可空）</Label>
-              <Input
-                id="artifact-source-run"
-                placeholder="run id，例如 42"
-                {...form.register("sourceRunId")}
-              />
+              <Select
+                value={form.watch("sourceRunId") || "__none__"}
+                onValueChange={(value) =>
+                  form.setValue("sourceRunId", value === "__none__" ? "" : value)
+                }
+              >
+                <SelectTrigger id="artifact-source-run">
+                  <SelectValue placeholder="不关联构建" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">不关联构建</SelectItem>
+                  {(runs.data?.records ?? []).map((run) => (
+                    <SelectItem key={run.id} value={String(run.id)}>
+                      #{run.id} · {run.pipelineNameSnapshot}（{run.status}）
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-2">

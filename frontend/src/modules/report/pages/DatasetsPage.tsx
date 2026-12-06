@@ -4,7 +4,7 @@
  * ⚠️ 「校验」按钮需要 `report:run`（它**真的连库**）；没有 run 的人看不到它。
  * ⚠️ 未校验的行**醒目** —— 未校验的数据集渲染会 400。
  */
-import { Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
@@ -17,18 +17,26 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time-format";
 // ⚠️ 跨模块 import：M22 的「AI 起草」按钮（`Nexora_AI/07-ui-pages.md` §五）。
 //    只 import 一个组件，不 import 它的 api/hooks —— 依赖面收窄到「一个 UI 入口」。
-//    ⚠️ 前端模块间 import 目前无守卫（ROADMAP TD-11）。
 import { AiReportDraftButton } from "@/modules/ai/components/AiReportDraftButton";
 import { toDatasetFormValues } from "@/modules/ai/lib/report-draft";
+import { useConnectionOptions } from "@/modules/database/hooks/use-database";
 
 import {
   REPORT_PAGE_SIZE,
   useCreateDataset,
   useDatasets,
   useDeleteDataset,
+  useUpdateDataset,
   useValidateDataset,
 } from "../hooks/use-report";
 import { describeReportError } from "../lib/report-error-messages";
@@ -37,7 +45,7 @@ import type { Dataset } from "../types";
 
 const schema = z.object({
   name: z.string().min(1, "请填写名称").max(64, "名称不能超过 64 个字符"),
-  connectionId: z.string().regex(/^\d+$/, "请填写数据库连接 id（来自「数据库」页）"),
+  connectionId: z.string().regex(/^\d+$/, "请选择数据库连接"),
   sqlText: z.string().min(1, "请填写 SQL").max(20000, "SQL 不能超过 20000 字符"),
   description: z.string().max(200, "描述不能超过 200 个字符"),
 });
@@ -50,22 +58,41 @@ export function DatasetsPage() {
   const [keyword, setKeyword] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const datasets = useDatasets(keyword, page);
+  const connections = useConnectionOptions();
   const createDataset = useCreateDataset();
+  const updateDataset = useUpdateDataset();
   const deleteDataset = useDeleteDataset();
   const validateDataset = useValidateDataset();
 
   const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Dataset | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Dataset | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const connectionList = connections.data?.records ?? [];
+  const connectionMap = new Map(connectionList.map((c) => [c.id, c]));
   const records = datasets.data?.records ?? [];
+
+  const openCreate = () => {
+    setEditing(null);
+    createDataset.reset();
+    updateDataset.reset();
+    setFormOpen(true);
+  };
+
+  const openEdit = (dataset: Dataset) => {
+    setEditing(dataset);
+    createDataset.reset();
+    updateDataset.reset();
+    setFormOpen(true);
+  };
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold tracking-tight">数据集</h1>
         <Can permission={REPORT_PERMISSIONS.MANAGE}>
-          <Button onClick={() => setFormOpen(true)}>
+          <Button onClick={openCreate}>
             <Plus />
             新建数据集
           </Button>
@@ -98,7 +125,14 @@ export function DatasetsPage() {
           {
             key: "connection",
             header: "连接",
-            cell: (dataset) => <span className="text-sm">#{dataset.connectionId}</span>,
+            cell: (dataset) => {
+              const conn = connectionMap.get(dataset.connectionId);
+              return (
+                <span className="text-sm">
+                  {conn ? `${conn.name}（${conn.host}）` : `#${dataset.connectionId}`}
+                </span>
+              );
+            },
           },
           {
             key: "columns",
@@ -169,6 +203,10 @@ export function DatasetsPage() {
                   </Button>
                 </Can>
                 <Can permission={REPORT_PERMISSIONS.MANAGE}>
+                  <Button size="sm" variant="ghost" onClick={() => openEdit(dataset)}>
+                    <Pencil />
+                    编辑
+                  </Button>
                   <Button size="sm" variant="ghost" onClick={() => setPendingDelete(dataset)}>
                     <Trash2 />
                     删除
@@ -193,14 +231,51 @@ export function DatasetsPage() {
       />
 
       <FormDialog
+        key={editing ? `edit-dataset-${editing.id}` : "create-dataset"}
         open={formOpen}
-        onOpenChange={setFormOpen}
-        title="新建数据集"
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) {
+            setEditing(null);
+          }
+        }}
+        title={editing ? `编辑数据集 · ${editing.name}` : "新建数据集"}
         schema={schema}
-        defaultValues={EMPTY}
-        submitting={createDataset.isPending}
-        error={createDataset.error}
+        defaultValues={
+          editing
+            ? {
+                name: editing.name,
+                connectionId: String(editing.connectionId),
+                sqlText: editing.sqlText,
+                description: editing.description ?? "",
+              }
+            : EMPTY
+        }
+        submitting={createDataset.isPending || updateDataset.isPending}
+        error={editing ? updateDataset.error : createDataset.error}
         onSubmit={(values) => {
+          if (editing) {
+            updateDataset.mutate(
+              {
+                id: editing.id,
+                body: {
+                  name: values.name,
+                  description: values.description === "" ? null : values.description,
+                  connectionId: Number(values.connectionId),
+                  sqlText: values.sqlText,
+                  version: editing.version,
+                  confirmed: true,
+                },
+              },
+              {
+                onSuccess: () => {
+                  setFormOpen(false);
+                  setEditing(null);
+                },
+              },
+            );
+            return;
+          }
           createDataset.mutate(
             {
               name: values.name,
@@ -240,8 +315,34 @@ export function DatasetsPage() {
               ) : null}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="dataset-connection">数据库连接 id</Label>
-              <Input id="dataset-connection" placeholder="1" {...form.register("connectionId")} />
+              <Label htmlFor="dataset-connection">数据库连接</Label>
+              <Select
+                value={form.watch("connectionId")}
+                onValueChange={(value) =>
+                  form.setValue("connectionId", value, { shouldValidate: true })
+                }
+              >
+                <SelectTrigger id="dataset-connection">
+                  <SelectValue placeholder="选择数据库连接" />
+                </SelectTrigger>
+                <SelectContent>
+                  {connectionList.map((conn) => (
+                    <SelectItem key={conn.id} value={String(conn.id)}>
+                      {conn.name}（{conn.host}:{conn.port}/{conn.databaseName}）
+                    </SelectItem>
+                  ))}
+                  {editing && !connectionList.some((c) => c.id === editing.connectionId) ? (
+                    <SelectItem value={String(editing.connectionId)}>
+                      连接 #{editing.connectionId}
+                    </SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
+              {form.formState.errors.connectionId ? (
+                <p className="text-destructive text-xs">
+                  {form.formState.errors.connectionId.message}
+                </p>
+              ) : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="dataset-sql">SQL（支持 :name 命名参数）</Label>

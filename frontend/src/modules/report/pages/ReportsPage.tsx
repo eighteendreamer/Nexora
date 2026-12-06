@@ -4,12 +4,13 @@
  * ⚠️⚠️ 三处「必须说出来」的警告（源截断 / 分组截断 / 非数字跳过）——
  * 少任何一条，用户都会把「前 N 行的和」当成「总和」。
  */
-import { Download, Play, Plus, Trash2 } from "lucide-react";
+import { Download, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
+import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { FormDialog } from "@/components/form/form-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +33,7 @@ import {
   useCreateChart,
   useDatasets,
   useDeleteChart,
+  useUpdateChart,
 } from "../hooks/use-report";
 import { exportCsv } from "../api";
 import { describeReportError } from "../lib/report-error-messages";
@@ -75,12 +77,31 @@ export function ReportsPage() {
   const charts = useCharts(null, page);
   const datasets = useDatasets(null, 1);
   const createChart = useCreateChart();
+  const updateChart = useUpdateChart();
   const deleteChart = useDeleteChart();
   const chartData = useChartData();
 
   const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Chart | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Chart | null>(null);
   const [selected, setSelected] = useState<Chart | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  const datasetList = datasets.data?.records ?? [];
+
+  const openCreate = () => {
+    setEditing(null);
+    createChart.reset();
+    updateChart.reset();
+    setFormOpen(true);
+  };
+
+  const openEdit = (chart: Chart) => {
+    setEditing(chart);
+    createChart.reset();
+    updateChart.reset();
+    setFormOpen(true);
+  };
 
   const run = (chart: Chart) =>
     chartData.mutate(
@@ -99,7 +120,7 @@ export function ReportsPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold tracking-tight">报表</h1>
         <Can permission={REPORT_PERMISSIONS.MANAGE}>
-          <Button onClick={() => setFormOpen(true)}>
+          <Button onClick={openCreate}>
             <Plus />
             新建图表
           </Button>
@@ -176,11 +197,11 @@ export function ReportsPage() {
                   </Button>
                 </Can>
                 <Can permission={REPORT_PERMISSIONS.MANAGE}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => deleteChart.mutate({ id: chart.id, confirmed: true })}
-                  >
+                  <Button size="sm" variant="ghost" onClick={() => openEdit(chart)}>
+                    <Pencil />
+                    编辑
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setPendingDelete(chart)}>
                     <Trash2 />
                     删除
                   </Button>
@@ -223,102 +244,253 @@ export function ReportsPage() {
       ) : null}
 
       <FormDialog
+        key={editing ? `edit-chart-${editing.id}` : "create-chart"}
         open={formOpen}
-        onOpenChange={setFormOpen}
-        title="新建图表"
+        onOpenChange={(open) => {
+          setFormOpen(open);
+          if (!open) {
+            setEditing(null);
+          }
+        }}
+        title={editing ? `编辑图表 · ${editing.name}` : "新建图表"}
         schema={schema}
-        defaultValues={EMPTY}
-        submitting={createChart.isPending}
-        error={createChart.error}
+        defaultValues={
+          editing
+            ? {
+                name: editing.name,
+                datasetId: String(editing.datasetId),
+                chartType: editing.chartType,
+                groupBy: editing.groupBy.join(", "),
+                metricField: editing.metrics[0]?.field ?? "",
+                aggregate: editing.metrics[0]?.aggregate ?? "SUM",
+              }
+            : EMPTY
+        }
+        submitting={createChart.isPending || updateChart.isPending}
+        error={editing ? updateChart.error : createChart.error}
         onSubmit={(values) => {
           const isTable = values.chartType === "TABLE";
+          const groupBy =
+            isTable || values.chartType === "KPI"
+              ? []
+              : values.groupBy
+                  .split(",")
+                  .map((item) => item.trim())
+                  .filter((item) => item !== "");
+          const metrics = isTable
+            ? []
+            : [{ field: values.metricField, aggregate: values.aggregate }];
+          if (editing) {
+            updateChart.mutate(
+              {
+                id: editing.id,
+                body: {
+                  name: values.name,
+                  chartType: values.chartType,
+                  groupBy,
+                  metrics,
+                  version: editing.version,
+                  confirmed: true,
+                },
+              },
+              {
+                onSuccess: () => {
+                  setFormOpen(false);
+                  setEditing(null);
+                },
+              },
+            );
+            return;
+          }
           createChart.mutate(
             {
               name: values.name,
               datasetId: Number(values.datasetId),
               chartType: values.chartType,
-              groupBy:
-                isTable || values.chartType === "KPI"
-                  ? []
-                  : values.groupBy
-                      .split(",")
-                      .map((item) => item.trim())
-                      .filter((item) => item !== ""),
-              metrics: isTable ? [] : [{ field: values.metricField, aggregate: values.aggregate }],
+              groupBy,
+              metrics,
               confirmed: true,
             },
             { onSuccess: () => setFormOpen(false) },
           );
         }}
       >
-        {(form) => (
-          <>
-            <div className="space-y-2">
-              <Label htmlFor="chart-name">名称</Label>
-              <Input id="chart-name" {...form.register("name")} />
-              {form.formState.errors.name ? (
-                <p className="text-destructive text-xs">{form.formState.errors.name.message}</p>
-              ) : null}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="chart-dataset">数据集 id</Label>
-              <Input id="chart-dataset" placeholder="1" {...form.register("datasetId")} />
-              <p className="text-muted-foreground text-xs">
-                可选：
-                {(datasets.data?.records ?? [])
-                  .map((item) => `${item.id}=${item.name}`)
-                  .join("、") || "暂无数据集"}
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label>图表类型</Label>
-              <Select
-                value={form.watch("chartType")}
-                onValueChange={(value) => form.setValue("chartType", value)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CHART_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {formatChartType(type)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="chart-group">维度（列名，逗号分隔）</Label>
-              <Input id="chart-group" {...form.register("groupBy")} />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
+        {(form) => {
+          const selectedDataset = datasetList.find(
+            (item) => String(item.id) === form.watch("datasetId"),
+          );
+          const validatedColumns = selectedDataset?.validated ? selectedDataset.columns : [];
+          return (
+            <>
               <div className="space-y-2">
-                <Label htmlFor="chart-metric">度量字段</Label>
-                <Input id="chart-metric" {...form.register("metricField")} />
+                <Label htmlFor="chart-name">名称</Label>
+                <Input id="chart-name" {...form.register("name")} />
+                {form.formState.errors.name ? (
+                  <p className="text-destructive text-xs">{form.formState.errors.name.message}</p>
+                ) : null}
               </div>
               <div className="space-y-2">
-                <Label>聚合</Label>
+                <Label htmlFor="chart-dataset">数据集</Label>
                 <Select
-                  value={form.watch("aggregate")}
-                  onValueChange={(value) => form.setValue("aggregate", value)}
+                  value={form.watch("datasetId")}
+                  disabled={editing !== null}
+                  onValueChange={(value) => {
+                    form.setValue("datasetId", value, { shouldValidate: true });
+                    const picked = datasetList.find((item) => String(item.id) === value);
+                    if (picked?.validated && picked.columns.length > 0) {
+                      const dimCol = picked.columns.find((c) => c.kind !== "NUMBER");
+                      const numCol = picked.columns.find((c) => c.kind === "NUMBER");
+                      if (dimCol) {
+                        form.setValue("groupBy", dimCol.name);
+                      }
+                      if (numCol) {
+                        form.setValue("metricField", numCol.name);
+                      }
+                    }
+                  }}
+                >
+                  <SelectTrigger id="chart-dataset">
+                    <SelectValue placeholder="选择数据集" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {datasetList.map((item) => (
+                      <SelectItem key={item.id} value={String(item.id)}>
+                        {item.name}（{item.validated ? `${item.columns.length} 列` : "未校验"}）
+                      </SelectItem>
+                    ))}
+                    {editing && !datasetList.some((item) => item.id === editing.datasetId) ? (
+                      <SelectItem value={String(editing.datasetId)}>
+                        {editing.datasetName ?? `数据集 #${editing.datasetId}`}
+                      </SelectItem>
+                    ) : null}
+                  </SelectContent>
+                </Select>
+                {form.formState.errors.datasetId ? (
+                  <p className="text-destructive text-xs">
+                    {form.formState.errors.datasetId.message}
+                  </p>
+                ) : null}
+              </div>
+              <div className="space-y-2">
+                <Label>图表类型</Label>
+                <Select
+                  value={form.watch("chartType")}
+                  onValueChange={(value) => form.setValue("chartType", value)}
                 >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {AGGREGATES.map((aggregate) => (
-                      <SelectItem key={aggregate} value={aggregate}>
-                        {aggregate}
+                    {CHART_TYPES.map((type) => (
+                      <SelectItem key={type} value={type}>
+                        {formatChartType(type)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-          </>
-        )}
+              <div className="space-y-2">
+                <Label htmlFor="chart-group">维度（列名，逗号分隔）</Label>
+                <Input id="chart-group" {...form.register("groupBy")} />
+                {validatedColumns.length > 0 ? (
+                  <div className="flex flex-wrap gap-1">
+                    {validatedColumns.map((col) => (
+                      <Button
+                        key={`dim-${col.name}`}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-6 px-2 text-xs"
+                        onClick={() => {
+                          const current = form
+                            .getValues("groupBy")
+                            .split(",")
+                            .map((s) => s.trim())
+                            .filter((s) => s !== "");
+                          if (!current.includes(col.name)) {
+                            form.setValue("groupBy", [...current, col.name].join(", "));
+                          }
+                        }}
+                      >
+                        + {col.name}
+                      </Button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-2">
+                  <Label htmlFor="chart-metric">度量字段</Label>
+                  {validatedColumns.length > 0 ? (
+                    <Select
+                      value={form.watch("metricField")}
+                      onValueChange={(value) => form.setValue("metricField", value)}
+                    >
+                      <SelectTrigger id="chart-metric">
+                        <SelectValue placeholder="选择字段" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {validatedColumns.map((col) => (
+                          <SelectItem key={`metric-${col.name}`} value={col.name}>
+                            {col.name}（{col.kind}）
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input id="chart-metric" {...form.register("metricField")} />
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label>聚合</Label>
+                  <Select
+                    value={form.watch("aggregate")}
+                    onValueChange={(value) => form.setValue("aggregate", value)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {AGGREGATES.map((aggregate) => (
+                        <SelectItem key={aggregate} value={aggregate}>
+                          {aggregate}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </>
+          );
+        }}
       </FormDialog>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingDelete(null);
+            deleteChart.reset();
+          }
+        }}
+        title="删除图表？"
+        destructive
+        confirmText="确认删除"
+        description={
+          pendingDelete ? `将删除图表「${pendingDelete.name}」，引用它的看板会显示已删除。` : null
+        }
+        submitting={deleteChart.isPending}
+        error={deleteChart.error}
+        onConfirm={() => {
+          if (pendingDelete === null) {
+            return;
+          }
+          deleteChart.mutate(
+            { id: pendingDelete.id, confirmed: true },
+            { onSuccess: () => setPendingDelete(null) },
+          );
+        }}
+      />
     </div>
   );
 }
