@@ -13,6 +13,7 @@ import com.nexora.cicd.domain.repository.PipelineRevisionRepository;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.server.api.ServerQueryFacade;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -93,6 +94,7 @@ public class PipelineCommandService {
     @Transactional
     public PipelineDetailView create(
             long tenantId, CreatePipelineCommand command, String operator, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         CommandSupport.requireConfirmed(command.confirmed(), "新建流水线");
         if (command.repositoryId() == null) {
             throw new NexoraException(ErrorCode.BAD_REQUEST, "归属仓库不能为空");

@@ -12,6 +12,7 @@ import com.nexora.cicd.domain.repository.GitRepositoryRepository;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import java.time.Instant;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +68,7 @@ public class RepositoryCommandService {
      */
     @Transactional
     public Created create(long tenantId, CreateRepositoryCommand command, String operator, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         CommandSupport.requireConfirmed(command.confirmed(), "新建仓库");
         RepositoryName name = new RepositoryName(command.name());
         // 重名预检查（可读的 409；竞态兜底在仓储的 DuplicateKeyException 翻译）
