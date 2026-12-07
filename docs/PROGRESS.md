@@ -6,6 +6,13 @@
 
 **最后更新**：2026-12-07
 
+### 2026-12-07：第六阶段 平台租户写防线全覆盖、研发与 CI 路由体验补齐及监控多维指标告警闭环
+
+- **全业务模块平台租户写防线收口（`42aea316`）**：为 12 个业务模块、21 个写命令服务入口统一补齐 `TenantContext.requireBusinessId(...)` 前置校验，涵盖 `Nexora_CICD`（变量/密钥）、`Nexora_Deployment`（环境/目标）、`Nexora_Artifact`（仓库/制品）、`Nexora_Log`（日志源/规则）、`Nexora_Monitor`（探测项/告警规则）、`Nexora_Report`（数据集/图表/看板）、`Nexora_Storage`（上传预签名）、`Nexora_Notification`（模板/工作流/Provider/偏好）、`Nexora_Server`（服务器/凭据/分组/标签）、`Nexora_Requirement`（需求）、`Nexora_Task`（任务）与 `Nexora_TestCase`（测试项目），确保平台管理上下文（`tenantId = 0`）调用业务写接口时稳定返回 `400 TENANT_REQUIRED`，彻底杜绝落库触发 PostgreSQL `CHECK (tenant_id > 0)` 500 报错。
+- **CI 流水线路由重定向与任务详情真实名称展示（`0af86dd3`）**：`Nexora_CICD` 前端路由新增 `/ci/pipelines` 自动重定向至 `/ci`（修复列表入口直访 404）；`Nexora_Task` `TaskDetailPage` 通过 `useProjectDetail(..., true)` 与 `useCycleList` 将页头项目、负责人/报告人/验证人（含历史成员）及元信息迭代由原始 `#ID` 升级为真实名称展示，保持降级回退与模块边界合规，补充 `cicd/routes.test.tsx` 与 `TaskDetailPage.test.tsx` 单测。
+- **监控多维指标按维度告警求值与规则开放（`31da0709`）**：补齐 `Nexora_Monitor` 既登记缺口——在 `Alert` 新增安全截断 64 字符的 `serverSubject(serverId, dimension)`，在 `MetricRollupRepository` / `MetricRollupRepositoryImpl` 新增 `findLatestByDimension(...)` 按维度读取最新 5 分钟非空聚合桶，升级 `AlertEvaluationService` 对磁盘/网络/IO 等 7 项多维指标按维度独立推进状态机与通知，解除 `AlertRule` 领域层与前端 `RulesPage` 下拉对多维指标的创建限制并标注「按维度」，补充 `AlertEvaluationServiceTest` 多维挂载点独立触发与超长维度键截断单测。
+- **验证**：前端 `npm run lint`（0 errors）、`npm run typecheck`（0 errors）、`npm run test`（142/142 文件、1,053/1,053 项测试全绿，含全部 `guard/` 守卫）与 `npm run build` 全部通过；JDK 21 Maven 12 个变更业务模块 Checkstyle 0 违规且全部单测通过（含 `Nexora_Monitor` 195/195），`Nexora_App` 重新打包安装并通过 262/262 项架构/Spring Modulith/契约/端点冻结（519）/密钥卫生守卫，且已完成本地实机后端（`--spring.profiles.active=local`，端口 `8086`）重启验证。
+
 ### 2026-12-07：第五阶段 研发交互深化、DevOps/数据层增强与运维可观测深化
 
 - **任务看板状态机安全拖拽与共享 Markdown 编辑器（`b6a8f687`）**：新建零第三方依赖且无 `dangerouslySetInnerHTML` 的共享 `MarkdownEditor` / `MarkdownPreview` 组件（支持编辑/预览切换与标题/粗体/列表/清单/代码块快捷工具栏），接入 `Nexora_Task`（描述/复现步骤）与 `Nexora_Requirement`（描述/验收标准）；升级 `ProjectTaskBoardPage` 与 `TaskBoard` 支持对齐后端状态机的拖拽流转（含 `REVIEW → IN_PROGRESS` 打回理由弹窗、乐观锁实时读取 `version` 与真实成员姓名映射）；新增 `markdown-editor.test.tsx` 与 `TaskBoard.test.tsx`。
