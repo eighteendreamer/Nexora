@@ -111,10 +111,12 @@ export function ContainerActions({ container }: { container: ResourceContainerRe
     setFailure(error instanceof Error ? error.message : "操作失败");
   };
 
-  const runSimple = (mutate: (id: number) => void) => {
+  const runSimple = (
+    mutate: (id: number, options?: { onError?: (error: unknown) => void }) => void,
+  ) => {
     setFailure(null);
     setOutcome(null);
-    mutate(rowId);
+    mutate(rowId, { onError: handleError });
   };
 
   /**

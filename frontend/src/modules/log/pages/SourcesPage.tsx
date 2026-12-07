@@ -169,16 +169,20 @@ export function SourcesPage() {
   }
 
   async function submit() {
-    if (editing) {
-      await updateSource.mutateAsync({
-        id: editing.id,
-        payload: { ...payloadOf(form, true), version: editing.version },
-      });
-    } else {
-      await createSource.mutateAsync(payloadOf(form, true));
+    try {
+      if (editing) {
+        await updateSource.mutateAsync({
+          id: editing.id,
+          payload: { ...payloadOf(form, true), version: editing.version },
+        });
+      } else {
+        await createSource.mutateAsync(payloadOf(form, true));
+      }
+      setConfirming(false);
+      setDialogOpen(false);
+    } catch {
+      // 错误已写入 mutation.error，由 ConfirmDialog 展示
     }
-    setConfirming(false);
-    setDialogOpen(false);
   }
 
   const columns: DataTableColumn<LogSource>[] = [
@@ -265,7 +269,10 @@ export function SourcesPage() {
               onClick={() => {
                 void collectSource
                   .mutateAsync(source.id)
-                  .then((result) => setCollectResult({ source, result }));
+                  .then((result) => setCollectResult({ source, result }))
+                  .catch(() => {
+                    // 错误由 collectSource.error 展示
+                  });
               }}
             >
               <Play className="mr-1 size-3.5" />
@@ -297,6 +304,15 @@ export function SourcesPage() {
       </div>
 
       {/* 立即采集的结果（信息条 —— 失败也是「结果」不是错误） */}
+      {collectSource.error ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            立即采集失败：
+            {collectSource.error instanceof Error ? collectSource.error.message : "请求失败"}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       {collectResult ? (
         <Alert variant={collectResult.result.success ? "default" : "destructive"}>
           <AlertDescription className="flex items-start justify-between gap-3">

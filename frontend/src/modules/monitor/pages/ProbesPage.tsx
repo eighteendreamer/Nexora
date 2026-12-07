@@ -236,7 +236,10 @@ function ProbeFormDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             取消
           </Button>
-          <Button disabled={target.trim() === ""} onClick={submit}>
+          <Button
+            disabled={target.trim() === "" || ((kind === "TCP" || kind === "PORT") && serverId === "")}
+            onClick={submit}
+          >
             保存…
           </Button>
         </DialogFooter>
@@ -412,9 +415,8 @@ export function ProbesPage() {
           }
         }}
         onSubmit={(body) => {
+          save.reset();
           setPendingSave({ id: editing?.id ?? null, body });
-          setCreating(false);
-          setEditing(null);
         }}
       />
 
@@ -423,6 +425,7 @@ export function ProbesPage() {
         open={pendingSave !== null}
         onOpenChange={(open) => {
           if (!open) {
+            save.reset();
             setPendingSave(null);
           }
         }}
@@ -435,7 +438,13 @@ export function ProbesPage() {
           if (pendingSave) {
             save.mutate(
               { id: pendingSave.id, body: { ...pendingSave.body, confirmed: true } },
-              { onSuccess: () => setPendingSave(null) },
+              {
+                onSuccess: () => {
+                  setPendingSave(null);
+                  setCreating(false);
+                  setEditing(null);
+                },
+              },
             );
           }
         }}
@@ -446,6 +455,7 @@ export function ProbesPage() {
         open={runTarget !== null}
         onOpenChange={(open) => {
           if (!open) {
+            run.reset();
             setRunTarget(null);
           }
         }}

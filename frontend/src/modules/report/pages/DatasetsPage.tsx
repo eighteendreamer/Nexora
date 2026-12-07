@@ -288,7 +288,7 @@ export function DatasetsPage() {
                 id: editing.id,
                 body: {
                   name: values.name,
-                  description: values.description === "" ? null : values.description,
+                  description: values.description,
                   connectionId: Number(values.connectionId),
                   projectId: parsedProjectId ?? undefined,
                   clearProject: parsedProjectId === null && editing.projectId != null,

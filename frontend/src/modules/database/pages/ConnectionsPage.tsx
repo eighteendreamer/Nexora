@@ -134,24 +134,27 @@ export function ConnectionsPage() {
   const records = connections.data?.records ?? [];
   const total = connections.data?.total ?? 0;
 
-  /** 编辑态凭据「成对」规则（前端先拦 — 后端 400 兜底）。 */
+  /** 新建与编辑态凭据「成对」规则（前端先拦 — 后端 400 兜底）。 */
   const credentialPairInvalid = (form.username.trim() === "") !== (form.password === "");
   const formIncomplete =
     form.name.trim() === "" || form.host.trim() === "" || form.port.trim() === "";
-  const needCreateCredential = editing === null && credentialPairInvalid;
   const submitDisabled =
     formIncomplete ||
-    needCreateCredential ||
-    (!editing && (form.username === "" || form.password === ""));
+    credentialPairInvalid ||
+    (!editing && (form.username.trim() === "" || form.password === ""));
 
   function openCreate() {
     if (!hasBusinessTenant) return;
+    createConnection.reset();
+    updateConnection.reset();
     setEditing(null);
     setForm(EMPTY_FORM);
     setDialogOpen(true);
   }
 
   function openEdit(connection: DatabaseConnectionView) {
+    createConnection.reset();
+    updateConnection.reset();
     setEditing(connection);
     setForm({
       name: connection.name,
@@ -161,7 +164,9 @@ export function ConnectionsPage() {
       databaseName: connection.databaseName ?? "",
       requireSsl:
         connection.kind === "POSTGRESQL"
-          ? connection.params["sslmode"] === "require"
+          ? connection.params["sslmode"] === "require" ||
+            connection.params["sslmode"] === "verify-ca" ||
+            connection.params["sslmode"] === "verify-full"
           : connection.params["useSsl"] === "true",
       serverId: connection.serverId,
       projectId: connection.projectId ?? null,
@@ -171,57 +176,78 @@ export function ConnectionsPage() {
     setDialogOpen(true);
   }
 
-  /** 表单 → 请求体（SSL 档位翻译成白名单参数）。 */
-  function paramsOf(value: ConnectionForm): Record<string, string> {
-    if (!value.requireSsl) {
-      return {};
+  /** 表单 → 请求体（编辑时保留原有非 SSL 参数，不静默抹掉 connectTimeout 等配置）。 */
+  function paramsOf(
+    value: ConnectionForm,
+    existingParams?: Record<string, string>,
+  ): Record<string, string> {
+    const merged: Record<string, string> = existingParams ? { ...existingParams } : {};
+    if (value.kind === "POSTGRESQL") {
+      if (value.requireSsl) {
+        if (!merged["sslmode"] || merged["sslmode"] === "disable" || merged["sslmode"] === "prefer") {
+          merged["sslmode"] = "require";
+        }
+      } else {
+        delete merged["sslmode"];
+      }
+      return merged;
     }
-    return value.kind === "POSTGRESQL" ? { sslmode: "require" } : { useSsl: "true" };
+    if (value.requireSsl) {
+      merged["useSsl"] = "true";
+    } else {
+      delete merged["useSsl"];
+    }
+    return merged;
   }
 
   async function submit() {
+    const trimmedUser = form.username.trim();
     const base = {
       name: form.name.trim(),
       host: form.host.trim(),
       port: Number(form.port),
       databaseName: form.databaseName.trim() === "" ? null : form.databaseName.trim(),
-      params: paramsOf(form),
+      params: paramsOf(form, editing?.params),
       serverId: form.serverId,
       projectId: form.projectId,
     };
-    if (editing) {
-      // 编辑：凭据成对给才带上（空 = 不轮换）；清空库名用显式标志
-      const clearDatabase = editing.databaseName !== null && base.databaseName === null;
-      await updateConnection.mutateAsync({
-        id: editing.id,
-        payload: {
-          name: base.name,
-          host: base.host,
-          port: base.port,
-          clearDatabaseName: clearDatabase,
-          databaseName: clearDatabase ? undefined : (base.databaseName ?? undefined),
-          params: base.params,
-          serverId: base.serverId ?? undefined,
-          clearServer: base.serverId === null,
-          projectId: base.projectId ?? undefined,
-          clearProject: base.projectId === null && editing.projectId != null,
-          ...(form.username !== "" ? { username: form.username, password: form.password } : {}),
-          version: editing.version,
+    try {
+      if (editing) {
+        // 编辑：凭据成对给才带上（空 = 不轮换）；清空库名用显式标志
+        const clearDatabase = editing.databaseName !== null && base.databaseName === null;
+        await updateConnection.mutateAsync({
+          id: editing.id,
+          payload: {
+            name: base.name,
+            host: base.host,
+            port: base.port,
+            clearDatabaseName: clearDatabase,
+            databaseName: clearDatabase ? undefined : (base.databaseName ?? undefined),
+            params: base.params,
+            serverId: base.serverId ?? undefined,
+            clearServer: base.serverId === null,
+            projectId: base.projectId ?? undefined,
+            clearProject: base.projectId === null && editing.projectId != null,
+            ...(trimmedUser !== "" ? { username: trimmedUser, password: form.password } : {}),
+            version: editing.version,
+            confirmed: true,
+          },
+        });
+      } else {
+        const payload: SaveConnectionPayload = {
+          ...base,
+          kind: form.kind,
+          username: trimmedUser,
+          password: form.password,
           confirmed: true,
-        },
-      });
-    } else {
-      const payload: SaveConnectionPayload = {
-        ...base,
-        kind: form.kind,
-        username: form.username,
-        password: form.password,
-        confirmed: true,
-      };
-      await createConnection.mutateAsync(payload);
+        };
+        await createConnection.mutateAsync(payload);
+      }
+      setConfirming(false);
+      setDialogOpen(false);
+    } catch {
+      // 错误由 ConfirmDialog 展示 mutation.error
     }
-    setConfirming(false);
-    setDialogOpen(false);
   }
 
   const columns: DataTableColumn<DatabaseConnectionView>[] = [
@@ -296,9 +322,9 @@ export function ConnectionsPage() {
             variant="outline"
             disabled={testConnection.isPending}
             onClick={() => {
-              void testConnection
-                .mutateAsync(connection.id)
-                .then((result) => setTestResult({ id: connection.id, result }));
+              testConnection.mutate(connection.id, {
+                onSuccess: (result) => setTestResult({ id: connection.id, result }),
+              });
             }}
           >
             <Zap className="mr-1 size-3.5" />
@@ -346,6 +372,15 @@ export function ConnectionsPage() {
         <Alert>
           <AlertTitle>数据库连接归属业务租户</AlertTitle>
           <AlertDescription>请使用目标租户中有连接管理权限的账号登录后创建连接。</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {testConnection.error ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            测试连接失败：
+            {testConnection.error instanceof Error ? testConnection.error.message : "请求失败"}
+          </AlertDescription>
         </Alert>
       ) : null}
 

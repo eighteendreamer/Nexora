@@ -81,6 +81,12 @@ public class LogRuleCommandService {
                         : command.severity(),
                 command.silenceMinutes() == null ? 0 : command.silenceMinutes(),
                 command.channels(), operator, now);
+        if (Boolean.FALSE.equals(command.enabled())) {
+            rule.update(
+                    rule.name(), rule.conditionKind(), rule.pattern(), rule.windowSeconds(),
+                    rule.threshold(), rule.severity(), rule.silenceMinutes(),
+                    rule.channels(), false, operator, now);
+        }
         LogRule saved = ruleRepository.insert(rule);
         writeSupport.audit(saved.id(), "log.rule.create", true,
                 "创建日志规则「" + saved.name() + "」（源 " + saved.sourceId() + "，"

@@ -94,6 +94,7 @@ export function ResourcesPage() {
             服务器
           </Label>
           <ResourceServerSelect
+            includeAll
             value={serverId}
             onChange={(next) => {
               setServerId(next);

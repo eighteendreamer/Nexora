@@ -29,13 +29,17 @@ import { useServers } from "@/modules/server/hooks/use-servers";
  * @param props.onChange   变更回调
  * @param props.className  额外样式
  */
+const ALL_SERVERS = "__all__";
+
 export function ResourceServerSelect({
   value,
   onChange,
+  includeAll = false,
   className,
 }: {
   value: number | null;
   onChange: (serverId: number | null) => void;
+  includeAll?: boolean;
   className?: string;
 }) {
   // ⚠️ 一次取 100 台 —— 分页在这里没有意义（选择器不该有「下一页」）
@@ -44,13 +48,16 @@ export function ResourceServerSelect({
 
   return (
     <Select
-      value={value === null ? "" : String(value)}
-      onValueChange={(next) => onChange(next === "" ? null : Number(next))}
+      value={value === null ? (includeAll ? ALL_SERVERS : "") : String(value)}
+      onValueChange={(next) =>
+        onChange(next === "" || next === ALL_SERVERS ? null : Number(next))
+      }
     >
       <SelectTrigger className={className ?? "w-64"}>
-        <SelectValue placeholder="请选择服务器" />
+        <SelectValue placeholder={includeAll ? "全部服务器" : "请选择服务器"} />
       </SelectTrigger>
       <SelectContent>
+        {includeAll ? <SelectItem value={ALL_SERVERS}>全部服务器</SelectItem> : null}
         {records.map((server) => (
           <SelectItem key={server.id} value={String(server.id)}>
             {server.name}

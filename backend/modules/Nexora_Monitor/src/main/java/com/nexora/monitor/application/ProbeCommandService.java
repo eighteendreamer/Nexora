@@ -71,6 +71,8 @@ public class ProbeCommandService {
                     MonitorErrorCode.MONITOR_PROBE_TARGET_DUPLICATE,
                     "该探测目标已存在：" + command.target());
         }
+        String operator = operatorResolver.resolve();
+        Instant now = Instant.now();
         Probe probe = new Probe(
                 tenantId,
                 command.serverId(),
@@ -79,8 +81,11 @@ public class ProbeCommandService {
                 command.intervalSeconds(),
                 command.timeoutMillis(),
                 command.failureThreshold(),
-                operatorResolver.resolve(),
-                Instant.now());
+                operator,
+                now);
+        if (Boolean.FALSE.equals(command.enabled())) {
+            probe.disable(operator, now);
+        }
         Probe saved = probeRepository.insert(probe);
         writeSupport.audit(
                 saved.id(),

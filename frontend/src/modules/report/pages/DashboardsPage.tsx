@@ -300,8 +300,8 @@ export function DashboardsPage() {
                           key={`order-${chartId}`}
                           className="flex items-center justify-between rounded border px-2 py-1 text-xs"
                         >
-                          <span>
-                            {index + 1}. {chart?.name ?? `图表 #${chartId}`}
+                          <span className={chart ? undefined : "text-destructive"}>
+                            {index + 1}. {chart?.name ?? `图表 #${chartId}（已删除，请移除）`}
                           </span>
                           <span className="flex gap-1">
                             <Button
@@ -323,6 +323,16 @@ export function DashboardsPage() {
                               onClick={() => moveChart(index, 1)}
                             >
                               <ArrowDown className="h-3 w-3" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-1.5 text-destructive"
+                              title="移除此图表"
+                              onClick={() => toggleChart(chartId)}
+                            >
+                              ×
                             </Button>
                           </span>
                         </li>

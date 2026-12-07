@@ -201,6 +201,8 @@ export function SearchPage() {
       setExtraLines((previous) => [...previous, ...envelope.data.lines]);
       setNextFrom(envelope.data.nextFrom);
       setHasMore(envelope.data.hasMore);
+    } catch {
+      // 分页失败不抛出未捕获拒绝
     } finally {
       setLoadingMore(false);
     }
@@ -271,14 +273,18 @@ export function SearchPage() {
     }
     setExpanded({ line, rows: [], busy: true });
     const hit = new Date(line.timestamp);
-    const envelope = await logApi.search({
-      sourceId: line.sourceId,
-      from: new Date(hit.getTime() - 5 * 60_000).toISOString(),
-      to: new Date(hit.getTime() + 5 * 60_000).toISOString(),
-      limit: 100,
-      direction: "BACKWARD",
-    });
-    setExpanded({ line, rows: envelope.data.lines, busy: false });
+    try {
+      const envelope = await logApi.search({
+        sourceId: line.sourceId,
+        from: new Date(hit.getTime() - 5 * 60_000).toISOString(),
+        to: new Date(hit.getTime() + 5 * 60_000).toISOString(),
+        limit: 100,
+        direction: "BACKWARD",
+      });
+      setExpanded({ line, rows: envelope.data.lines, busy: false });
+    } catch {
+      setExpanded({ line, rows: [], busy: false });
+    }
   }
 
   // ── 渲染 ────────────────────────────────────────────────
@@ -398,7 +404,12 @@ export function SearchPage() {
             <Search className="mr-1 size-3.5" />
             检索
           </Button>
-          <Button size="sm" variant={following ? "default" : "outline"} onClick={toggleFollow}>
+          <Button
+            size="sm"
+            variant={following ? "default" : "outline"}
+            disabled={applied === null}
+            onClick={toggleFollow}
+          >
             {following ? <Pause className="mr-1 size-3.5" /> : <Play className="mr-1 size-3.5" />}
             {following ? "暂停跟随" : "实时跟随"}
           </Button>

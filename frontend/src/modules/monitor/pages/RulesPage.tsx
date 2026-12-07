@@ -196,6 +196,7 @@ function RuleFormDialog({
               <Label htmlFor="rule-source">来源</Label>
               <Select
                 value={source}
+                disabled={rule !== null}
                 onValueChange={(value) => setSource(value as "METRIC" | "PROBE")}
               >
                 <SelectTrigger id="rule-source">
@@ -523,9 +524,8 @@ export function RulesPage() {
           }
         }}
         onSubmit={(body) => {
+          save.reset();
           setPendingSave({ id: editing?.id ?? null, body });
-          setCreating(false);
-          setEditing(null);
         }}
       />
 
@@ -534,6 +534,7 @@ export function RulesPage() {
         open={pendingSave !== null}
         onOpenChange={(open) => {
           if (!open) {
+            save.reset();
             setPendingSave(null);
           }
         }}
@@ -546,7 +547,13 @@ export function RulesPage() {
           if (pendingSave) {
             save.mutate(
               { id: pendingSave.id, body: { ...pendingSave.body, confirmed: true } },
-              { onSuccess: () => setPendingSave(null) },
+              {
+                onSuccess: () => {
+                  setPendingSave(null);
+                  setCreating(false);
+                  setEditing(null);
+                },
+              },
             );
           }
         }}

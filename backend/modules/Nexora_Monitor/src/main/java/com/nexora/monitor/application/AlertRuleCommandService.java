@@ -91,6 +91,9 @@ public class AlertRuleCommandService {
                         command.channels(),
                         operator,
                         now);
+        if (Boolean.FALSE.equals(command.enabled())) {
+            rule.disable(operator, now);
+        }
         AlertRule saved = ruleRepository.insert(rule);
         writeSupport.audit(
                 saved.id(),

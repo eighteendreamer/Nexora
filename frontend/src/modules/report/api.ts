@@ -4,7 +4,7 @@
  * ⚠️ 走共享客户端（本模块**没有**原生 fetch）。
  * ⚠️ 渲染 / 导出用 **POST + body**（参数是对象，放 query 会丢类型）。
  */
-import { api, type PageResult } from "@/lib/api-client";
+import { api, ApiError, buildContextHeaders, type PageResult } from "@/lib/api-client";
 
 import type {
   Chart,
@@ -82,11 +82,30 @@ export async function exportCsv(id: number, params: RunParams): Promise<Blob> {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "nexora-token": localStorage.getItem("nexora-token") ?? "",
+      ...buildContextHeaders(),
     },
     body: JSON.stringify(params),
   });
   if (!response.ok) {
+    try {
+      const json = (await response.json()) as {
+        code?: string;
+        message?: string;
+        traceId?: string;
+      };
+      if (json && typeof json.message === "string" && json.message.trim() !== "") {
+        throw new ApiError(
+          json.code ?? `HTTP_${response.status}`,
+          json.message,
+          json.traceId ?? "",
+          response.status,
+        );
+      }
+    } catch (err) {
+      if (err instanceof ApiError) {
+        throw err;
+      }
+    }
     throw new Error(`导出失败（HTTP ${response.status}）`);
   }
   return response.blob();
