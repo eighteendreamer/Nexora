@@ -54,7 +54,7 @@ import {
   useRotateCredential,
 } from "../hooks/use-server-credentials";
 import { formatDateTime } from "../lib/server-format";
-import type { CredentialType } from "../types";
+import type { CredentialType, ServerCredential } from "../types";
 
 export interface ServerCredentialDialogProps {
   /** 是否打开。 */
@@ -90,14 +90,22 @@ export function ServerCredentialDialog({
   const [type, setType] = useState<CredentialType>("PASSWORD");
   const [plaintext, setPlaintext] = useState("");
   const [publicKey, setPublicKey] = useState("");
+  const [rotating, setRotating] = useState<ServerCredential | null>(null);
+  const [rotatePlaintext, setRotatePlaintext] = useState("");
+  const [rotatePublicKey, setRotatePublicKey] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [isErrorMessage, setIsErrorMessage] = useState(false);
 
   /** 清空表单（**尤其是明文**）。 */
   const resetForm = () => {
     setName("");
     setPlaintext("");
     setPublicKey("");
+    setRotating(null);
+    setRotatePlaintext("");
+    setRotatePublicKey("");
     setMessage(null);
+    setIsErrorMessage(false);
   };
 
   /**
@@ -105,42 +113,55 @@ export function ServerCredentialDialog({
    */
   const submitCreate = () => {
     setMessage(null);
+    setIsErrorMessage(false);
     createMutation.mutate(
       {
         name: name.trim(),
         type,
         plaintext,
-        publicKey: type === "SSH_KEY" ? publicKey : null,
+        publicKey: type === "SSH_KEY" ? publicKey.trim() : null,
       },
       {
         onSuccess: () => {
           resetForm();
           setMessage("凭据已创建");
+          setIsErrorMessage(false);
         },
         onError: (error) => {
           setMessage(error instanceof ApiError ? error.message : "创建失败");
+          setIsErrorMessage(true);
         },
       },
     );
   };
 
   /**
-   * 轮换一个凭据（**需要重新输入明文**）。
-   *
-   * @param credentialId 凭据标识
-   * @param version      乐观锁版本
+   * 提交轮换（按被轮换凭据自身类型发送明文与公钥）。
    */
-  const rotate = (credentialId: number, version: number) => {
+  const submitRotate = () => {
+    if (!rotating) {
+      return;
+    }
     setMessage(null);
+    setIsErrorMessage(false);
     rotateMutation.mutate(
-      { credentialId, version, plaintext, publicKey: type === "SSH_KEY" ? publicKey : null },
+      {
+        credentialId: rotating.id,
+        version: rotating.version,
+        plaintext: rotatePlaintext,
+        publicKey: rotating.type === "SSH_KEY" ? rotatePublicKey.trim() : null,
+      },
       {
         onSuccess: () => {
-          setPlaintext("");
+          setRotating(null);
+          setRotatePlaintext("");
+          setRotatePublicKey("");
           setMessage("凭据已轮换");
+          setIsErrorMessage(false);
         },
         onError: (error) => {
           setMessage(error instanceof ApiError ? error.message : "轮换失败");
+          setIsErrorMessage(true);
         },
       },
     );
@@ -154,12 +175,17 @@ export function ServerCredentialDialog({
    */
   const retire = (credentialId: number, version: number) => {
     setMessage(null);
+    setIsErrorMessage(false);
     retireMutation.mutate(
       { credentialId, version },
       {
-        onSuccess: () => setMessage("凭据已退役"),
+        onSuccess: () => {
+          setMessage("凭据已退役");
+          setIsErrorMessage(false);
+        },
         onError: (error) => {
           setMessage(error instanceof ApiError ? error.message : "退役失败");
+          setIsErrorMessage(true);
         },
       },
     );
@@ -175,7 +201,7 @@ export function ServerCredentialDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>凭据管理</DialogTitle>
           <DialogDescription>
@@ -184,7 +210,7 @@ export function ServerCredentialDialog({
         </DialogHeader>
 
         {message ? (
-          <Alert>
+          <Alert variant={isErrorMessage ? "destructive" : "default"}>
             <AlertDescription>{message}</AlertDescription>
           </Alert>
         ) : null}
@@ -227,13 +253,12 @@ export function ServerCredentialDialog({
                         <Button
                           size="sm"
                           variant="ghost"
-                          disabled={plaintext.trim() === ""}
-                          title={
-                            plaintext.trim() === ""
-                              ? "请先在下方填入新密钥内容"
-                              : "用下方填入的内容轮换"
-                          }
-                          onClick={() => rotate(credential.id, credential.version)}
+                          onClick={() => {
+                            setRotating(credential);
+                            setRotatePlaintext("");
+                            setRotatePublicKey("");
+                            setMessage(null);
+                          }}
                         >
                           轮换
                         </Button>
@@ -262,6 +287,75 @@ export function ServerCredentialDialog({
             </table>
           )}
         </div>
+
+        {canRotate && rotating ? (
+          <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50/40 p-3 dark:border-amber-800 dark:bg-amber-950/20">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium">
+                轮换凭据：{rotating.name}（{rotating.type === "SSH_KEY" ? "SSH 密钥" : "密码"}）
+              </p>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setRotating(null);
+                  setRotatePlaintext("");
+                  setRotatePublicKey("");
+                }}
+              >
+                取消轮换
+              </Button>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="rotate-plaintext">
+                {rotating.type === "SSH_KEY" ? "新私钥内容（PEM 格式，保留换行）" : "新密码"}
+              </Label>
+              {rotating.type === "SSH_KEY" ? (
+                <textarea
+                  id="rotate-plaintext"
+                  rows={4}
+                  value={rotatePlaintext}
+                  placeholder="粘贴新的 PEM 私钥内容"
+                  autoComplete="off"
+                  className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onChange={(event) => setRotatePlaintext(event.target.value)}
+                />
+              ) : (
+                <Input
+                  id="rotate-plaintext"
+                  type="password"
+                  value={rotatePlaintext}
+                  autoComplete="new-password"
+                  onChange={(event) => setRotatePlaintext(event.target.value)}
+                />
+              )}
+            </div>
+            {rotating.type === "SSH_KEY" ? (
+              <div className="space-y-2">
+                <Label htmlFor="rotate-public-key">新公钥（必填，用于计算指纹）</Label>
+                <Input
+                  id="rotate-public-key"
+                  value={rotatePublicKey}
+                  placeholder="ssh-ed25519 AAAA..."
+                  onChange={(event) => setRotatePublicKey(event.target.value)}
+                />
+              </div>
+            ) : null}
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                disabled={
+                  rotatePlaintext.trim() === "" ||
+                  (rotating.type === "SSH_KEY" && rotatePublicKey.trim() === "") ||
+                  rotateMutation.isPending
+                }
+                onClick={submitRotate}
+              >
+                {rotateMutation.isPending ? "轮换中…" : "确认轮换"}
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         {canCreate ? (
           <div className="space-y-3 rounded-lg border p-3">
@@ -316,7 +410,7 @@ export function ServerCredentialDialog({
             </div>
             {type === "SSH_KEY" ? (
               <div className="space-y-2">
-                <Label htmlFor="credential-public-key">公钥（可选，用于计算指纹）</Label>
+                <Label htmlFor="credential-public-key">公钥（必填，用于计算指纹）</Label>
                 <Input
                   id="credential-public-key"
                   value={publicKey}
@@ -334,7 +428,12 @@ export function ServerCredentialDialog({
           </Button>
           {canCreate ? (
             <Button
-              disabled={name.trim() === "" || plaintext === "" || createMutation.isPending}
+              disabled={
+                name.trim() === "" ||
+                plaintext.trim() === "" ||
+                (type === "SSH_KEY" && publicKey.trim() === "") ||
+                createMutation.isPending
+              }
               onClick={submitCreate}
             >
               创建凭据

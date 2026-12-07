@@ -20,10 +20,11 @@
  * 而真正的风险提示在**详情页**（指纹消失 + 状态变「未知」）。
  */
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { usePermission } from "@/app/permissions/permission-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -44,9 +45,11 @@ import {
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api-client";
 
+import { useCreateCredential } from "../hooks/use-server-credentials";
 import { useCreateServer, useUpdateServer } from "../hooks/use-server-mutations";
 import { buildServerCreatePayload, buildServerUpdatePayload } from "../lib/server-payload";
 import type { ServerFormValues } from "../lib/server-payload";
+import { SERVER_PERMISSIONS } from "../permissions";
 import type { ServerDetail, ServerEnvironment } from "../types";
 
 import { ServerCredentialSelect } from "./ServerCredentialSelect";
@@ -118,8 +121,17 @@ export function ServerFormDialog({
   onCreated,
 }: ServerFormDialogProps) {
   const isEdit = existing !== null;
+  const { can } = usePermission();
+  const canCreateCredential = can(SERVER_PERMISSIONS.CREDENTIAL_CREATE);
   const createMutation = useCreateServer();
   const updateMutation = useUpdateServer(existing?.id ?? 0);
+  const createCredentialMutation = useCreateCredential();
+
+  const [authMode, setAuthMode] = useState<"EXISTING" | "NEW_PASSWORD" | "NEW_SSH_KEY">("EXISTING");
+  const [inlineCredName, setInlineCredName] = useState("");
+  const [inlinePlaintext, setInlinePlaintext] = useState("");
+  const [inlinePublicKey, setInlinePublicKey] = useState("");
+  const [inlineError, setInlineError] = useState<string | null>(null);
 
   const form = useForm<ServerFormValues>({
     resolver: zodResolver(schema),
@@ -144,30 +156,72 @@ export function ServerFormDialog({
       }
     : EMPTY;
 
-  /** 打开时重置表单（**新建与编辑共用一条路径**）。 */
+  /** 打开时重置表单与内联凭据明文（**新建与编辑共用一条路径**）。 */
   useEffect(() => {
     if (open) {
       form.reset(initialValues);
+      setAuthMode("EXISTING");
+      setInlineCredName("");
+      setInlinePlaintext("");
+      setInlinePublicKey("");
+      setInlineError(null);
+      createMutation.reset();
+      updateMutation.reset();
+      createCredentialMutation.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, existing?.id]);
 
-  const pending = createMutation.isPending || updateMutation.isPending;
-  const error = createMutation.error ?? updateMutation.error;
+  const pending =
+    createMutation.isPending || updateMutation.isPending || createCredentialMutation.isPending;
+  const error = createCredentialMutation.error ?? createMutation.error ?? updateMutation.error;
 
   /**
-   * 提交。
+   * 提交（若选择了直填 SSH 密码或私钥，先加密创建凭据再绑定服务器）。
    *
    * @param values 表单值
    */
-  const onSubmit = form.handleSubmit((values) => {
+  const onSubmit = form.handleSubmit(async (values) => {
+    setInlineError(null);
+    let finalValues = values;
+
+    if (authMode === "NEW_PASSWORD" || authMode === "NEW_SSH_KEY") {
+      if (inlinePlaintext.trim() === "") {
+        setInlineError(authMode === "NEW_PASSWORD" ? "请输入 SSH 登录密码" : "请粘贴 SSH 私钥内容");
+        return;
+      }
+      if (authMode === "NEW_SSH_KEY" && inlinePublicKey.trim() === "") {
+        setInlineError("使用 SSH 私钥时必须同时填写公钥（用于指纹校验）");
+        return;
+      }
+      const credName =
+        inlineCredName.trim() ||
+        `${values.name.trim()}-${authMode === "NEW_PASSWORD" ? "pwd" : "key"}-${Date.now().toString(36).slice(-4)}`;
+      try {
+        const createdCred = await createCredentialMutation.mutateAsync({
+          name: credName.slice(0, 64),
+          type: authMode === "NEW_PASSWORD" ? "PASSWORD" : "SSH_KEY",
+          plaintext: inlinePlaintext,
+          publicKey: authMode === "NEW_SSH_KEY" ? inlinePublicKey.trim() : null,
+        });
+        setInlinePlaintext("");
+        setInlinePublicKey("");
+        finalValues = { ...values, credentialId: String(createdCred.id) };
+      } catch {
+        return;
+      }
+    }
+
     if (isEdit && existing) {
-      updateMutation.mutate(buildServerUpdatePayload(existing.version, values, initialValues), {
-        onSuccess: () => onOpenChange(false),
-      });
+      updateMutation.mutate(
+        buildServerUpdatePayload(existing.version, finalValues, initialValues),
+        {
+          onSuccess: () => onOpenChange(false),
+        },
+      );
       return;
     }
-    createMutation.mutate(buildServerCreatePayload(values), {
+    createMutation.mutate(buildServerCreatePayload(finalValues), {
       onSuccess: (created) => {
         onOpenChange(false);
         onCreated?.(created.id);
@@ -177,13 +231,13 @@ export function ServerFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{isEdit ? "编辑服务器" : "新建服务器"}</DialogTitle>
           <DialogDescription>
             {isEdit
-              ? "改地址会重置主机密钥信任（下一次连接走首次接受流程）。"
-              : "登记一台服务器。凭据可以稍后再配 —— 未配凭据时无法连接。"}
+              ? "改地址会重置主机密钥信任（下一次连接走首次接受流程）。可直接更换已有凭据或新填密码/私钥。"
+              : "登记一台服务器，支持复用已有凭据或直接输入 SSH 密码 / 私钥（自动加密存入凭据库）。"}
           </DialogDescription>
         </DialogHeader>
 
@@ -262,6 +316,11 @@ export function ServerFormDialog({
                 placeholder="例如 172.16.0.10"
                 {...form.register("privateIp")}
               />
+              {form.formState.errors.privateIp ? (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.privateIp.message}
+                </p>
+              ) : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="server-cloud-provider">云厂商 / 机房</Label>
@@ -270,6 +329,11 @@ export function ServerFormDialog({
                 placeholder="例如 Aliyun / AWS / IDC"
                 {...form.register("cloudProvider")}
               />
+              {form.formState.errors.cloudProvider ? (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.cloudProvider.message}
+                </p>
+              ) : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="server-region">地域 / 可用区</Label>
@@ -278,6 +342,9 @@ export function ServerFormDialog({
                 placeholder="例如 cn-hangzhou-b"
                 {...form.register("region")}
               />
+              {form.formState.errors.region ? (
+                <p className="text-xs text-destructive">{form.formState.errors.region.message}</p>
+              ) : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="server-owner-name">资产负责人</Label>
@@ -286,6 +353,11 @@ export function ServerFormDialog({
                 placeholder="例如 张三"
                 {...form.register("ownerName")}
               />
+              {form.formState.errors.ownerName ? (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.ownerName.message}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -299,19 +371,103 @@ export function ServerFormDialog({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="server-credential">凭据</Label>
-              <ServerCredentialSelect
-                id="server-credential"
-                value={
-                  form.watch("credentialId") === "" ? null : Number(form.watch("credentialId"))
-                }
-                onChange={(credentialId) =>
-                  form.setValue("credentialId", credentialId === null ? "" : String(credentialId))
-                }
-              />
+          <div className="space-y-3 rounded-lg border p-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-2">
+                <Label htmlFor="server-auth-mode">SSH 认证方式</Label>
+                <Select
+                  value={authMode}
+                  onValueChange={(value) => {
+                    setAuthMode(value as "EXISTING" | "NEW_PASSWORD" | "NEW_SSH_KEY");
+                    setInlineError(null);
+                  }}
+                >
+                  <SelectTrigger id="server-auth-mode" className="w-60">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="EXISTING">选择已有凭据 / 暂不绑定</SelectItem>
+                    {canCreateCredential ? (
+                      <>
+                        <SelectItem value="NEW_PASSWORD">直接输入 SSH 密码</SelectItem>
+                        <SelectItem value="NEW_SSH_KEY">直接输入 SSH 私钥与公钥</SelectItem>
+                      </>
+                    ) : null}
+                  </SelectContent>
+                </Select>
+              </div>
+              {authMode === "EXISTING" ? (
+                <div className="space-y-2">
+                  <Label htmlFor="server-credential">已有凭据</Label>
+                  <ServerCredentialSelect
+                    id="server-credential"
+                    value={
+                      form.watch("credentialId") === "" ? null : Number(form.watch("credentialId"))
+                    }
+                    onChange={(credentialId) =>
+                      form.setValue(
+                        "credentialId",
+                        credentialId === null ? "" : String(credentialId),
+                      )
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="server-inline-cred-name">凭据名称（留空自动生成）</Label>
+                  <Input
+                    id="server-inline-cred-name"
+                    className="w-56"
+                    placeholder="例如 prod-web-ssh"
+                    value={inlineCredName}
+                    onChange={(event) => setInlineCredName(event.target.value)}
+                  />
+                </div>
+              )}
             </div>
+
+            {authMode === "NEW_PASSWORD" ? (
+              <div className="space-y-2">
+                <Label htmlFor="server-inline-password">SSH 登录密码</Label>
+                <Input
+                  id="server-inline-password"
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="输入 SSH 密码（仅用于加密存入凭据库，不回显）"
+                  value={inlinePlaintext}
+                  onChange={(event) => setInlinePlaintext(event.target.value)}
+                />
+              </div>
+            ) : null}
+
+            {authMode === "NEW_SSH_KEY" ? (
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="server-inline-private-key">SSH 私钥内容（PEM 格式）</Label>
+                  <textarea
+                    id="server-inline-private-key"
+                    rows={4}
+                    autoComplete="off"
+                    placeholder="粘贴完整的 PEM 私钥内容（含 BEGIN / END 行与换行）"
+                    className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                    value={inlinePlaintext}
+                    onChange={(event) => setInlinePlaintext(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="server-inline-public-key">SSH 公钥（必填，用于指纹校验）</Label>
+                  <Input
+                    id="server-inline-public-key"
+                    placeholder="ssh-ed25519 AAAA... 或 ssh-rsa AAAA..."
+                    value={inlinePublicKey}
+                    onChange={(event) => setInlinePublicKey(event.target.value)}
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap gap-3">
             <div className="space-y-2">
               <Label htmlFor="server-group">分组</Label>
               <ServerGroupSelect
@@ -335,9 +491,15 @@ export function ServerFormDialog({
             </div>
           ) : null}
 
+          {inlineError ? <p className="text-sm text-destructive">{inlineError}</p> : null}
+
           {error ? (
             <p className="text-sm text-destructive">
-              {error instanceof ApiError ? error.message : "保存失败"}
+              {error instanceof ApiError
+                ? `${error.message}（${error.code}）`
+                : error instanceof Error
+                  ? error.message
+                  : "保存失败"}
             </p>
           ) : null}
 

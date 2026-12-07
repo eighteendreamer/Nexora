@@ -62,20 +62,27 @@ export function FormDialog<TValues extends FieldValues>({
     defaultValues,
   });
 
-  // 仅在「打开 → 关闭」的跃迁时重置：避免 defaultValues 引用变化引发的重置循环。
+  // 在「关闭 → 打开」与「打开 → 关闭」跃迁时同步重置，确保复用同一弹窗编辑不同记录时表单不空白、不串值。
   const previousOpen = useRef(open);
   useEffect(() => {
-    if (previousOpen.current && !open) {
+    if (previousOpen.current !== open) {
       form.reset(defaultValues);
     }
     previousOpen.current = open;
   }, [open, form, defaultValues]);
 
-  const apiError = error instanceof ApiError ? error : undefined;
+  const errorText =
+    error instanceof ApiError
+      ? `${error.message}（${error.code}）`
+      : error instanceof Error
+        ? error.message
+        : typeof error === "string" && error.trim() !== ""
+          ? error
+          : undefined;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
@@ -84,11 +91,7 @@ export function FormDialog<TValues extends FieldValues>({
         <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
           {children(form)}
 
-          {apiError ? (
-            <p className="text-sm text-destructive">
-              {apiError.message}（{apiError.code}）
-            </p>
-          ) : null}
+          {errorText ? <p className="text-sm text-destructive">{errorText}</p> : null}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

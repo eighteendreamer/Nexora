@@ -66,12 +66,19 @@ export function ConfirmDialog({
     }
   }, [open]);
 
-  const apiError = error instanceof ApiError ? error : undefined;
+  const errorText =
+    error instanceof ApiError
+      ? `${error.message}（${error.code}）`
+      : error instanceof Error
+        ? error.message
+        : typeof error === "string" && error.trim() !== ""
+          ? error
+          : undefined;
   const confirmDisabled = submitting || (requireReason && !reason);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
@@ -89,11 +96,7 @@ export function ConfirmDialog({
           </div>
         ) : null}
 
-        {apiError ? (
-          <p className="text-sm text-destructive">
-            {apiError.message}（{apiError.code}）
-          </p>
-        ) : null}
+        {errorText ? <p className="text-sm text-destructive">{errorText}</p> : null}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

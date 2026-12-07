@@ -24,6 +24,8 @@ import { useServerGroups } from "../hooks/use-server-groups-tags";
 
 /** 「全部」的哨兵值（Radix 不接受空串）。 */
 export const ALL_GROUPS = "__all__";
+/** 「未分组」的哨兵值（新建 / 编辑时允许取消分组）。 */
+export const NO_GROUP = "__none__";
 
 export interface ServerGroupSelectProps {
   /** 当前值（`null` 表示「全部」）。 */
@@ -57,15 +59,21 @@ export function ServerGroupSelect({
 
   return (
     <Select
-      value={value === null ? (includeAll ? ALL_GROUPS : "") : String(value)}
-      onValueChange={(next) => onChange(next === ALL_GROUPS ? null : Number(next))}
+      value={value === null ? (includeAll ? ALL_GROUPS : NO_GROUP) : String(value)}
+      onValueChange={(next) =>
+        onChange(next === ALL_GROUPS || next === NO_GROUP ? null : Number(next))
+      }
       disabled={disabled}
     >
       <SelectTrigger id={id} className={className}>
         <SelectValue placeholder="未分组" />
       </SelectTrigger>
       <SelectContent>
-        {includeAll ? <SelectItem value={ALL_GROUPS}>全部分组</SelectItem> : null}
+        {includeAll ? (
+          <SelectItem value={ALL_GROUPS}>全部分组</SelectItem>
+        ) : (
+          <SelectItem value={NO_GROUP}>未分组</SelectItem>
+        )}
         {groups.map((group) => (
           <SelectItem key={group.id} value={String(group.id)}>
             {group.name}

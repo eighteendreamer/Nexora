@@ -30,6 +30,34 @@ import { TenantSwitcher } from "@/modules/tenant/components/TenantSwitcher";
 
 const TREE_EXPANDED_KEY = "nexora.nav.tree.expanded";
 
+/** 业务租户专属路由前缀（平台管理上下文 tenantId = 0 下禁止写入业务数据）。 */
+const BUSINESS_TENANT_ROUTE_PREFIXES = [
+  "/projects",
+  "/requirements",
+  "/tasks",
+  "/issues",
+  "/testcases",
+  "/test-projects",
+  "/test-runs",
+  "/servers",
+  "/resources",
+  "/monitor",
+  "/logs",
+  "/ci",
+  "/deploy",
+  "/artifacts",
+  "/database",
+  "/reports",
+  "/storage",
+  "/notifications",
+] as const;
+
+function isBusinessTenantRoute(pathname: string): boolean {
+  return BUSINESS_TENANT_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
 /** 读取展开节点集合；存储不可用（隐私模式）时降级为「默认展开我的工作」。 */
 function readExpanded(): Set<string> {
   try {
@@ -68,6 +96,8 @@ function matchNavItem<T extends { to: string }>(items: T[], pathname: string): T
 
 export function AppLayout() {
   const { navItems: rawNavItems } = useModules();
+  const authStatus = useAuthStore((state) => state.status);
+  const tenantId = useAuthStore((state) => state.tenantId);
   const menus = useAuthStore((state) => state.menus);
   const navItems = useMemo(() => applyDynamicMenus(rawNavItems, menus), [rawNavItems, menus]);
   const navTree = useMemo(() => buildNavTree(navItems), [navItems]);
@@ -252,6 +282,19 @@ export function AppLayout() {
           </span>
         </header>
         <main className="min-h-0 flex-1 overflow-auto p-5">
+          {authStatus === "authenticated" && tenantId === 0 && isBusinessTenantRoute(pathname) ? (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              <span>
+                当前为「平台管理」上下文（租户 ID = 0），本页属于业务租户模块，创建与写入操作需使用业务租户账号登录。
+              </span>
+              <Link to="/tenants" className="font-medium underline underline-offset-4">
+                前往租户管理查看租户 ID / 开通账号
+              </Link>
+            </div>
+          ) : null}
           <Outlet />
         </main>
       </div>

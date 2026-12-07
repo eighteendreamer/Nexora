@@ -52,6 +52,7 @@ import {
 } from "@/components/ui/table";
 
 import { ServerCommandPanel } from "../components/ServerCommandPanel";
+import { ServerCredentialDialog } from "../components/ServerCredentialDialog";
 import { ServerCredentialSelect } from "../components/ServerCredentialSelect";
 import { ServerDeleteDialog } from "../components/ServerDeleteDialog";
 import { ServerEnvironmentBadge } from "../components/ServerEnvironmentBadge";
@@ -99,6 +100,7 @@ export function ServerDetailPage() {
   const confirmHostKeyMutation = useConfirmHostKey(serverId);
 
   const [editOpen, setEditOpen] = useState(false);
+  const [credentialDialogOpen, setCredentialDialogOpen] = useState(false);
   const [restartOpen, setRestartOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [hostKeyOpen, setHostKeyOpen] = useState(false);
@@ -205,6 +207,15 @@ export function ServerDetailPage() {
                 确认变更
               </Button>
             </Can>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {testMutation.error ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            连接测试失败：
+            {testMutation.error instanceof Error ? testMutation.error.message : "请求失败"}
           </AlertDescription>
         </Alert>
       ) : null}
@@ -373,7 +384,7 @@ export function ServerDetailPage() {
           <h2 className="text-sm font-medium">凭据</h2>
           <p className="text-sm text-muted-foreground">当前：{data.credentialName ?? "未绑定"}</p>
           <Can permission={SERVER_PERMISSIONS.CREDENTIAL_ASSIGN}>
-            <div className="flex items-end gap-2">
+            <div className="flex flex-wrap items-end gap-2">
               <ServerCredentialSelect
                 value={data.credentialId}
                 onChange={(credentialId) =>
@@ -384,7 +395,26 @@ export function ServerDetailPage() {
                   })
                 }
               />
+              {can(SERVER_PERMISSIONS.CREDENTIAL_VIEW) ||
+              can(SERVER_PERMISSIONS.CREDENTIAL_CREATE) ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCredentialDialogOpen(true)}
+                >
+                  管理 / 新建凭据
+                </Button>
+              ) : null}
             </div>
+            {credentialMutation.error ? (
+              <p className="text-xs text-destructive" role="alert">
+                更换凭据失败：
+                {credentialMutation.error instanceof Error
+                  ? credentialMutation.error.message
+                  : "未知错误"}
+              </p>
+            ) : null}
           </Can>
         </div>
       </section>
@@ -395,6 +425,14 @@ export function ServerDetailPage() {
       </Can>
 
       <ServerFormDialog open={editOpen} onOpenChange={setEditOpen} existing={data} />
+
+      <ServerCredentialDialog
+        open={credentialDialogOpen}
+        onOpenChange={setCredentialDialogOpen}
+        canCreate={can(SERVER_PERMISSIONS.CREDENTIAL_CREATE)}
+        canRotate={can(SERVER_PERMISSIONS.CREDENTIAL_ROTATE)}
+        canRetire={can(SERVER_PERMISSIONS.CREDENTIAL_RETIRE)}
+      />
 
       <ConfirmDialog
         open={restartOpen}
@@ -425,7 +463,15 @@ export function ServerDetailPage() {
       />
 
       {/* ⚠️ 本页唯一「需要用户输入」的确认 —— 确认的是一个**安全判断** */}
-      <Dialog open={hostKeyOpen} onOpenChange={setHostKeyOpen}>
+      <Dialog
+        open={hostKeyOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            confirmHostKeyMutation.reset();
+          }
+          setHostKeyOpen(open);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>确认主机密钥变更</DialogTitle>
@@ -453,6 +499,13 @@ export function ServerDetailPage() {
                 onChange={(event) => setReason(event.target.value)}
               />
             </div>
+            {confirmHostKeyMutation.error ? (
+              <p className="text-sm text-destructive" role="alert">
+                {confirmHostKeyMutation.error instanceof Error
+                  ? confirmHostKeyMutation.error.message
+                  : "确认失败"}
+              </p>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setHostKeyOpen(false)}>

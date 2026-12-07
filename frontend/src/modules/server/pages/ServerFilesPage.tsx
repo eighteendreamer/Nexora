@@ -214,7 +214,11 @@ export function ServerFilesPage() {
               disabled={uploadFile === null || uploadMutation.isPending}
               onClick={() => {
                 if (uploadFile) {
-                  uploadMutation.mutate({ target: path, file: uploadFile });
+                  const baseDir = path.endsWith("/") ? path : `${path}/`;
+                  uploadMutation.mutate(
+                    { target: `${baseDir}${uploadFile.name}`, file: uploadFile },
+                    { onSuccess: () => setUploadFile(null) },
+                  );
                 }
               }}
             >
