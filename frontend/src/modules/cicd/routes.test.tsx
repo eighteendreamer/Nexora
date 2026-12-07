@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { createRoutesFromElements, matchRoutes } from "react-router-dom";
+import { createRoutesFromElements, matchRoutes, Navigate } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import { RequirePermission } from "@/app/permissions/RequirePermission";
@@ -56,6 +56,15 @@ describe("M14 路由装配", () => {
         `菜单「${item.label}」指向的 ${item.to} 解析不到`,
       ).not.toBeNull();
     }
+  });
+
+  it("/ci/pipelines 兼容重定向到流水线列表 /ci", () => {
+    const element = matchRoutes(routes, "/ci/pipelines")?.at(-1)?.route.element as
+      | ReactElement<{ to: string; replace?: boolean }>
+      | undefined;
+    expect(element?.type).toBe(Navigate);
+    expect(element?.props.to).toBe("/ci");
+    expect(element?.props.replace).toBe(true);
   });
 
   it("未注册的路径解析不到（与上面几条形成对照）", () => {

@@ -29,7 +29,7 @@
  *
  * **真正的拦截在后端** —— 绕过前端直接调接口同样会被拒。
  */
-import { Route } from "react-router-dom";
+import { Navigate, Route } from "react-router-dom";
 
 import { RequirePermission } from "@/app/permissions/RequirePermission";
 
@@ -54,6 +54,7 @@ export const cicdRoutes = (
         </RequirePermission>
       }
     />
+    <Route path="/ci/pipelines" element={<Navigate to="/ci" replace />} />
     <Route
       path="/ci/pipelines/:id"
       element={

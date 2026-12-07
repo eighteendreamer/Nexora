@@ -1,5 +1,5 @@
 import { ArrowLeft, History, Link2, Move, UserCog } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
@@ -9,6 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useProjectDetail } from "@/modules/project/hooks/use-project";
+import { useCycleList } from "@/modules/project/hooks/use-project-cycles";
 
 import { TaskActionButtons } from "../components/TaskActionButtons";
 import { TaskAssignDialog } from "../components/TaskAssignDialog";
@@ -126,6 +128,33 @@ export function TaskDetailPage() {
 
   const priorities = useTaskPriorities();
   const currentEmployee = useCurrentEmployeeId(task?.projectId ?? null);
+  const projectDetailQuery = useProjectDetail(task?.projectId ?? 0, true);
+  const cyclesQuery = useCycleList(task?.projectId ?? 0);
+
+  const projectDetail = projectDetailQuery.data?.data;
+  const projectLabel = projectDetail
+    ? `${projectDetail.code} · ${projectDetail.name}`
+    : task
+      ? `项目 #${task.projectId}`
+      : "";
+
+  const employeeNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const member of projectDetail?.members ?? []) {
+      if (member.employeeName) {
+        map.set(member.employeeId, member.employeeName);
+      }
+    }
+    return map;
+  }, [projectDetail?.members]);
+
+  const cycleNameMap = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const cycle of cyclesQuery.data ?? []) {
+      map.set(cycle.id, cycle.name);
+    }
+    return map;
+  }, [cyclesQuery.data]);
 
   const [editOpen, setEditOpen] = useState(false);
   const [typeOpen, setTypeOpen] = useState(false);
@@ -194,15 +223,28 @@ export function TaskDetailPage() {
           <span>
             项目：
             <Link to={`/projects/${task.projectId}/overview`} className="hover:underline">
-              项目 #{task.projectId}
+              {projectLabel}
             </Link>
           </span>
           <span>
             负责人：
-            {displayEmployeeName(task.assigneeEmployeeId)}
+            {displayEmployeeName(
+              task.assigneeEmployeeId,
+              task.assigneeEmployeeId !== null
+                ? (employeeNameMap.get(task.assigneeEmployeeId) ?? null)
+                : null,
+            )}
             {task.assigneeEmployeeId !== null && !task.assigneeActive ? "（已不在项目内）" : ""}
           </span>
-          <span>报告人：{displayEmployeeName(task.reporterEmployeeId)}</span>
+          <span>
+            报告人：
+            {displayEmployeeName(
+              task.reporterEmployeeId,
+              task.reporterEmployeeId !== null
+                ? (employeeNameMap.get(task.reporterEmployeeId) ?? null)
+                : null,
+            )}
+          </span>
           <span>截止：{formatLocalDate(task.dueDate)}</span>
           <span>
             优先级：
@@ -314,7 +356,13 @@ export function TaskDetailPage() {
         <Alert>
           <AlertTitle>这条缺陷已验证（终态）</AlertTitle>
           <AlertDescription>
-            验证人：{displayEmployeeName(task.verifiedByEmployeeId)}
+            验证人：
+            {displayEmployeeName(
+              task.verifiedByEmployeeId,
+              task.verifiedByEmployeeId !== null
+                ? (employeeNameMap.get(task.verifiedByEmployeeId) ?? null)
+                : null,
+            )}
             {task.verifiedAt === null ? "" : ` · 时间 ${formatDateTime(task.verifiedAt)}`}
             。「确认修复」受四眼原则约束：验证人不能是负责人本人。
           </AlertDescription>
@@ -522,7 +570,9 @@ export function TaskDetailPage() {
               <Meta label="完成时间">{formatDateTime(task.completedAt)}</Meta>
               <Meta label="树深">第 {task.depth + 1} 层</Meta>
               <Meta label="迭代">
-                {task.cycleId === null ? "未加入迭代" : `迭代 #${task.cycleId}`}
+                {task.cycleId === null
+                  ? "未加入迭代"
+                  : (cycleNameMap.get(task.cycleId) ?? `迭代 #${task.cycleId}`)}
               </Meta>
               <Meta label="父任务">
                 {task.parentId === null ? "顶层任务" : `任务 #${task.parentId}`}

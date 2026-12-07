@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   useTaskDetail: vi.fn(),
   useTaskPriorities: vi.fn(),
   useCurrentEmployeeId: vi.fn(),
+  useProjectDetail: vi.fn(),
+  useCycleList: vi.fn(),
 }));
 
 vi.mock("../hooks/use-task", () => ({ useTaskDetail: mocks.useTaskDetail }));
@@ -35,6 +37,12 @@ vi.mock("../hooks/use-task-priorities", () => ({
 }));
 vi.mock("../hooks/use-current-employee", () => ({
   useCurrentEmployeeId: mocks.useCurrentEmployeeId,
+}));
+vi.mock("@/modules/project/hooks/use-project", () => ({
+  useProjectDetail: mocks.useProjectDetail,
+}));
+vi.mock("@/modules/project/hooks/use-project-cycles", () => ({
+  useCycleList: mocks.useCycleList,
 }));
 /**
  * ⚠️ `can` 必须对 `task:view` 返回 `true`。
@@ -151,6 +159,8 @@ describe("TaskDetailPage 的降级提示", () => {
       unavailable: false,
     });
     mocks.useCurrentEmployeeId.mockReturnValue({ data: null });
+    mocks.useProjectDetail.mockReturnValue({ data: undefined });
+    mocks.useCycleList.mockReturnValue({ data: undefined });
     mocks.useTaskDetail.mockReturnValue(queryResult(envelope()));
   });
 
@@ -189,5 +199,38 @@ describe("TaskDetailPage 的降级提示", () => {
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain("部分信息暂时不可用");
     expect(alert.textContent).toContain("姓名");
+  });
+
+  it("解析项目名称与成员姓名后优先展示真实名称", () => {
+    mocks.useTaskDetail.mockReturnValue(
+      queryResult(
+        envelope([], {
+          projectId: 7,
+          assigneeEmployeeId: 101,
+          reporterEmployeeId: 102,
+        }),
+      ),
+    );
+    mocks.useProjectDetail.mockReturnValue({
+      data: {
+        data: {
+          id: 7,
+          code: "NX-CORE",
+          name: "核心研发平台",
+          members: [
+            { employeeId: 101, employeeName: "张三" },
+            { employeeId: 102, employeeName: "李四" },
+          ],
+        },
+        degradations: [],
+        traceId: "t",
+      },
+    });
+
+    renderPage();
+
+    expect(screen.getByText("NX-CORE · 核心研发平台")).toBeDefined();
+    expect(screen.getByText(/负责人：张三/)).toBeDefined();
+    expect(screen.getByText(/报告人：李四/)).toBeDefined();
   });
 });
