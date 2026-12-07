@@ -59,8 +59,9 @@ export const organizationApi = {
   /** 查询企业详情，含统计。 */
   detail: (id: number) => api.get<OrganizationDetail>(`${BASE}/${id}`),
 
-  /** 查询当前登录用户在当前租户下的员工档案（未绑定时返回 null）。 */
-  myEmployee: () => api.get<Employee | null>(`${BASE}/employees/me`),
+  /** 查询当前登录用户在当前租户下的员工档案（未绑定时返回 null；后端 @JsonInclude(NON_NULL) 省略 data 时归一为 null）。 */
+  myEmployee: async (): Promise<Employee | null> =>
+    (await api.get<Employee | null>(`${BASE}/employees/me`)) ?? null,
 
   /** 创建企业。编码已存在且未停用时返回既有企业（后端保证幂等）。 */
   create: (payload: CreateOrganizationPayload) => api.post<Organization>(BASE, { body: payload }),
