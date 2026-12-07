@@ -8,6 +8,8 @@ import com.nexora.monitor.domain.model.AlertRule;
 import com.nexora.monitor.domain.model.AlertSource;
 import com.nexora.monitor.domain.model.AlertState;
 import com.nexora.monitor.domain.model.ConditionOutcome;
+import com.nexora.monitor.domain.model.Granularity;
+import com.nexora.monitor.domain.model.MetricBucket;
 import com.nexora.monitor.domain.model.MetricKind;
 import com.nexora.monitor.domain.model.MetricValue;
 import com.nexora.monitor.domain.model.ProbeResult;
@@ -16,11 +18,13 @@ import com.nexora.monitor.domain.port.MetricQueryPort;
 import com.nexora.monitor.domain.repository.AlertEventRepository;
 import com.nexora.monitor.domain.repository.AlertRepository;
 import com.nexora.monitor.domain.repository.AlertRuleRepository;
+import com.nexora.monitor.domain.repository.MetricRollupRepository;
 import com.nexora.monitor.domain.repository.ProbeRepository;
 import com.nexora.monitor.domain.repository.ProbeResultRepository;
 import com.nexora.monitor.domain.service.AlertRuleEvaluator;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,12 +56,10 @@ import org.springframework.stereotype.Service;
  * （{@code 01} D110 的降级矩阵）。⚠️ 且失败原因用 M20 的<strong>状态名</strong>记录 ——
  * 不是异常消息（那可能带供应商响应体）。
  *
- * <h2>⚠️ 已登记的局限（如实登记，不冒充已覆盖）</h2>
- * <p>需要维度的指标（磁盘用量 / 网络 / IO）<strong>在「最新一份样本」上没有唯一值</strong>
- * （{@code MetricQueryPort.latest} 对它们返回「未知」）→
- * <strong>这类指标上的告警规则目前求不出结果</strong>，会一直停在「未知」。
- * ⚠️ 补齐它需要「按维度取最新桶」（{@code MetricRollupRepository.findLatest} 目前不带维度）
- * —— 已登记为缺口。
+ * <h2>多维指标告警求值</h2>
+ * <p>需要维度的指标（磁盘用量 / 网络 / IO）在最新原始样本上没有单一值，求值时通过
+ * {@link MetricRollupRepository#findLatestByDimension} 按维度读取最近 5 分钟聚合桶，
+ * 为每个维度独立生成 {@code server:<id>:<dimension>} 告警对象并推进状态机。
  */
 @Service
 public class AlertEvaluationService {
@@ -80,8 +82,9 @@ public class AlertEvaluationService {
     private final MetricQueryPort metricQueryPort;
     private final AlertNotifier notifier;
     private final AlertEventRepository alertEventRepository;
+    private final MetricRollupRepository rollupRepository;
 
-    /** 兼容单测的六参构造（不记录事件历史）。 */
+    /** 兼容单测的六参构造（不记录事件历史、不查聚合桶）。 */
     public AlertEvaluationService(
             AlertRuleRepository ruleRepository,
             AlertRepository alertRepository,
@@ -91,11 +94,10 @@ public class AlertEvaluationService {
             AlertNotifier notifier) {
         this(
                 ruleRepository, alertRepository, probeRepository, probeResultRepository,
-                metricQueryPort, notifier, null);
+                metricQueryPort, notifier, null, null);
     }
 
-    /** 完整构造（含告警历史事件仓储）。 */
-    @Autowired
+    /** 兼容单测的七参构造（含事件历史、不查聚合桶）。 */
     public AlertEvaluationService(
             AlertRuleRepository ruleRepository,
             AlertRepository alertRepository,
@@ -104,6 +106,23 @@ public class AlertEvaluationService {
             MetricQueryPort metricQueryPort,
             AlertNotifier notifier,
             AlertEventRepository alertEventRepository) {
+        this(
+                ruleRepository, alertRepository, probeRepository, probeResultRepository,
+                metricQueryPort, notifier, alertEventRepository, null);
+    }
+
+    /** 完整构造（含告警历史事件仓储与多维聚合桶仓储）。 */
+    @Autowired
+    @SuppressWarnings("checkstyle:ParameterNumber")
+    public AlertEvaluationService(
+            AlertRuleRepository ruleRepository,
+            AlertRepository alertRepository,
+            ProbeRepository probeRepository,
+            ProbeResultRepository probeResultRepository,
+            MetricQueryPort metricQueryPort,
+            AlertNotifier notifier,
+            AlertEventRepository alertEventRepository,
+            MetricRollupRepository rollupRepository) {
         this.ruleRepository = ruleRepository;
         this.alertRepository = alertRepository;
         this.probeRepository = probeRepository;
@@ -111,6 +130,7 @@ public class AlertEvaluationService {
         this.metricQueryPort = metricQueryPort;
         this.notifier = notifier;
         this.alertEventRepository = alertEventRepository;
+        this.rollupRepository = rollupRepository;
     }
 
     /**
@@ -191,6 +211,10 @@ public class AlertEvaluationService {
                         rule.tenantId(), now.minusSeconds(SERVER_WINDOW_SECONDS), now);
         int transitioned = 0;
         for (long serverId : serverIds) {
+            if (kind.needsDimension()) {
+                transitioned += evaluateDimensionalMetric(rule, serverId, kind, now);
+                continue;
+            }
             MetricValue value = metricQueryPort
                     .latest(rule.tenantId(), serverId, List.of(kind))
                     .map(sample -> sample.values().getOrDefault(kind, MetricValue.unknown()))
@@ -198,6 +222,34 @@ public class AlertEvaluationService {
             ConditionOutcome outcome =
                     AlertRuleEvaluator.metricOutcome(value, rule.comparator(), rule.threshold());
             transitioned += apply(rule, Alert.serverSubject(serverId), outcome, now);
+        }
+        return transitioned;
+    }
+
+    /**
+     * 对需要维度的指标（磁盘挂载点 / 网卡 / 块设备）按维度分别取最新 5 分钟聚合桶求值。
+     */
+    private int evaluateDimensionalMetric(
+            AlertRule rule, long serverId, MetricKind kind, Instant now) {
+        if (rollupRepository == null) {
+            return 0;
+        }
+        Map<String, MetricBucket> latestByDimension = rollupRepository.findLatestByDimension(
+                rule.tenantId(),
+                serverId,
+                kind,
+                Granularity.M5,
+                now.minusSeconds(SERVER_WINDOW_SECONDS));
+        int transitioned = 0;
+        for (Map.Entry<String, MetricBucket> entry : latestByDimension.entrySet()) {
+            MetricBucket bucket = entry.getValue();
+            MetricValue value = bucket == null || bucket.avg() == null
+                    ? MetricValue.unknown()
+                    : MetricValue.of(bucket.avg());
+            ConditionOutcome outcome =
+                    AlertRuleEvaluator.metricOutcome(value, rule.comparator(), rule.threshold());
+            String subjectKey = Alert.serverSubject(serverId, entry.getKey());
+            transitioned += apply(rule, subjectKey, outcome, now);
         }
         return transitioned;
     }

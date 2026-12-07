@@ -370,6 +370,30 @@ public class Alert {
     }
 
     /**
+     * 构造带维度的服务器告警对象键（磁盘挂载点 / 网卡 / 块设备）。
+     *
+     * <p>维度为空时退化为 {@link #serverSubject(long)}；超长维度截断并附 8 位稳定十六进制哈希，
+     * 保证始终不超过 {@link #SUBJECT_KEY_MAX_LENGTH} 且不同长路径不撞键。
+     *
+     * @param serverId  服务器 id
+     * @param dimension 维度名（可为空）
+     * @return 形如 {@code "server:12:/data"}
+     */
+    public static String serverSubject(long serverId, String dimension) {
+        String base = serverSubject(serverId);
+        if (dimension == null || dimension.isBlank()) {
+            return base;
+        }
+        String raw = base + ":" + dimension.trim();
+        if (raw.length() <= SUBJECT_KEY_MAX_LENGTH) {
+            return raw;
+        }
+        String suffix = "#" + String.format("%08x", dimension.trim().hashCode());
+        int prefixLen = SUBJECT_KEY_MAX_LENGTH - suffix.length();
+        return raw.substring(0, prefixLen) + suffix;
+    }
+
+    /**
      * 构造一个探测维度的告警对象键。
      *
      * @param probeId 探测项 id

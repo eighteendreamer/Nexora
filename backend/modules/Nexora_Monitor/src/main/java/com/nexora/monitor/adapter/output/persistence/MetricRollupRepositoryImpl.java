@@ -13,9 +13,12 @@ import com.nexora.monitor.domain.repository.MetricRollupRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -110,6 +113,29 @@ public class MetricRollupRepositoryImpl implements MetricRollupRepository {
                 .limit(1);
         List<MetricRollupEntity> rows = mapper.selectListByQuery(query);
         return rows.isEmpty() ? Optional.empty() : Optional.of(toBucket(rows.get(0)));
+    }
+
+    @Override
+    public Map<String, MetricBucket> findLatestByDimension(
+            long tenantId, long serverId, MetricKind kind, Granularity granularity, Instant since) {
+        QueryWrapper query = QueryWrapper.create()
+                .from(METRIC_ROLLUP_ENTITY)
+                .where(METRIC_ROLLUP_ENTITY.TENANT_ID.eq(tenantId))
+                .and(METRIC_ROLLUP_ENTITY.SERVER_ID.eq(serverId))
+                .and(METRIC_ROLLUP_ENTITY.METRIC_KIND.eq(kind.name()))
+                .and(METRIC_ROLLUP_ENTITY.GRANULARITY.eq(granularity.name()))
+                .and(METRIC_ROLLUP_ENTITY.BUCKET_START.ge(since))
+                .and(METRIC_ROLLUP_ENTITY.VALUE_AVG.isNotNull())
+                .orderBy(METRIC_ROLLUP_ENTITY.BUCKET_START.desc(), METRIC_ROLLUP_ENTITY.DIMENSION.asc())
+                .limit(500);
+        Map<String, MetricBucket> latest = new TreeMap<>();
+        for (MetricRollupEntity row : mapper.selectListByQuery(query)) {
+            String dim = row.getDimension() == null ? "" : row.getDimension().trim();
+            if (!dim.isEmpty()) {
+                latest.putIfAbsent(dim, toBucket(row));
+            }
+        }
+        return new LinkedHashMap<>(latest);
     }
 
     @Override

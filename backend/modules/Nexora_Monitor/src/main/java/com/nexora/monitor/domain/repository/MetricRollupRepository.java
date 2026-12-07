@@ -7,6 +7,7 @@ import com.nexora.monitor.domain.model.MetricRollup;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 聚合桶仓储（{@code 01-module-design.md} D103 / D109）。
@@ -69,6 +70,21 @@ public interface MetricRollupRepository {
      */
     java.util.Optional<MetricBucket> findLatest(
             long tenantId, long serverId, MetricKind kind, Granularity granularity, Instant since);
+
+    /**
+     * 按维度查某个指标在最近窗口内各维度的<strong>最新非空桶</strong>（多维指标告警求值用）。
+     *
+     * @param tenantId    租户标识
+     * @param serverId    服务器标识
+     * @param kind        指标（通常为需要维度的指标，如磁盘/网卡/IO）
+     * @param granularity 档位
+     * @param since       只看这个时刻之后的桶
+     * @return 维度 → 最新非空桶（按维度升序；无数据时为空 Map）
+     */
+    default Map<String, MetricBucket> findLatestByDimension(
+            long tenantId, long serverId, MetricKind kind, Granularity granularity, Instant since) {
+        return Map.of();
+    }
 
     /**
      * 某个指标已经出现过的 {@code dimension} 取值（供前端下拉）。

@@ -314,23 +314,20 @@ class MonitorDomainInvariantsTest {
         }
 
         @Test
-        @DisplayName("⚠️⚠️ 需要维度的指标**不能**用在规则上（否则规则永远求不出结果，且不报错）")
-        void dimensionKindCannotBeUsedInRule() {
-            // ⚠️ 告警的对象键只有 `server:<id>` / `probe:<id>` —— **装不下「哪一条维度」**。
-            //    不拦的话规则会被正常创建，然后**永远停在「未知」**，而**不报错**。
-            assertThatThrownBy(
+        @DisplayName("需要维度的指标与标量指标均可用于告警规则（多维指标按维度独立求值）")
+        void dimensionKindCanBeUsedInRule() {
+            assertThatCode(
                             () ->
                                     restore(
                                             AlertSource.METRIC, MetricKind.DISK_USED, Comparator.GT,
                                             new BigDecimal("90"), null, List.of("EMAIL")))
-                    .isInstanceOf(NexoraException.class);
-            assertThatThrownBy(
+                    .doesNotThrowAnyException();
+            assertThatCode(
                             () ->
                                     restore(
                                             AlertSource.METRIC, MetricKind.NETWORK_RX, Comparator.GT,
                                             new BigDecimal("1000"), null, List.of("EMAIL")))
-                    .isInstanceOf(NexoraException.class);
-            // 标量指标不受影响。
+                    .doesNotThrowAnyException();
             assertThatCode(
                             () ->
                                     restore(

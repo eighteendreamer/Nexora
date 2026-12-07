@@ -15,12 +15,15 @@ import com.nexora.monitor.domain.model.AlertRule;
 import com.nexora.monitor.domain.model.AlertSeverity;
 import com.nexora.monitor.domain.model.AlertState;
 import com.nexora.monitor.domain.model.Comparator;
+import com.nexora.monitor.domain.model.Granularity;
+import com.nexora.monitor.domain.model.MetricBucket;
 import com.nexora.monitor.domain.model.MetricKind;
 import com.nexora.monitor.domain.model.MetricValue;
 import com.nexora.monitor.domain.port.AlertNotifier;
 import com.nexora.monitor.domain.port.MetricQueryPort;
 import com.nexora.monitor.domain.repository.AlertRepository;
 import com.nexora.monitor.domain.repository.AlertRuleRepository;
+import com.nexora.monitor.domain.repository.MetricRollupRepository;
 import com.nexora.monitor.domain.repository.ProbeRepository;
 import com.nexora.monitor.domain.repository.ProbeResultRepository;
 import java.math.BigDecimal;
@@ -71,6 +74,9 @@ class AlertEvaluationServiceTest {
     @Mock
     private AlertNotifier notifier;
 
+    @Mock
+    private MetricRollupRepository rollupRepository;
+
     private AlertEvaluationService service;
 
     @BeforeEach
@@ -81,7 +87,9 @@ class AlertEvaluationServiceTest {
                 probeRepository,
                 probeResultRepository,
                 metricQueryPort,
-                notifier);
+                notifier,
+                null,
+                rollupRepository);
     }
 
     /** 一条「CPU 使用率 > 90」的规则，去抖 3 次。 */
@@ -267,5 +275,64 @@ class AlertEvaluationServiceTest {
         assertThat(ok.state()).isEqualTo(AlertState.PENDING);
         verify(metricQueryPort, never()).serversWithSamples(anyLong(), any(), any());
         verify(metricQueryPort).latest(eq(TENANT), eq(targetServerId), any());
+    }
+
+    @Test
+    @DisplayName("多维指标（DISK_USED）按维度取最新聚合桶独立求值，只触发超阈值的挂载点")
+    void dimensionalMetricEvaluatesEachDimensionIndependently() {
+        AlertRule diskRule = AlertRule.restore(
+                12L, TENANT, "磁盘已用过高", com.nexora.monitor.domain.model.AlertSource.METRIC,
+                MetricKind.DISK_USED, Comparator.GT, new BigDecimal("800000"),
+                null, SERVER, null,
+                1, AlertSeverity.WARNING, 0, List.of("EMAIL"), true,
+                "t", NOW, "t", NOW, 0L);
+        when(ruleRepository.findEnabledBatch(anyLong(), anyInt()))
+                .thenReturn(List.of(diskRule), List.of());
+        long bucketStart = NOW.getEpochSecond() - (NOW.getEpochSecond() % Granularity.M5.seconds());
+        when(rollupRepository.findLatestByDimension(
+                eq(TENANT), eq(SERVER), eq(MetricKind.DISK_USED), eq(Granularity.M5), any()))
+                .thenReturn(Map.of(
+                        "/", new MetricBucket(
+                                bucketStart, new BigDecimal("400000"),
+                                new BigDecimal("390000"), new BigDecimal("410000"), 5),
+                        "/data", new MetricBucket(
+                                bucketStart, new BigDecimal("950000"),
+                                new BigDecimal("920000"), new BigDecimal("960000"), 5)));
+
+        Alert rootAlert = Alert.restore(
+                10L, TENANT, diskRule.id(), Alert.serverSubject(SERVER, "/"), AlertState.OK, 0,
+                null, null, null, null, null, null, null, NOW.minusSeconds(300), NOW, 0L);
+        Alert dataAlert = Alert.restore(
+                11L, TENANT, diskRule.id(), Alert.serverSubject(SERVER, "/data"),
+                AlertState.PENDING, 1, NOW.minusSeconds(60), null, null, null, null, null, null,
+                NOW.minusSeconds(300), NOW, 0L);
+        when(alertRepository.findByRuleAndSubject(
+                eq(TENANT), eq(diskRule.id()), eq(Alert.serverSubject(SERVER, "/"))))
+                .thenReturn(Optional.of(rootAlert));
+        when(alertRepository.findByRuleAndSubject(
+                eq(TENANT), eq(diskRule.id()), eq(Alert.serverSubject(SERVER, "/data"))))
+                .thenReturn(Optional.of(dataAlert));
+        when(alertRepository.updateWithVersion(any()))
+                .thenAnswer(inv -> Optional.of(inv.getArgument(0)));
+        when(notifier.notify(any(), any(), any(), any()))
+                .thenReturn(new AlertNotifier.NotifyOutcome(true, null));
+
+        int transitioned = service.evaluateAll(NOW);
+
+        assertThat(transitioned).isEqualTo(1);
+        assertThat(rootAlert.state()).isEqualTo(AlertState.OK);
+        assertThat(dataAlert.state()).isEqualTo(AlertState.FIRING);
+        verify(notifier).notify(any(), eq(dataAlert), eq(AlertNotifier.AlertEventKind.FIRED), any());
+        verify(metricQueryPort, never()).latest(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("超长多维挂载点路径构造 subjectKey 时安全截断且不超过 64 字符")
+    void longDimensionSubjectKeyStaysWithinMaxLength() {
+        String longMount = "/var/lib/kubelet/pods/12345678-90ab-cdef-1234-567890abcdef/volumes/data";
+        String key = Alert.serverSubject(SERVER, longMount);
+        assertThat(key.length()).isLessThanOrEqualTo(Alert.SUBJECT_KEY_MAX_LENGTH);
+        assertThat(key).startsWith("server:7:");
+        assertThat(Alert.serverSubject(SERVER, longMount + "-2")).isNotEqualTo(key);
     }
 }

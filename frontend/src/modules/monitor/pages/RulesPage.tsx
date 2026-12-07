@@ -6,11 +6,10 @@
  * 「以为它在盯着」而实际没有，是**最坏的一类错误**（`05-permission-matrix` §一）——
  * 因此保存走二次确认，且按钮权限单独判定（`monitor:rule:manage`）。
  *
- * ## ⚠️ 按维度的指标**不出现在下拉里**
+ * ## 多维指标告警支持
  *
- * 后端对「需要维度的指标 + 规则」是 **fail-closed 拒绝**的
- * （规则的对象键 `server:<id>` 装不下「哪一条维度」，规则会永远不触发）——
- * 前端在选项里就**不提供**它们，不让用户走过来才被拒。
+ * 按维度细分的指标（磁盘挂载点 / 网卡 / 块设备）同样可用于告警规则，后端会按维度
+ * 分别取最新 5 分钟聚合桶并生成 `server:<id>:<dimension>` 告警对象；下拉选项中标注「按维度」。
  *
  * ## ⚠️ 渠道是**不透明字符串**
  *
@@ -134,8 +133,7 @@ function RuleFormDialog({
     setEnabled(rule?.enabled ?? true);
   }, [open, rule]);
 
-  // ⚠️ 按维度的指标不能用于规则（后端 fail-closed 拒绝）—— 选项里就不提供
-  const metricOptions = (kinds.data ?? []).filter((info) => !info.needsDimension);
+  const metricOptions = kinds.data ?? [];
   const probeOptions = probes.data?.records ?? [];
 
   const channelsList = parseChannels(channels);
@@ -223,7 +221,9 @@ function RuleFormDialog({
                     <SelectContent>
                       {metricOptions.map((info) => (
                         <SelectItem key={info.code} value={info.code}>
-                          {info.code}（{info.unit}）
+                          {info.code}
+                          {info.unit ? `（${info.unit}）` : ""}
+                          {info.needsDimension ? " · 按维度" : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
