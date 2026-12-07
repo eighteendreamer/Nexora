@@ -13,7 +13,7 @@ import { Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 
-import { buildNavTree, findNavTrail, type NavTreeNode } from "@/app/nav-groups";
+import { applyDynamicMenus, buildNavTree, findNavTrail, type NavTreeNode } from "@/app/nav-groups";
 import { useModules } from "@/app/use-modules";
 import {
   Breadcrumb,
@@ -24,6 +24,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ui/file-tree";
+import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import { InboxBell } from "@/modules/notification";
 import { TenantSwitcher } from "@/modules/tenant/components/TenantSwitcher";
 
@@ -66,7 +67,9 @@ function matchNavItem<T extends { to: string }>(items: T[], pathname: string): T
 }
 
 export function AppLayout() {
-  const { navItems } = useModules();
+  const { navItems: rawNavItems } = useModules();
+  const menus = useAuthStore((state) => state.menus);
+  const navItems = useMemo(() => applyDynamicMenus(rawNavItems, menus), [rawNavItems, menus]);
   const navTree = useMemo(() => buildNavTree(navItems), [navItems]);
   const location = useLocation();
   const navigate = useNavigate();

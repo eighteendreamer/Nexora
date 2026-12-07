@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { resolveNavItems } from "@/app/module-registry";
 import {
+  applyDynamicMenus,
   buildNavTree,
   FALLBACK_GROUP,
   findNavTrail,
@@ -160,5 +161,30 @@ describe("侧栏三级导航树（buildNavTree / findNavTrail）", () => {
       folderKeys: ["platform", "platform/iam"],
       breadcrumbs: ["平台管理", "身份与权限", "用户账号"],
     });
+  });
+
+  it("applyDynamicMenus 融合后端动态菜单名称与顺序，同时保留未配置模块页", () => {
+    const sample = navItems.slice(0, 4);
+    expect(applyDynamicMenus(sample, [])).toEqual(sample);
+
+    const fused = applyDynamicMenus(sample, [
+      {
+        name: "目录",
+        path: null,
+        children: [
+          { name: "自定义入口A", path: `${sample[2].to}/` },
+          { name: "自定义入口B", path: sample[0].to },
+        ],
+      },
+    ]);
+    expect(fused.map((item) => item.to)).toEqual([
+      sample[2].to,
+      sample[0].to,
+      sample[1].to,
+      sample[3].to,
+    ]);
+    expect(fused[0].label).toBe("自定义入口A");
+    expect(fused[1].label).toBe("自定义入口B");
+    expect(fused[2].label).toBe(sample[1].label);
   });
 });

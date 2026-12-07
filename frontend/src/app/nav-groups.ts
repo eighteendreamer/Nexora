@@ -307,3 +307,69 @@ export function findNavTrail(
 
 /** 供守卫测试使用的规则快照（避免测试自己抄一份规则）。 */
 export const NAV_GROUP_RULES: readonly GroupRule[] = GROUP_RULES;
+
+/** `/auth/me` 返回的动态菜单树节点最小结构（避免 `src/app/` 耦合 IAM 模块）。 */
+export interface DynamicMenuNode {
+  name: string;
+  path: string | null;
+  children?: readonly DynamicMenuNode[];
+}
+
+function normalizeNavPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed === "" || trimmed === "/") {
+    return trimmed;
+  }
+  return trimmed.replace(/\/+$/, "");
+}
+
+/**
+ * 将 `/auth/me` 返回的后端动态菜单树融合进前端已注册导航项：
+ *
+ * - 当后端菜单树为空或不含任何路径节点时，原样返回 `items`（无侵入降级）；
+ * - 路径命中的导航项采用后端菜单配置的展示名（`name`）并按后端树顺序优先排列；
+ * - 未登记在 `sys_menu` 的模块页面保留在后，避免部分配置菜单表时隐藏其他有权限的模块页面。
+ */
+export function applyDynamicMenus(
+  items: readonly ModuleNavItem[],
+  menus: readonly DynamicMenuNode[] | undefined,
+): ModuleNavItem[] {
+  if (!menus || menus.length === 0) {
+    return [...items];
+  }
+  const byPath = new Map<string, { name: string; order: number }>();
+  let order = 0;
+
+  function visit(nodes: readonly DynamicMenuNode[]) {
+    for (const node of nodes) {
+      if (node.path) {
+        const normalized = normalizeNavPath(node.path);
+        if (normalized !== "" && !byPath.has(normalized)) {
+          byPath.set(normalized, { name: node.name.trim(), order: order++ });
+        }
+      }
+      if (node.children && node.children.length > 0) {
+        visit(node.children);
+      }
+    }
+  }
+
+  visit(menus);
+  if (byPath.size === 0) {
+    return [...items];
+  }
+
+  return items
+    .map((item, originalIndex) => {
+      const matched = byPath.get(normalizeNavPath(item.to));
+      const fused: ModuleNavItem =
+        matched && matched.name !== "" ? { ...item, label: matched.name } : item;
+      return {
+        item: fused,
+        order: matched ? matched.order : Number.MAX_SAFE_INTEGER,
+        originalIndex,
+      };
+    })
+    .sort((a, b) => a.order - b.order || a.originalIndex - b.originalIndex)
+    .map((entry) => entry.item);
+}
