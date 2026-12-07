@@ -69,7 +69,6 @@ export function AiReportDraftButton({
         schema={schema}
         defaultValues={{ naturalLanguage: "", schemaText: "" }}
         submitting={draft.isPending}
-        error={draft.error}
         onSubmit={(values) => {
           draft.mutate(
             {

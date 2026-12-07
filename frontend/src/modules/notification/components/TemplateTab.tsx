@@ -206,7 +206,9 @@ function TemplateFormDialog({
   // 每次打开时用当前值重建 —— 关掉再打开必须回到服务端状态
   const [lastKey, setLastKey] = useState<string | null>(null);
   const currentKey = `${open}|${template?.id ?? "new"}|${template?.version ?? 0}`;
-  if (open && lastKey !== currentKey) {
+  if (!open && lastKey !== null) {
+    setLastKey(null);
+  } else if (open && lastKey !== currentKey) {
     setLastKey(currentKey);
     setCode(template?.code ?? "");
     setTitle(template?.title ?? "");

@@ -119,6 +119,14 @@ export function describeDeployError(error: unknown): string {
   if (code !== null) {
     const mapped = DEPLOY_ERROR_MESSAGES[code];
     if (mapped !== undefined) {
+      if (
+        code === DEPLOY_RELEASE_ALREADY_ACTIVE &&
+        error instanceof Error &&
+        error.message.trim() !== "" &&
+        error.message !== mapped
+      ) {
+        return `${mapped}（详情：${error.message}）`;
+      }
       return mapped;
     }
   }

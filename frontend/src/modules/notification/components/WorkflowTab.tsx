@@ -209,7 +209,9 @@ function WorkflowFormDialog({
 
   const [lastKey, setLastKey] = useState<string | null>(null);
   const currentKey = `${open}|${workflow?.id ?? "new"}|${workflow?.version ?? 0}`;
-  if (open && lastKey !== currentKey) {
+  if (!open && lastKey !== null) {
+    setLastKey(null);
+  } else if (open && lastKey !== currentKey) {
     setLastKey(currentKey);
     setEventCode(workflow?.eventCode ?? "");
     setTemplateCode(workflow?.templateCode ?? "");
@@ -320,7 +322,12 @@ function WorkflowFormDialog({
           </Button>
           <Button
             onClick={() => save.mutate()}
-            disabled={save.isPending || channels.length === 0}
+            disabled={
+              save.isPending ||
+              eventCode.trim() === "" ||
+              templateCode.trim() === "" ||
+              channels.length === 0
+            }
             data-testid="workflow-save"
           >
             保存

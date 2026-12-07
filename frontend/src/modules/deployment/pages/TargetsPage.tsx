@@ -182,7 +182,7 @@ export function TargetsPage() {
   };
 
   const selectedEnvironment = environments.data?.find(
-    (environment) => String(environment.id) === (editing?.environmentId ?? ""),
+    (environment) => environment.id === editing?.environmentId,
   );
 
   return (
@@ -418,10 +418,19 @@ export function TargetsPage() {
                 ) : (
                   <Input
                     id="target-environment"
-                    value={selectedEnvironment?.name ?? `#${editing.environmentId}`}
+                    value={
+                      editing.environmentName ??
+                      selectedEnvironment?.name ??
+                      `#${editing.environmentId}`
+                    }
                     disabled
                   />
                 )}
+                {form.formState.errors.environmentId ? (
+                  <p className="text-destructive text-xs">
+                    {form.formState.errors.environmentId.message}
+                  </p>
+                ) : null}
               </div>
             </div>
 
@@ -430,6 +439,7 @@ export function TargetsPage() {
                 <Label htmlFor="target-server">服务器</Label>
                 <Select
                   value={form.watch("serverId")}
+                  disabled={editing !== null}
                   onValueChange={(value) =>
                     form.setValue("serverId", value, { shouldValidate: true })
                   }

@@ -95,8 +95,11 @@ export function StorageObjectsPage() {
   };
 
   const handleCopyKey = async (key: string) => {
+    if (!navigator.clipboard) {
+      return;
+    }
     try {
-      await navigator.clipboard?.writeText(key);
+      await navigator.clipboard.writeText(key);
       setCopiedKey(key);
       window.setTimeout(() => {
         setCopiedKey((current) => (current === key ? null : current));

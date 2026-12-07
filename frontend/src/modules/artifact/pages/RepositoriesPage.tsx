@@ -66,6 +66,7 @@ const repositorySchema = z.object({
   projectId: z.string().optional(),
   retentionDays: z.string().regex(/^\d+$/, "请填写天数（0 = 永久）"),
   description: z.string().max(200, "描述不能超过 200 个字符"),
+  enabled: z.boolean(),
 });
 
 type RepositoryValues = z.infer<typeof repositorySchema>;
@@ -76,6 +77,7 @@ const EMPTY_VALUES: RepositoryValues = {
   projectId: "",
   retentionDays: "0",
   description: "",
+  enabled: true,
 };
 
 export function RepositoriesPage() {
@@ -132,8 +134,11 @@ export function RepositoriesPage() {
       );
       return;
     }
-    // ⚠️ 缩短保留期 → 一批制品立刻变过期，需要再强调一次
-    if (retentionDays < editing.retentionDays) {
+    // ⚠️ 缩短保留期 → 一批制品立刻变过期，需要再强调一次（0 代表永久，是最长保留期）
+    const isShortening =
+      retentionDays !== 0 &&
+      (editing.retentionDays === 0 || retentionDays < editing.retentionDays);
+    if (isShortening) {
       setPendingShorten({ repository: editing, values });
       return;
     }
@@ -143,7 +148,8 @@ export function RepositoriesPage() {
         payload: {
           name: values.name,
           retentionDays,
-          description: values.description === "" ? null : values.description,
+          description: values.description,
+          enabled: values.enabled,
           projectId: parsedProjectId,
           clearProject: parsedProjectId === null && editing.projectId != null,
           version: editing.version,
@@ -167,7 +173,8 @@ export function RepositoriesPage() {
         payload: {
           name: values.name,
           retentionDays: Number(values.retentionDays),
-          description: values.description === "" ? null : values.description,
+          description: values.description,
+          enabled: values.enabled,
           projectId: parsedProjectId,
           clearProject: parsedProjectId === null && repository.projectId != null,
           version: repository.version,
@@ -335,7 +342,13 @@ export function RepositoriesPage() {
 
       <FormDialog
         open={formOpen}
-        onOpenChange={setFormOpen}
+        onOpenChange={(next) => {
+          if (!next) {
+            createRepository.reset();
+            updateRepository.reset();
+          }
+          setFormOpen(next);
+        }}
         title={editing === null ? "新建制品仓库" : "编辑制品仓库"}
         schema={repositorySchema}
         defaultValues={
@@ -347,6 +360,7 @@ export function RepositoriesPage() {
                 projectId: editing.projectId != null ? String(editing.projectId) : "",
                 retentionDays: String(editing.retentionDays),
                 description: editing.description ?? "",
+                enabled: editing.enabled,
               }
         }
         submitting={createRepository.isPending || updateRepository.isPending}
@@ -425,12 +439,9 @@ export function RepositoriesPage() {
               <div className="flex items-center gap-2">
                 <Switch
                   id="repository-enabled"
-                  checked={editing.enabled}
+                  checked={form.watch("enabled")}
                   onCheckedChange={(checked) =>
-                    updateRepository.mutate({
-                      id: editing.id,
-                      payload: { enabled: checked, version: editing.version, confirmed: true },
-                    })
+                    form.setValue("enabled", checked, { shouldDirty: true })
                   }
                 />
                 <Label htmlFor="repository-enabled">启用（停用后不能登记新制品）</Label>

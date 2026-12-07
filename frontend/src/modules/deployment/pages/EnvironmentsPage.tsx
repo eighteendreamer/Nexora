@@ -96,7 +96,10 @@ export function EnvironmentsPage() {
       return;
     }
     updateEnvironment.mutate(
-      { id: editing.id, payload: { ...payload, version: editing.version } },
+      {
+        id: editing.id,
+        payload: { ...payload, description: values.description, version: editing.version },
+      },
       { onSuccess: () => setFormOpen(false) },
     );
   };
@@ -111,7 +114,7 @@ export function EnvironmentsPage() {
         payload: {
           name: pendingDowngrade.name,
           protectionLevel: "NORMAL",
-          description: pendingDowngrade.description === "" ? null : pendingDowngrade.description,
+          description: pendingDowngrade.description,
           version: editing.version,
           confirmed: true,
         },

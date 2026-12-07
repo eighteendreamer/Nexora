@@ -19,7 +19,7 @@
  */
 import { ArrowLeft, ClipboardCopy, Download, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
@@ -38,6 +38,7 @@ import { ARTIFACT_PERMISSIONS } from "../permissions";
 
 export function ArtifactDetailPage() {
   const params = useParams();
+  const navigate = useNavigate();
   const id = Number(params.id ?? 0);
   const artifact = useArtifact(id);
   const deleteArtifact = useDeleteArtifact();
@@ -51,13 +52,17 @@ export function ArtifactDetailPage() {
   const detail = artifact.data;
 
   const copyReference = async () => {
-    const reference = await artifactApi.reference(id);
     try {
-      await navigator.clipboard.writeText(reference.artifactRef);
-      setCopied(true);
-    } catch {
-      // ⚠️ 剪贴板不可用（http / 权限）→ 回落到显示文本供手选，**不静默失败**
-      setVerifyHint(`复制失败 —— 请手动复制：${reference.artifactRef}`);
+      const reference = await artifactApi.reference(id);
+      try {
+        await navigator.clipboard.writeText(reference.artifactRef);
+        setCopied(true);
+      } catch {
+        // ⚠️ 剪贴板不可用（http / 权限）→ 回落到显示文本供手选，**不静默失败**
+        setVerifyHint(`复制失败 —— 请手动复制：${reference.artifactRef}`);
+      }
+    } catch (error) {
+      setVerifyHint(describeArtifactError(error));
     }
   };
 
@@ -248,7 +253,15 @@ export function ArtifactDetailPage() {
         submitting={deleteArtifact.isPending}
         error={deleteArtifact.error}
         onConfirm={() => {
-          deleteArtifact.mutate({ id, confirmed: true }, { onSuccess: () => setDeleteOpen(false) });
+          deleteArtifact.mutate(
+            { id, confirmed: true },
+            {
+              onSuccess: () => {
+                setDeleteOpen(false);
+                navigate("/artifacts", { replace: true });
+              },
+            },
+          );
         }}
       />
     </div>

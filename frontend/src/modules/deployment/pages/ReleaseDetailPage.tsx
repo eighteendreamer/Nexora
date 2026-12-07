@@ -20,7 +20,7 @@
  * 健康检查重试会产生多条 `HEALTH_CHECK` —— 分组会让「第 2 次才过」这件事看不出来。
  */
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
@@ -53,6 +53,7 @@ import { describeDeployError } from "../lib/deploy-error-messages";
 import { DEPLOY_PERMISSIONS } from "../permissions";
 
 export function ReleaseDetailPage() {
+  const navigate = useNavigate();
   const params = useParams<{ id: string }>();
   const id = params.id === undefined ? null : Number(params.id);
   const release = useRelease(id);
@@ -380,7 +381,12 @@ export function ReleaseDetailPage() {
         onConfirm={() => {
           rollback.mutate(
             { id: detail.id, confirmed: true },
-            { onSuccess: () => setRollbackOpen(false) },
+            {
+              onSuccess: (created) => {
+                setRollbackOpen(false);
+                navigate(`/deploy/releases/${created.id}`);
+              },
+            },
           );
         }}
       />

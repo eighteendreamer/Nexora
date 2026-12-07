@@ -104,7 +104,7 @@ export function FileDropzone({ onUploaded, disabled, accept }: FileDropzoneProps
           disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
         ].join(" ")}
         onDragOver={(event) => {
-          if (disabled) {
+          if (disabled || busy) {
             return;
           }
           event.preventDefault();
@@ -112,7 +112,7 @@ export function FileDropzone({ onUploaded, disabled, accept }: FileDropzoneProps
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={(event) => {
-          if (disabled) {
+          if (disabled || busy) {
             return;
           }
           event.preventDefault();

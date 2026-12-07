@@ -434,15 +434,27 @@ export function ArtifactsPage() {
               <Label htmlFor="artifact-repository">仓库</Label>
               <Select
                 value={repositoryId === null ? "" : String(repositoryId)}
-                onValueChange={(value) => setRepositoryId(Number(value))}
+                onValueChange={(value) => {
+                  const nextId = Number(value);
+                  setRepositoryId(nextId);
+                  const chosen = repositoryOptions.find((item) => item.id === nextId);
+                  if (chosen) {
+                    setKind(chosen.kind);
+                  }
+                }}
               >
                 <SelectTrigger id="artifact-repository">
                   <SelectValue placeholder="选择仓库" />
                 </SelectTrigger>
                 <SelectContent>
                   {repositoryOptions.map((repository) => (
-                    <SelectItem key={repository.id} value={String(repository.id)}>
-                      {repository.name}（{repository.kind}）
+                    <SelectItem
+                      key={repository.id}
+                      value={String(repository.id)}
+                      disabled={!repository.enabled}
+                    >
+                      {repository.name}（{repository.kind}
+                      {repository.enabled ? "" : " · 已停用"}）
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -458,8 +470,12 @@ export function ArtifactsPage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="artifact-kind">类型</Label>
-              <Select value={kind} onValueChange={(value) => setKind(value as ArtifactKind)}>
+              <Label htmlFor="artifact-kind">类型（随所选仓库自动匹配）</Label>
+              <Select
+                value={kind}
+                disabled={repositoryId !== null}
+                onValueChange={(value) => setKind(value as ArtifactKind)}
+              >
                 <SelectTrigger id="artifact-kind">
                   <SelectValue />
                 </SelectTrigger>

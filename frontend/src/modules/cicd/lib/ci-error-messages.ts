@@ -115,11 +115,25 @@ export const CI_ERROR_MESSAGES: Record<string, string> = {
  * @param error 错误
  * @returns 展示文案
  */
+const APPEND_BACKEND_DETAIL = new Set<string>([
+  CI_YAML_INVALID,
+  CI_DEFINITION_INVALID,
+  CI_RUN_ALREADY_RUNNING,
+]);
+
 export function describeCiError(error: unknown): string {
   const code = errorCodeOf(error);
   if (code !== null) {
     const mapped = CI_ERROR_MESSAGES[code];
     if (mapped !== undefined) {
+      if (
+        APPEND_BACKEND_DETAIL.has(code) &&
+        error instanceof Error &&
+        error.message.trim() !== "" &&
+        error.message !== mapped
+      ) {
+        return `${mapped}（详情：${error.message}）`;
+      }
       return mapped;
     }
   }

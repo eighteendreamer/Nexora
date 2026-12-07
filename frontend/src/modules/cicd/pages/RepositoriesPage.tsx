@@ -24,6 +24,7 @@
  */
 import { Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -55,6 +56,7 @@ import {
   useDeleteRepository,
   useRepositories,
   useRotateWebhook,
+  useSecrets,
   useUpdateRepository,
 } from "../hooks/use-cicd";
 import { formatCiTime, formatProviderKind, formatRelativeTime } from "../lib/ci-display";
@@ -98,10 +100,12 @@ interface RevealState {
 export function RepositoriesPage() {
   const [page, setPage] = useState(1);
   const repositories = useRepositories(page);
+  const secrets = useSecrets(null, 1);
   const createRepository = useCreateRepository();
   const updateRepository = useUpdateRepository();
   const deleteRepository = useDeleteRepository();
   const rotateWebhook = useRotateWebhook();
+  const secretKeys = (secrets.data?.records ?? []).map((item) => item.key);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState<CreateForm>(emptyCreateForm());
@@ -130,40 +134,48 @@ export function RepositoriesPage() {
     if (createInvalid) {
       return;
     }
-    const created = await createRepository.mutateAsync({
-      name: createForm.name.trim(),
-      providerKind: createForm.providerKind,
-      repoUrl: createForm.repoUrl.trim(),
-      defaultBranch: createForm.defaultBranch.trim(),
-      checkoutSecretKey:
-        createForm.checkoutSecretKey.trim() === "" ? null : createForm.checkoutSecretKey.trim(),
-      confirmed: true,
-    });
-    setCreateOpen(false);
-    setCreateForm(emptyCreateForm());
-    // ⚠️ 立刻回显 token —— 它只出现这一次
-    setReveal({
-      token: created.webhookToken,
-      path: created.webhookUrl,
-      providerKind: created.providerKind,
-    });
+    try {
+      const created = await createRepository.mutateAsync({
+        name: createForm.name.trim(),
+        providerKind: createForm.providerKind,
+        repoUrl: createForm.repoUrl.trim(),
+        defaultBranch: createForm.defaultBranch.trim(),
+        checkoutSecretKey:
+          createForm.checkoutSecretKey.trim() === "" ? null : createForm.checkoutSecretKey.trim(),
+        confirmed: true,
+      });
+      setCreateOpen(false);
+      setCreateForm(emptyCreateForm());
+      // ⚠️ 立刻回显 token —— 它只出现这一次
+      setReveal({
+        token: created.webhookToken,
+        path: created.webhookUrl,
+        providerKind: created.providerKind,
+      });
+    } catch {
+      // 错误已写入 createRepository.error，由对话框底部展示
+    }
   }
 
   async function submitEdit() {
-    if (editTarget === null) {
+    if (editTarget === null || editForm.name.trim() === "" || editForm.defaultBranch.trim() === "") {
       return;
     }
-    await updateRepository.mutateAsync({
-      id: editTarget.id,
-      payload: {
-        name: editForm.name.trim(),
-        defaultBranch: editForm.defaultBranch.trim(),
-        enabled: editForm.enabled,
-        version: editTarget.version,
-        confirmed: true,
-      },
-    });
-    setEditTarget(null);
+    try {
+      await updateRepository.mutateAsync({
+        id: editTarget.id,
+        payload: {
+          name: editForm.name.trim(),
+          defaultBranch: editForm.defaultBranch.trim(),
+          enabled: editForm.enabled,
+          version: editTarget.version,
+          confirmed: true,
+        },
+      });
+      setEditTarget(null);
+    } catch {
+      // 错误已写入 updateRepository.error，由对话框底部展示
+    }
   }
 
   const columns: DataTableColumn<Repository>[] = [
@@ -337,15 +349,28 @@ export function RepositoriesPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="repo-secret">检出凭据的键名（可空）</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="repo-secret">检出凭据的键名（私有仓库填写，公开仓库可空）</Label>
+                <Link to="/ci/secrets" className="text-xs text-primary underline underline-offset-4">
+                  去配置秘密
+                </Link>
+              </div>
               <Input
                 id="repo-secret"
-                placeholder="GIT_TOKEN"
+                list="ci-repo-secret-keys"
+                placeholder="例如 GIT_TOKEN（须为大写字母/数字/下划线）"
                 value={createForm.checkoutSecretKey}
                 onChange={(event) =>
                   setCreateForm({ ...createForm, checkoutSecretKey: event.target.value })
                 }
               />
+              {secretKeys.length > 0 ? (
+                <datalist id="ci-repo-secret-keys">
+                  {secretKeys.map((key) => (
+                    <option key={key} value={key} />
+                  ))}
+                </datalist>
+              ) : null}
             </div>
             {createRepository.isError ? (
               <p className="text-destructive text-sm">{describeCiError(createRepository.error)}</p>
@@ -371,6 +396,7 @@ export function RepositoriesPage() {
         open={editTarget !== null}
         onOpenChange={(next) => {
           if (!next) {
+            updateRepository.reset();
             setEditTarget(null);
           }
         }}
@@ -416,7 +442,11 @@ export function RepositoriesPage() {
               取消
             </Button>
             <Button
-              disabled={updateRepository.isPending || editForm.name.trim() === ""}
+              disabled={
+                updateRepository.isPending ||
+                editForm.name.trim() === "" ||
+                editForm.defaultBranch.trim() === ""
+              }
               onClick={() => void submitEdit()}
             >
               {updateRepository.isPending ? "保存中…" : "保存"}

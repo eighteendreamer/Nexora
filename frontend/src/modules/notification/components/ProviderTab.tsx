@@ -198,6 +198,7 @@ export function ProviderTab() {
         open={pendingBody !== null}
         onOpenChange={(next) => {
           if (!next) {
+            save.reset();
             setPendingBody(null);
             setPendingId(null);
           }
@@ -206,7 +207,7 @@ export function ProviderTab() {
         description="改 Provider 等于改投递目标 —— 配置错误会让通知发到错误的地方。"
         confirmText="确认保存"
         submitting={save.isPending}
-        error={save.error instanceof Error ? save.error.message : undefined}
+        error={save.error}
         onConfirm={() => {
           if (pendingBody) {
             save.mutate({ id: pendingId, body: { ...pendingBody, confirmed: true } });
@@ -252,7 +253,9 @@ function ProviderFormDialog({
 
   const [lastKey, setLastKey] = useState<string | null>(null);
   const currentKey = `${open}|${provider?.id ?? "new"}|${provider?.version ?? 0}`;
-  if (open && lastKey !== currentKey) {
+  if (!open && lastKey !== null) {
+    setLastKey(null);
+  } else if (open && lastKey !== currentKey) {
     setLastKey(currentKey);
     setChannel((provider?.channel as ConfigurableChannel) ?? "EMAIL");
     setCode(provider?.code ?? "");
@@ -267,13 +270,16 @@ function ProviderFormDialog({
   }
 
   const buildBody = (): SaveProviderBody => {
-    const config: Record<string, string> = {};
+    const config: Record<string, string> =
+      provider?.config && channel === provider.channel ? { ...provider.config } : {};
     if (channel === "WEBHOOK") {
       config.url = url;
     } else {
       config.host = host;
       if (port) {
         config.port = port;
+      } else {
+        delete config.port;
       }
       if (channel === "EMAIL") {
         config.from = from;
