@@ -2,6 +2,7 @@ package com.nexora.storage.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.storage.application.command.PresignUploadCommand;
 import com.nexora.storage.application.query.PresignResult;
 import com.nexora.storage.domain.StorageErrorCode;
@@ -86,7 +87,7 @@ public class ObjectUploadService {
      */
     @Transactional
     public PresignResult presign(PresignUploadCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         Instant now = Instant.now();
 
         ObjectKey key = ObjectKeyPolicy.issue(tenantId, now);

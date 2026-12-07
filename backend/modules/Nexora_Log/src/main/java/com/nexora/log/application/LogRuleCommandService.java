@@ -3,6 +3,7 @@ package com.nexora.log.application;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.log.application.command.SaveLogRuleCommand;
 import com.nexora.log.domain.LogErrorCode;
 import com.nexora.log.domain.model.LogRule;
@@ -61,6 +62,7 @@ public class LogRuleCommandService {
      * @return 落库后的规则
      */
     public LogRule create(long tenantId, SaveLogRuleCommand command, String operator, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         // ⚠️ 高危动作：缺 confirmed → 428（静默改变告警行为）。
         CommandSupport.requireConfirmed(command.confirmed(), "新建日志规则（会静默改变告警行为）");
         if (command.sourceId() == null) {

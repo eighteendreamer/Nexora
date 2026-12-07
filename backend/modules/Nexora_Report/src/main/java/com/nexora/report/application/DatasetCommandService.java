@@ -3,6 +3,7 @@ package com.nexora.report.application;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.report.application.command.ReportRequests;
 import com.nexora.report.domain.model.Dataset;
 import com.nexora.report.domain.repository.ChartStore;
@@ -52,6 +53,7 @@ public class DatasetCommandService {
     public ReportViews.DatasetView create(
             long tenantId, ReportRequests.SaveDataset request, Instant now) {
         CommandSupport.requireConfirmed(request.confirmed(), "新建数据集");
+        TenantContext.requireBusinessId(tenantId);
         Dataset created = datasetStore.insert(Dataset.create(
                 tenantId,
                 request.name(),

@@ -11,6 +11,7 @@ import com.nexora.artifact.infrastructure.ArtifactSettings;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import java.time.Instant;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +68,7 @@ public class ArtifactRepositoryCommandService {
      */
     @Transactional
     public RepositoryView create(long tenantId, CreateRepositoryCommand command, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         CommandSupport.requireConfirmed(command.confirmed(), "新建制品仓库");
         ArtifactKind kind = ArtifactKind.parseOrNull(command.kind());
         ArtifactRepository created = repositoryStore.insert(ArtifactRepository.create(

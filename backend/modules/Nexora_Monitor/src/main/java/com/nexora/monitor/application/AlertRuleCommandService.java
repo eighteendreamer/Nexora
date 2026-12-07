@@ -55,7 +55,7 @@ public class AlertRuleCommandService {
      */
     public AlertRule create(SaveAlertRuleCommand command) {
         CommandSupport.requireConfirmed(command.confirmed(), "新建告警规则（会改变告警行为）");
-        long tenantId = TenantContext.requireId();
+        long tenantId = TenantContext.requireBusinessId(TenantContext.requireId());
         if (ruleRepository.existsName(tenantId, command.name(), null)) {
             throw new NexoraException(
                     MonitorErrorCode.MONITOR_RULE_NAME_DUPLICATE, "规则名已存在：" + command.name());

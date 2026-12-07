@@ -15,6 +15,7 @@ import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
 import com.nexora.core.security.secret.SecretCipher;
+import com.nexora.core.tenant.TenantContext;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -83,6 +84,7 @@ public class SecretCommandService {
     @Transactional
     public VariableView saveVariable(
             long tenantId, SaveVariableCommand command, String operator, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         VariableKey key = new VariableKey(command.key());
         VariableValue value = new VariableValue(command.value());
         Long scope = validateScope(tenantId, command.pipelineId());
@@ -133,6 +135,7 @@ public class SecretCommandService {
     @Transactional
     public SecretView saveSecret(
             long tenantId, SaveSecretCommand command, String operator, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         CommandSupport.requireConfirmed(command.confirmed(), "保存秘密");
         SecretKey key = new SecretKey(command.key());
         // 形状校验在值对象层（明文只在本方法生命周期内存在——加密后即丢）

@@ -3,6 +3,7 @@ package com.nexora.log.application;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.log.application.command.SaveLogSourceCommand;
 import com.nexora.log.domain.LogErrorCode;
 import com.nexora.log.domain.model.ContainerName;
@@ -83,6 +84,7 @@ public class LogSourceCommandService {
      */
     public LogSource create(long tenantId, SaveLogSourceCommand command, String operator,
             Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         // ⚠️ 高危动作：缺 confirmed → 平台码 428（不是 400 —— 两者对前端的含义不同）。
         CommandSupport.requireConfirmed(command.confirmed(), "新建日志源（决定平台去目标机读什么）");
         if (command.serverId() == null) {

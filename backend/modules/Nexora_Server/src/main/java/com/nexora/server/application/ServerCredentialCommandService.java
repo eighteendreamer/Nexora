@@ -2,6 +2,7 @@ package com.nexora.server.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.server.application.command.CreateServerCredentialCommand;
 import com.nexora.server.application.command.RetireServerCredentialCommand;
 import com.nexora.server.application.command.RotateServerCredentialCommand;
@@ -86,7 +87,7 @@ public class ServerCredentialCommandService {
      */
     @Transactional
     public ServerCredential create(CreateServerCredentialCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
 
         // ① 明文格式校验（**必须在加密之前** —— 加密不可逆）
         secretPort.requireValidPlaintext(command.type(), command.plaintext());

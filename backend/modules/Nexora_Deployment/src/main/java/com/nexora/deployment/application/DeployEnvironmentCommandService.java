@@ -3,6 +3,7 @@ package com.nexora.deployment.application;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.deployment.application.command.CreateEnvironmentCommand;
 import com.nexora.deployment.application.command.UpdateEnvironmentCommand;
 import com.nexora.deployment.domain.model.DeployEnvironment;
@@ -60,6 +61,7 @@ public class DeployEnvironmentCommandService {
      */
     @Transactional
     public EnvironmentView create(long tenantId, CreateEnvironmentCommand command, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         CommandSupport.requireConfirmed(command.confirmed(), "新建部署环境");
         DeployEnvironment created = environmentRepository.insert(DeployEnvironment.create(
                 tenantId,

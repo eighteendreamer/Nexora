@@ -2,6 +2,7 @@ package com.nexora.notification.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.notification.application.command.CreateTemplateCommand;
 import com.nexora.notification.application.command.ReplacePreferencesCommand;
 import com.nexora.notification.application.command.SaveProviderCommand;
@@ -143,7 +144,7 @@ public class NotificationCommandService {
      */
     @Transactional
     public NotificationTemplate createTemplate(CreateTemplateCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         // ⚠️ 码在租户内唯一（uk_notification_template_code）——
         //    先查一次是为了给出**可读的 409**，而不是一个库层唯一键冲突
         if (templateRepository.findByCode(tenantId, command.code()).isPresent()) {
@@ -208,7 +209,7 @@ public class NotificationCommandService {
      */
     @Transactional
     public NotificationWorkflow upsertWorkflow(UpsertWorkflowCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         String operator = guard.operator();
         Instant now = Instant.now();
         // ⚠️ 渠道名 → 枚举；重复会被 NotificationWorkflow 拒绝（重复 = 同一条通知发两次）
@@ -279,7 +280,7 @@ public class NotificationCommandService {
     public NotificationProvider createProvider(SaveProviderCommand command) {
         // ⚠️ 二次确认：改 Provider 等于**改投递目标**
         CommandSupport.requireConfirmed(command.confirmed(), "配置 Provider（等于改投递目标）");
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         NotificationProvider provider =
                 providerRepository.insert(
                         new NotificationProvider(
@@ -377,7 +378,7 @@ public class NotificationCommandService {
      */
     @Transactional
     public int replacePreferences(ReplacePreferencesCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         long userId = guard.requireUserId();
         String operator = guard.operator();
         Instant now = Instant.now();

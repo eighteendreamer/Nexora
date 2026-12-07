@@ -2,6 +2,7 @@ package com.nexora.server.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.server.application.command.CreateServerGroupCommand;
 import com.nexora.server.application.command.DeleteServerGroupCommand;
 import com.nexora.server.application.command.UpdateServerGroupCommand;
@@ -61,7 +62,7 @@ public class ServerGroupCommandService {
      */
     @Transactional
     public ServerGroup create(CreateServerGroupCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         if (groupRepository.existsByName(tenantId, command.name(), null)) {
             throw new NexoraException(
                     ServerErrorCode.SERVER_GROUP_NAME_DUPLICATED,

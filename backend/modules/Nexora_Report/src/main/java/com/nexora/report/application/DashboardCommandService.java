@@ -3,6 +3,7 @@ package com.nexora.report.application;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.report.application.command.ReportRequests;
 import com.nexora.report.domain.ReportErrorCode;
 import com.nexora.report.domain.model.Chart;
@@ -60,6 +61,7 @@ public class DashboardCommandService {
     public ReportViews.DashboardView create(
             long tenantId, ReportRequests.SaveDashboard request, Instant now) {
         CommandSupport.requireConfirmed(request.confirmed(), "新建看板");
+        TenantContext.requireBusinessId(tenantId);
         requireChartsExist(tenantId, request.items());
         Dashboard created = dashboardStore.insert(Dashboard.create(
                 tenantId, request.name(), request.description(), request.items(), now));

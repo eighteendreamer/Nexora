@@ -2,6 +2,7 @@ package com.nexora.task.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.task.application.command.AssignTaskCommand;
 import com.nexora.task.application.command.ChangeTaskTypeCommand;
 import com.nexora.task.application.command.CreateTaskCommand;
@@ -101,7 +102,7 @@ public class TaskCommandService {
      */
     @Transactional
     public long create(CreateTaskCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         guard.requireProjectCreatable(command.projectId());
         systemAdapter.requirePriorityInDictionary(tenantId, command.priority());
 

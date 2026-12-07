@@ -2,6 +2,7 @@ package com.nexora.server.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.server.application.command.CreateServerCommand;
 import com.nexora.server.application.command.DeleteServerCommand;
 import com.nexora.server.application.command.UpdateServerCommand;
@@ -76,7 +77,7 @@ public class ServerCommandService {
      */
     @Transactional
     public Server create(CreateServerCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
 
         // ① 外键校验（先于落库 —— 让错误信息可读，而不是等库层的外键约束报错）
         if (command.credentialId() != null) {

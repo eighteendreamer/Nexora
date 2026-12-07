@@ -62,7 +62,7 @@ public class ProbeCommandService {
     public Probe create(SaveProbeCommand command) {
         CommandSupport.requireConfirmed(
                 command.confirmed(), "新建探测项（会让平台出站请求该地址）");
-        long tenantId = TenantContext.requireId();
+        long tenantId = TenantContext.requireBusinessId(TenantContext.requireId());
         // ⚠️ 预检只是为了给一个 409 而不是一个 500 —— 真正的防线是库层的
         //    uk_probe_target（含 COALESCE(server_id, 0)）。
         if (probeRepository.existsTarget(

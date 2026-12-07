@@ -3,6 +3,7 @@ package com.nexora.report.application;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.report.application.command.ReportRequests;
 import com.nexora.report.domain.ReportErrorCode;
 import com.nexora.report.domain.model.Chart;
@@ -49,6 +50,7 @@ public class ChartCommandService {
     public ReportViews.ChartView create(
             long tenantId, ReportRequests.SaveChart request, Instant now) {
         CommandSupport.requireConfirmed(request.confirmed(), "新建图表");
+        TenantContext.requireBusinessId(tenantId);
         if (request.datasetId() == null) {
             throw new NexoraException(
                     ReportErrorCode.REPORT_DATASET_NOT_FOUND, "必须指定数据集（datasetId）");

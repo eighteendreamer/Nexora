@@ -2,6 +2,7 @@ package com.nexora.server.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.server.application.command.CreateServerTagCommand;
 import com.nexora.server.application.command.DeleteServerTagCommand;
 import com.nexora.server.application.command.UpdateServerTagCommand;
@@ -59,7 +60,7 @@ public class ServerTagCommandService {
      */
     @Transactional
     public ServerTag create(CreateServerTagCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         if (tagRepository.existsByName(tenantId, command.name(), null)) {
             throw new NexoraException(
                     ServerErrorCode.SERVER_TAG_NAME_DUPLICATED,

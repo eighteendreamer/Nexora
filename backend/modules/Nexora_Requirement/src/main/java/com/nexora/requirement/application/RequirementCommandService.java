@@ -3,6 +3,7 @@ package com.nexora.requirement.application;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.requirement.application.command.CreateRequirementCommand;
 import com.nexora.requirement.application.command.UpdateRequirementCommand;
 import com.nexora.requirement.domain.RequirementErrorCode;
@@ -152,7 +153,7 @@ public class RequirementCommandService {
      */
     @Transactional
     public long create(CreateRequirementCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         String operator = guard.operator();
         if (command == null || command.title() == null) {
             throw new NexoraException(

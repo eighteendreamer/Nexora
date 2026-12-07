@@ -12,6 +12,7 @@ import com.nexora.artifact.infrastructure.ArtifactSettings;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -113,6 +114,7 @@ public class ArtifactCommandService {
      */
     @Transactional
     public ArtifactView register(long tenantId, RegisterArtifactCommand command, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         CommandSupport.requireConfirmed(command.confirmed(), "登记制品");
         if (command.repositoryId() == null) {
             throw new NexoraException(ErrorCode.BAD_REQUEST, "必须指定制品仓库（repositoryId）");

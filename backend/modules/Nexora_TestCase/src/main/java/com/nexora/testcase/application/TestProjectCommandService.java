@@ -2,6 +2,7 @@ package com.nexora.testcase.application;
 
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.testcase.application.command.ArchiveTestProjectCommand;
 import com.nexora.testcase.application.command.CreateTestProjectCommand;
 import com.nexora.testcase.application.command.DeleteTestProjectCommand;
@@ -64,7 +65,7 @@ public class TestProjectCommandService {
      */
     @Transactional
     public long create(CreateTestProjectCommand command) {
-        long tenantId = guard.tenantId();
+        long tenantId = TenantContext.requireBusinessId(guard.tenantId());
         guard.requireProjectCreatable(command.projectId());
 
         // 同名检查只为给出可读的 409；真正的唯一性由库层 uk_test_project_name 保证

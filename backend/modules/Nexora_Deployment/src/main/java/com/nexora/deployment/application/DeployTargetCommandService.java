@@ -3,6 +3,7 @@ package com.nexora.deployment.application;
 import com.nexora.core.application.CommandSupport;
 import com.nexora.core.common.exception.ErrorCode;
 import com.nexora.core.common.exception.NexoraException;
+import com.nexora.core.tenant.TenantContext;
 import com.nexora.deployment.application.command.CreateTargetCommand;
 import com.nexora.deployment.application.command.UpdateTargetCommand;
 import com.nexora.deployment.domain.DeployErrorCode;
@@ -88,6 +89,7 @@ public class DeployTargetCommandService {
      */
     @Transactional
     public TargetView create(long tenantId, CreateTargetCommand command, Instant now) {
+        TenantContext.requireBusinessId(tenantId);
         CommandSupport.requireConfirmed(command.confirmed(), "新建部署目标");
         if (command.environmentId() == null) {
             throw new NexoraException(ErrorCode.BAD_REQUEST, "必须指定部署环境");
