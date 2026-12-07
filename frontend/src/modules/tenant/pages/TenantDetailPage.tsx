@@ -146,7 +146,7 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
     { label: "已启用开关", value: data.enabledFeatureCount },
   ];
 
-  const defaultExpiredAt = data.expiredAt ? data.expiredAt.slice(0, 16) : "";
+  const defaultExpiredAt = data.expiredAt ? toLocalDateTimeInput(data.expiredAt) : "";
 
   return (
     <div className="space-y-4">
@@ -168,6 +168,7 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
           ) : null}
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-4 text-sm">
+          <Field label="租户 ID（登录标识）" value={String(data.id)} mono />
           <Field label="租户编码" value={data.code} mono />
           <Field label="租户名称" value={data.name} />
           <Field label="所属行业" value={data.industry || "—"} />
@@ -209,11 +210,13 @@ function OverviewTab({ tenantId }: { tenantId: number }) {
         submitting={updateTenant.isPending}
         error={updateTenant.error}
         onSubmit={(values) => {
+          const clearingExpired = data.expiredAt !== null && values.expiredAt.trim() === "";
           updateTenant.mutate(
             {
               name: values.name.trim(),
               expiredAt:
                 values.expiredAt.trim() === "" ? null : new Date(values.expiredAt).toISOString(),
+              clearExpiredAt: clearingExpired || undefined,
               industry: values.industry.trim(),
               contactName: values.contactName.trim(),
               contactEmail: values.contactEmail.trim(),
@@ -523,7 +526,10 @@ const provisionUserSchema = z.object({
     .string()
     .regex(/^[a-zA-Z][a-zA-Z0-9_.-]{3,31}$/, "字母开头，4–32 位，可含字母、数字、_ . -"),
   displayName: z.string().trim().min(1, "显示名不能为空").max(32, "显示名最多 32 个字符"),
-  password: z.string().min(8, "初始密码至少 8 位"),
+  password: z
+    .string()
+    .min(12, "初始密码至少 12 位（且不能为纯数字或纯字母）")
+    .max(64, "初始密码不能超过 64 位"),
   email: z.string().trim().email("邮箱格式不合法").max(128).or(z.literal("")),
   phone: z.string().trim().max(32, "手机号最多 32 个字符"),
   roleCode: z.enum(["TENANT_OWNER", "TENANT_ADMIN", "TENANT_MEMBER"]),
@@ -582,7 +588,8 @@ function MembersTab({ tenantId }: { tenantId: number }) {
         `已为租户 #${tenantId} 开通账号「${created.username}」（用户 ID ${created.id}，角色 ${roleCode}）` +
           (memberSynced
             ? "，并已加入租户成员列表。"
-            : "；账号已可登录，请按需在成员表中同步登记。"),
+            : "；账号已可登录，请按需在成员表中同步登记。") +
+          `退出当前会话后，在登录页填写租户标识「${tenantId}」与账号「${created.username}」即可登录该业务租户。`,
       );
     },
   });
@@ -764,6 +771,16 @@ function MembersTab({ tenantId }: { tenantId: number }) {
       </FormDialog>
     </div>
   );
+}
+
+/** 将 ISO UTC 时间戳格式化为本地 `datetime-local` 输入值，避免反复保存产生时区偏移。 */
+function toLocalDateTimeInput(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function Field({ label, value, mono }: { label: string; value: string; mono?: boolean }) {

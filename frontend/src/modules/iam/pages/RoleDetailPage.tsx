@@ -11,7 +11,7 @@
  * id 会随菜单重建变化，用它保存的配置会在重建后静默失效。
  */
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
@@ -62,6 +62,7 @@ type UpdateFormValues = z.infer<typeof updateSchema>;
 
 export function RoleDetailPage() {
   const params = useParams<{ roleId: string }>();
+  const navigate = useNavigate();
   const roleId = Number(params.roleId);
   const { can } = usePermission();
   const canManageRoles = can(IAM_PERMISSIONS.ROLE_MANAGE);
@@ -304,7 +305,7 @@ export function RoleDetailPage() {
                       <p>{detail.data.role.description ?? "—"}</p>
                     </div>
                     <div>
-                      <p className="text-xs text-muted-foreground">已授予限点数</p>
+                      <p className="text-xs text-muted-foreground">已授权限点数</p>
                       <p>{granted.length}</p>
                     </div>
                     <div>
@@ -431,7 +432,12 @@ export function RoleDetailPage() {
               submitting={deleteRole.isPending}
               error={deleteRole.error}
               onConfirm={() => {
-                deleteRole.mutate(true, { onSuccess: () => setDeleteOpen(false) });
+                deleteRole.mutate(true, {
+                  onSuccess: () => {
+                    setDeleteOpen(false);
+                    navigate("/system/iam/roles", { replace: true });
+                  },
+                });
               }}
             />
           </>

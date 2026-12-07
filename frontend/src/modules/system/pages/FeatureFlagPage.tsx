@@ -22,6 +22,7 @@ import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/lib/api-client";
+import { useAuthStore } from "@/modules/iam/auth/auth-store";
 
 import { useFeatureFlagList, useSetFeatureFlag } from "../hooks/use-feature-flags";
 import { SYSTEM_PERMISSIONS } from "../permissions";
@@ -32,6 +33,8 @@ function enabledText(enabled: boolean): string {
 }
 
 export function FeatureFlagPage() {
+  const tenantId = useAuthStore((state) => state.tenantId) ?? 0;
+  const isPlatform = tenantId === 0;
   const { data, isLoading, error, refetch } = useFeatureFlagList();
   const setFeatureFlag = useSetFeatureFlag();
 
@@ -100,10 +103,10 @@ export function FeatureFlagPage() {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <Switch
-                aria-label={`租户开关 ${row.code}`}
-                checked={row.enabled === true}
+                aria-label={isPlatform ? `平台开关 ${row.code}` : `租户开关 ${row.code}`}
+                checked={isPlatform ? row.platformEnabled : (row.enabled ?? row.platformEnabled)}
                 disabled={
-                  !row.platformEnabled ||
+                  (!isPlatform && !row.platformEnabled) ||
                   (setFeatureFlag.isPending && setFeatureFlag.variables?.code === row.code)
                 }
                 onCheckedChange={(checked) =>
@@ -111,12 +114,16 @@ export function FeatureFlagPage() {
                 }
               />
               <span className="text-xs text-muted-foreground">
-                {row.enabled === null ? "设置租户覆盖" : "租户覆盖"}
+                {isPlatform
+                  ? "平台全局开关"
+                  : row.enabled === null
+                    ? "继承平台（点击覆盖）"
+                    : "租户覆盖"}
               </span>
             </div>
-            {row.platformEnabled ? null : (
+            {!isPlatform && !row.platformEnabled ? (
               <p className="text-xs text-destructive">平台已全局关闭，租户配置不生效</p>
-            )}
+            ) : null}
           </div>
         </Can>
       ),

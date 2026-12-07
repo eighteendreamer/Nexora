@@ -90,11 +90,19 @@ export function EmployeeStatusActions({
         </Can>
       ) : null}
 
-      <Can permission={ORGANIZATION_PERMISSIONS.EMPLOYEE_OFFBOARD}>
-        <Button variant="destructive" onClick={() => setResignOpen(true)}>
-          办理离职
-        </Button>
-      </Can>
+      {status === "ACTIVE" || status === "DISABLED" ? (
+        <Can permission={ORGANIZATION_PERMISSIONS.EMPLOYEE_OFFBOARD}>
+          <Button variant="destructive" onClick={() => setResignOpen(true)}>
+            办理离职
+          </Button>
+        </Can>
+      ) : null}
+
+      {enable.error ? (
+        <p className="w-full text-xs text-destructive" role="alert">
+          启用员工失败：{enable.error instanceof Error ? enable.error.message : "未知错误"}
+        </p>
+      ) : null}
 
       <ConfirmDialog
         open={onboardOpen}

@@ -30,6 +30,13 @@ const ALL = "ALL";
 
 /** 列定义与组件状态无关，提到组件外避免每次渲染重建。 */
 const columns: DataTableColumn<Tenant>[] = [
+  {
+    key: "id",
+    header: "租户 ID",
+    headClassName: "w-24",
+    className: "font-mono text-xs font-medium",
+    cell: (tenant) => String(tenant.id),
+  },
   { key: "code", header: "编码", className: "font-mono text-xs", cell: (tenant) => tenant.code },
   { key: "name", header: "名称", cell: (tenant) => tenant.name },
   {

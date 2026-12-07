@@ -161,8 +161,8 @@ public class TenantController {
         Tenant tenant = commandService.updateTenant(
                 id,
                 new UpdateTenantCommand(
-                        request.name(), request.expiredAt(), request.contactName(),
-                        request.contactEmail(), request.contactPhone(),
+                        request.name(), request.expiredAt(), request.clearExpiredAt(),
+                        request.contactName(), request.contactEmail(), request.contactPhone(),
                         request.industry(), request.remark()),
                 operatorResolver.resolve());
         return Result.success(TenantResponse.from(tenant));

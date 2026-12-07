@@ -11,6 +11,7 @@ import java.time.Instant;
 public record UpdateTenantCommand(
         String name,
         Instant expiredAt,
+        Boolean clearExpiredAt,
         String contactName,
         String contactEmail,
         String contactPhone,
@@ -19,6 +20,18 @@ public record UpdateTenantCommand(
 
     /** 兼容旧 2 参构造。 */
     public UpdateTenantCommand(String name, Instant expiredAt) {
-        this(name, expiredAt, null, null, null, null, null);
+        this(name, expiredAt, null, null, null, null, null, null);
+    }
+
+    /** 兼容旧 7 参构造。 */
+    public UpdateTenantCommand(
+            String name,
+            Instant expiredAt,
+            String contactName,
+            String contactEmail,
+            String contactPhone,
+            String industry,
+            String remark) {
+        this(name, expiredAt, null, contactName, contactEmail, contactPhone, industry, remark);
     }
 }

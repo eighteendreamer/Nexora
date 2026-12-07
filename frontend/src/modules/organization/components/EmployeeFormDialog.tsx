@@ -116,7 +116,7 @@ export function EmployeeFormDialog({
               name: values.name,
               email: email || undefined,
               phone: phone || undefined,
-              positionId,
+              positionId: positionReadOnly ? undefined : positionId,
               employmentType,
               workLocation,
               managerEmployeeId: clearingManager ? undefined : managerEmployeeId,

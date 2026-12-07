@@ -60,9 +60,12 @@ const createConfigSchema = z.object({
   key: z
     .string()
     .trim()
-    .min(1, "请填写配置键")
+    .min(3, "配置键至少 3 个字符")
     .max(128, "配置键不能超过 128 个字符")
-    .regex(/^[a-z0-9][a-z0-9._-]*$/, "配置键需以小写字母或数字开头，仅含小写字母、数字、点、下划线或连字符"),
+    .regex(
+      /^[a-z][a-z0-9.-]{2,127}$/,
+      "配置键须以小写字母开头，长度为 3–128 位，仅含小写字母、数字、点或连字符",
+    ),
   valueType: z.enum(CONFIG_VALUE_TYPES),
   value: z.string().min(1, "请填写配置值").max(4096, "配置值不能超过 4096 个字符"),
   description: z.string().max(512, "说明不能超过 512 个字符"),

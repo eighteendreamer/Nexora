@@ -90,6 +90,7 @@ export interface CreateTenantPayload {
 export interface UpdateTenantPayload {
   name?: string;
   expiredAt?: string | null;
+  clearExpiredAt?: boolean;
   contactName?: string;
   contactEmail?: string;
   contactPhone?: string;

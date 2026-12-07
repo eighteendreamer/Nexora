@@ -159,7 +159,9 @@ public class TenantCommandService {
         if (command.name() != null && !command.name().isBlank()) {
             tenant.rename(TenantName.of(command.name()), operatorId);
         }
-        if (command.expiredAt() != null) {
+        if (Boolean.TRUE.equals(command.clearExpiredAt())) {
+            tenant.renew(null, operatorId);
+        } else if (command.expiredAt() != null) {
             tenant.renew(command.expiredAt(), operatorId);
         }
         tenant.updateProfile(

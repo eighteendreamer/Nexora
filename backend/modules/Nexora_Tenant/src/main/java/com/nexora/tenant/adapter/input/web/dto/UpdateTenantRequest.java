@@ -12,6 +12,7 @@ import java.time.Instant;
 public record UpdateTenantRequest(
         @Size(max = 64, message = "租户名称不能超过 64 个字符") String name,
         Instant expiredAt,
+        Boolean clearExpiredAt,
         @Size(max = 64, message = "联系人不能超过 64 个字符") String contactName,
         @Size(max = 128, message = "联系邮箱不能超过 128 个字符") String contactEmail,
         @Size(max = 32, message = "联系电话不能超过 32 个字符") String contactPhone,
@@ -20,6 +21,18 @@ public record UpdateTenantRequest(
 
     /** 兼容旧 2 参构造。 */
     public UpdateTenantRequest(String name, Instant expiredAt) {
-        this(name, expiredAt, null, null, null, null, null);
+        this(name, expiredAt, null, null, null, null, null, null);
+    }
+
+    /** 兼容旧 7 参构造。 */
+    public UpdateTenantRequest(
+            String name,
+            Instant expiredAt,
+            String contactName,
+            String contactEmail,
+            String contactPhone,
+            String industry,
+            String remark) {
+        this(name, expiredAt, null, contactName, contactEmail, contactPhone, industry, remark);
     }
 }

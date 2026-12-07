@@ -18,6 +18,7 @@ import com.nexora.organization.domain.repository.EmployeeRepository;
 import com.nexora.organization.domain.repository.PositionRepository;
 import com.nexora.organization.domain.service.EmployeeNoUniquenessPolicy;
 import com.nexora.organization.domain.service.EmployeeStatusGuard;
+import java.util.Objects;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -155,7 +156,8 @@ public class EmployeeCommandService {
                             : Phone.ofNullable(command.phone()),
                     operatorId);
         }
-        if (command.positionId() != null) {
+        if (command.positionId() != null
+                && !Objects.equals(command.positionId(), employee.getPositionId())) {
             employeeStatusGuard.assertCanChangePosition(employee);
             employee.changePosition(
                     requirePositionIfPresent(tenantId, organizationId, command.positionId()),

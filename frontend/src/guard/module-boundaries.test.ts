@@ -63,6 +63,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "requirement -> testcase": "需求详情「关联溯源」需查询并展示关联测试用例（M07 → M09）",
   "resource -> project": "资源归属项目（M11 → M06）",
   "resource -> server": "资源发现落在服务器上（M11 → M10）",
+  "system -> iam": "功能开关页读取当前会话租户上下文区分平台全局开关与租户覆盖（M04 → M03）",
   "task -> iam": "任务负责人选择要读用户目录（M08 → M03）",
   "task -> organization": "任务池快捷筛选与工时登记通过当前员工自查接口解析员工身份（M08 → M02）",
   "task -> project": "任务属于项目（M08 → M06）",
