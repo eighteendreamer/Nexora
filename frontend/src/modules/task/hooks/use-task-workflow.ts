@@ -48,6 +48,8 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import type { ApiEnvelope } from "@/lib/api-client";
+
 import { taskApi } from "../api";
 import type { TaskSimpleAction } from "../lib/task-status-flow";
 import type { TaskAction, TaskDetail, TaskTransitionResult } from "../types";
@@ -116,6 +118,8 @@ async function runWorkflow(
 export interface TaskWorkflow {
   /** 正在执行的动作；空闲时为 `null`（用于按钮的 loading 态）。 */
   runningAction: TaskAction | null;
+  /** 最近一次触发的动作（包含失败后保留，用于弹窗内归属错误展示）。 */
+  lastAction: TaskAction | null;
   /** 是否有流转正在进行。 */
   isPending: boolean;
   /** 最近一次失败。 */
@@ -148,6 +152,8 @@ export interface TaskWorkflow {
  * 很容易写出「刷新两次」或「触发一次多余的请求」这类问题。
  */
 export interface TaskWorkflowHandlers {
+  /** 流转成功后调用（用于关闭对话框）。 */
+  onSucceeded?: (action: TaskAction) => void;
   /** 流转失败后调用（含 4xx / 5xx 与网络错误）。 */
   onFailed?: (error: unknown) => void;
 }
@@ -169,22 +175,23 @@ export function useTaskWorkflow(
   const mutation = useMutation({
     mutationFn: (vars: TaskWorkflowVars) => runWorkflow(taskId, version, vars),
     onSuccess: ({ result, action }) => {
-      // 原地合并：界面立刻更新，不需要一次额外的往返（决策 D89）。
-      // 只覆盖响应真的带了的字段——其余字段（title / description / labels / …）
-      // 必须保留，否则它们会变成 undefined 并从界面上消失。
-      queryClient.setQueryData<TaskDetail>(taskKeys.detail(taskId), (previous) => {
-        if (previous === undefined) {
-          return undefined;
+      // 原地合并到信封缓存的 `.data`：界面立刻更新，同时保留 `degradations` 与 `traceId`。
+      queryClient.setQueryData<ApiEnvelope<TaskDetail>>(taskKeys.detail(taskId), (previous) => {
+        if (previous === undefined || previous.data === undefined) {
+          return previous;
         }
         return {
           ...previous,
-          status: result.status,
-          version: result.version,
-          completedAt: result.completedAt,
-          cancelledAt: result.cancelledAt,
-          reopenedAt: result.reopenedAt,
-          verifiedAt: result.verifiedAt,
-          allowedActions: result.allowedActions,
+          data: {
+            ...previous.data,
+            status: result.status,
+            version: result.version,
+            completedAt: result.completedAt,
+            cancelledAt: result.cancelledAt,
+            reopenedAt: result.reopenedAt,
+            verifiedAt: result.verifiedAt,
+            allowedActions: result.allowedActions,
+          },
         };
       });
 
@@ -197,6 +204,7 @@ export function useTaskWorkflow(
       // 列表 / 看板 / 树里的状态一定会变（这是流转的本质），因此无条件失效。
       // **不含详情**：详情已由上面的合并更新；三个缺字段的动作另行单独失效。
       invalidateTaskViews(queryClient);
+      handlers?.onSucceeded?.(action);
     },
     onError: (error) => {
       handlers?.onFailed?.(error);
@@ -205,6 +213,7 @@ export function useTaskWorkflow(
 
   return {
     runningAction: mutation.isPending ? mutation.variables.action : null,
+    lastAction: mutation.variables?.action ?? null,
     isPending: mutation.isPending,
     error: mutation.error,
     reset: () => mutation.reset(),

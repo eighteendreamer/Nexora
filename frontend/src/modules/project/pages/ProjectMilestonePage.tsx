@@ -190,6 +190,7 @@ export function ProjectMilestonePage() {
       />
 
       <ProjectMilestoneFormDialog
+        key={editing ? `edit-${editing.id}` : "edit-closed"}
         open={editing !== null}
         onOpenChange={(open) => {
           if (!open) {
@@ -204,6 +205,7 @@ export function ProjectMilestonePage() {
         open={deleting !== null}
         onOpenChange={(open) => {
           if (!open) {
+            remove.reset();
             setDeleting(null);
           }
         }}

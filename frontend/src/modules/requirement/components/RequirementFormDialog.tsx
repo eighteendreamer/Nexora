@@ -314,55 +314,63 @@ function RequirementFormBody({
   };
 
   const submit = form.handleSubmit(async (values) => {
-    if (editing && requirement !== null) {
-      await update.mutateAsync(
-        buildUpdatePayload(
-          {
-            title: values.title,
-            description: values.description,
-            clearDescription: values.clearDescription,
-            priority: values.priority === UNSET ? "" : values.priority,
-            clearPriority: values.clearPriority,
-            ownerEmployeeId: values.ownerEmployeeId === "" ? null : Number(values.ownerEmployeeId),
-            clearOwner: values.clearOwner,
-            dueDate: values.dueDate,
-            clearDueDate: values.clearDueDate,
-            requirementType: values.requirementType,
-            projectId: canBindDraftProject ? projectId : undefined,
-            acceptanceCriteria: values.acceptanceCriteria,
-            clearAcceptanceCriteria: values.clearAcceptanceCriteria,
-            storyPoints: values.storyPoints,
-            clearStoryPoints: values.clearStoryPoints,
-          },
-          requirement,
-          overrideVersion ?? requirement.version,
-        ),
-      );
+    try {
+      if (editing && requirement !== null) {
+        await update.mutateAsync(
+          buildUpdatePayload(
+            {
+              title: values.title,
+              description: values.description,
+              clearDescription: values.clearDescription,
+              priority: values.priority === UNSET ? "" : values.priority,
+              clearPriority: values.clearPriority,
+              ownerEmployeeId:
+                values.ownerEmployeeId === "" ? null : Number(values.ownerEmployeeId),
+              clearOwner: values.clearOwner,
+              dueDate: values.dueDate,
+              clearDueDate: values.clearDueDate,
+              requirementType: values.requirementType,
+              projectId: canBindDraftProject ? projectId : undefined,
+              acceptanceCriteria: values.acceptanceCriteria,
+              clearAcceptanceCriteria: values.clearAcceptanceCriteria,
+              storyPoints: values.storyPoints,
+              clearStoryPoints: values.clearStoryPoints,
+            },
+            requirement,
+            overrideVersion ?? requirement.version,
+          ),
+        );
+        onClose();
+        return;
+      }
+
+      const spRaw = values.storyPoints.trim();
+      const spValue =
+        spRaw !== "" &&
+        Number.isInteger(Number(spRaw)) &&
+        Number(spRaw) >= 0 &&
+        Number(spRaw) <= 1000
+          ? Number(spRaw)
+          : null;
+
+      await create.mutateAsync({
+        projectId,
+        title: values.title.trim(),
+        description: values.description.trim() === "" ? null : values.description.trim(),
+        requirementType: values.requirementType,
+        priority: values.priority === UNSET ? null : values.priority,
+        parentId,
+        ownerEmployeeId: values.ownerEmployeeId === "" ? null : Number(values.ownerEmployeeId),
+        dueDate: values.dueDate.trim() === "" ? null : values.dueDate,
+        templateId,
+        acceptanceCriteria:
+          values.acceptanceCriteria.trim() === "" ? null : values.acceptanceCriteria.trim(),
+        storyPoints: spValue,
+      });
       onClose();
-      return;
+    } catch {
+      // 错误已写入 mutation.error，由下方统一展示
     }
-
-    const spRaw = values.storyPoints.trim();
-    const spValue =
-      spRaw !== "" && Number.isInteger(Number(spRaw)) && Number(spRaw) >= 0 && Number(spRaw) <= 1000
-        ? Number(spRaw)
-        : null;
-
-    await create.mutateAsync({
-      projectId,
-      title: values.title.trim(),
-      description: values.description.trim() === "" ? null : values.description.trim(),
-      requirementType: values.requirementType,
-      priority: values.priority === UNSET ? null : values.priority,
-      parentId,
-      ownerEmployeeId: values.ownerEmployeeId === "" ? null : Number(values.ownerEmployeeId),
-      dueDate: values.dueDate.trim() === "" ? null : values.dueDate,
-      templateId,
-      acceptanceCriteria:
-        values.acceptanceCriteria.trim() === "" ? null : values.acceptanceCriteria.trim(),
-      storyPoints: spValue,
-    });
-    onClose();
   });
 
   const errors = form.formState.errors;
@@ -504,18 +512,20 @@ function RequirementFormBody({
         ) : null}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="requirement-parent">父需求</Label>
-        <RequirementParentPicker
-          id="requirement-parent"
-          projectId={editing ? (requirement?.projectId ?? null) : projectId}
-          currentRequirementId={requirement?.id ?? null}
-          value={parentId}
-          allowRoot
-          rootLabel="无父需求（顶层）"
-          onChange={setParentId}
-        />
-      </div>
+      {!editing ? (
+        <div className="space-y-2">
+          <Label htmlFor="requirement-parent">父需求</Label>
+          <RequirementParentPicker
+            id="requirement-parent"
+            projectId={projectId}
+            currentRequirementId={null}
+            value={parentId}
+            allowRoot
+            rootLabel="无父需求（顶层）"
+            onChange={setParentId}
+          />
+        </div>
+      ) : null}
 
       <div className="space-y-2">
         <Label htmlFor="requirement-owner">负责人</Label>

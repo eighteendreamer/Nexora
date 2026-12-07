@@ -47,7 +47,6 @@ export type RequirementWorkflowVars =
 async function runWorkflow(
   requirementId: number,
   version: number,
-  asGovernor: boolean,
   vars: RequirementWorkflowVars,
 ): Promise<RequirementDetail | RequirementCancelResult> {
   switch (vars.action) {
@@ -67,9 +66,8 @@ async function runWorkflow(
       return requirementApi.approve(requirementId, {
         version,
         confirmed: false,
-        // 如实传治理者状态：它决定审计动作名（`approve-as-governor`）。
-        // 恒定传 false 会让审计记录丢掉「以管理员身份操作」这个事实。
-        asGovernor,
+        // 常规批准一律传 asGovernor: false（后端仅在「创建者离职的治理者自批例外通道」才要求 asGovernor=true + confirmed=true）
+        asGovernor: false,
       });
     case "reject":
       return requirementApi.reject(requirementId, {
@@ -102,6 +100,8 @@ function isDetail(
 export interface RequirementWorkflow {
   /** 正在执行的动作；空闲时为 `null`（用于按钮的 loading 态）。 */
   runningAction: RequirementAction | null;
+  /** 最近一次触发的动作（包含失败后保留，用于弹窗内归属错误展示）。 */
+  lastAction: RequirementAction | null;
   /** 是否有流转正在进行。 */
   isPending: boolean;
   /** 最近一次失败。 */
@@ -136,6 +136,8 @@ export interface RequirementWorkflow {
  * 很容易写出「刷新两次」或「触发一次多余的请求」这类问题。
  */
 export interface RequirementWorkflowHandlers {
+  /** 流转成功后调用（用于关闭对话框）。 */
+  onSucceeded?: (action: RequirementAction) => void;
   /** 流转失败后调用（含 4xx / 5xx 与网络错误）。 */
   onFailed?: (error: unknown) => void;
 }
@@ -151,15 +153,14 @@ export interface RequirementWorkflowHandlers {
 export function useRequirementWorkflow(
   requirementId: number,
   version: number,
-  asGovernor: boolean,
+  _asGovernor: boolean,
   handlers?: RequirementWorkflowHandlers,
 ): RequirementWorkflow {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: (vars: RequirementWorkflowVars) =>
-      runWorkflow(requirementId, version, asGovernor, vars),
-    onSuccess: (result) => {
+    mutationFn: (vars: RequirementWorkflowVars) => runWorkflow(requirementId, version, vars),
+    onSuccess: (result, vars) => {
       if (isDetail(result)) {
         // 六个动作直接返回详情：**原地写入缓存**，界面立刻更新，不需要一次额外的往返。
         // 保留上一次的 `degradations`——写操作不会改变降级状态，
@@ -174,6 +175,7 @@ export function useRequirementWorkflow(
       }
       // 列表与树里的状态徽标一定会变（这是流转的本质），因此无条件失效。
       invalidateRequirementViews(queryClient, requirementId);
+      handlers?.onSucceeded?.(vars.action);
     },
     onError: (error) => {
       handlers?.onFailed?.(error);
@@ -182,6 +184,7 @@ export function useRequirementWorkflow(
 
   return {
     runningAction: mutation.isPending ? mutation.variables.action : null,
+    lastAction: mutation.variables?.action ?? null,
     isPending: mutation.isPending,
     error: mutation.error,
     reset: () => mutation.reset(),

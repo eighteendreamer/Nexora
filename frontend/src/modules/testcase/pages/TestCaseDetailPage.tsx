@@ -14,6 +14,7 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 
+import { usePermission } from "@/app/permissions/permission-context";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 
@@ -35,6 +36,7 @@ import {
 } from "../hooks/use-test-case-history";
 import { describeChange, formatDateTime } from "../lib/testcase-format";
 import { isActionAllowed } from "../lib/testcase-status-flow";
+import { TESTCASE_PERMISSIONS } from "../permissions";
 import { TEST_CASE_AUTOMATION_LABELS, TEST_CASE_TYPE_LABELS } from "../types";
 
 /**
@@ -43,6 +45,7 @@ import { TEST_CASE_AUTOMATION_LABELS, TEST_CASE_TYPE_LABELS } from "../types";
 export function TestCaseDetailPage() {
   const params = useParams<{ testCaseId: string }>();
   const testCaseId = Number(params.testCaseId);
+  const { can } = usePermission();
   // ⚠️ 详情 hook 返回**完整信封**：后端在 `GET /test-cases/{id}` 上带 degradations
   //    （M02 姓名 / M07 需求标题 / M08 任务标题），用 api.get 会在客户端丢掉。
   const detailQuery = useTestCaseDetail(testCaseId);
@@ -59,7 +62,7 @@ export function TestCaseDetailPage() {
    * 权限由路由上的 `RequirePermission` 与后端的 `@RequiresPermission` 拦。
    * 两者都不能省（见 `TestCaseActionButtons` 的说明）。
    */
-  const writable = isActionAllowed(data?.allowedActions, "update");
+  const writable = isActionAllowed(data?.allowedActions, "update") && can(TESTCASE_PERMISSIONS.UPDATE);
   const versions = useTestCaseVersions(testCaseId, { pageNumber: 1, pageSize: 20 });
   const changeLogs = useTestCaseChangeLogs(testCaseId, { pageNumber: 1, pageSize: 20 });
   const links = useTestCaseLinks(testCaseId);
@@ -111,7 +114,7 @@ export function TestCaseDetailPage() {
           <TestCaseActionButtons testCase={data} />
           {/* 「编辑」由 allowedActions 决定是否显示（后端按状态机算），
               而权限点决定「用户有没有权限点」——两者都要判 */}
-          {data.allowedActions.includes("update") && (
+          {writable && (
             <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
               编辑基本信息
             </Button>
@@ -142,6 +145,7 @@ export function TestCaseDetailPage() {
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">测试步骤（{data.steps.total} 步）</h2>
         <TestCaseStepEditor
+          key={`${data.id}-${data.version}`}
           testCaseId={data.id}
           version={data.version}
           steps={data.steps.items}
@@ -170,6 +174,7 @@ export function TestCaseDetailPage() {
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">标签</h2>
         <TestCaseTagEditor
+          key={`${data.id}-${data.version}`}
           testCaseId={data.id}
           projectId={data.projectId}
           version={data.version}
@@ -185,6 +190,7 @@ export function TestCaseDetailPage() {
         {links.isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
         {links.data && (
           <TestCaseLinkEditor
+            key={`${data.id}-${data.version}`}
             testCaseId={data.id}
             version={data.version}
             links={links.data}

@@ -146,7 +146,14 @@ export function TestCaseActionButtons({ testCase }: { testCase: TestCaseDetail }
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void run("archive")}>确认归档</AlertDialogAction>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                void run("archive");
+              }}
+            >
+              确认归档
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

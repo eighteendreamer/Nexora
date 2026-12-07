@@ -114,7 +114,7 @@ export function TestRunDetailPage() {
       const created = await taskApi.create({
         projectId: run.projectId,
         taskType: "BUG",
-        title: `[测试失败] ${item.caseCode} ${item.caseTitle}`,
+        title: `[测试失败] ${item.caseCode} ${item.caseTitle}`.slice(0, 256),
         description: `来源测试执行轮次：${run.name}（#${run.id}）\n关联用例：${item.caseCode} ${item.caseTitle}${actualNote ? `\n实际结果：${actualNote}` : ""}`,
         environment: run.environment ?? undefined,
         severity: "MAJOR",

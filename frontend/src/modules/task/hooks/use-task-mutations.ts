@@ -26,16 +26,22 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import type { ApiEnvelope } from "@/lib/api-client";
+
 import { taskApi } from "../api";
 import type { AssignTaskPayload, TaskDetail, UpdateTaskPayload } from "../types";
 
 import { invalidateTaskViewsAndDetail, taskKeys } from "./use-tasks";
 
-/** 把「完整详情」的响应原地写入缓存。 */
+/** 把「完整详情」的响应原地写入信封缓存（保留已有 degradations 与 traceId）。 */
 function useWriteDetailToCache(taskId: number) {
   const queryClient = useQueryClient();
   return (detail: TaskDetail) => {
-    queryClient.setQueryData<TaskDetail>(taskKeys.detail(taskId), detail);
+    queryClient.setQueryData<ApiEnvelope<TaskDetail>>(taskKeys.detail(taskId), (previous) => ({
+      data: detail,
+      degradations: previous?.degradations ?? [],
+      traceId: previous?.traceId ?? "",
+    }));
     // 列表里的标题 / 状态 / 更新时间可能变了，必须失效。
     void queryClient.invalidateQueries({ queryKey: taskKeys.lists() });
     void queryClient.invalidateQueries({ queryKey: taskKeys.boards() });

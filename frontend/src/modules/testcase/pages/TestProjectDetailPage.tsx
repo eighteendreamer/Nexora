@@ -174,7 +174,7 @@ export function TestProjectDetailPage() {
             </h2>
             {/* 新建时把当前选中的套件作为默认归属；
                 选「全部」时默认未分组（`null`） */}
-            {can(TESTCASE_PERMISSIONS.CREATE) && (
+            {can(TESTCASE_PERMISSIONS.CREATE) && testProjectDetail?.status !== "ARCHIVED" && (
               <Button size="sm" onClick={() => setCreating(true)}>
                 新建用例
               </Button>

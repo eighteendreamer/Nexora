@@ -175,6 +175,8 @@ export function ProjectCyclePage() {
       } else {
         setCloseHint(result.unfinishedHint ?? "本迭代已关闭。");
       }
+    } catch (error) {
+      setRolloverError(error instanceof Error ? error.message : "关闭迭代失败，请重试。");
     } finally {
       setClosingInProgress(false);
     }
@@ -340,6 +342,7 @@ export function ProjectCyclePage() {
       />
 
       <ProjectCycleFormDialog
+        key={editing ? `edit-${editing.id}` : "edit-closed"}
         open={editing !== null}
         onOpenChange={(open) => {
           if (!open) {

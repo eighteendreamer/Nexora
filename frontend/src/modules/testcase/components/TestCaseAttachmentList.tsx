@@ -97,7 +97,7 @@ export function TestCaseAttachmentList({
       const attachmentId = await register.mutateAsync({
         fileName: file.name.slice(0, 256),
         fileSize: file.size,
-        contentType: file.type === "" ? null : file.type.slice(0, 255),
+        contentType: file.type === "" ? null : file.type.slice(0, 128),
       });
       await confirm.mutateAsync({ attachmentId, storageKey: object.key });
     } catch (cause) {

@@ -105,6 +105,9 @@ export function RequirementActionBar({
     requirement.version,
     requirement.asGovernor,
     {
+      onSucceeded: () => {
+        setDialogAction(null);
+      },
       onFailed: (error) => {
         // 409「状态不允许」：通常是别人先操作了 → 立刻刷新，让按钮组与状态徽标跟上。
         // 不做静默刷新：错误提示里会写明「已为你刷新最新状态」。
@@ -266,7 +269,7 @@ export function RequirementActionBar({
         onOpenChange={(open) => setDialogAction(open ? "reject" : null)}
         requirement={requirement}
         submitting={workflow.isPending && workflow.runningAction === "reject"}
-        error={workflow.runningAction === "reject" ? error : null}
+        error={workflow.lastAction === "reject" ? error : null}
         onConfirm={(rejectReason) => workflow.reject(rejectReason)}
       />
 
@@ -275,7 +278,7 @@ export function RequirementActionBar({
         onOpenChange={(open) => setDialogAction(open ? "cancel" : null)}
         requirement={requirement}
         submitting={workflow.isPending && workflow.runningAction === "cancel"}
-        error={workflow.runningAction === "cancel" ? error : null}
+        error={workflow.lastAction === "cancel" ? error : null}
         onConfirm={(cancelReason, cascadeCancel) => workflow.cancel(cancelReason, cascadeCancel)}
       />
 
@@ -287,7 +290,7 @@ export function RequirementActionBar({
         description={`重开后「${requirement.code}」将退回至「开发中」。`}
         confirmText="确认重开"
         submitting={workflow.isPending && workflow.runningAction === "reopen"}
-        error={workflow.runningAction === "reopen" ? error : null}
+        error={workflow.lastAction === "reopen" ? error : null}
         onConfirm={() => workflow.reopen()}
       />
 
@@ -299,7 +302,7 @@ export function RequirementActionBar({
         description={`批准后「${requirement.code}」将进入可开发状态。`}
         confirmText="确认批准"
         submitting={workflow.isPending && workflow.runningAction === "approve"}
-        error={workflow.runningAction === "approve" ? error : null}
+        error={workflow.lastAction === "approve" ? error : null}
         onConfirm={() => workflow.approve()}
       />
     </section>

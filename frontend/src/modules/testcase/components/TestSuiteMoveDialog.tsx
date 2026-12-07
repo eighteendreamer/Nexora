@@ -80,6 +80,13 @@ export function TestSuiteMoveDialog({
   const [target, setTarget] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastSuiteId, setLastSuiteId] = useState<number | null>(null);
+
+  if (suite && suite.id !== lastSuiteId) {
+    setLastSuiteId(suite.id);
+    setTarget(null);
+    setError(null);
+  }
 
   if (!suite) {
     return null;
@@ -158,7 +165,13 @@ export function TestSuiteMoveDialog({
 
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction disabled={busy || noChange} onClick={() => void submit()}>
+          <AlertDialogAction
+            disabled={busy || noChange}
+            onClick={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
             确认移动
           </AlertDialogAction>
         </AlertDialogFooter>

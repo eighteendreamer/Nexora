@@ -82,6 +82,9 @@ export function TaskActionButtons({ task, onRefresh, refreshing = false }: TaskA
   const [dialogAction, setDialogAction] = useState<TaskAction | null>(null);
 
   const workflow = useTaskWorkflow(task.id, task.version, {
+    onSucceeded: () => {
+      setDialogAction(null);
+    },
     onFailed: (error) => {
       // 409「状态不允许」/ 409「版本冲突」：我手上的详情已经不可信 → 立刻刷新，
       // 让按钮组与状态徽标跟上。不做静默刷新：错误提示里会写明已为你刷新。
@@ -240,7 +243,7 @@ export function TaskActionButtons({ task, onRefresh, refreshing = false }: TaskA
         }}
         task={task}
         submitting={workflow.isPending}
-        error={dialogAction !== null && workflow.runningAction === dialogAction ? error : null}
+        error={dialogAction !== null && workflow.lastAction === dialogAction ? error : null}
         onConfirm={(action, reason) => {
           confirmFromDialog(action, reason);
         }}

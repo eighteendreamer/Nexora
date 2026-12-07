@@ -33,7 +33,7 @@ import {
   isVersionConflict,
   toDateInput,
 } from "../lib/task-format";
-import { roleAtLeast } from "../permissions";
+import { roleAtLeastOrGovernor } from "../permissions";
 import {
   TASK_LIMITS,
   TASK_RESOLUTIONS,
@@ -259,97 +259,102 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
    * 是最差的顺序。
    */
   const selectedProjectRoleInsufficient =
-    selectedProject !== undefined && !roleAtLeast(selectedProject.myRole, "MEMBER");
+    selectedProject !== undefined &&
+    !roleAtLeastOrGovernor(selectedProject.myRole, "MEMBER", selectedProject.governor);
 
   const mutationError = create.error ?? update.error;
   const submitting = create.isPending || update.isPending;
   const conflict = isVersionConflict(mutationError);
 
   const submit = form.handleSubmit(async (values) => {
-    if (editing && task !== null) {
-      await update.mutateAsync(
-        buildUpdatePayload(
-          {
-            title: values.title,
-            description: values.description,
-            priority: values.priority === UNSET ? "" : values.priority,
-            dueDate: values.dueDate,
-            estimatedHours: values.estimatedHours,
-            cycleId: cycleId === null ? "" : String(cycleId),
-            severity: values.severity === UNSET ? "" : values.severity,
-            resolution: values.resolution === UNSET ? "" : values.resolution,
-            environment: values.environment,
-            reproductionSteps: values.reproductionSteps,
-            storyPoints: values.storyPoints,
-            clearPriority: values.clearPriority,
-            clearDueDate: values.clearDueDate,
-            clearEstimatedHours: values.clearEstimatedHours,
-            clearCycle: values.clearCycle,
-            clearSeverity: values.clearSeverity,
-            clearResolution: values.clearResolution,
-            clearStoryPoints: values.clearStoryPoints,
-          },
-          task.version,
-        ),
-      );
+    try {
+      if (editing && task !== null) {
+        await update.mutateAsync(
+          buildUpdatePayload(
+            {
+              title: values.title,
+              description: values.description,
+              priority: values.priority === UNSET ? "" : values.priority,
+              dueDate: values.dueDate,
+              estimatedHours: values.estimatedHours,
+              cycleId: cycleId === null ? "" : String(cycleId),
+              severity: values.severity === UNSET ? "" : values.severity,
+              resolution: values.resolution === UNSET ? "" : values.resolution,
+              environment: values.environment,
+              reproductionSteps: values.reproductionSteps,
+              storyPoints: values.storyPoints,
+              clearPriority: values.clearPriority,
+              clearDueDate: values.clearDueDate,
+              clearEstimatedHours: values.clearEstimatedHours,
+              clearCycle: values.clearCycle,
+              clearSeverity: values.clearSeverity,
+              clearResolution: values.clearResolution,
+              clearStoryPoints: values.clearStoryPoints,
+            },
+            task.version,
+          ),
+        );
+        onClose();
+        return;
+      }
+
+      if (projectId === null) {
+        return;
+      }
+
+      const payload: CreateTaskPayload = {
+        projectId,
+        title: values.title.trim(),
+        taskType,
+        parentId,
+        assigneeEmployeeId,
+        cycleId,
+      };
+
+      const description = values.description.trim();
+      if (description !== "") {
+        payload.description = description;
+      }
+      if (values.priority !== UNSET) {
+        payload.priority = values.priority;
+      }
+      if (values.dueDate !== "") {
+        payload.dueDate = values.dueDate;
+      }
+      const estimated = values.estimatedHours.trim();
+      if (estimated !== "") {
+        const hours = Number(estimated);
+        if (Number.isFinite(hours) && hours >= 0) {
+          payload.estimatedHours = hours;
+        }
+      }
+      if (values.severity !== UNSET) {
+        payload.severity = values.severity;
+      }
+      if (values.resolution !== UNSET) {
+        payload.resolution = values.resolution;
+      }
+      const environment = values.environment.trim();
+      if (environment !== "") {
+        payload.environment = environment;
+      }
+      const reproductionSteps = values.reproductionSteps.trim();
+      if (reproductionSteps !== "") {
+        payload.reproductionSteps = reproductionSteps;
+      }
+      const storyPoints = values.storyPoints.trim();
+      if (storyPoints !== "") {
+        const parsed = Number(storyPoints);
+        if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 1000) {
+          payload.storyPoints = parsed;
+        }
+      }
+
+      await create.mutateAsync(payload);
       onClose();
-      return;
+    } catch {
+      // 错误已写入 mutation.error，由下方统一展示
     }
-
-    if (projectId === null) {
-      return;
-    }
-
-    const payload: CreateTaskPayload = {
-      projectId,
-      title: values.title.trim(),
-      taskType,
-      parentId,
-      assigneeEmployeeId,
-      cycleId,
-    };
-
-    const description = values.description.trim();
-    if (description !== "") {
-      payload.description = description;
-    }
-    if (values.priority !== UNSET) {
-      payload.priority = values.priority;
-    }
-    if (values.dueDate !== "") {
-      payload.dueDate = values.dueDate;
-    }
-    const estimated = values.estimatedHours.trim();
-    if (estimated !== "") {
-      const hours = Number(estimated);
-      if (Number.isFinite(hours) && hours >= 0) {
-        payload.estimatedHours = hours;
-      }
-    }
-    if (values.severity !== UNSET) {
-      payload.severity = values.severity;
-    }
-    if (values.resolution !== UNSET) {
-      payload.resolution = values.resolution;
-    }
-    const environment = values.environment.trim();
-    if (environment !== "") {
-      payload.environment = environment;
-    }
-    const reproductionSteps = values.reproductionSteps.trim();
-    if (reproductionSteps !== "") {
-      payload.reproductionSteps = reproductionSteps;
-    }
-    const storyPoints = values.storyPoints.trim();
-    if (storyPoints !== "") {
-      const parsed = Number(storyPoints);
-      if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 1000) {
-        payload.storyPoints = parsed;
-      }
-    }
-
-    await create.mutateAsync(payload);
-    onClose();
   });
 
   const errors = form.formState.errors;
@@ -542,18 +547,20 @@ function TaskFormBody({ task, defaults, createLabel, onClose }: TaskFormBodyProp
         ) : null}
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="task-parent">父任务</Label>
-        <TaskParentSelect
-          id="task-parent"
-          projectId={editing ? task.projectId : projectId}
-          currentTaskId={task?.id ?? null}
-          value={parentId}
-          allowRoot
-          rootLabel="无父任务（顶层）"
-          onChange={setParentId}
-        />
-      </div>
+      {!editing ? (
+        <div className="space-y-2">
+          <Label htmlFor="task-parent">父任务</Label>
+          <TaskParentSelect
+            id="task-parent"
+            projectId={projectId}
+            currentTaskId={null}
+            value={parentId}
+            allowRoot
+            rootLabel="无父任务（顶层）"
+            onChange={setParentId}
+          />
+        </div>
+      ) : null}
 
       <div className="space-y-2">
         <Label htmlFor="task-assignee">

@@ -111,11 +111,13 @@ export function TestCaseFormDialog({
     defaultValues: EMPTY,
   });
 
-  // 每次打开时把表单重置成「现有用例」或「空」
+  // 每次打开时把表单重置成「现有用例」或「空」，同时清掉上一次提交残留的错误
   useEffect(() => {
     if (!open) {
       return;
     }
+    create.reset();
+    update.reset();
     form.reset(
       existing
         ? {
@@ -136,29 +138,33 @@ export function TestCaseFormDialog({
   const mutationError = create.error ?? update.error;
 
   const onSubmit = form.handleSubmit(async (values) => {
-    if (existing) {
-      await update.mutateAsync(buildUpdatePayload(existing, values));
+    try {
+      if (existing) {
+        await update.mutateAsync(buildUpdatePayload(existing, values));
+        onOpenChange(false);
+        return;
+      }
+      const id = await create.mutateAsync({
+        testSuiteId,
+        title: values.title,
+        description: values.description.trim() === "" ? null : values.description,
+        precondition: values.precondition.trim() === "" ? null : values.precondition,
+        expectedResult: values.expectedResult.trim() === "" ? null : values.expectedResult,
+        priority: null,
+        steps: null,
+        caseType: values.caseType,
+        automationStatus: values.automationStatus,
+      });
       onOpenChange(false);
-      return;
+      onCreated?.(id);
+    } catch {
+      // 错误已写入 mutation.error，由对话框底部展示
     }
-    const id = await create.mutateAsync({
-      testSuiteId,
-      title: values.title,
-      description: values.description.trim() === "" ? null : values.description,
-      precondition: values.precondition.trim() === "" ? null : values.precondition,
-      expectedResult: values.expectedResult.trim() === "" ? null : values.expectedResult,
-      priority: null,
-      steps: null,
-      caseType: values.caseType,
-      automationStatus: values.automationStatus,
-    });
-    onOpenChange(false);
-    onCreated?.(id);
   });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{existing ? "编辑用例" : "新建用例"}</DialogTitle>
         </DialogHeader>

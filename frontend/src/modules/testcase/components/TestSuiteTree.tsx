@@ -198,7 +198,15 @@ export function TestSuiteTree({
           未分组（{data.ungroupedCount}）
         </Button>
         {canCreate && (
-          <Button variant="ghost" size="sm" onClick={() => setCreatingUnder(null)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setDraftName("");
+              setError(null);
+              setCreatingUnder(null);
+            }}
+          >
             <Plus className="mr-1 size-4" />
             新建根套件
           </Button>
@@ -243,7 +251,11 @@ export function TestSuiteTree({
                   variant="ghost"
                   size="icon-sm"
                   title="在此套件下新建子套件"
-                  onClick={() => setCreatingUnder(row.node.id)}
+                  onClick={() => {
+                    setDraftName("");
+                    setError(null);
+                    setCreatingUnder(row.node.id);
+                  }}
                 >
                   <Plus />
                 </Button>
@@ -315,6 +327,11 @@ export function TestSuiteTree({
               onChange={(event) => setDraftName(event.target.value)}
             />
           </div>
+          {error ? (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          ) : null}
           <DialogFooter>
             <Button
               disabled={busy || draftName.trim() === ""}
@@ -357,9 +374,20 @@ export function TestSuiteTree({
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {error ? (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction disabled={busy || !impact.data} onClick={() => void submitDelete()}>
+            <AlertDialogAction
+              disabled={busy || !impact.data}
+              onClick={(event) => {
+                event.preventDefault();
+                void submitDelete();
+              }}
+            >
               确认删除
             </AlertDialogAction>
           </AlertDialogFooter>

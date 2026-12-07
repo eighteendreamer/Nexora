@@ -73,7 +73,8 @@ function LabelFormDialog({
       submitting={mutation.isPending}
       error={mutation.error}
       onSubmit={(values) => {
-        const color = values.color.trim();
+        const trimmedColor = values.color.trim();
+        const color = trimmedColor === "" ? undefined : trimmedColor;
         const sortOrder = values.sortOrder.trim() === "" ? undefined : Number(values.sortOrder);
 
         if (isEdit && label !== null && label !== undefined) {
