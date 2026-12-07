@@ -4,7 +4,15 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-12-06
+**最后更新**：2026-12-07
+
+### 2026-12-07：第五阶段 研发交互深化、DevOps/数据层增强与运维可观测深化
+
+- **任务看板状态机安全拖拽与共享 Markdown 编辑器（`b6a8f687`）**：新建零第三方依赖且无 `dangerouslySetInnerHTML` 的共享 `MarkdownEditor` / `MarkdownPreview` 组件（支持编辑/预览切换与标题/粗体/列表/清单/代码块快捷工具栏），接入 `Nexora_Task`（描述/复现步骤）与 `Nexora_Requirement`（描述/验收标准）；升级 `ProjectTaskBoardPage` 与 `TaskBoard` 支持对齐后端状态机的拖拽流转（含 `REVIEW → IN_PROGRESS` 打回理由弹窗、乐观锁实时读取 `version` 与真实成员姓名映射）；新增 `markdown-editor.test.tsx` 与 `TaskBoard.test.tsx`。
+- **CI 分支/提交元数据与数据层挂接所属项目（`702a273f`）**：`Nexora_CICD` 新增 `V1403` 迁移为 `devops.ci_run` 增加 `git_branch` / `commit_sha`（手动触发支持选填、Webhook 自动解析 `ref` / `after` / `checkout_sha`、默认回落仓库默认分支、重试保留原分支与提交，并注入 `GIT_BRANCH` / `GIT_COMMIT_SHA` 运行变量），前端在触发弹窗、运行列表与运行详情页完整展示；`Nexora_Database`（`V1701` `infra.database_connection`）与 `Nexora_Report`（`V1801` `data.dataset`）新增可选 `project_id` 软引用与部分索引，前端补齐项目下拉选择与项目名链接，并在 `module-boundaries.test.ts` 登记 `database -> project` 与 `report -> project`。
+- **日志源多行堆栈合并与监控告警历史轨迹（`49591a40`）**：`Nexora_Log` 新增 `V1301` 迁移为 `observability.log_source` 增加 `multiline_pattern`（保存前校验正则语法），在 `LogReadAssembler` 落地有界多行堆栈续行合并（定时采集与立即采集统一走单一路径）并新增 `LogReadAssemblerMultilineTest`，前端 `SourcesPage` 支持配置与展示；`Nexora_Monitor` 新增 `V1203` 迁移建立 append-only `observability.alert_event` 历史轨迹表，在 `AlertEvaluationService` 与 `AlertCommandService` 自动记录 `FIRED` / `RESOLVED` / `ACKNOWLEDGED` / `SILENCED` 事件，新增 `GET /api/v1/monitor/alerts/{id}/events`（更新 `RouteRegistrationTest` `16 → 17` 与 `EndpointCountFrozenGuardTest` 冻结总数 `518 → 519`），前端 `AlertsPage` 新增「轨迹」时间线弹窗。
+- **侧边栏动态菜单融合与关闭迭代未完成任务顺延（`6162a81c`）**：在 `nav-groups.ts` 新增 `applyDynamicMenus` 并在 `AppLayout` 融合 `/auth/me` 返回的后端动态菜单树（自定义名称与排序即时生效、未登记路由无损保留）；升级 `Nexora_Project` `ProjectCyclePage` 关闭迭代弹窗，实时查询本迭代未完成任务并支持选择「保留当前迭代 / 移回待办池（`clearCycle: true`）/ 顺延至计划迭代」，新增 `ProjectCyclePage.test.tsx` 与 `nav-groups.test.ts` 单测。
+- **验证**：前端 `npm run lint`（0 errors）、`npm run typecheck`（0 errors）、`npm run test`（142/142 文件、1,051/1,051 项测试全绿，含全部 `guard/` 与 `jsx-text-hygiene`）与 `npm run build` 全部通过；JDK 21 Maven 后端 5 个变更模块（`Nexora_CICD`、`Nexora_Database`、`Nexora_Report`、`Nexora_Log`、`Nexora_Monitor`）全部 Checkstyle 0 违规与单测通过，`Nexora_App` 262/262 项架构/Spring Modulith/契约/端点冻结（519）/密钥卫生守卫全绿。未执行真实浏览器端到端手工联调。
 
 ### 2026-12-06：第四阶段 企业级工作台、研发双向溯源、实体深化与 DevOps 项目闭环
 
