@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/select";
 
 import { TenantStatusBadge } from "../components/TenantStatusBadge";
-import { useCreateTenant, useTenantList } from "../hooks/use-tenants";
+import { useCreateTenantWithAdmin, useTenantList } from "../hooks/use-tenants";
 import { TENANT_PERMISSIONS } from "../permissions";
 import type { Tenant, TenantStatus } from "../types";
 
@@ -81,6 +81,7 @@ export function TenantListPage() {
   const [status, setStatus] = useState<TenantStatus | typeof ALL>(ALL);
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
+  const [notice, setNotice] = useState<TenantNotice | null>(null);
 
   const { data, isLoading, error, refetch } = useTenantList({
     keyword: keyword || undefined,
@@ -96,9 +97,68 @@ export function TenantListPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold tracking-tight">租户管理</h1>
         <Can permission={TENANT_PERMISSIONS.CREATE}>
-          <Button onClick={() => setCreateOpen(true)}>新建租户</Button>
+          <Button onClick={() => setCreateOpen(true)}>开通租户</Button>
         </Can>
       </div>
+
+      {notice ? (
+        <div
+          role="status"
+          className={
+            notice.kind === "success"
+              ? "rounded-md border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+              : "rounded-md border border-amber-300 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          }
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              {notice.kind === "success" ? (
+                <>
+                  <p className="font-medium">
+                    租户「{notice.tenant.name}」已开通（租户 ID {notice.tenant.id}）。
+                  </p>
+                  <p>
+                    所有者账号：{notice.username}。退出当前会话后，在登录页填写租户 ID「
+                    {notice.tenant.id}」与该账号即可进入业务租户。
+                  </p>
+                  {notice.memberSynced ? null : (
+                    <p>
+                      成员表未同步（账号仍可登录）。如需「最后一个所有者」保护，请到该租户详情 →
+                      成员 补齐。
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="font-medium">
+                    租户「{notice.tenant.name}」已建成（租户 ID {notice.tenant.id}
+                    ），但所有者账号未开通。
+                  </p>
+                  <p>失败原因：{notice.message}</p>
+                  <p>请到该租户详情页的「成员」页签重新开通账号，不要重复创建租户。</p>
+                </>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {notice.kind === "partial" ? (
+                <Link
+                  to={`/system/tenants/${notice.tenant.id}`}
+                  className="font-medium underline underline-offset-4"
+                >
+                  前往补齐
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                className="underline underline-offset-4"
+              >
+                关闭
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <div className="flex items-center gap-3">
         <Input
@@ -151,7 +211,7 @@ export function TenantListPage() {
         emptyText="暂无租户"
         emptyAction={
           <Can permission={TENANT_PERMISSIONS.CREATE}>
-            <Button onClick={() => setCreateOpen(true)}>新建租户</Button>
+            <Button onClick={() => setCreateOpen(true)}>开通租户</Button>
           </Can>
         }
         onRetry={() => void refetch()}
@@ -163,7 +223,7 @@ export function TenantListPage() {
         }}
       />
 
-      <CreateTenantDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateTenantDialog open={createOpen} onOpenChange={setCreateOpen} onFinished={setNotice} />
     </div>
   );
 }
@@ -174,7 +234,11 @@ const createTenantSchema = z.object({
     .string()
     .regex(/^[a-z][a-z0-9-]{2,31}$/, "小写字母开头，可含小写字母、数字与连字符，长度 3–32"),
   name: z.string().min(1, "请填写租户名称"),
-  ownerUserId: z.string().min(1, "请填写所有者用户标识"),
+  adminUsername: z
+    .string()
+    .regex(/^[a-zA-Z][a-zA-Z0-9_.-]{3,31}$/, "字母开头，4–32 位，可含字母、数字、_ . -"),
+  adminPassword: z.string().min(12, "初始密码至少 12 位").max(64, "初始密码不能超过 64 位"),
+  adminDisplayName: z.string().trim().max(32, "显示名最多 32 个字符"),
   industry: z.string().max(64, "所属行业不能超过 64 个字符"),
   contactName: z.string().max(64, "联系人不能超过 64 个字符"),
   contactEmail: z.string().max(128, "联系邮箱不能超过 128 个字符"),
@@ -188,7 +252,9 @@ type CreateTenantValues = z.infer<typeof createTenantSchema>;
 const CREATE_TENANT_DEFAULTS: CreateTenantValues = {
   code: "",
   name: "",
-  ownerUserId: "",
+  adminUsername: "",
+  adminPassword: "",
+  adminDisplayName: "",
   industry: "",
   contactName: "",
   contactEmail: "",
@@ -196,27 +262,69 @@ const CREATE_TENANT_DEFAULTS: CreateTenantValues = {
   remark: "",
 };
 
+/** 开通结果的页面级提示：成功与「租户已建、账号未建」的中间态各一种。 */
+type TenantNotice =
+  | { kind: "success"; tenant: Tenant; username: string; memberSynced: boolean }
+  | { kind: "partial"; tenant: Tenant; message: string };
+
+function describeError(error: unknown): string {
+  if (error instanceof Error && error.message.trim() !== "") {
+    return error.message;
+  }
+  return String(error);
+}
+
 interface CreateTenantDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 开通结束（含「租户已建、账号未建」的中间态）后回调，由页面展示结果。 */
+  onFinished: (notice: TenantNotice) => void;
 }
 
-/** 新建租户对话框。对应 07-ui-pages.md §4.2。 */
-function CreateTenantDialog({ open, onOpenChange }: CreateTenantDialogProps) {
-  const createTenant = useCreateTenant();
+/** 开通租户对话框：一次提交同时建出租户与它的所有者账号。 */
+function CreateTenantDialog({ open, onOpenChange, onFinished }: CreateTenantDialogProps) {
+  const createTenant = useCreateTenantWithAdmin();
 
   return (
     <FormDialog<CreateTenantValues>
       open={open}
       onOpenChange={onOpenChange}
-      title="新建租户"
-      description="租户编码创建后不可修改，请谨慎填写。"
+      title="开通租户"
+      description="一次提交会建出租户，并在该租户内开通所有者账号。租户编码创建后不可修改。"
       schema={createTenantSchema}
       defaultValues={CREATE_TENANT_DEFAULTS}
-      submitText="创建"
+      submitText="开通"
       submitting={createTenant.isPending}
       error={createTenant.error}
-      onSubmit={(values) => createTenant.mutate(values, { onSuccess: () => onOpenChange(false) })}
+      onSubmit={async (values) => {
+        const result = await createTenant.mutateAsync({
+          tenant: {
+            code: values.code.trim(),
+            name: values.name.trim(),
+            industry: values.industry.trim(),
+            contactName: values.contactName.trim(),
+            contactEmail: values.contactEmail.trim(),
+            contactPhone: values.contactPhone.trim(),
+            remark: values.remark.trim(),
+          },
+          admin: {
+            username: values.adminUsername,
+            password: values.adminPassword,
+            displayName: values.adminDisplayName,
+          },
+        });
+        onOpenChange(false);
+        onFinished(
+          result.status === "created"
+            ? {
+                kind: "success",
+                tenant: result.tenant,
+                username: result.username,
+                memberSynced: result.memberSynced,
+              }
+            : { kind: "partial", tenant: result.tenant, message: describeError(result.error) },
+        );
+      }}
     >
       {(form) => (
         <>
@@ -240,11 +348,50 @@ function CreateTenantDialog({ open, onOpenChange }: CreateTenantDialogProps) {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="tenant-owner">所有者用户标识</Label>
-            <Input id="tenant-owner" placeholder="u-10086" {...form.register("ownerUserId")} />
-            {form.formState.errors.ownerUserId ? (
+            <Label htmlFor="tenant-admin-username">所有者登录名</Label>
+            <Input
+              id="tenant-admin-username"
+              placeholder="acme-admin"
+              {...form.register("adminUsername")}
+            />
+            <p className="text-xs text-muted-foreground">
+              字母开头，4–32 位，可含字母、数字、_ . -。开通后用它登录该租户。
+            </p>
+            {form.formState.errors.adminUsername ? (
               <p className="text-xs text-destructive">
-                {form.formState.errors.ownerUserId.message}
+                {form.formState.errors.adminUsername.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="tenant-admin-password">所有者初始密码</Label>
+            <Input
+              id="tenant-admin-password"
+              type="password"
+              autoComplete="new-password"
+              {...form.register("adminPassword")}
+            />
+            <p className="text-xs text-muted-foreground">
+              至少 12 位。请立即记下，开通后用它完成首次登录。
+            </p>
+            {form.formState.errors.adminPassword ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.adminPassword.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="tenant-admin-display">所有者显示名（可选）</Label>
+            <Input
+              id="tenant-admin-display"
+              placeholder="留空则与登录名相同"
+              {...form.register("adminDisplayName")}
+            />
+            {form.formState.errors.adminDisplayName ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.adminDisplayName.message}
               </p>
             ) : null}
           </div>

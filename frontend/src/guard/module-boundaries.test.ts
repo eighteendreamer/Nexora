@@ -69,7 +69,8 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "task -> project": "任务属于项目（M08 → M06）",
   "task -> requirement": "任务可关联需求（M08 → M07）",
   "task -> system": "任务用自定义字段（M08 → M04）",
-  "tenant -> iam": "顶栏使用认证会话的租户 ID 确认当前上下文（M01 → M03）",
+  "tenant -> iam":
+    "顶栏使用认证会话的租户 ID 确认当前上下文；开通租户时以平台级接口在该租户内建所有者账号（M01 → M03）",
   "testcase -> project": "用例属于项目（M09 → M06）",
   "testcase -> requirement": "用例可关联需求（M09 → M07）",
   "testcase -> task": "用例可关联任务（M09 → M08）",

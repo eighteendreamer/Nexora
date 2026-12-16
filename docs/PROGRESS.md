@@ -6,6 +6,14 @@
 
 **最后更新**：2026-12-16
 
+### 2026-12-16：平台管理员「一键开通业务租户」（租户 0 无法写业务数据的落地解法）
+
+- **问题定位（先否掉一个误判）**：平台管理员（租户 ID = 0）在项目/服务器/CI-CD 等业务页只能读空集、无法创建。根因**不是权限点不够** —— `PLATFORM_ADMIN` 已按前缀持有全部 `project:` / `ci:` / `task:` 等权限点，`@RequiresPermission` 全部放行；真正拦住的是租户模型：业务行恒带真实 `tenant_id`，`TenantContext.requireBusinessId` 在 12 个模块 **21 处**写入口拒绝 `<= 0`，库层另有 **20+ 条** `ck_*_tenant_positive`，且 O-19 的既定语义就是「租户 0 允许读、返回空集」。放开租户 0 需删守卫 + 放宽库约束 + 给租户 0 复制整套企业/成员体系，且产生的数据对任何真实租户都不可见（孤儿数据），故**不采用**。
+- **落地：新建租户即开通所有者账号**（`TenantListPage` 的「新建租户」→「开通租户」）。新增 `useCreateTenantWithAdmin`，复用 O-21 既有链路：`POST /tenants`（`ownerUserId` 传占位值 `pending-owner`，后端按非数值标识跳过自动分配并记 WARN）→ `POST /iam/platform/tenants/{id}/users`（`roleCodes: ["TENANT_OWNER"]`、`confirmed: true`）→ 尽力同步 `POST /tenants/{id}/members`。**未新增后端契约、未改库约束、未触碰 O-68「平台作用域角色不建租户副本」的隔离边界**（因此该账号拿到的是租户内的业务全权，平台级跨租户能力仍属租户 0 的平台账号）。
+- **中间态显式化**：第二步失败时**不抛异常**，返回 `{ status: "tenant-only", tenant }`，页面提示「租户 #N 已建成、所有者账号未开通」并给出补齐入口 —— 抛异常会丢掉租户 ID，用户可能重复点一次建出第二个租户。
+- **提示文案**：业务页横幅由「创建与写入操作需使用业务租户账号登录」改为说明「平台账号不承载业务数据」，链接直达租户管理的开通入口。
+- **验证**：新增 `use-create-tenant-with-admin.test.tsx` **3 例**（占位 owner 与 `TENANT_OWNER` 授予 / 建号失败返回中间态且不抛 / 成员同步失败只降级 `memberSynced`）；前端全量 **143 文件、1,059 项全绿**，`typecheck`、`lint`（0 error，3 条既有 Fast Refresh 警告）、`build`、`format:check` 全部通过。⚠️ **未启动后端做真实 HTTP 联调**，该链路依据的是 O-21 已有的集成测试（`PlatformTenantUserProvisioningIntegrationTest`）。
+
 ### 2026-12-16：侧栏导航按 18 个业务分类重排
 
 - **顶层分类由 4 组改为 18 类（`frontend/src/app/nav-groups.ts`）**：按项目方口径重排为项目管理 / 企业组织与人员 / 权限与租户 / 服务器管理 / 服务器资源发现与可视化管理 / 服务器流量-性能监控 / 日志与告警 / AI 运维分析 / CI/CD / 制品与安装包分发 / 对象存储 / 数据库连接与只读查询 / 自定义数据报表 / 企业内部需求发布 / 测试用例管理 / 邮件、短信、支付 / 系统自定义 / 审计与安全。归并口径：`/tasks` 归「项目管理」，`/artifacts` + `/deploy` 合并为「制品与安装包分发」，`/system/notifications` + `/billing` 合并为「邮件、短信、支付」，`/plugins` 归「系统自定义」，`/profile` 归「权限与租户」。
