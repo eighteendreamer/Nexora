@@ -3,14 +3,21 @@ import type { ModuleNavItem } from "./module-registry";
 /**
  * 侧栏分组。
  *
+ * <h2>18 个业务分类（2026-12-16 按项目方要求重排）</h2>
+ *
+ * 侧栏顶层从「4 个大域」改为按业务语义划分的 18 类：项目管理 / 企业组织与人员 /
+ * 权限与租户 / 服务器管理 / 资源发现 / 监控 / 日志与告警 / AI 运维 / CI/CD /
+ * 制品与分发 / 对象存储 / 数据库 / 报表 / 需求 / 用例 / 通知与计费 / 系统自定义 / 审计。
+ *
  * <h2>⚠️ 为什么用「路径前缀推导」而不是给 {@link ModuleNavItem} 加 `group` 字段</h2>
  *
- * 加字段要改 **13 个模块的 `navItems`（25+ 处）**，而且新模块上线时「忘了填 group」
+ * 加字段要改 **13 个模块的 `navItems`（60+ 处）**，而且新模块上线时「忘了填 group」
  * 不会有任何报错 —— 它会静默落进一个没人注意的分组。
  *
- * 按路径前缀推导的代价是：**规则与模块解耦后可能漏项**。所以配了一条守卫
- * （`nav-group-coverage.test.ts`）：任何 navItem 没被任何规则命中就报红，
- * 落到 {@link FALLBACK_GROUP} 的项也会被点名。这比「靠人记得加字段」可靠。
+ * 按路径前缀推导的代价是：**规则与模块解耦后可能漏项**。所以配了两条守卫
+ * （`nav-groups.test.ts`）：任何 navItem 没被任何规则命中就报红，
+ * 落到 {@link FALLBACK_GROUP} 的项也会被点名；规则之间重叠同样报红。
+ * 这比「靠人记得加字段」可靠。
  */
 export interface NavGroup {
   /** 分组标识（用于折叠状态的存储键）。 */
@@ -36,33 +43,109 @@ interface GroupRule {
  */
 const GROUP_RULES: GroupRule[] = [
   {
-    key: "work",
-    label: "我的工作",
-    prefixes: ["/projects", "/requirements", "/tasks", "/testcases", "/profile"],
+    key: "project",
+    label: "项目管理",
+    // 任务不是独立的业务域：它是项目下的执行单元，与项目同一个侧栏分类
+    prefixes: ["/projects", "/tasks"],
+  },
+  {
+    key: "organization",
+    label: "企业组织与人员",
+    prefixes: ["/organizations"],
+  },
+  {
+    key: "access",
+    label: "权限与租户",
+    // `/profile` 是当前登录者自己的账号资料，与账号体系同组
+    prefixes: ["/system/tenants", "/system/iam", "/profile"],
+  },
+  {
+    key: "server",
+    label: "服务器管理",
+    prefixes: ["/servers"],
+  },
+  {
+    key: "resource",
+    label: "服务器资源发现与可视化管理",
+    prefixes: ["/resources"],
+  },
+  {
+    key: "monitor",
+    label: "服务器流量/性能监控",
+    prefixes: ["/monitor"],
+  },
+  {
+    key: "log",
+    label: "日志与告警",
+    prefixes: ["/logs"],
+  },
+  {
+    key: "ai",
+    label: "AI 运维分析",
+    prefixes: ["/ai"],
+  },
+  {
+    key: "cicd",
+    label: "CI/CD",
+    prefixes: ["/ci"],
   },
   {
     key: "delivery",
-    label: "研发交付",
-    prefixes: ["/ci", "/deploy", "/artifacts", "/database", "/reports"],
+    label: "制品与安装包分发",
+    // 制品库 + 部署目标/环境：合起来才是「构建产物怎么发出去」这条链路
+    prefixes: ["/artifacts", "/deploy"],
   },
   {
-    key: "ops",
-    label: "运维观测",
-    prefixes: ["/servers", "/resources", "/monitor", "/logs"],
+    key: "storage",
+    label: "对象存储",
+    prefixes: ["/storage"],
   },
   {
-    key: "platform",
-    label: "平台管理",
+    key: "database",
+    label: "数据库连接与只读查询",
+    prefixes: ["/database"],
+  },
+  {
+    key: "report",
+    label: "自定义数据报表",
+    prefixes: ["/reports"],
+  },
+  {
+    key: "requirement",
+    label: "企业内部需求发布",
+    prefixes: ["/requirements"],
+  },
+  {
+    key: "testcase",
+    label: "测试用例管理",
+    prefixes: ["/testcases"],
+  },
+  {
+    key: "notify-billing",
+    label: "邮件、短信、支付",
+    // 通知渠道配置（邮件/短信）与计费（支付）同属「对外触达」
+    prefixes: ["/system/notifications", "/billing"],
+  },
+  {
+    key: "system",
+    label: "系统自定义",
+    // ⚠️ 这里**不能**写裸 `/system` —— 那会把 /system/tenants、/system/iam、
+    //    /system/notifications 一并吞掉。逐条列出具体前缀，让「谁归谁」一目了然。
     prefixes: [
-      "/tenants",
-      "/organizations",
-      "/system",
-      "/storage",
-      "/billing",
-      "/ai",
+      "/system/menus",
+      "/system/modules",
+      "/system/configs",
+      "/system/feature-flags",
+      "/system/dictionaries",
+      "/system/custom-fields",
+      "/system/themes",
       "/plugins",
-      "/audit",
     ],
+  },
+  {
+    key: "audit",
+    label: "审计与安全",
+    prefixes: ["/audit"],
   },
 ];
 
@@ -79,16 +162,31 @@ export function groupKeyOf(to: string): string | null {
   return rule ? rule.key : null;
 }
 
+/** 路径在规则前缀里的声明序号；决定同组内的展示顺序（未命中排最后）。 */
+function prefixRankOf(rule: GroupRule, to: string): number {
+  const index = rule.prefixes.findIndex((prefix) => matchesPrefix(to, prefix));
+  return index < 0 ? Number.MAX_SAFE_INTEGER : index;
+}
+
 /**
  * 把扁平的导航项按规则分组。
+ *
+ * <p><strong>同组内的顺序由 `prefixes` 的声明顺序决定</strong>，不依赖模块注册顺序：
+ * 否则「制品与安装包分发」里谁在前面，取决于 `REGISTERED_MODULES` 里
+ * deployment 与 artifact 谁先登记 —— 那是一个**看不见的隐式契约**，
+ * 调模块顺序会悄悄改变侧栏，且没有任何报错。
+ *
+ * <p>同一条前缀下的多个页面保持模块自身的声明顺序（`Array#sort` 是稳定排序）。
  *
  * @param items 已按模块启用 + 用户权限过滤后的导航项
  * @returns 分组列表；空分组会被剔除（没有可见项的组不显示标题）
  */
 export function groupNavItems(items: ModuleNavItem[]): NavGroup[] {
   const buckets = new Map<string, NavGroup>();
+  const rules = new Map<string, GroupRule>();
   for (const rule of GROUP_RULES) {
     buckets.set(rule.key, { key: rule.key, label: rule.label, items: [] });
+    rules.set(rule.key, rule);
   }
 
   const fallback: NavGroup = { key: "other", label: FALLBACK_GROUP, items: [] };
@@ -99,6 +197,13 @@ export function groupNavItems(items: ModuleNavItem[]): NavGroup[] {
       bucket.items.push(item);
     } else {
       fallback.items.push(item);
+    }
+  }
+
+  for (const group of buckets.values()) {
+    const rule = rules.get(group.key);
+    if (rule) {
+      group.items.sort((a, b) => prefixRankOf(rule, a.to) - prefixRankOf(rule, b.to));
     }
   }
 
@@ -130,142 +235,31 @@ export type NavTreeNode = NavTreeFolderNode | NavTreeFileNode;
 export interface NavTrail {
   /** 从顶层到当前项父目录的文件夹 key 列表，用于自动展开树节点。 */
   folderKeys: string[];
-  /** 顶栏面包屑展示路径（分组 → 子模块 → 页面）。 */
+  /** 顶栏面包屑展示路径（分组 → 页面）。 */
   breadcrumbs: string[];
 }
 
-interface SubGroupRule {
-  key: string;
-  label: string;
-  prefixes: string[];
-}
-
 /**
- * 二级子模块归类规则（按顶层分组 key 索引）。
+ * 把扁平的导航项构建为「顶层分组 → 页面」两级树结构。
  *
- * - 使用「最长前缀优先」匹配，因此 `/system/tenants`、`/system/iam/*` 不会被 `/system` 吞掉；
- * - 命中同一子模块且可见页面 ≥ 2 个时折叠成二级文件夹，只有 1 个页面时直接平铺为叶子，
- *   避免出现「点开文件夹里面只有一项」的冗余层级。
- */
-const SUBGROUP_RULES: Readonly<Record<string, readonly SubGroupRule[]>> = {
-  delivery: [
-    { key: "delivery/ci", label: "CI / CD", prefixes: ["/ci"] },
-    { key: "delivery/deploy", label: "部署", prefixes: ["/deploy"] },
-    { key: "delivery/artifacts", label: "制品", prefixes: ["/artifacts"] },
-    { key: "delivery/database", label: "数据库", prefixes: ["/database"] },
-    { key: "delivery/reports", label: "报表", prefixes: ["/reports"] },
-  ],
-  ops: [
-    { key: "ops/resources", label: "资源发现", prefixes: ["/resources"] },
-    { key: "ops/monitor", label: "监控", prefixes: ["/monitor"] },
-    { key: "ops/logs", label: "日志", prefixes: ["/logs"] },
-  ],
-  platform: [
-    { key: "platform/tenants", label: "租户管理", prefixes: ["/system/tenants", "/tenants"] },
-    { key: "platform/iam", label: "身份与权限", prefixes: ["/system/iam"] },
-    { key: "platform/system", label: "系统配置", prefixes: ["/system"] },
-    { key: "platform/audit", label: "审计日志", prefixes: ["/audit"] },
-    { key: "platform/billing", label: "计费", prefixes: ["/billing"] },
-    { key: "platform/ai", label: "人工智能", prefixes: ["/ai"] },
-    { key: "platform/plugins", label: "插件", prefixes: ["/plugins"] },
-  ],
-};
-
-/** 在指定分组的二级规则中按最长前缀匹配子模块。 */
-function matchSubGroup(groupKey: string, to: string): SubGroupRule | null {
-  const rules = SUBGROUP_RULES[groupKey];
-  if (!rules) {
-    return null;
-  }
-  let bestRule: SubGroupRule | null = null;
-  let bestLen = -1;
-  for (const rule of rules) {
-    for (const prefix of rule.prefixes) {
-      if (matchesPrefix(to, prefix) && prefix.length > bestLen) {
-        bestRule = rule;
-        bestLen = prefix.length;
-      }
-    }
-  }
-  return bestRule;
-}
-
-/**
- * 把扁平的导航项构建为「顶层分组 → 子模块文件夹（多页面模块）→ 页面」三级树结构。
+ * ⚠️ 2026-12-16 起顶层分组是 **18 个业务分类**，每类下的页面数量都很少（1–9 个），
+ * 因此**不再需要二级子模块目录** —— 多一层只会让「点开文件夹里面只有一项」成为常态。
  *
  * @param items 已按模块启用 + 用户权限过滤后的导航项
  */
 export function buildNavTree(items: ModuleNavItem[]): NavTreeFolderNode[] {
-  const groups = groupNavItems(items);
-
-  return groups.map((group) => {
-    const subBuckets = new Map<string, { rule: SubGroupRule; items: ModuleNavItem[] }>();
-    const orderedSlots: Array<
-      { kind: "sub"; key: string } | { kind: "leaf"; item: ModuleNavItem }
-    > = [];
-
-    for (const item of group.items) {
-      const subRule = matchSubGroup(group.key, item.to);
-      if (!subRule) {
-        orderedSlots.push({ kind: "leaf", item });
-        continue;
-      }
-      let bucket = subBuckets.get(subRule.key);
-      if (!bucket) {
-        bucket = { rule: subRule, items: [] };
-        subBuckets.set(subRule.key, bucket);
-        orderedSlots.push({ kind: "sub", key: subRule.key });
-      }
-      bucket.items.push(item);
-    }
-
-    const children: NavTreeNode[] = [];
-    for (const slot of orderedSlots) {
-      if (slot.kind === "leaf") {
-        children.push({
-          type: "file",
-          key: slot.item.to,
-          label: slot.item.label,
-          item: slot.item,
-        });
-        continue;
-      }
-      const bucket = subBuckets.get(slot.key);
-      if (!bucket || bucket.items.length === 0) {
-        continue;
-      }
-      if (bucket.items.length === 1) {
-        const only = bucket.items[0];
-        children.push({
-          type: "file",
-          key: only.to,
-          label: only.label,
-          item: only,
-        });
-      } else {
-        children.push({
-          type: "folder",
-          key: bucket.rule.key,
-          label: bucket.rule.label,
-          count: bucket.items.length,
-          children: bucket.items.map((item) => ({
-            type: "file",
-            key: item.to,
-            label: item.label,
-            item,
-          })),
-        });
-      }
-    }
-
-    return {
-      type: "folder",
-      key: group.key,
-      label: group.label,
-      count: group.items.length,
-      children,
-    };
-  });
+  return groupNavItems(items).map((group) => ({
+    type: "folder",
+    key: group.key,
+    label: group.label,
+    count: group.items.length,
+    children: group.items.map((item) => ({
+      type: "file",
+      key: item.to,
+      label: item.label,
+      item,
+    })),
+  }));
 }
 
 /**

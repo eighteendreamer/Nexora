@@ -41,7 +41,7 @@ function renderAt(path: string) {
 }
 
 describe("顶栏 shadcn Breadcrumb", () => {
-  it("用有序列表保留三级菜单，并标记最后一级为当前页", () => {
+  it("用有序列表保留分类与页面两级，并标记最后一级为当前页", () => {
     const breadcrumb = renderAt("/system/iam/users");
     expect(breadcrumb).toHaveAttribute("data-slot", "breadcrumb");
     const list = within(breadcrumb).getByRole("list");
@@ -49,12 +49,12 @@ describe("顶栏 shadcn Breadcrumb", () => {
       within(list)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["平台管理", "身份与权限", "用户账号"]);
+    ).toEqual(["权限与租户", "用户账号"]);
     const page = within(breadcrumb).getByText("用户账号");
     expect(page).toHaveAttribute("aria-current", "page");
     expect(page).toHaveAttribute("aria-disabled", "true");
     expect(page).not.toHaveAttribute("href");
-    expect(breadcrumb.querySelectorAll("[data-slot=breadcrumb-separator]")).toHaveLength(2);
+    expect(breadcrumb.querySelectorAll("[data-slot=breadcrumb-separator]")).toHaveLength(1);
     for (const separator of breadcrumb.querySelectorAll("[data-slot=breadcrumb-separator]")) {
       expect(separator).toHaveAttribute("aria-hidden", "true");
     }
@@ -63,7 +63,7 @@ describe("顶栏 shadcn Breadcrumb", () => {
 
   it("无独立页面的分组只显示文字，不提供下拉菜单或虚构链接", () => {
     const breadcrumb = renderAt("/system/iam/roles");
-    for (const label of ["平台管理", "身份与权限"]) {
+    for (const label of ["权限与租户"]) {
       const group = within(breadcrumb).getByText(label);
       expect(group.tagName).toBe("SPAN");
       expect(group).not.toHaveAttribute("aria-current");
@@ -93,7 +93,7 @@ describe("顶栏 shadcn Breadcrumb", () => {
       within(breadcrumb)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["我的工作", "项目"]);
+    ).toEqual(["项目管理", "项目"]);
     expect(breadcrumb.querySelectorAll("[data-slot=breadcrumb-separator]")).toHaveLength(1);
     const link = within(breadcrumb).getByRole("link", { name: "项目" });
     expect(link).toHaveAttribute("href", "/projects");

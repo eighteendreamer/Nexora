@@ -4,7 +4,16 @@
 > 依据：AGENTS.md「模块开发交付物」——模块或功能完成后必须同步更新进度。
 > 模块命名遵循 AGENTS.md：对外名称统一为 `Nexora_<模块名称>`。
 
-**最后更新**：2026-12-07
+**最后更新**：2026-12-16
+
+### 2026-12-16：侧栏导航按 18 个业务分类重排
+
+- **顶层分类由 4 组改为 18 类（`frontend/src/app/nav-groups.ts`）**：按项目方口径重排为项目管理 / 企业组织与人员 / 权限与租户 / 服务器管理 / 服务器资源发现与可视化管理 / 服务器流量-性能监控 / 日志与告警 / AI 运维分析 / CI/CD / 制品与安装包分发 / 对象存储 / 数据库连接与只读查询 / 自定义数据报表 / 企业内部需求发布 / 测试用例管理 / 邮件、短信、支付 / 系统自定义 / 审计与安全。归并口径：`/tasks` 归「项目管理」，`/artifacts` + `/deploy` 合并为「制品与安装包分发」，`/system/notifications` + `/billing` 合并为「邮件、短信、支付」，`/plugins` 归「系统自定义」，`/profile` 归「权限与租户」。
+- **导航树由三级降为两级（`buildNavTree`）**：分类粒度已足够细（每组 1–9 个页面），删除原 `SUBGROUP_RULES` / `matchSubGroup` 二级目录机制，避免「点开文件夹只有一项」的冗余层级；`findNavTrail` 随之输出「分类 → 页面」两级面包屑。
+- **同组内顺序显式化（`groupNavItems`）**：新增 `prefixRankOf`，组内顺序改由 `GROUP_RULES.prefixes` 的声明顺序决定，不再依赖 `REGISTERED_MODULES` 的模块登记顺序 —— 原顺序会让「制品与安装包分发」里部署排在制品之前，且调整模块登记顺序会静默改变侧栏。
+- **默认展开项调整（`frontend/src/layouts/AppLayout.tsx`）**：`localStorage` 不可用时降级为展开「项目管理」（原 `work` 键已不存在），并同步更新外壳注释。
+- **验证**：`npm run test` **142/142 文件、1,056/1,056 项全绿**（含 `nav-groups.test.ts` 新增的 18 类精确清单、`/system/*` 三归属互不吞噬、组内平铺与两级面包屑断言）；`npm run typecheck`、`npm run lint`（0 errors，3 条既有 Fast Refresh 警告）、`npm run build`、`npm run format:check` 全部通过。
+- **顺带修掉 37 个文件的 Prettier 漂移**：`format:check` 此前长期为红（`git show HEAD:` 证实与本次导航改动无关）。用 `prettier --write .` 统一重排，共 39 个文件、479/464 行；抽查最大改动文件（`TestProjectDetailPage.tsx`，206 行）确认全部是缩进/换行修正，**未改动任何字符串、JSX 文本语义与逻辑**，改后全量测试仍 1,056 项全绿。⚠️ 该格式化与导航重排是两个独立变更，提交时应分成两个 commit。
 
 ### 2026-12-07：全系统 CRUD 缺陷、表单缺失与平台/租户上下文体验专项修复
 

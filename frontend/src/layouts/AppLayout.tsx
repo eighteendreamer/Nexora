@@ -3,10 +3,11 @@
  *
  * <h2>层级导航结构</h2>
  * <ul>
- *   <li>顶层按业务域分为 4 组（我的工作 / 研发交付 / 运维观测 / 平台管理）；</li>
- *   <li>多页面模块（CI/CD、部署、制品、数据库、报表、监控、日志、身份与权限、系统配置、审计日志等）
- *       自动收敛为二级可折叠文件夹，通过竖向引导线与缩进清晰区分层级；</li>
- *   <li>展开状态持久化到 `localStorage`，路由跳转时自动展开当前页面的祖先目录。</li>
+ *   <li>顶层按业务语义分为 18 个分类（项目管理 / 企业组织与人员 / 权限与租户 / 服务器管理 /
+ *       资源发现 / 监控 / 日志与告警 / AI 运维 / CI/CD / 制品与分发 / 对象存储 / 数据库 /
+ *       报表 / 需求 / 用例 / 通知与计费 / 系统自定义 / 审计）；</li>
+ *   <li>每个分类下的页面直接平铺（1–9 个），不再套二级目录 —— 分类本身已经足够细；</li>
+ *   <li>展开状态持久化到 `localStorage`，路由跳转时自动展开当前页面的所属分类。</li>
  * </ul>
  */
 import { Search } from "lucide-react";
@@ -58,7 +59,7 @@ function isBusinessTenantRoute(pathname: string): boolean {
   );
 }
 
-/** 读取展开节点集合；存储不可用（隐私模式）时降级为「默认展开我的工作」。 */
+/** 读取展开节点集合；存储不可用（隐私模式）时降级为「默认展开第一个分类」。 */
 function readExpanded(): Set<string> {
   try {
     const raw = localStorage.getItem(TREE_EXPANDED_KEY);
@@ -71,7 +72,7 @@ function readExpanded(): Set<string> {
   } catch {
     // 降级到默认值，不阻塞渲染
   }
-  return new Set(["work"]);
+  return new Set(["project"]);
 }
 
 function writeExpanded(expanded: ReadonlySet<string>) {

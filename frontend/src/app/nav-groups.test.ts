@@ -72,9 +72,42 @@ describe("侧栏分组规则", () => {
     // ⚠️ 这是规则实现里最容易写错的一处：`"/profile".startsWith("/projects")` 为 false，
     //    但 `"/projects".startsWith("/pro")` 之类的前缀会误伤。用一个真实存在的
     //    反例钉住语义。
-    expect(groupKeyOf("/profile")).toBe("work");
-    expect(groupKeyOf("/projects")).toBe("work");
-    expect(groupKeyOf("/projects/1/board")).toBe("work");
+    expect(groupKeyOf("/profile")).toBe("access");
+    expect(groupKeyOf("/projects")).toBe("project");
+    expect(groupKeyOf("/projects/1/board")).toBe("project");
+  });
+
+  it("18 个业务分类按约定顺序出现在侧栏，且一个都不为空", () => {
+    // ⚠️ 这是一条**精确清单**断言：改动分类名称或顺序必须同步改这里，
+    //    让「分类被悄悄改名/挪位置」变成一次显式改动。
+    const groups = groupNavItems(navItems);
+    expect(groups.map((group) => group.label)).toEqual([
+      "项目管理",
+      "企业组织与人员",
+      "权限与租户",
+      "服务器管理",
+      "服务器资源发现与可视化管理",
+      "服务器流量/性能监控",
+      "日志与告警",
+      "AI 运维分析",
+      "CI/CD",
+      "制品与安装包分发",
+      "对象存储",
+      "数据库连接与只读查询",
+      "自定义数据报表",
+      "企业内部需求发布",
+      "测试用例管理",
+      "邮件、短信、支付",
+      "系统自定义",
+      "审计与安全",
+    ]);
+    expect(groups.every((group) => group.items.length > 0)).toBe(true);
+  });
+
+  it("任务归项目管理、需求与用例各自独立成组", () => {
+    expect(groupKeyOf("/tasks")).toBe("project");
+    expect(groupKeyOf("/requirements")).toBe("requirement");
+    expect(groupKeyOf("/testcases")).toBe("testcase");
   });
 });
 
@@ -90,7 +123,7 @@ function collectFiles(nodes: readonly NavTreeNode[]): string[] {
   return result;
 }
 
-describe("侧栏三级导航树（buildNavTree / findNavTrail）", () => {
+describe("侧栏两级导航树（buildNavTree / findNavTrail）", () => {
   const navItems = resolveNavItems(undefined);
   const tree = buildNavTree(navItems);
 
@@ -100,66 +133,66 @@ describe("侧栏三级导航树（buildNavTree / findNavTrail）", () => {
     expect(new Set(flattened).size).toBe(navItems.length);
   });
 
-  it("研发交付按子模块折叠成二级目录，而非平铺成 18 条同级项", () => {
-    const delivery = tree.find((group) => group.key === "delivery");
-    expect(delivery).toBeDefined();
-    const subFolderKeys = delivery!.children
-      .filter((child) => child.type === "folder")
-      .map((child) => child.key);
-    expect(subFolderKeys).toEqual([
-      "delivery/ci",
-      "delivery/deploy",
-      "delivery/artifacts",
-      "delivery/database",
-      "delivery/reports",
-    ]);
+  it("每个分类下的页面直接平铺，不再套二级目录", () => {
+    // 18 类已经把粒度做细了，再加一层目录会变成「点开文件夹只有一项」
+    for (const group of tree) {
+      expect(group.children.every((child) => child.type === "file")).toBe(true);
+      expect(group.count).toBe(group.children.length);
+    }
   });
 
-  it("平台管理按最长前缀区分租户管理（叶子）、身份与权限（二级）和系统配置（二级）", () => {
-    const platform = tree.find((group) => group.key === "platform");
-    expect(platform).toBeDefined();
+  it("⚠️ `/system/*` 的三个归属不能互相吞：租户/账号、通知、系统配置各归各的", () => {
+    const byKey = new Map(tree.map((group) => [group.key, collectFiles(group.children)]));
 
-    // 租户管理只有 1 项，不包多余文件夹，直接作为二级叶子，且不能被 /system 吞进系统配置
-    const tenantLeaf = platform!.children.find(
-      (child) => child.type === "file" && child.item.to === "/system/tenants",
-    );
-    expect(tenantLeaf).toBeDefined();
+    expect(byKey.get("access")).toContain("/system/tenants");
+    expect(byKey.get("access")).toContain("/system/iam/users");
+    expect(byKey.get("access")).toContain("/system/iam/roles");
+    expect(byKey.get("access")).not.toContain("/system/notifications");
 
-    const iamFolder = platform!.children.find(
-      (child) => child.type === "folder" && child.key === "platform/iam",
-    );
-    expect(iamFolder?.type === "folder" ? collectFiles(iamFolder.children) : []).toEqual([
-      "/system/iam/users",
-      "/system/iam/roles",
+    expect(byKey.get("notify-billing")).toEqual([
+      "/system/notifications",
+      "/billing",
+      "/billing/catalog",
+      "/billing/invoices",
     ]);
 
-    const systemFolder = platform!.children.find(
-      (child) => child.type === "folder" && child.key === "platform/system",
-    );
-    expect(systemFolder?.type).toBe("folder");
-    const systemPaths = systemFolder?.type === "folder" ? collectFiles(systemFolder.children) : [];
+    const systemPaths = byKey.get("system") ?? [];
     expect(systemPaths).toContain("/system/menus");
-    expect(systemPaths).toContain("/system/notifications");
+    expect(systemPaths).toContain("/plugins");
+    // 关键：系统自定义**不能**把租户/账号/通知吞进来（那是写裸 `/system` 前缀的后果）
     expect(systemPaths).not.toContain("/system/tenants");
     expect(systemPaths).not.toContain("/system/iam/users");
+    expect(systemPaths).not.toContain("/system/notifications");
   });
 
-  it("findNavTrail 能返回完整的祖先目录键与多级面包屑", () => {
+  it("制品与部署同属「制品与安装包分发」", () => {
+    const delivery = tree.find((group) => group.key === "delivery");
+    expect(delivery).toBeDefined();
+    expect(collectFiles(delivery!.children)).toEqual([
+      "/artifacts",
+      "/artifacts/repositories",
+      "/deploy",
+      "/deploy/targets",
+      "/deploy/environments",
+    ]);
+  });
+
+  it("findNavTrail 返回所属分类与两级面包屑", () => {
     expect(findNavTrail(tree, "/ci/runs")).toEqual({
-      folderKeys: ["delivery", "delivery/ci"],
-      breadcrumbs: ["研发交付", "CI / CD", "运行"],
+      folderKeys: ["cicd"],
+      breadcrumbs: ["CI/CD", "运行"],
     });
     expect(findNavTrail(tree, "/testcases")).toEqual({
-      folderKeys: ["work"],
-      breadcrumbs: ["我的工作", "测试用例"],
+      folderKeys: ["testcase"],
+      breadcrumbs: ["测试用例管理", "测试用例"],
     });
     expect(findNavTrail(tree, "/system/tenants")).toEqual({
-      folderKeys: ["platform"],
-      breadcrumbs: ["平台管理", "租户管理"],
+      folderKeys: ["access"],
+      breadcrumbs: ["权限与租户", "租户管理"],
     });
     expect(findNavTrail(tree, "/system/iam/users")).toEqual({
-      folderKeys: ["platform", "platform/iam"],
-      breadcrumbs: ["平台管理", "身份与权限", "用户账号"],
+      folderKeys: ["access"],
+      breadcrumbs: ["权限与租户", "用户账号"],
     });
   });
 
