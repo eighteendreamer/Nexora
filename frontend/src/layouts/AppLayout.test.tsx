@@ -4,6 +4,8 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModuleNavItem } from "@/app/module-registry";
+import { REGISTERED_MODULES } from "@/app/module-registry";
+import { useAuthStore } from "@/modules/iam/auth/auth-store";
 
 import { AppLayout } from "./AppLayout";
 
@@ -21,6 +23,8 @@ const navItems: ModuleNavItem[] = [
 
 beforeEach(() => {
   localStorage.clear();
+  // 默认按「已登录的业务租户」渲染：平台上下文的提示条只在 tenantId = 0 时出现
+  useAuthStore.setState({ status: "anonymous", tenantId: null, permissions: [], menus: [] });
   mocks.useModules.mockReturnValue({ navItems, isLoading: false });
 });
 afterEach(cleanup);
@@ -106,5 +110,33 @@ describe("顶栏 shadcn Breadcrumb", () => {
     const breadcrumb = renderAt("/");
     expect(within(breadcrumb).getByText("工作台")).toHaveAttribute("aria-current", "page");
     expect(breadcrumb.querySelectorAll("[data-slot=breadcrumb-separator]")).toHaveLength(0);
+  });
+});
+
+describe("平台上下文的业务页提示条", () => {
+  it("⚠️ 兜底链接必须指向真实登记的路由（曾写成 `/tenants`，点进去 404）", () => {
+    // 现场：平台管理员（tenantId = 0）在业务页，提示条给了一条「去开通业务租户」的捷径。
+    // 它的落点一度被写成 `/tenants`，而租户模块真实路由是 `/system/tenants` ——
+    // 点一下就是整页 404，且**没有任何测试会红**（链接文案是对的，只是路径不存在）。
+    useAuthStore.setState({ status: "authenticated", tenantId: 0 });
+    renderAt("/projects");
+
+    const link = screen.getByRole("link", { name: "前往租户管理开通业务租户" });
+    expect(link).toHaveAttribute("href", "/system/tenants");
+
+    // 反向钉住：这个路径必须是某个模块真实登记的侧栏入口，
+    // 否则「改了个不存在的别名」会再次静默通过。
+    const registered = REGISTERED_MODULES.flatMap((module) =>
+      module.navItems.map((item) => item.to),
+    );
+    expect(registered).toContain("/system/tenants");
+  });
+
+  it("业务租户账号看不到该提示条", () => {
+    useAuthStore.setState({ status: "authenticated", tenantId: 7 });
+    renderAt("/projects");
+    expect(
+      screen.queryByRole("link", { name: "前往租户管理开通业务租户" }),
+    ).not.toBeInTheDocument();
   });
 });

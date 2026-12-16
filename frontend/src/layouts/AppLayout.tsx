@@ -292,7 +292,7 @@ export function AppLayout() {
                 当前为「平台管理」上下文（租户 ID =
                 0）：平台账号不承载业务数据，本页的创建与写入需使用业务租户账号登录。
               </span>
-              <Link to="/tenants" className="font-medium underline underline-offset-4">
+              <Link to="/system/tenants" className="font-medium underline underline-offset-4">
                 前往租户管理开通业务租户
               </Link>
             </div>
