@@ -152,9 +152,8 @@ export function TargetsPage() {
 
   const submit = (values: TargetFormValues) => {
     // ⚠️ 空串 = 清空可空段（与 `null`（不改）的语义不同 —— MEMORY 2.14）
-    const parsedProjectId = values.projectId && values.projectId.trim() !== ""
-      ? Number(values.projectId)
-      : null;
+    const parsedProjectId =
+      values.projectId && values.projectId.trim() !== "" ? Number(values.projectId) : null;
     const payload = {
       environmentId: Number(values.environmentId),
       serverId: Number(values.serverId),

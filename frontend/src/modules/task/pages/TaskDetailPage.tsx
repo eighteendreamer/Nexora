@@ -262,30 +262,26 @@ export function TaskDetailPage() {
           {task.severity ? (
             <Badge variant="outline">
               严重程度：
-              {
-                ({
-                  BLOCKER: "阻塞",
-                  CRITICAL: "严重",
-                  MAJOR: "主要",
-                  MINOR: "次要",
-                  TRIVIAL: "轻微",
-                }[task.severity] ?? task.severity)
-              }
+              {{
+                BLOCKER: "阻塞",
+                CRITICAL: "严重",
+                MAJOR: "主要",
+                MINOR: "次要",
+                TRIVIAL: "轻微",
+              }[task.severity] ?? task.severity}
             </Badge>
           ) : null}
           {task.resolution ? (
             <Badge variant="secondary">
               结论：
-              {
-                ({
-                  FIXED: "已修复",
-                  WONT_FIX: "不予修复",
-                  DUPLICATE: "重复缺陷",
-                  CANNOT_REPRODUCE: "无法复现",
-                  BY_DESIGN: "设计如此",
-                  DONE: "已完成",
-                }[task.resolution] ?? task.resolution)
-              }
+              {{
+                FIXED: "已修复",
+                WONT_FIX: "不予修复",
+                DUPLICATE: "重复缺陷",
+                CANNOT_REPRODUCE: "无法复现",
+                BY_DESIGN: "设计如此",
+                DONE: "已完成",
+              }[task.resolution] ?? task.resolution}
             </Badge>
           ) : null}
           <span>

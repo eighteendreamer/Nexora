@@ -82,18 +82,14 @@ const editProviderSchema = z.object({
     .refine((v) => !/\s/.test(v), "模型名不能包含空白字符"),
   apiKey: z.string(),
   clearApiKey: z.boolean(),
-  timeoutSeconds: z
-    .string()
-    .refine((v) => {
-      const n = Number(v);
-      return Number.isInteger(n) && n >= 1 && n <= 120;
-    }, "超时需为 1–120 之间的整数"),
-  maxOutputTokens: z
-    .string()
-    .refine((v) => {
-      const n = Number(v);
-      return Number.isInteger(n) && n >= 1 && n <= 32768;
-    }, "输出上限需为 1–32768 之间的整数"),
+  timeoutSeconds: z.string().refine((v) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 && n <= 120;
+  }, "超时需为 1–120 之间的整数"),
+  maxOutputTokens: z.string().refine((v) => {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 1 && n <= 32768;
+  }, "输出上限需为 1–32768 之间的整数"),
   supportsJsonSchema: z.enum(["true", "false"]),
   enabled: z.enum(["true", "false"]),
 });
@@ -430,13 +426,7 @@ function CreateProviderDialog({
   );
 }
 
-function EditProviderDialog({
-  provider,
-  onClose,
-}: {
-  provider: AiProvider;
-  onClose: () => void;
-}) {
+function EditProviderDialog({ provider, onClose }: { provider: AiProvider; onClose: () => void }) {
   const update = useUpdateProvider();
   return (
     <FormDialog<EditProviderFormValues>

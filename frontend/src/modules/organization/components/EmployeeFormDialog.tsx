@@ -75,7 +75,11 @@ export function EmployeeFormDialog({
   const updateEmployee = useUpdateEmployee(organizationId, employee?.id ?? 0);
   const positions = usePositionList(organizationId, "ACTIVE");
   const positionList = positions.data ?? [];
-  const managersQuery = useEmployeeList(organizationId, { status: "ACTIVE", page: 1, pageSize: 100 });
+  const managersQuery = useEmployeeList(organizationId, {
+    status: "ACTIVE",
+    page: 1,
+    pageSize: 100,
+  });
   const managerCandidates = (managersQuery.data?.records ?? []).filter(
     (item) => item.id !== employee?.id,
   );

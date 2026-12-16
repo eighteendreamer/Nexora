@@ -184,7 +184,11 @@ export function ConnectionsPage() {
     const merged: Record<string, string> = existingParams ? { ...existingParams } : {};
     if (value.kind === "POSTGRESQL") {
       if (value.requireSsl) {
-        if (!merged["sslmode"] || merged["sslmode"] === "disable" || merged["sslmode"] === "prefer") {
+        if (
+          !merged["sslmode"] ||
+          merged["sslmode"] === "disable" ||
+          merged["sslmode"] === "prefer"
+        ) {
           merged["sslmode"] = "require";
         }
       } else {

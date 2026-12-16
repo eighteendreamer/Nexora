@@ -237,7 +237,9 @@ function ProbeFormDialog({
             取消
           </Button>
           <Button
-            disabled={target.trim() === "" || ((kind === "TCP" || kind === "PORT") && serverId === "")}
+            disabled={
+              target.trim() === "" || ((kind === "TCP" || kind === "PORT") && serverId === "")
+            }
             onClick={submit}
           >
             保存…

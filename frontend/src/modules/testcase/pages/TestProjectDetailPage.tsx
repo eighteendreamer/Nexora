@@ -153,116 +153,116 @@ export function TestProjectDetailPage() {
 
         <TabsContent value="cases">
           <div className="grid gap-6 md:grid-cols-[16rem_1fr]">
-        <aside className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold">套件</h2>
-          <TestSuiteTree
-            testProjectId={testProjectId}
-            selected={selection}
-            onSelect={(next) => {
-              setSelection(next);
-              setPageNumber(1);
-            }}
-          />
-        </aside>
+            <aside className="flex flex-col gap-2">
+              <h2 className="text-sm font-semibold">套件</h2>
+              <TestSuiteTree
+                testProjectId={testProjectId}
+                selected={selection}
+                onSelect={(next) => {
+                  setSelection(next);
+                  setPageNumber(1);
+                }}
+              />
+            </aside>
 
-        <section className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">
-              用例
-              {selection === null && "（未分组）"}
-              {typeof selection === "number" && "（当前套件）"}
-            </h2>
-            {/* 新建时把当前选中的套件作为默认归属；
+            <section className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold">
+                  用例
+                  {selection === null && "（未分组）"}
+                  {typeof selection === "number" && "（当前套件）"}
+                </h2>
+                {/* 新建时把当前选中的套件作为默认归属；
                 选「全部」时默认未分组（`null`） */}
-            {can(TESTCASE_PERMISSIONS.CREATE) && testProjectDetail?.status !== "ARCHIVED" && (
-              <Button size="sm" onClick={() => setCreating(true)}>
-                新建用例
-              </Button>
-            )}
-          </div>
-
-          <TestCaseFormDialog
-            open={creating}
-            onOpenChange={setCreating}
-            testProjectId={testProjectId}
-            testSuiteId={typeof selection === "number" ? selection : null}
-          />
-
-          {cases.isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
-          {cases.isError && (
-            <p className="text-sm text-destructive" role="alert">
-              用例列表加载失败。
-            </p>
-          )}
-          {/* 降级条与空态并列：降级时列表可能整批缺失（§6.3） */}
-          <TestCaseDegradationNotice degradations={degradations} />
-
-          {casePage && casePage.records.length === 0 && (
-            <p className="text-sm text-muted-foreground">暂无用例</p>
-          )}
-
-          {casePage && casePage.records.length > 0 && (
-            <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-32">编码</TableHead>
-                    <TableHead>标题</TableHead>
-                    <TableHead className="w-24">状态</TableHead>
-                    <TableHead className="w-24">优先级</TableHead>
-                    <TableHead className="w-40">更新时间</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {casePage.records.map((testCase) => (
-                    <TableRow key={testCase.id}>
-                      <TableCell className="font-mono text-xs">{testCase.code}</TableCell>
-                      <TableCell>
-                        <Link
-                          className="hover:underline"
-                          to={TESTCASE_PATHS.caseDetail(testCase.id)}
-                        >
-                          {testCase.title}
-                        </Link>
-                      </TableCell>
-                      <TableCell>
-                        <TestCaseStatusBadge status={testCase.status} />
-                      </TableCell>
-                      <TableCell>{testCase.priorityLabel ?? "—"}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {formatDateTime(testCase.updatedAt)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">
-                  共 {casePage.total} 条，第 {casePage.page} 页
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="rounded border px-3 py-1 disabled:opacity-50"
-                    disabled={pageNumber <= 1}
-                    onClick={() => setPageNumber((page) => Math.max(1, page - 1))}
-                  >
-                    上一页
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded border px-3 py-1 disabled:opacity-50"
-                    disabled={pageNumber * casePage.pageSize >= casePage.total}
-                    onClick={() => setPageNumber((page) => page + 1)}
-                  >
-                    下一页
-                  </button>
-                </div>
+                {can(TESTCASE_PERMISSIONS.CREATE) && testProjectDetail?.status !== "ARCHIVED" && (
+                  <Button size="sm" onClick={() => setCreating(true)}>
+                    新建用例
+                  </Button>
+                )}
               </div>
-            </>
-          )}
-        </section>
+
+              <TestCaseFormDialog
+                open={creating}
+                onOpenChange={setCreating}
+                testProjectId={testProjectId}
+                testSuiteId={typeof selection === "number" ? selection : null}
+              />
+
+              {cases.isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
+              {cases.isError && (
+                <p className="text-sm text-destructive" role="alert">
+                  用例列表加载失败。
+                </p>
+              )}
+              {/* 降级条与空态并列：降级时列表可能整批缺失（§6.3） */}
+              <TestCaseDegradationNotice degradations={degradations} />
+
+              {casePage && casePage.records.length === 0 && (
+                <p className="text-sm text-muted-foreground">暂无用例</p>
+              )}
+
+              {casePage && casePage.records.length > 0 && (
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-32">编码</TableHead>
+                        <TableHead>标题</TableHead>
+                        <TableHead className="w-24">状态</TableHead>
+                        <TableHead className="w-24">优先级</TableHead>
+                        <TableHead className="w-40">更新时间</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {casePage.records.map((testCase) => (
+                        <TableRow key={testCase.id}>
+                          <TableCell className="font-mono text-xs">{testCase.code}</TableCell>
+                          <TableCell>
+                            <Link
+                              className="hover:underline"
+                              to={TESTCASE_PATHS.caseDetail(testCase.id)}
+                            >
+                              {testCase.title}
+                            </Link>
+                          </TableCell>
+                          <TableCell>
+                            <TestCaseStatusBadge status={testCase.status} />
+                          </TableCell>
+                          <TableCell>{testCase.priorityLabel ?? "—"}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {formatDateTime(testCase.updatedAt)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-muted-foreground">
+                      共 {casePage.total} 条，第 {casePage.page} 页
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        className="rounded border px-3 py-1 disabled:opacity-50"
+                        disabled={pageNumber <= 1}
+                        onClick={() => setPageNumber((page) => Math.max(1, page - 1))}
+                      >
+                        上一页
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded border px-3 py-1 disabled:opacity-50"
+                        disabled={pageNumber * casePage.pageSize >= casePage.total}
+                        onClick={() => setPageNumber((page) => page + 1)}
+                      >
+                        下一页
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </section>
           </div>
         </TabsContent>
 

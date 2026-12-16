@@ -379,9 +379,7 @@ export function DatasetsPage() {
               <Label htmlFor="dataset-project">所属项目（可选）</Label>
               <Select
                 value={form.watch("projectId") || "none"}
-                onValueChange={(value) =>
-                  form.setValue("projectId", value === "none" ? "" : value)
-                }
+                onValueChange={(value) => form.setValue("projectId", value === "none" ? "" : value)}
               >
                 <SelectTrigger id="dataset-project">
                   <SelectValue placeholder="不关联项目" />

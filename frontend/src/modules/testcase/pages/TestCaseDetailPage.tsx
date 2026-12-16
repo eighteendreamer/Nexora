@@ -62,7 +62,8 @@ export function TestCaseDetailPage() {
    * 权限由路由上的 `RequirePermission` 与后端的 `@RequiresPermission` 拦。
    * 两者都不能省（见 `TestCaseActionButtons` 的说明）。
    */
-  const writable = isActionAllowed(data?.allowedActions, "update") && can(TESTCASE_PERMISSIONS.UPDATE);
+  const writable =
+    isActionAllowed(data?.allowedActions, "update") && can(TESTCASE_PERMISSIONS.UPDATE);
   const versions = useTestCaseVersions(testCaseId, { pageNumber: 1, pageSize: 20 });
   const changeLogs = useTestCaseChangeLogs(testCaseId, { pageNumber: 1, pageSize: 20 });
   const links = useTestCaseLinks(testCaseId);

@@ -339,7 +339,8 @@ export function AlertsPage() {
         <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              告警历史轨迹：{historyTarget?.ruleName ?? (historyTarget ? `#${historyTarget.ruleId}` : "")}
+              告警历史轨迹：
+              {historyTarget?.ruleName ?? (historyTarget ? `#${historyTarget.ruleId}` : "")}
             </DialogTitle>
             <DialogDescription>对象：{historyTarget?.subjectKey ?? "—"}</DialogDescription>
           </DialogHeader>

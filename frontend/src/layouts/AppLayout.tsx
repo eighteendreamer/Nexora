@@ -289,7 +289,8 @@ export function AppLayout() {
               className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
             >
               <span>
-                当前为「平台管理」上下文（租户 ID = 0），本页属于业务租户模块，创建与写入操作需使用业务租户账号登录。
+                当前为「平台管理」上下文（租户 ID =
+                0），本页属于业务租户模块，创建与写入操作需使用业务租户账号登录。
               </span>
               <Link to="/tenants" className="font-medium underline underline-offset-4">
                 前往租户管理查看租户 ID / 开通账号

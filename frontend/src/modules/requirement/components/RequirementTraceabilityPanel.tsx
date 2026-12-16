@@ -39,8 +39,7 @@ export function RequirementTraceabilityPanel({
 
   const linkedCases = useQuery({
     queryKey: ["requirement", requirementId, "traceability", "testcases"],
-    queryFn: () =>
-      testCaseApi.listPoolTestCases({ requirementId, pageNumber: 1, pageSize: 50 }),
+    queryFn: () => testCaseApi.listPoolTestCases({ requirementId, pageNumber: 1, pageSize: 50 }),
     enabled: enabled && canTestCase && requirementId > 0,
   });
 
@@ -69,7 +68,10 @@ export function RequirementTraceabilityPanel({
         ) : (
           <ul className="divide-y rounded border">
             {tasks.map((task) => (
-              <li key={task.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+              <li
+                key={task.id}
+                className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+              >
                 <Link
                   to={`/tasks/${task.id}`}
                   className="flex min-w-0 items-center gap-2 hover:underline"
@@ -106,7 +108,9 @@ export function RequirementTraceabilityPanel({
                   to={TESTCASE_PATHS.caseDetail(tc.id)}
                   className="flex min-w-0 items-center gap-2 hover:underline"
                 >
-                  <span className="shrink-0 font-mono text-xs text-muted-foreground">{tc.code}</span>
+                  <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                    {tc.code}
+                  </span>
                   <span className="truncate">{tc.title}</span>
                 </Link>
                 <Badge variant="outline" className="shrink-0 text-xs">

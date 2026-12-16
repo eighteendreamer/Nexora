@@ -136,8 +136,7 @@ export function RepositoriesPage() {
     }
     // ⚠️ 缩短保留期 → 一批制品立刻变过期，需要再强调一次（0 代表永久，是最长保留期）
     const isShortening =
-      retentionDays !== 0 &&
-      (editing.retentionDays === 0 || retentionDays < editing.retentionDays);
+      retentionDays !== 0 && (editing.retentionDays === 0 || retentionDays < editing.retentionDays);
     if (isShortening) {
       setPendingShorten({ repository: editing, values });
       return;

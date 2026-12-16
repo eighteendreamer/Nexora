@@ -6,11 +6,7 @@ import type { StorageStatus } from "../types";
 
 export const STORAGE_PAGE_SIZE = 20;
 
-export function useStorageObjects(
-  status?: StorageStatus,
-  page = 1,
-  pageSize = STORAGE_PAGE_SIZE,
-) {
+export function useStorageObjects(status?: StorageStatus, page = 1, pageSize = STORAGE_PAGE_SIZE) {
   return useQuery({
     queryKey: storageKeys.objects({ status: status ?? "ALL", page, pageSize }),
     queryFn: () => storageApi.list({ status, page, pageSize }),

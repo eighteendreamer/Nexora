@@ -252,19 +252,35 @@ function CreateTenantDialog({ open, onOpenChange }: CreateTenantDialogProps) {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="tenant-industry">所属行业</Label>
-              <Input id="tenant-industry" placeholder="如 互联网 / 金融" {...form.register("industry")} />
+              <Input
+                id="tenant-industry"
+                placeholder="如 互联网 / 金融"
+                {...form.register("industry")}
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="tenant-contact-name">联系人</Label>
-              <Input id="tenant-contact-name" placeholder="张三" {...form.register("contactName")} />
+              <Input
+                id="tenant-contact-name"
+                placeholder="张三"
+                {...form.register("contactName")}
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="tenant-contact-email">联系邮箱</Label>
-              <Input id="tenant-contact-email" placeholder="ops@example.com" {...form.register("contactEmail")} />
+              <Input
+                id="tenant-contact-email"
+                placeholder="ops@example.com"
+                {...form.register("contactEmail")}
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="tenant-contact-phone">联系电话</Label>
-              <Input id="tenant-contact-phone" placeholder="13800138000" {...form.register("contactPhone")} />
+              <Input
+                id="tenant-contact-phone"
+                placeholder="13800138000"
+                {...form.register("contactPhone")}
+              />
             </div>
           </div>
 

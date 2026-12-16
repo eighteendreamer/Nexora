@@ -310,7 +310,11 @@ function CreateConfigDialog({ onOpenChange }: { onOpenChange: (open: boolean) =>
 
           <div className="space-y-2">
             <Label htmlFor="create-config-desc">说明</Label>
-            <Input id="create-config-desc" placeholder="可选说明" {...form.register("description")} />
+            <Input
+              id="create-config-desc"
+              placeholder="可选说明"
+              {...form.register("description")}
+            />
           </div>
         </>
       )}

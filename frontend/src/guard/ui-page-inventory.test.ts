@@ -69,8 +69,7 @@ const INVENTORY: Readonly<Record<string, string>> = {
   "工作台 / Deployment": "route:/deploy",
   "工作台 / Alerts": "route:/monitor/alerts",
   "工作台 / Todo": "slot:【区块】工作台页（/ 与 /dashboard）内的「我的待办」聚合区块",
-  "工作台 / Recent Activity":
-    "slot:【区块】工作台页（/ 与 /dashboard）内的「最近动态」聚合区块",
+  "工作台 / Recent Activity": "slot:【区块】工作台页（/ 与 /dashboard）内的「最近动态」聚合区块",
 
   // ── 企业（M02）─────────────────────────────────────────────────
   "企业 / Organization": "route:/organizations",

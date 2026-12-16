@@ -443,11 +443,7 @@ export function ProjectCyclePage() {
           </div>
 
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={closingInProgress}
-              onClick={() => setClosing(null)}
-            >
+            <Button variant="outline" disabled={closingInProgress} onClick={() => setClosing(null)}>
               取消
             </Button>
             <Button disabled={closingInProgress} onClick={() => void handleConfirmClose()}>

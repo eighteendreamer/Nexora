@@ -92,9 +92,11 @@ export function RequirementDetailPage() {
   const [moveOpen, setMoveOpen] = useState(false);
   const [createChildOpen, setCreateChildOpen] = useState(false);
   const [splitTaskOpen, setSplitTaskOpen] = useState(false);
-  const [createdTask, setCreatedTask] = useState<{ id: number; code: string; title: string } | null>(
-    null,
-  );
+  const [createdTask, setCreatedTask] = useState<{
+    id: number;
+    code: string;
+    title: string;
+  } | null>(null);
   /** 移动成功后如实反馈影响面（后端返回的 `affectedDescendants`）。 */
   const [movedCount, setMovedCount] = useState<number | null>(null);
 
@@ -235,7 +237,8 @@ export function RequirementDetailPage() {
           <AlertTitle>已拆分为研发任务</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              已创建任务 <strong>{createdTask.code}</strong>「{createdTask.title}」并自动关联当前需求。
+              已创建任务 <strong>{createdTask.code}</strong>「{createdTask.title}
+              」并自动关联当前需求。
             </span>
             <div className="flex items-center gap-2">
               <Button variant="default" size="sm" asChild>

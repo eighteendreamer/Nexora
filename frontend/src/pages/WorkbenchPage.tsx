@@ -149,19 +149,13 @@ export function WorkbenchPage() {
         <StatTile
           label="活跃项目"
           value={
-            !canProject
-              ? "—"
-              : projects.isLoading
-                ? "…"
-                : String(projects.data?.data.total ?? "—")
+            !canProject ? "—" : projects.isLoading ? "…" : String(projects.data?.data.total ?? "—")
           }
           to={canProject ? "/projects" : undefined}
         />
         <StatTile
           label={assigneeId ? "我负责的任务" : "任务池"}
-          value={
-            !canTask ? "—" : tasks.isLoading ? "…" : String(tasks.data?.data.total ?? "—")
-          }
+          value={!canTask ? "—" : tasks.isLoading ? "…" : String(tasks.data?.data.total ?? "—")}
           to={canTask ? "/tasks" : undefined}
         />
         <StatTile
@@ -180,9 +174,7 @@ export function WorkbenchPage() {
         />
         <StatTile
           label="受管服务器"
-          value={
-            !canServer ? "—" : servers.isLoading ? "…" : String(servers.data?.total ?? "—")
-          }
+          value={!canServer ? "—" : servers.isLoading ? "…" : String(servers.data?.total ?? "—")}
           to={canServer ? "/servers" : undefined}
         />
       </div>
@@ -206,9 +198,7 @@ export function WorkbenchPage() {
         {canTask ? (
           <Card>
             <CardHeader className="flex-row items-center justify-between py-3">
-              <CardTitle className="text-sm">
-                {assigneeId ? "我的待办" : "最近任务"}
-              </CardTitle>
+              <CardTitle className="text-sm">{assigneeId ? "我的待办" : "最近任务"}</CardTitle>
               <Link
                 to="/tasks"
                 className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"

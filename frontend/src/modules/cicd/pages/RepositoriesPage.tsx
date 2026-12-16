@@ -158,7 +158,11 @@ export function RepositoriesPage() {
   }
 
   async function submitEdit() {
-    if (editTarget === null || editForm.name.trim() === "" || editForm.defaultBranch.trim() === "") {
+    if (
+      editTarget === null ||
+      editForm.name.trim() === "" ||
+      editForm.defaultBranch.trim() === ""
+    ) {
       return;
     }
     try {
@@ -351,7 +355,10 @@ export function RepositoriesPage() {
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="repo-secret">检出凭据的键名（私有仓库填写，公开仓库可空）</Label>
-                <Link to="/ci/secrets" className="text-xs text-primary underline underline-offset-4">
+                <Link
+                  to="/ci/secrets"
+                  className="text-xs text-primary underline underline-offset-4"
+                >
                   去配置秘密
                 </Link>
               </div>

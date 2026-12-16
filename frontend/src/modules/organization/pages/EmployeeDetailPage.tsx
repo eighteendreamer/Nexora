@@ -191,9 +191,7 @@ function AccountBindingCard({ detail }: { detail: EmployeeDetail }) {
   });
 
   const users = usersQuery.data?.records ?? [];
-  const boundUser = detail.userId
-    ? users.find((u) => String(u.id) === detail.userId)
-    : undefined;
+  const boundUser = detail.userId ? users.find((u) => String(u.id) === detail.userId) : undefined;
 
   if (!canManage || detail.status === "RESIGNED") {
     return null;
@@ -251,7 +249,9 @@ function AccountBindingCard({ detail }: { detail: EmployeeDetail }) {
 
           <Button
             size="sm"
-            disabled={update.isPending || !selectedUserId.trim() || selectedUserId.trim() === detail.userId}
+            disabled={
+              update.isPending || !selectedUserId.trim() || selectedUserId.trim() === detail.userId
+            }
             onClick={() => {
               setErrorMsg(null);
               update.mutate(

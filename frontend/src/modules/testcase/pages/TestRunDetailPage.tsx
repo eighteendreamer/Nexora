@@ -25,11 +25,7 @@ import {
 import { ApiError } from "@/lib/api-client";
 import { taskApi } from "@/modules/task/api";
 
-import {
-  useCompleteTestRun,
-  useRecordTestRunItem,
-  useTestRunDetail,
-} from "../hooks/use-test-runs";
+import { useCompleteTestRun, useRecordTestRunItem, useTestRunDetail } from "../hooks/use-test-runs";
 import { formatDateTime } from "../lib/testcase-format";
 import { TESTCASE_PATHS } from "../lib/testcase-paths";
 import { TESTCASE_PERMISSIONS } from "../permissions";
@@ -184,7 +180,10 @@ export function TestRunDetailPage() {
       </section>
 
       {actionError ? (
-        <p className="rounded border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">
+        <p
+          className="rounded border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          role="alert"
+        >
           {actionError}
         </p>
       ) : null}

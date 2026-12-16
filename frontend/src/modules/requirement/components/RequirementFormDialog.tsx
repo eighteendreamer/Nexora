@@ -266,8 +266,12 @@ function RequirementFormBody({
 
   // 负责人候选企业：允许未关联项目的草稿在编辑时绑定项目，因此统一按当前选择的 projectId 解析
   const canBindDraftProject =
-    editing && requirement !== null && requirement.status === "DRAFT" && requirement.projectId === null;
-  const effectiveProjectId = editing && !canBindDraftProject ? (requirement?.projectId ?? null) : projectId;
+    editing &&
+    requirement !== null &&
+    requirement.status === "DRAFT" &&
+    requirement.projectId === null;
+  const effectiveProjectId =
+    editing && !canBindDraftProject ? (requirement?.projectId ?? null) : projectId;
   const selectedProject = visibleProjects.projects.find(
     (project) => project.id === effectiveProjectId,
   );

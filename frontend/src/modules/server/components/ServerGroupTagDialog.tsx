@@ -3,12 +3,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -286,11 +281,7 @@ export function ServerGroupTagDialog({
                       </div>
                       <div className="flex items-center gap-1">
                         {canUpdateGroup ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => startEditGroup(group)}
-                          >
+                          <Button variant="ghost" size="sm" onClick={() => startEditGroup(group)}>
                             编辑
                           </Button>
                         ) : null}

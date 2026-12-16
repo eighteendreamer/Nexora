@@ -116,9 +116,7 @@ export function ProjectTaskBoardPage() {
   }, [project.members]);
 
   const canDragTransition =
-    !archived &&
-    can(TASK_PERMISSIONS.UPDATE) &&
-    roleAtLeastOrGovernor(myRole, "MEMBER", governor);
+    !archived && can(TASK_PERMISSIONS.UPDATE) && roleAtLeastOrGovernor(myRole, "MEMBER", governor);
 
   const runBoardTransition = async (
     task: TaskSummary,

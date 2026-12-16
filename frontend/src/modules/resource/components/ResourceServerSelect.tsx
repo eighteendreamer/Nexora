@@ -49,9 +49,7 @@ export function ResourceServerSelect({
   return (
     <Select
       value={value === null ? (includeAll ? ALL_SERVERS : "") : String(value)}
-      onValueChange={(next) =>
-        onChange(next === "" || next === ALL_SERVERS ? null : Number(next))
-      }
+      onValueChange={(next) => onChange(next === "" || next === ALL_SERVERS ? null : Number(next))}
     >
       <SelectTrigger className={className ?? "w-64"}>
         <SelectValue placeholder={includeAll ? "全部服务器" : "请选择服务器"} />

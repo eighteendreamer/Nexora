@@ -43,10 +43,7 @@ export function PageHeader({
         {breadcrumb ? <div className="mb-1.5">{breadcrumb}</div> : null}
         <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
         {description ? (
-          <p
-            className="mt-1 truncate text-[13px] text-muted-foreground"
-            title={description}
-          >
+          <p className="mt-1 truncate text-[13px] text-muted-foreground" title={description}>
             {description}
           </p>
         ) : null}

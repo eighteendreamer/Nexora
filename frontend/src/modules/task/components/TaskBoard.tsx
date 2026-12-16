@@ -98,9 +98,7 @@ export function TaskBoard({
             <ul className="space-y-2">
               {group.tasks.map((task) => {
                 const canDragCard =
-                  draggable &&
-                  transitioningTaskId !== task.id &&
-                  hasBoardDropTargets(task.status);
+                  draggable && transitioningTaskId !== task.id && hasBoardDropTargets(task.status);
                 return (
                   <li key={task.id}>
                     <TaskCard

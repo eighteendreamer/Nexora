@@ -131,7 +131,8 @@ export function DataTable<T>({
       emptyAction={emptyAction}
       onRetry={onRetry}
     >
-      <div className={cn("overflow-hidden rounded-lg border", maxHeight && "overflow-auto")}
+      <div
+        className={cn("overflow-hidden rounded-lg border", maxHeight && "overflow-auto")}
         style={maxHeight ? { maxHeight } : undefined}
       >
         <Table className={cn("text-[13px]", fixed && "table-fixed")}>
@@ -140,18 +141,12 @@ export function DataTable<T>({
               {columns.map((column) => (
                 <col
                   key={column.key}
-                  style={
-                    column.width !== undefined
-                      ? { width: `${column.width}px` }
-                      : undefined
-                  }
+                  style={column.width !== undefined ? { width: `${column.width}px` } : undefined}
                 />
               ))}
             </colgroup>
           ) : null}
-          <TableHeader
-            className={cn(stickyHeader && maxHeight && "sticky top-0 z-10 bg-card")}
-          >
+          <TableHeader className={cn(stickyHeader && maxHeight && "sticky top-0 z-10 bg-card")}>
             <TableRow>
               {columns.map((column) => (
                 <TableHead

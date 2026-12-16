@@ -357,7 +357,7 @@ export function ReleasesPage() {
                   <SelectItem value="__custom__">手动填写或留空</SelectItem>
                   {artifactOptions.map((artifact) => (
                     <SelectItem key={artifact.id} value={artifact.artifactRef}>
-                      {(artifact.repositoryName ?? `仓库 #${artifact.repositoryId}`)} · v
+                      {artifact.repositoryName ?? `仓库 #${artifact.repositoryId}`} · v
                       {artifact.version} ({artifact.artifactRef})
                     </SelectItem>
                   ))}

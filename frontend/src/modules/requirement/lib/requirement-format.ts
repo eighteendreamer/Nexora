@@ -498,11 +498,7 @@ export function buildUpdatePayload(
     version,
   };
 
-  if (
-    original.projectId === null &&
-    draft.projectId !== undefined &&
-    draft.projectId !== null
-  ) {
+  if (original.projectId === null && draft.projectId !== undefined && draft.projectId !== null) {
     payload.projectId = draft.projectId;
   }
 

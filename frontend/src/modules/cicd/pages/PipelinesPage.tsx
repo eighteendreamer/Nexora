@@ -185,7 +185,10 @@ export function PipelinesPage() {
       header: "所属项目",
       cell: (pipeline) =>
         pipeline.projectId != null ? (
-          <Link className="text-xs text-primary hover:underline" to={`/projects/${pipeline.projectId}/overview`}>
+          <Link
+            className="text-xs text-primary hover:underline"
+            to={`/projects/${pipeline.projectId}/overview`}
+          >
             {projectNameById.get(pipeline.projectId) ?? `项目 #${pipeline.projectId}`}
           </Link>
         ) : (

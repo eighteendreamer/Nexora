@@ -60,8 +60,7 @@ describe("M14 路由装配", () => {
 
   it("/ci/pipelines 兼容重定向到流水线列表 /ci", () => {
     const element = matchRoutes(routes, "/ci/pipelines")?.at(-1)?.route.element as
-      | ReactElement<{ to: string; replace?: boolean }>
-      | undefined;
+      ReactElement<{ to: string; replace?: boolean }> | undefined;
     expect(element?.type).toBe(Navigate);
     expect(element?.props.to).toBe("/ci");
     expect(element?.props.replace).toBe(true);
