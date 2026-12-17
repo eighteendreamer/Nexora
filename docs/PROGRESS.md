@@ -6,6 +6,14 @@
 
 **最后更新**：2026-12-17
 
+### 2026-12-17：排查「单对象查询可能整体缺席 data」的同类风险
+
+- **口径**：后端 `Result` 对 `data` 用了 `@JsonInclude(NON_NULL)`，「正常但没有内容」会返回 200 且 `data` 字段**整体缺席**；`api.get` 直接取 `payload.data` ⇒ 前端拿到 `undefined`，而 TanStack Query 不接受它。
+- **排查**：全仓 `api.get<… | undefined>` 声明 **0 处**（计费那处已在上一轮改掉）；后端 `Result.success(null)` / `.orElse(null)` 的**查询类**端点逐一比对前端调用点 —— 只有 3 个，且三处都已在调用点归一：M02 `myEmployee`（`9c773767`）、M12 `latest`（`use-monitor.ts` 有 2026-11-02 的同类修复注释）、M21 `currentSubscription`（本轮）。其余 `Result.success(null)` 都是删除/登出/重置这类**写操作**，前端按 `void` 消费，不进入查询数据。
+- **结论：没有新的同类缺陷。**
+- **落地**：把这条约定写进 `api-client.ts` 的 `request()` 注释 —— 它是所有接口的唯一通道，「缺席的 data」在这里发生，说明也该放在这里，而不是只散落在三个调用点的注释里。
+- **验证**：本次仅新增注释，无行为变更；`format:check`、`typecheck` 通过。
+
 ### 2026-12-17：全仓排查「用 data 有无值推断查询状态」
 
 - **排查范围**：`frontend/src/**/*.tsx` 中全部 `.data === undefined` / `.data !== undefined` / `.data === null`（13 处）。

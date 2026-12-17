@@ -360,7 +360,21 @@ async function requestMultipart<T>(
   return (await send<T>("POST", path, options, { raw: form })).data;
 }
 
-/** 执行一次请求并只返回 `data`——绝大多数调用方要的形状。 */
+/**
+ * 执行一次请求并只返回 `data`——绝大多数调用方要的形状。
+ *
+ * <p>⚠️⚠️ <strong>`data` 可能缺席，此时这里是 `undefined`，而类型声明看不见它</strong>：
+ * 后端 {@code Result} 对 {@code data} 用了 `@JsonInclude(NON_NULL)`，
+ * 「正常但没有内容」（例如新租户还没有订阅）会返回 200 且**整个字段不出现**。
+ *
+ * <p>因此「可能没有内容」的**单对象**查询，在各自的 `api.ts` 里必须把缺席值归一成 `null`
+ * （`(await api.get<T | null>(...)) ?? null`），否则查询层会拿到 `undefined`：
+ * TanStack Query 直接抛 `[...] data is undefined`，页面顶部多一条莫名报错。
+ * 已经踩过三次（M02 `myEmployee`、M12 `latest`、M21 `currentSubscription`），
+ * 三处都在调用点写了同样的归一 + 注释。
+ *
+ * <p>列表查询不受影响：后端返回的是空数组，不会是整个 `data` 缺席。
+ */
 async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
   return (await requestEnvelope<T>(method, path, options)).data;
 }
