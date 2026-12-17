@@ -78,9 +78,6 @@ export function LoginPage() {
                 placeholder="0 或业务租户数字 ID（如 1）"
                 {...form.register("tenantId")}
               />
-              <p className="text-xs text-muted-foreground">
-                0 为平台管理上下文；进入项目、服务器、CI/CD 等业务模块请填写对应业务租户的数字 ID。
-              </p>
               {form.formState.errors.tenantId ? (
                 <p className="text-xs text-destructive">{form.formState.errors.tenantId.message}</p>
               ) : null}
