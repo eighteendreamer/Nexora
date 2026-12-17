@@ -7,6 +7,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { PermissionProvider } from "@/app/permissions/PermissionProvider";
 import { RequireAuth } from "@/app/RequireAuth";
+import { Toaster } from "@/components/ui/sonner";
 import { AppLayout } from "@/layouts/AppLayout";
 import { auditRoutes } from "@/modules/audit/routes";
 import { cicdRoutes } from "@/modules/cicd/routes";
@@ -169,6 +170,8 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthenticatedApp />
+      {/* 全局 Toast 容器：挂在路由之外，页面切换时提示不会被卸载 */}
+      <Toaster />
     </QueryClientProvider>
   );
 }

@@ -6,6 +6,13 @@
 
 **最后更新**：2026-12-17
 
+### 2026-12-17：引入 toast（shadcn / sonner），开通结果不再占用页面空间
+
+- **为什么是 sonner 而不是 Base UI toast**：`components.json` 的 style 是 `radix-nova`，`shadcn add toast` 直接拒绝——`The toast component is only available for Base UI and UI SDK projects`，官方指向 sonner。装 Base UI 版等于为一个提示框再引入第二套 UI 原语库。
+- **CLI 生成物做了两处修正**：① 删掉 `next-themes` 依赖（本项目是 Vite + `applyThemeVariables` 自管 CSS 变量，没有 ThemeProvider，`useTheme()` 恒空、主题被固定成 light）→ 改用 `theme="system"`，颜色仍由 `--normal-*` 映射项目 token；② 显式 `import type { CSSProperties }`（生成物写了 `React.CSSProperties` 却没导入 React）。
+- **接入**：`<Toaster />` 挂在 `App.tsx` 的路由之外（页面切换时提示不被卸载）；`TenantListPage` 的开通结果由页内 Alert 改为 `toast.success` / `toast.error`。失败那条 `duration: Infinity` + `action: 前往补齐` —— 它带着「去哪儿补账号」的唯一线索，自动消失等于线索丢了。
+- **验证**：前端全量 **145 文件 / 1,070 项全绿**；`typecheck`、`lint`（0 error，3 条既有 Fast Refresh 警告）、`build`、`format:check` 全部通过。新增依赖仅 `sonner`（`next-themes` 已卸载）。
+
 ### 2026-12-17：排查「单对象查询可能整体缺席 data」的同类风险
 
 - **口径**：后端 `Result` 对 `data` 用了 `@JsonInclude(NON_NULL)`，「正常但没有内容」会返回 200 且 `data` 字段**整体缺席**；`api.get` 直接取 `payload.data` ⇒ 前端拿到 `undefined`，而 TanStack Query 不接受它。
