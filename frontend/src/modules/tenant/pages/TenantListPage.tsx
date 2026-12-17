@@ -290,7 +290,6 @@ function CreateTenantDialog({ open, onOpenChange, onFinished }: CreateTenantDial
       open={open}
       onOpenChange={onOpenChange}
       title="开通租户"
-      description="一次提交会建出租户，并在该租户内开通所有者账号。租户编码创建后不可修改。"
       schema={createTenantSchema}
       defaultValues={CREATE_TENANT_DEFAULTS}
       submitText="开通"
@@ -327,13 +326,10 @@ function CreateTenantDialog({ open, onOpenChange, onFinished }: CreateTenantDial
       }}
     >
       {(form) => (
-        <>
+        <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <Label htmlFor="tenant-code">租户编码</Label>
             <Input id="tenant-code" placeholder="acme" {...form.register("code")} />
-            <p className="text-xs text-muted-foreground">
-              小写字母开头，可含小写字母、数字与连字符，长度 3–32
-            </p>
             {form.formState.errors.code ? (
               <p className="text-xs text-destructive">{form.formState.errors.code.message}</p>
             ) : null}
@@ -354,9 +350,6 @@ function CreateTenantDialog({ open, onOpenChange, onFinished }: CreateTenantDial
               placeholder="acme-admin"
               {...form.register("adminUsername")}
             />
-            <p className="text-xs text-muted-foreground">
-              字母开头，4–32 位，可含字母、数字、_ . -。开通后用它登录该租户。
-            </p>
             {form.formState.errors.adminUsername ? (
               <p className="text-xs text-destructive">
                 {form.formState.errors.adminUsername.message}
@@ -372,9 +365,6 @@ function CreateTenantDialog({ open, onOpenChange, onFinished }: CreateTenantDial
               autoComplete="new-password"
               {...form.register("adminPassword")}
             />
-            <p className="text-xs text-muted-foreground">
-              至少 12 位。请立即记下，开通后用它完成首次登录。
-            </p>
             {form.formState.errors.adminPassword ? (
               <p className="text-xs text-destructive">
                 {form.formState.errors.adminPassword.message}
@@ -396,46 +386,43 @@ function CreateTenantDialog({ open, onOpenChange, onFinished }: CreateTenantDial
             ) : null}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="tenant-industry">所属行业</Label>
-              <Input
-                id="tenant-industry"
-                placeholder="如 互联网 / 金融"
-                {...form.register("industry")}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="tenant-contact-name">联系人</Label>
-              <Input
-                id="tenant-contact-name"
-                placeholder="张三"
-                {...form.register("contactName")}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="tenant-contact-email">联系邮箱</Label>
-              <Input
-                id="tenant-contact-email"
-                placeholder="ops@example.com"
-                {...form.register("contactEmail")}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="tenant-contact-phone">联系电话</Label>
-              <Input
-                id="tenant-contact-phone"
-                placeholder="13800138000"
-                {...form.register("contactPhone")}
-              />
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="tenant-industry">所属行业</Label>
+            <Input
+              id="tenant-industry"
+              placeholder="如 互联网 / 金融"
+              {...form.register("industry")}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="tenant-contact-name">联系人</Label>
+            <Input id="tenant-contact-name" placeholder="张三" {...form.register("contactName")} />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="tenant-contact-phone">联系电话</Label>
+            <Input
+              id="tenant-contact-phone"
+              placeholder="13800138000"
+              {...form.register("contactPhone")}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="tenant-contact-email">联系邮箱</Label>
+            <Input
+              id="tenant-contact-email"
+              placeholder="ops@example.com"
+              {...form.register("contactEmail")}
+            />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="tenant-remark">备注</Label>
             <Input id="tenant-remark" placeholder="可选备注说明" {...form.register("remark")} />
           </div>
-        </>
+        </div>
       )}
     </FormDialog>
   );
