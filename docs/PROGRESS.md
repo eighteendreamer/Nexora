@@ -6,6 +6,13 @@
 
 **最后更新**：2026-12-17
 
+### 2026-12-17：全仓排查「用 data 有无值推断查询状态」
+
+- **排查范围**：`frontend/src/**/*.tsx` 中全部 `.data === undefined` / `.data !== undefined` / `.data === null`（13 处）。
+- **结论：11 处本来就是对的**，不需要改 —— `RunDetailPage` / `PipelineDetailPage` 先判 `isError`；`ServerMetricsPage` 是完整的 `isPending / isError / null` 三态；`ProjectOverviewPage` 外层 `DataState` 已接管错误；`TaskParentSelect` / `RequirementParentPicker` 只在「有数据」时才提示「无匹配」；`DashboardsPage` 的失败走 `message` 告警条；`BillingInvoicesPage` 已在上一条修正。
+- **修掉 1 处真问题（`AiOverviewPage`）**：「今日调用」「上下文上限」两张卡片在查询**失败**时与**加载中**一样显示 `—`，静默降级（`providers` 的错误是有告警的，这两个没有）。现在失败显示「读取失败」并在副标题给出 `describeAiError` 的具体原因。
+- **验证**：前端全量 **145 文件 / 1,070 项全绿**；`typecheck`、`lint`（0 error）、`build`、`format:check` 全部通过。
+
 ### 2026-12-17：密码长度下限统一为 8 位（前后端同一口径）
 
 - **改动**：后端 `PasswordPolicy.DEFAULT_MIN_LENGTH` 12 → 8，装配默认值 `nexora.iam.password.min-length` 的缺省同步为 8（仍可配置，未硬编码）；前端新增 `src/lib/password.ts` 作为**唯一可信来源**（`PASSWORD_MIN_LENGTH` / `PASSWORD_MAX_LENGTH`），替换 5 处重复字面量：开通租户、租户详情开通账号、用户新建/重置密码、个人改密。

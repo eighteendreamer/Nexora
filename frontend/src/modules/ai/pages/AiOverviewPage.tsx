@@ -140,15 +140,26 @@ export function AiOverviewPage() {
         <SummaryCard
           title="今日调用"
           value={
-            usage.data === undefined
-              ? "—"
-              : `${usage.data.todayCalls} / ${usage.data.dailyCallLimit}`
+            usage.isError
+              ? "读取失败"
+              : usage.data === undefined
+                ? "—"
+                : `${usage.data.todayCalls} / ${usage.data.dailyCallLimit}`
           }
-          hint={`失败 ${usage.data?.todayFailed ?? 0} 次`}
+          hint={
+            usage.isError ? describeAiError(usage.error) : `失败 ${usage.data?.todayFailed ?? 0} 次`
+          }
         />
         <SummaryCard
           title="上下文上限"
-          value={limits.data === undefined ? "—" : `${limits.data.maxContextChars} 字符`}
+          value={
+            limits.isError
+              ? "读取失败"
+              : limits.data === undefined
+                ? "—"
+                : `${limits.data.maxContextChars} 字符`
+          }
+          hint={limits.isError ? describeAiError(limits.error) : undefined}
         />
       </section>
 
