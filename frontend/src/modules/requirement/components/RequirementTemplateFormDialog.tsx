@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useRequirementPriorities } from "../hooks/use-requirement-priorities";
 import {
@@ -202,6 +203,23 @@ function RequirementTemplateFormBody({
 
   const mutationError = create.error ?? update.error;
   const concurrent = isConcurrentModification(mutationError);
+
+  // 保存失败走全局提示：对话框里不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    mutationError,
+    mutationError !== null && mutationError !== undefined
+      ? concurrent
+        ? "这个模板已被他人修改，你的修改尚未保存。输入仍在表单里——关闭后重新打开可以看到最新内容，你的修改不会被自动提交。"
+        : describeRequirementError(mutationError)
+      : undefined,
+    {
+      id: "requirement-template:save",
+      description:
+        mutationError instanceof ApiError
+          ? `错误码 ${mutationError.code}${mutationError.traceId ? ` · 追踪号 ${mutationError.traceId}` : ""}`
+          : undefined,
+    },
+  );
 
   /**
    * 默认负责人的候选企业。
@@ -439,21 +457,7 @@ function RequirementTemplateFormBody({
         ) : null}
       </div>
 
-      {mutationError !== null && mutationError !== undefined ? (
-        <div className="space-y-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
-          <p className={concurrent ? "text-sm" : "text-sm text-destructive"}>
-            {concurrent
-              ? "这个模板已被他人修改，你的修改尚未保存。输入仍在表单里——关闭后重新打开可以看到最新内容，你的修改不会被自动提交。"
-              : describeRequirementError(mutationError)}
-          </p>
-          {mutationError instanceof ApiError ? (
-            <p className="text-xs text-muted-foreground">
-              错误码 {mutationError.code}
-              {mutationError.traceId ? ` · 追踪号 ${mutationError.traceId}` : ""}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      {/* 保存失败的提示在全局 toast 里（见组件顶部的 useErrorToast） */}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

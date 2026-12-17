@@ -1,11 +1,13 @@
 import { Download, Paperclip, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { FileDropzone, storageApi, type StorageObjectView } from "@/modules/storage";
 
 import {
@@ -69,7 +71,6 @@ export interface TaskAttachmentListProps {
 
 export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps) {
   const [pendingDelete, setPendingDelete] = useState<TaskAttachment | null>(null);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const query = useTaskAttachments(taskId, enabled);
   const register = useRegisterTaskAttachment(taskId);
@@ -77,6 +78,15 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
 
   const records = query.data ?? [];
   const overLimit = records.length >= TASK_LIMITS.ATTACHMENT_MAX_COUNT;
+
+  // 登记元数据失败走全局提示：上传区下方不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    register.error,
+    register.error !== null && register.error !== undefined
+      ? describeTaskError(register.error)
+      : undefined,
+    { id: "task-attachment:register" },
+  );
 
   /**
    * 上传并核实成功后登记元数据。
@@ -106,16 +116,15 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
    */
   const handleDownload = async (attachment: TaskAttachment) => {
     if (attachment.storageKey === null) {
-      setDownloadError("这条附件没有对象键（文件尚未上传），无法下载。");
+      toast.error("下载失败：这条附件没有对象键（文件尚未上传），无法下载。");
       return;
     }
-    setDownloadError(null);
     try {
       const signed = await storageApi.downloadUrlByKey(attachment.storageKey, attachment.fileName);
       // ⚠️ noopener：不让对象存储那个页面拿到本页的 window 引用
       window.open(signed.url, "_blank", "noopener,noreferrer");
     } catch (err) {
-      setDownloadError(describeTaskError(err));
+      toast.error(`下载失败：${describeTaskError(err)}`);
     }
   };
 
@@ -138,10 +147,6 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
           <span className="text-xs text-muted-foreground">
             共 {records.length} / {TASK_LIMITS.ATTACHMENT_MAX_COUNT} 个
           </span>
-
-          {register.error !== null && register.error !== undefined ? (
-            <p className="text-sm text-destructive">{describeTaskError(register.error)}</p>
-          ) : null}
         </div>
       </Can>
 
@@ -223,13 +228,7 @@ export function TaskAttachmentList({ taskId, enabled }: TaskAttachmentListProps)
         </ul>
       </DataState>
 
-      {downloadError !== null ? (
-        <p className="text-sm text-destructive">下载失败：{downloadError}</p>
-      ) : null}
-
-      {remove.error !== null && remove.error !== undefined ? (
-        <p className="text-sm text-destructive">{describeTaskError(remove.error)}</p>
-      ) : null}
+      {/* 下载失败与删除失败的提示都在全局 toast 里（下载见 handleDownload，删除由 ConfirmDialog 发） */}
 
       <ConfirmDialog
         open={pendingDelete !== null}

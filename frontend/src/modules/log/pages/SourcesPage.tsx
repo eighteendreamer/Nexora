@@ -39,6 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useServers } from "@/modules/server/hooks/use-servers";
 
@@ -147,6 +148,14 @@ export function SourcesPage() {
 
   const records = sources.data?.records ?? [];
   const total = sources.data?.total ?? 0;
+
+  // 立即采集的**请求失败**走 toast；采集结果（含 success:false）仍是信息条
+  useErrorToast(
+    collectSource.error,
+    collectSource.error
+      ? `立即采集失败：${collectSource.error instanceof Error ? collectSource.error.message : "请求失败"}`
+      : undefined,
+  );
 
   /** 提交前的请求体（⚠️ 按 kind 恰好填一个）。 */
   function payloadOf(formValue: SourceForm, confirmed: boolean): SaveLogSourcePayload {
@@ -304,15 +313,6 @@ export function SourcesPage() {
       </div>
 
       {/* 立即采集的结果（信息条 —— 失败也是「结果」不是错误） */}
-      {collectSource.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            立即采集失败：
-            {collectSource.error instanceof Error ? collectSource.error.message : "请求失败"}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
       {collectResult ? (
         <Alert variant={collectResult.result.success ? "default" : "destructive"}>
           <AlertDescription className="flex items-start justify-between gap-3">

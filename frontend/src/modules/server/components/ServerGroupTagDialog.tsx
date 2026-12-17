@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import {
   useCreateGroup,
@@ -192,6 +193,10 @@ export function ServerGroupTagDialog({
   const groupError = errorText(createGroup.error ?? updateGroup.error);
   const tagError = errorText(createTag.error ?? updateTag.error);
 
+  // 分组 / 标签的保存失败统一走消息提示，表单里不再内联红字。
+  useErrorToast(createGroup.error ?? updateGroup.error, groupError ?? undefined);
+  useErrorToast(createTag.error ?? updateTag.error, tagError ?? undefined);
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -241,7 +246,6 @@ export function ServerGroupTagDialog({
                       maxLength={256}
                     />
                   </div>
-                  {groupError ? <p className="text-xs text-destructive">{groupError}</p> : null}
                   <div className="flex justify-end gap-2">
                     {editingGroup ? (
                       <Button type="button" variant="outline" size="sm" onClick={resetGroupForm}>
@@ -351,7 +355,6 @@ export function ServerGroupTagDialog({
                       />
                     </div>
                   </div>
-                  {tagError ? <p className="text-xs text-destructive">{tagError}</p> : null}
                   <div className="flex justify-end gap-2">
                     {editingTag ? (
                       <Button type="button" variant="outline" size="sm" onClick={resetTagForm}>

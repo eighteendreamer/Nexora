@@ -29,7 +29,6 @@ import { z } from "zod";
 import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,6 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time-format";
 import { useRuns } from "@/modules/cicd/hooks/use-cicd";
 import { FileDropzone } from "@/modules/storage";
@@ -53,7 +53,6 @@ import {
   useRepositories,
 } from "../hooks/use-artifact";
 import { formatSize, shortChecksum } from "../lib/artifact-display";
-import { describeArtifactError } from "../lib/artifact-error-messages";
 import { sha256OfFile } from "../lib/sha256";
 import { ARTIFACT_PERMISSIONS } from "../permissions";
 import type { Artifact, ArtifactFileType, ArtifactFilters, ArtifactKind } from "../types";
@@ -112,6 +111,10 @@ export function ArtifactsPage() {
   const [computedSha256, setComputedSha256] = useState("");
   const [uploadedName, setUploadedName] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
+
+  // 「算不出校验和」的提示走全局消息提示（2026-12-17 口径），弹窗里不再留红块。
+  // ⚠️ 登记失败由 FormDialog 的 `error` 承载，不在这里重复发提示。
+  useErrorToast(fileError, fileError ?? undefined);
 
   const repositoryOptions = repositories.data ?? [];
   const records = artifacts.data?.records ?? [];
@@ -515,11 +518,6 @@ export function ArtifactsPage() {
                       已上传：{uploadedName}（{formatSize(sizeBytes, "FILE")}）
                     </p>
                   ) : null}
-                  {fileError !== null ? (
-                    <Alert variant="destructive">
-                      <AlertDescription>{fileError}</AlertDescription>
-                    </Alert>
-                  ) : null}
                   <p className="text-muted-foreground text-xs">
                     sha256：{computedSha256 === "" ? "上传后自动计算" : computedSha256}
                   </p>
@@ -594,11 +592,6 @@ export function ArtifactsPage() {
             ) : null}
             {kind === "FILE" && storageKey === "" ? (
               <p className="text-muted-foreground text-xs">请先上传文件</p>
-            ) : null}
-            {register.error ? (
-              <Alert variant="destructive">
-                <AlertDescription>{describeArtifactError(register.error)}</AlertDescription>
-              </Alert>
             ) : null}
           </>
         )}

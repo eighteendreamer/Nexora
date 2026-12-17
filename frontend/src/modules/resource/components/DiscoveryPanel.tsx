@@ -35,6 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useDiscoveryRunDetail } from "../hooks/use-resources";
 import { useResourceMutations } from "../hooks/use-resource-mutations";
@@ -61,13 +62,18 @@ import {
 export function DiscoveryPanel({ serverId }: { serverId: number }) {
   const [runId, setRunId] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ error: unknown; text: string } | null>(null);
   const { triggerDiscovery } = useResourceMutations();
   const detail = useDiscoveryRunDetail(runId, true);
+
+  // 触发失败的提示走全局消息组件；409（已有发现在跑）是**可继续的状态**，留在页面上。
+  useErrorToast(failure?.error, failure?.text);
 
   const run = detail.data;
 
   const handleTrigger = () => {
     setNotice(null);
+    setFailure(null);
     triggerDiscovery.mutate(serverId, {
       onSuccess: (response) => setRunId(response.runId),
       onError: (error) => {
@@ -78,7 +84,7 @@ export function DiscoveryPanel({ serverId }: { serverId: number }) {
           setNotice(`这台服务器上已有一次发现在进行中，正在跟踪那一次。`);
           return;
         }
-        setNotice(error instanceof Error ? error.message : "触发发现失败");
+        setFailure({ error, text: error instanceof Error ? error.message : "触发发现失败" });
       },
     });
   };

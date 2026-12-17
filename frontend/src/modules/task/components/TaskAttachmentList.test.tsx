@@ -34,6 +34,11 @@ vi.mock("@/modules/storage", () => ({
   FileDropzone: () => null,
 }));
 
+// 失败提示走全局消息组件（2026-12-17 口径），因此断言点从 DOM 挪到 toast。
+const toastSpies = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }));
+
+vi.mock("sonner", () => ({ toast: toastSpies }));
+
 const { TaskAttachmentList } = await import("./TaskAttachmentList");
 
 const READY: TaskAttachment = {
@@ -126,12 +131,15 @@ describe("TaskAttachmentList（O-47 的下载链路）", () => {
     expect(storageSpies.downloadUrlByKey).not.toHaveBeenCalled();
   });
 
-  it("换地址失败 → 显示「下载失败」而不是静默什么都不发生", async () => {
+  it("换地址失败 → 发一条「下载失败」提示，而不是静默什么都不发生", async () => {
     storageSpies.downloadUrlByKey.mockRejectedValue(new Error("对象不存在"));
     renderList([READY]);
 
     fireEvent.click(await screen.findByRole("button", { name: /下载/ }));
 
-    expect(await screen.findByText(/下载失败/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(toastSpies.error).toHaveBeenCalledWith(expect.stringContaining("下载失败")),
+    );
+    expect(screen.queryByText(/下载失败/)).not.toBeInTheDocument();
   });
 });

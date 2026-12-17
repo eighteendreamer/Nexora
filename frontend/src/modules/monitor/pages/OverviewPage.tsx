@@ -39,6 +39,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { useAlerts, useMonitorOverview } from "../hooks/use-monitor";
 import { ALERT_STATE_LABELS, SEVERITY_LABELS } from "../lib/monitor-display";
@@ -114,11 +115,18 @@ function ServerTile({ server }: { server: ServerCard }) {
  * @returns 页面
  */
 export function OverviewPage() {
-  const { data, isPending, isError, error } = useMonitorOverview();
+  const overview = useMonitorOverview();
+  const { data, isPending, isError } = overview;
   // 最近告警：只取 5 条。总览不需要分页 —— 分页是 `/monitor/alerts` 的事。
   // ⚠️ 5 条而不是 8 条：这一块是「先看有没有事」，不是「逐条处理」。
   //    取太多会把它变成第二个告警列表页，反而稀释了指标卡的信号。
   const alerts = useAlerts({}, 1, 5);
+
+  // 读取失败走 toast（常驻）；页面上不再内联红字
+  useQueryErrorToast(
+    overview,
+    (error) => `加载总览失败：${error instanceof Error ? error.message : "未知错误"}`,
+  );
 
   if (isPending) {
     return (
@@ -142,11 +150,8 @@ export function OverviewPage() {
   }
 
   if (isError) {
-    return (
-      <p className="text-sm text-destructive">
-        加载总览失败：{error instanceof Error ? error.message : "未知错误"}
-      </p>
-    );
+    // 失败原因已在 toast 上（常驻），这里没有可信数据可画
+    return null;
   }
 
   const online = data.servers.filter((server) => server.online).length;

@@ -141,11 +141,7 @@ export function ProjectRequirementTreePage() {
       {tree.isPending ? (
         <RequirementSkeleton variant="tree" />
       ) : tree.isError ? (
-        <RequirementErrorState
-          error={tree.error}
-          onRetry={() => void tree.refetch()}
-          retrying={tree.isFetching}
-        />
+        <RequirementErrorState error={tree.error} onRetry={() => void tree.refetch()} />
       ) : nodes.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-12 text-center">
           <p className="text-sm font-medium">这个项目还没有需求</p>

@@ -15,10 +15,10 @@ import { z } from "zod";
 import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { formatAbsoluteTime } from "@/lib/time-format";
 
 import { AI_PAGE_SIZE, useAiLimits, useAnalyses, useAnalyze } from "../hooks/use-ai";
@@ -49,6 +49,9 @@ export function AiOpsPage() {
   const limits = useAiLimits();
   const analyze = useAnalyze();
 
+  // 分析失败的提示走全局消息提示（2026-12-17 口径），页面上不再出现红条。
+  useErrorToast(analyze.error, analyze.isError ? describeAiError(analyze.error) : undefined);
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -60,12 +63,6 @@ export function AiOpsPage() {
           </Button>
         </Can>
       </header>
-
-      {analyze.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeAiError(analyze.error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       {latest !== null ? (
         <section className="space-y-3 rounded-lg border p-4">

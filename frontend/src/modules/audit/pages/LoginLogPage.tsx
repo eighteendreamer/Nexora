@@ -18,8 +18,8 @@ import { Lock } from "lucide-react";
 import { useState } from "react";
 
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { AuditActorCell } from "../components/AuditActorCell";
 import { AuditDetailDrawer } from "../components/AuditDetailDrawer";
@@ -63,6 +63,14 @@ export function LoginLogPage() {
   const statistics = useLoginStatistics(range);
 
   const records = data?.records ?? [];
+
+  // 统计卡失败不影响列表，所以提示里必须说清这一点 —— 走全局消息提示，
+  // 不在列表上方占一条红条（2026-12-17 口径）。
+  useErrorToast(statistics.error, statistics.error ? "统计加载失败" : undefined, {
+    description: statistics.error
+      ? "统计卡暂不可用，登录日志列表不受影响。可缩短时间范围后重试。"
+      : undefined,
+  });
 
   const columns: DataTableColumn<AuditLogRecord>[] = [
     {
@@ -186,15 +194,6 @@ export function LoginLogPage() {
           setRange(presetRange(DEFAULT_TIME_RANGE_PRESET, TIME_RANGE_PRESETS));
         }}
       />
-
-      {statistics.error ? (
-        <Alert variant="destructive">
-          <AlertTitle>统计加载失败</AlertTitle>
-          <AlertDescription>
-            统计卡暂不可用，登录日志列表不受影响。可缩短时间范围后重试。
-          </AlertDescription>
-        </Alert>
-      ) : null}
 
       <DataTable
         columns={columns}

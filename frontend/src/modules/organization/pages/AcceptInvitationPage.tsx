@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useAcceptInvitation } from "../hooks/use-invitations";
 
@@ -41,6 +42,15 @@ export function AcceptInvitationPage() {
   const error = acceptInvitation.error;
   const apiError = error instanceof ApiError ? error : undefined;
   const knownMessage = apiError ? ERROR_TEXT[apiError.code] : undefined;
+
+  // 接受失败走全局提示，失败原因与追踪号都不落在页面上。
+  useErrorToast(
+    error,
+    apiError ? (knownMessage ?? `${apiError.message}（${apiError.code}）`) : undefined,
+    {
+      description: apiError?.traceId ? `追踪号 ${apiError.traceId}` : undefined,
+    },
+  );
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
@@ -63,17 +73,6 @@ export function AcceptInvitationPage() {
               <p className="text-xs text-muted-foreground">
                 接受后，该员工档案会绑定到你当前登录的账号。
               </p>
-
-              {apiError ? (
-                <div className="space-y-1">
-                  <p className="text-sm text-destructive">
-                    {knownMessage ?? `${apiError.message}（${apiError.code}）`}
-                  </p>
-                  {apiError.traceId ? (
-                    <p className="text-xs text-muted-foreground">追踪号 {apiError.traceId}</p>
-                  ) : null}
-                </div>
-              ) : null}
 
               <Button
                 className="w-full"

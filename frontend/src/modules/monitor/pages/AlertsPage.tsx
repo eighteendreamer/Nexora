@@ -42,6 +42,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { usePermission } from "@/app/permissions/permission-context";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 
 import {
   MONITOR_PAGE_SIZE,
@@ -88,6 +89,10 @@ export function AlertsPage() {
   const historyEvents = useAlertEvents(historyTarget?.id ?? null);
   const acknowledge = useAcknowledgeAlert();
   const silence = useSilenceAlert();
+
+  // 静默失败（写）与历史轨迹读取失败都走消息提示，弹窗里不再内联红字
+  useErrorToast(silence.error, silence.isError ? describeMonitorError(silence.error) : undefined);
+  useQueryErrorToast(historyEvents, (error) => describeMonitorError(error));
 
   const { can } = usePermission();
   const canHandle = can(MONITOR_PERMISSIONS.ALERT_HANDLE);
@@ -302,9 +307,6 @@ export function AlertsPage() {
               value={silenceMinutes}
               onChange={(event) => setSilenceMinutes(event.target.value)}
             />
-            {silence.isError ? (
-              <p className="text-destructive text-sm">{describeMonitorError(silence.error)}</p>
-            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSilenceTarget(null)}>
@@ -346,9 +348,7 @@ export function AlertsPage() {
           </DialogHeader>
           {historyEvents.isLoading ? (
             <p className="text-muted-foreground text-sm">正在加载历史事件…</p>
-          ) : historyEvents.isError ? (
-            <p className="text-destructive text-sm">{describeMonitorError(historyEvents.error)}</p>
-          ) : (historyEvents.data?.length ?? 0) === 0 ? (
+          ) : historyEvents.isError ? null : (historyEvents.data?.length ?? 0) === 0 ? (
             <p className="text-muted-foreground text-sm">暂无状态流转或人工处置记录。</p>
           ) : (
             <ol className="space-y-3">

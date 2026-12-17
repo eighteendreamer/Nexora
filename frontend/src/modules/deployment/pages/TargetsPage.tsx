@@ -53,7 +53,7 @@ import {
   useUpdateTarget,
 } from "../hooks/use-deployment";
 import { DEPLOY_TONE_CLASS, describeHealthCheck, formatRelativeTime } from "../lib/deploy-display";
-import { describeDeployError, describeServerNameDegradation } from "../lib/deploy-error-messages";
+import { describeServerNameDegradation } from "../lib/deploy-error-messages";
 import { DEPLOY_PERMISSIONS } from "../permissions";
 import type { DeployTarget } from "../types";
 
@@ -199,12 +199,6 @@ export function TargetsPage() {
       {degraded ? (
         <Alert>
           <AlertDescription>{degraded}</AlertDescription>
-        </Alert>
-      ) : null}
-
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeDeployError(error)}</AlertDescription>
         </Alert>
       ) : null}
 

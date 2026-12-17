@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useAuditExport } from "../hooks/use-audit-export";
 import { describeFilters, formatTimestamp } from "../lib/audit-query";
@@ -49,6 +50,19 @@ export function AuditExportDialog({
     exportMutation.error.code === "AUDIT_EXPORT_ROW_LIMIT_EXCEEDED";
   const error = exportMutation.error instanceof ApiError ? exportMutation.error : undefined;
   const filters = describeFilters(params);
+
+  // 导出失败的提示走全局消息提示（2026-12-17 口径）：错误码不能丢 ——
+  // 它是用户报障时唯一能与后端日志对上的线索。
+  useErrorToast(
+    exportMutation.error,
+    error
+      ? `${
+          rowLimitError
+            ? `结果超过 ${AUDIT_EXPORT_ROW_LIMIT.toLocaleString("zh-CN")} 行，请缩小时间范围后再导出。`
+            : error.message
+        }（${error.code}）`
+      : undefined,
+  );
 
   const close = (next: boolean) => {
     if (!next) {
@@ -112,15 +126,6 @@ export function AuditExportDialog({
           <p className="text-xs text-destructive">
             结果超过单次上限 {AUDIT_EXPORT_ROW_LIMIT.toLocaleString("zh-CN")} 行，
             请缩小时间范围后再导出。
-          </p>
-        ) : null}
-
-        {error ? (
-          <p className="text-xs text-destructive">
-            {rowLimitError
-              ? `结果超过 ${AUDIT_EXPORT_ROW_LIMIT.toLocaleString("zh-CN")} 行，请缩小时间范围后再导出。`
-              : error.message}
-            （{error.code}）
           </p>
         ) : null}
 

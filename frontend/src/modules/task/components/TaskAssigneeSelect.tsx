@@ -7,8 +7,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useMemberList } from "@/modules/project/hooks/use-project-members";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
-import { displayEmployeeName } from "../lib/task-format";
+import { describeTaskError, displayEmployeeName } from "../lib/task-format";
 
 /**
  * 负责人选择器（**数据源是 M06 的项目成员，不是 M02 的员工**）。
@@ -82,6 +83,9 @@ export function TaskAssigneeSelect({
     pageSize: MEMBER_LIMIT,
   });
 
+  // 候选集加载失败走全局提示：下拉下方不再内联说明（2026-12-17 口径）。
+  useQueryErrorToast(members, (error) => `项目成员加载失败：${describeTaskError(error)}`);
+
   if (!enabled) {
     return (
       <Input
@@ -145,8 +149,6 @@ export function TaskAssigneeSelect({
       {valueIsInactive ? (
         <p className="text-xs text-destructive">当前负责人已不在项目内，建议改派给在职成员。</p>
       ) : null}
-
-      {members.isError ? <p className="text-xs text-muted-foreground">项目成员加载失败</p> : null}
 
       {possiblyTruncated ? (
         <p className="text-xs text-muted-foreground">仅显示前 {rows.length} 名成员</p>

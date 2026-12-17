@@ -17,6 +17,7 @@ import { useParams } from "react-router-dom";
 import { usePermission } from "@/app/permissions/permission-context";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { TestCaseActionButtons } from "../components/TestCaseActionButtons";
 import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNotice";
@@ -69,20 +70,17 @@ export function TestCaseDetailPage() {
   const links = useTestCaseLinks(testCaseId);
   const attachments = useTestCaseAttachments(testCaseId);
 
+  useQueryErrorToast(detailQuery, () => "用例不存在或无权访问。", {
+    description: error instanceof Error ? error.message : undefined,
+  });
+
   if (isPending) {
     return <p className="p-6 text-sm text-muted-foreground">加载中…</p>;
   }
   if (isError || !data) {
-    return (
-      <p className="p-6 text-sm text-destructive" role="alert">
-        {/* ⚠️ 后端对「不存在」与「不可见」都返回 404，前端**不区分**它们——
-            区分会泄露「这条用例存在」这一事实 */}
-        用例不存在或无权访问。
-        {error instanceof Error && (
-          <span className="ml-2 text-muted-foreground">{error.message}</span>
-        )}
-      </p>
-    );
+    // ⚠️ 后端对「不存在」与「不可见」都返回 404，前端**不区分**它们——
+    //    区分会泄露「这条用例存在」这一事实。提示走 toast（常驻），页面上不留红字。
+    return null;
   }
 
   return (

@@ -7,15 +7,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
 import { DataState } from "@/components/data-state";
-import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { iamApi } from "@/modules/iam/api";
 import { IAM_PERMISSIONS } from "@/modules/iam/permissions";
 
@@ -36,12 +37,15 @@ export function EmployeeDetailPage() {
   const detail = useEmployeeDetail(organizationId, employeeId);
   const [editOpen, setEditOpen] = useState(false);
 
-  if (!Number.isFinite(organizationId) || organizationId <= 0) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>企业标识不合法</AlertTitle>
-      </Alert>
-    );
+  const invalidOrganizationId = !Number.isFinite(organizationId) || organizationId <= 0;
+  // 路由参数不合法也是「失败提示」，走 toast；此时页面没有可信数据可画。
+  useErrorToast(
+    invalidOrganizationId ? `invalid-org-id:${params.orgId ?? ""}` : undefined,
+    invalidOrganizationId ? "企业标识不合法" : undefined,
+  );
+
+  if (invalidOrganizationId) {
+    return null;
   }
 
   return (
@@ -181,7 +185,6 @@ function AccountBindingCard({ detail }: { detail: EmployeeDetail }) {
   const canViewUsers = can(IAM_PERMISSIONS.USER_VIEW);
   const update = useUpdateEmployee(detail.organizationId, detail.id);
   const [selectedUserId, setSelectedUserId] = useState(detail.userId ?? "");
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const usersQuery = useQuery({
     queryKey: ["organization", "employee-bind-users"],
@@ -224,7 +227,6 @@ function AccountBindingCard({ detail }: { detail: EmployeeDetail }) {
               value={selectedUserId}
               onChange={(event) => {
                 setSelectedUserId(event.target.value);
-                setErrorMsg(null);
               }}
             >
               <option value="">请选择登录账号…</option>
@@ -242,7 +244,6 @@ function AccountBindingCard({ detail }: { detail: EmployeeDetail }) {
               value={selectedUserId}
               onChange={(event) => {
                 setSelectedUserId(event.target.value);
-                setErrorMsg(null);
               }}
             />
           )}
@@ -253,12 +254,11 @@ function AccountBindingCard({ detail }: { detail: EmployeeDetail }) {
               update.isPending || !selectedUserId.trim() || selectedUserId.trim() === detail.userId
             }
             onClick={() => {
-              setErrorMsg(null);
               update.mutate(
                 { userId: selectedUserId.trim() },
                 {
                   onError: (err) =>
-                    setErrorMsg(err instanceof Error ? err.message : "绑定账号失败"),
+                    toast.error(err instanceof Error ? err.message : "绑定账号失败"),
                 },
               );
             }}
@@ -272,13 +272,12 @@ function AccountBindingCard({ detail }: { detail: EmployeeDetail }) {
               variant="outline"
               disabled={update.isPending}
               onClick={() => {
-                setErrorMsg(null);
                 update.mutate(
                   { clearUser: true },
                   {
                     onSuccess: () => setSelectedUserId(""),
                     onError: (err) =>
-                      setErrorMsg(err instanceof Error ? err.message : "解绑账号失败"),
+                      toast.error(err instanceof Error ? err.message : "解绑账号失败"),
                   },
                 );
               }}
@@ -287,8 +286,6 @@ function AccountBindingCard({ detail }: { detail: EmployeeDetail }) {
             </Button>
           ) : null}
         </div>
-
-        {errorMsg ? <p className="text-xs text-destructive">{errorMsg}</p> : null}
       </CardContent>
     </Card>
   );

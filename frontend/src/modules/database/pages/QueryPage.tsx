@@ -24,7 +24,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { CodeEditor } from "@/components/code-editor/code-editor";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -34,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { useConnectionOptions, useDatabaseLimits, useExecuteQuery } from "../hooks/use-database";
 import {
@@ -91,6 +92,31 @@ export function QueryPage() {
   const timeoutSeconds = limits.data?.timeoutSeconds;
   const maxRows = limits.data?.maxRows;
 
+  // 失败（规则号 / 超时 / 目标库原文）走全局消息提示，状态条只留给「结果」本身。
+  const showTimeoutHint =
+    executeQuery.error instanceof Error &&
+    executeQuery.error.message.includes("timeout") === false &&
+    timeoutSeconds !== undefined &&
+    describeDatabaseError(executeQuery.error).includes("超时");
+  const errorDetail = executeQuery.isError
+    ? [
+        describeDatabaseError(executeQuery.error),
+        rule === null ? null : (DATABASE_RULE_MESSAGES[rule] ?? null),
+        showTimeoutHint ? `当前超时上限 ${timeoutSeconds} 秒（可由管理员调整）。` : null,
+      ]
+        .filter((part): part is string => part !== null)
+        .join(" · ")
+    : undefined;
+
+  useQueryErrorToast(
+    executeQuery,
+    (error) => {
+      const rejectedRule = violationRuleOf(error);
+      return rejectedRule === null ? "查询未完成" : `SQL 被只读检查器拒绝（${rejectedRule}）`;
+    },
+    { description: errorDetail },
+  );
+
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold tracking-tight">SQL 查询</h1>
@@ -133,24 +159,7 @@ export function QueryPage() {
         placeholder={"一条只读语句，例如：\nSELECT id, name FROM demo_user ORDER BY id"}
       />
 
-      {/* ③ 状态条 */}
-      {executeQuery.isError ? (
-        <Alert variant="destructive">
-          <AlertTitle>
-            {rule === null ? "查询未完成" : `SQL 被只读检查器拒绝（${rule}）`}
-          </AlertTitle>
-          <AlertDescription className="space-y-1">
-            <p>{describeDatabaseError(executeQuery.error)}</p>
-            {rule !== null ? <p className="text-xs">{DATABASE_RULE_MESSAGES[rule]}</p> : null}
-            {executeQuery.error instanceof Error &&
-            executeQuery.error.message.includes("timeout") === false &&
-            timeoutSeconds !== undefined &&
-            describeDatabaseError(executeQuery.error).includes("超时") ? (
-              <p className="text-xs">当前超时上限 {timeoutSeconds} 秒（可由管理员调整）。</p>
-            ) : null}
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      {/* ③ 状态条：失败提示走全局消息（见上方 useQueryErrorToast），这里只留结果 */}
 
       {/* ④ 结果 */}
       {result !== null ? (

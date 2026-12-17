@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { describeNoSubscription } from "../lib/billing-display";
+import { describeBillingError } from "../lib/billing-error-messages";
 import { BillingOverviewPage } from "./BillingOverviewPage";
 
 /**
@@ -14,8 +15,12 @@ import { BillingOverviewPage } from "./BillingOverviewPage";
  * 2026-12-17 实测：接口报错时页面**同时**渲染「加载失败」红条与「还没有订阅」空态，
  * 一句话里既说错了又说没错。现在判据收敛为 `isSuccess && data === null`，
  * 三个状态（加载中 / 失败 / 无订阅）必须**互斥**。
+ *
+ * 失败提示本身走全局 toast（2026-12-17 口径），因此断言点也从 DOM 挪到了 toast。
  */
 const mocks = vi.hoisted(() => ({ current: vi.fn() }));
+const toastSpies = vi.hoisted(() => ({ error: vi.fn(), dismiss: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toastSpies }));
 
 vi.mock("../hooks/use-billing", () => ({
   useCurrentSubscription: mocks.current,
@@ -47,17 +52,23 @@ function renderPage() {
 
 describe("计费概览的三态互斥", () => {
   it("加载失败：只报错，不得同时显示「还没有订阅」", () => {
+    const failure = new Error("BOOM");
     mocks.current.mockReturnValue({
       data: undefined,
       isLoading: false,
       isSuccess: false,
       isError: true,
-      error: new Error("BOOM"),
+      error: failure,
     });
     renderPage();
 
     expect(screen.queryByText(EMPTY_LABEL)).not.toBeInTheDocument();
-    expect(screen.getAllByRole("alert").length).toBeGreaterThan(0);
+    // 失败提示只在 toast 上，不再有页面内的红条
+    expect(toastSpies.error).toHaveBeenCalledWith(
+      describeBillingError(failure),
+      expect.objectContaining({ duration: Infinity }),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("加载中：既不报错也不显示空态", () => {
@@ -71,6 +82,7 @@ describe("计费概览的三态互斥", () => {
     renderPage();
 
     expect(screen.queryByText(EMPTY_LABEL)).not.toBeInTheDocument();
+    expect(toastSpies.error).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

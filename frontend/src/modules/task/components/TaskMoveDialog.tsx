@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useMoveTask } from "../hooks/use-task-mutations";
 import { useTaskTree } from "../hooks/use-task-tree";
@@ -128,6 +129,23 @@ function TaskMoveBody({
 
   const conflict = isVersionConflict(move.error);
 
+  // 移动失败走全局提示，对话框里不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    move.error,
+    move.error === null || move.error === undefined
+      ? undefined
+      : conflict
+        ? "这条任务已被他人修改，你的移动尚未生效。你的选择已保留——刷新最新数据后请再次确认。"
+        : describeTaskError(move.error),
+    {
+      id: "task-move:save",
+      description:
+        move.error instanceof ApiError
+          ? `错误码 ${move.error.code}${move.error.traceId ? ` · 追踪号 ${move.error.traceId}` : ""}`
+          : undefined,
+    },
+  );
+
   const confirm = () => {
     move.mutate(newParentId, {
       onSuccess: (result) => {
@@ -197,7 +215,7 @@ function TaskMoveBody({
           </AlertDescription>
         </Alert>
 
-        <MutationError error={move.error} conflict={conflict} />
+        {/* 移动失败的提示在全局 toast 里（见 TaskMoveBody 顶部的 useErrorToast） */}
 
         <DialogFooter>
           <Button variant="outline" disabled={move.isPending} onClick={() => setConfirming(false)}>
@@ -243,7 +261,7 @@ function TaskMoveBody({
         </Alert>
       ) : null}
 
-      <MutationError error={move.error} conflict={conflict} />
+      {/* 移动失败的提示在全局 toast 里（见 TaskMoveBody 顶部的 useErrorToast） */}
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
@@ -253,29 +271,6 @@ function TaskMoveBody({
           下一步：确认移动
         </Button>
       </DialogFooter>
-    </div>
-  );
-}
-
-/** 统一的错误呈现（并发冲突单独说明，其余走错误码文案）。 */
-function MutationError({ error, conflict }: { error: unknown; conflict: boolean }) {
-  if (error === null || error === undefined) {
-    return null;
-  }
-
-  return (
-    <div className="space-y-1">
-      <p className={conflict ? "text-sm" : "text-sm text-destructive"}>
-        {conflict
-          ? "这条任务已被他人修改，你的移动尚未生效。你的选择已保留——刷新最新数据后请再次确认。"
-          : describeTaskError(error)}
-      </p>
-      {error instanceof ApiError ? (
-        <p className="text-xs text-muted-foreground">
-          错误码 {error.code}
-          {error.traceId ? ` · 追踪号 ${error.traceId}` : ""}
-        </p>
-      ) : null}
     </div>
   );
 }

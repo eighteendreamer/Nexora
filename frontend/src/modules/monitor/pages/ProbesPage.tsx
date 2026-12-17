@@ -22,6 +22,7 @@
  */
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
@@ -265,7 +266,6 @@ export function ProbesPage() {
   } | null>(null);
   const [runTarget, setRunTarget] = useState<Probe | null>(null);
   const [runResult, setRunResult] = useState<ProbeRunResult | null>(null);
-  const [runError, setRunError] = useState<string | null>(null);
 
   const probes = useProbes(page);
   const serversQuery = useServers({ pageNumber: 1, pageSize: 100 });
@@ -379,16 +379,6 @@ export function ProbesPage() {
           </AlertDescription>
         </Alert>
       ) : null}
-      {runError ? (
-        <Alert variant="destructive">
-          <AlertDescription className="flex items-center justify-between gap-3">
-            <span>{runError}</span>
-            <Button size="sm" variant="ghost" onClick={() => setRunError(null)}>
-              知道了
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : null}
 
       <DataTable
         columns={columns}
@@ -478,12 +468,11 @@ export function ProbesPage() {
                 onSuccess: (result) => {
                   setRunTarget(null);
                   setRunResult(result);
-                  setRunError(null);
                 },
                 onError: (error) => {
                   setRunTarget(null);
                   setRunResult(null);
-                  setRunError(describeMonitorError(error));
+                  toast.error(describeMonitorError(error));
                 },
               },
             );

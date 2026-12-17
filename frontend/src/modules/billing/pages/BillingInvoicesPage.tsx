@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatAbsoluteTime } from "@/lib/time-format";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 
 import {
   BILLING_PAGE_SIZE,
@@ -90,6 +91,14 @@ export function BillingInvoicesPage() {
 
   const records = invoices.data?.records ?? [];
 
+  // 失败提示统一走全局提示：页面上只留数据与「无生效订阅」这类状态说明。
+  useQueryErrorToast(invoices, describeBillingError);
+  useErrorToast(issue.error, issue.error ? describeBillingError(issue.error) : undefined);
+  useErrorToast(
+    updateInvoice.error,
+    updateInvoice.error ? describeBillingError(updateInvoice.error) : undefined,
+  );
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -136,12 +145,6 @@ export function BillingInvoicesPage() {
       {current.isSuccess && current.data === null ? (
         <Alert>
           <AlertDescription>当前无生效订阅，无法生成账单。</AlertDescription>
-        </Alert>
-      ) : null}
-
-      {issue.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeBillingError(issue.error)}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -261,12 +264,6 @@ export function BillingInvoicesPage() {
         ]}
       />
 
-      {updateInvoice.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeBillingError(updateInvoice.error)}</AlertDescription>
-        </Alert>
-      ) : null}
-
       <PaymentPanel
         invoice={payingInvoice}
         onClose={() => setPayingInvoice(null)}
@@ -351,6 +348,12 @@ function PaymentPanel({
     payments.data?.find((item) => item.status === "SUCCEEDED")?.id ?? null,
   );
 
+  useQueryErrorToast(payments, describeBillingError);
+  useErrorToast(
+    createPayment.error,
+    createPayment.error ? describeBillingError(createPayment.error) : undefined,
+  );
+
   if (invoice === null) {
     return null;
   }
@@ -370,12 +373,6 @@ function PaymentPanel({
           收起
         </Button>
       </div>
-
-      {payments.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeBillingError(payments.error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <DataTable
         rows={payments.data ?? []}
@@ -479,12 +476,6 @@ function PaymentPanel({
           </Can>
         ) : null}
       </div>
-
-      {createPayment.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeBillingError(createPayment.error)}</AlertDescription>
-        </Alert>
-      ) : null}
     </section>
   );
 }

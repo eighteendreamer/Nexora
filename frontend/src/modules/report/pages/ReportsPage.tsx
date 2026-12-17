@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { ChartRenderer } from "../components/ChartRenderer";
 import {
@@ -85,9 +86,12 @@ export function ReportsPage() {
   const [editing, setEditing] = useState<Chart | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Chart | null>(null);
   const [selected, setSelected] = useState<Chart | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<unknown>(null);
 
   const datasetList = datasets.data?.records ?? [];
+
+  // 「运行报表 / 导出 CSV」失败的提示走全局消息提示（2026-12-17 口径），页面上不再出现红条。
+  useErrorToast(message, message === null ? undefined : describeReportError(message));
 
   const openCreate = () => {
     setEditing(null);
@@ -107,8 +111,11 @@ export function ReportsPage() {
     chartData.mutate(
       { id: chart.id, params: {} },
       {
-        onSuccess: () => setSelected(chart),
-        onError: (error) => setMessage(describeReportError(error)),
+        onSuccess: () => {
+          setMessage(null);
+          setSelected(chart);
+        },
+        onError: (error) => setMessage(error),
       },
     );
 
@@ -126,12 +133,6 @@ export function ReportsPage() {
           </Button>
         </Can>
       </div>
-
-      {message !== null ? (
-        <Alert variant="destructive">
-          <AlertDescription>{message}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <DataTable
         columns={[
@@ -189,7 +190,7 @@ export function ReportsPage() {
                           link.click();
                           URL.revokeObjectURL(url);
                         })
-                        .catch((error) => setMessage(describeReportError(error)))
+                        .catch((error) => setMessage(error))
                     }
                   >
                     <Download />

@@ -1,4 +1,4 @@
-import { AlertCircle, Info, RefreshCw } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
 import { Can } from "@/app/permissions/Can";
@@ -6,6 +6,8 @@ import { usePermission } from "@/app/permissions/permission-context";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
+import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useUnfinishedChildren } from "../hooks/use-requirement-tree";
 import { useRequirementWorkflow } from "../hooks/use-requirement-workflow";
@@ -155,6 +157,36 @@ export function RequirementActionBar({
 
   const error = workflow.error;
   const selfReviewBlocked = isSelfReviewForbidden(error);
+  const staleState = isStatusTransitionInvalid(error);
+
+  // 流转失败走全局提示：按钮组下方不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    error,
+    error === null || error === undefined
+      ? undefined
+      : selfReviewBlocked
+        ? "不能评审自己创建的需求"
+        : staleState
+          ? "状态已变化"
+          : "操作未完成",
+    {
+      id: "requirement-action:failure",
+      description: [
+        error === null || error === undefined ? undefined : describeRequirementError(error),
+        selfReviewBlocked
+          ? "这是四眼原则的要求（提交与批准必须由不同的人完成），不是权限配置问题。请让其他有「批准需求 / 驳回需求」权限的同事处理。"
+          : undefined,
+        staleState
+          ? `已为你刷新最新状态，请确认当前状态后再操作。${refreshing ? "（刷新中…）" : ""}`
+          : undefined,
+        error instanceof ApiError
+          ? `错误码 ${error.code}${error.traceId ? ` · 追踪号 ${error.traceId}` : ""}`
+          : undefined,
+      ]
+        .filter((line): line is string => Boolean(line))
+        .join(" "),
+    },
+  );
 
   return (
     <section className="space-y-3" aria-label="状态流转">
@@ -203,33 +235,12 @@ export function RequirementActionBar({
         </div>
       )}
 
-      {error !== null && error !== undefined ? (
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>{selfReviewBlocked ? "不能评审自己创建的需求" : "操作未完成"}</AlertTitle>
-          <AlertDescription className="space-y-2">
-            <p>{describeRequirementError(error)}</p>
+      {/* 流转失败的提示在全局 toast 里（见上方的 useErrorToast） */}
 
-            {selfReviewBlocked ? (
-              <p className="text-xs opacity-80">
-                这是四眼原则的要求（提交与批准必须由不同的人完成），不是权限配置问题。
-                请让其他有「批准需求 / 驳回需求」权限的同事处理。
-              </p>
-            ) : null}
-
-            {isStatusTransitionInvalid(error) ? (
-              <p className="text-xs opacity-80">
-                已为你刷新最新状态，请确认当前状态后再操作。
-                {refreshing ? "（刷新中…）" : null}
-              </p>
-            ) : null}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
+      {/* 409「还有子需求未完成」的明细是一份**可点击的清单**，无法塞进 toast，
+          因此仍留在页面上：它是「为什么不行、接下来做什么」的真实数据，不是一句提示。 */}
       {showUnfinished ? (
         <Alert variant="destructive">
-          <AlertCircle />
           <AlertTitle>还有子需求未完成或未取消</AlertTitle>
           <AlertDescription className="space-y-2">
             {unfinished.isLoading ? (
@@ -269,7 +280,6 @@ export function RequirementActionBar({
         onOpenChange={(open) => setDialogAction(open ? "reject" : null)}
         requirement={requirement}
         submitting={workflow.isPending && workflow.runningAction === "reject"}
-        error={workflow.lastAction === "reject" ? error : null}
         onConfirm={(rejectReason) => workflow.reject(rejectReason)}
       />
 
@@ -278,7 +288,6 @@ export function RequirementActionBar({
         onOpenChange={(open) => setDialogAction(open ? "cancel" : null)}
         requirement={requirement}
         submitting={workflow.isPending && workflow.runningAction === "cancel"}
-        error={workflow.lastAction === "cancel" ? error : null}
         onConfirm={(cancelReason, cascadeCancel) => workflow.cancel(cancelReason, cascadeCancel)}
       />
 

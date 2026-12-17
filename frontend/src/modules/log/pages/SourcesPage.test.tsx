@@ -285,6 +285,7 @@ describe("SourcesPage", () => {
 
     expect(toastSpies.error).toHaveBeenCalledWith(
       "新建日志源属高危操作，需二次确认（CONFIRMATION_REQUIRED）",
+      expect.anything(),
     );
   });
 });

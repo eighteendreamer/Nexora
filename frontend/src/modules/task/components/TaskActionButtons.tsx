@@ -1,8 +1,10 @@
-import { AlertCircle, Info, RefreshCw } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useTaskWorkflow } from "../hooks/use-task-workflow";
 import {
@@ -133,6 +135,45 @@ export function TaskActionButtons({ task, onRefresh, refreshing = false }: TaskA
   const staleState = isStatusTransitionInvalid(error);
   const conflict = isVersionConflict(error);
 
+  // 流转失败走全局提示：按钮组下方不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    error,
+    error === null || error === undefined
+      ? undefined
+      : verifyBlocked
+        ? "不能由负责人本人确认修复"
+        : wrongType
+          ? "这个动作不适用于当前类型"
+          : staleState
+            ? "状态已变化"
+            : conflict
+              ? "任务已被他人修改"
+              : "操作未完成",
+    {
+      id: "task-action:failure",
+      description: [
+        error === null || error === undefined ? undefined : describeTaskError(error),
+        verifyBlocked
+          ? "这是四眼原则的要求（修复与确认必须由不同的人完成），不是权限配置问题。请让其他有「确认修复」权限的同事处理。"
+          : undefined,
+        wrongType
+          ? "「确认修复」与「重新打开」只对缺陷（Bug）可用。如需改变类型，请用「变更类型」（高危操作，需要二次确认）。"
+          : undefined,
+        staleState
+          ? `已为你刷新最新状态，请确认当前状态后再操作。${refreshing ? "（刷新中…）" : ""}如果这次失败的原因是「还有未完成的子任务」，后端没有返回明细，请到「子任务」区块自行确认。`
+          : undefined,
+        conflict
+          ? `你的版本号已过期。平台在错误响应里不返回最新版本号，因此只能整页重载 ——刷新后请重新确认你要执行的动作。${refreshing ? "（刷新中…）" : ""}`
+          : undefined,
+        error instanceof ApiError
+          ? `错误码 ${error.code}${error.traceId ? ` · 追踪号 ${error.traceId}` : ""}`
+          : undefined,
+      ]
+        .filter((line): line is string => Boolean(line))
+        .join(" "),
+    },
+  );
+
   return (
     <section className="space-y-3" aria-label="状态流转">
       {task.governor ? (
@@ -182,57 +223,7 @@ export function TaskActionButtons({ task, onRefresh, refreshing = false }: TaskA
         </div>
       )}
 
-      {error !== null && error !== undefined ? (
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>
-            {verifyBlocked
-              ? "不能由负责人本人确认修复"
-              : wrongType
-                ? "这个动作不适用于当前类型"
-                : staleState
-                  ? "状态已变化"
-                  : conflict
-                    ? "任务已被他人修改"
-                    : "操作未完成"}
-          </AlertTitle>
-          <AlertDescription className="space-y-2">
-            <p>{describeTaskError(error)}</p>
-
-            {verifyBlocked ? (
-              <p className="text-xs opacity-80">
-                这是四眼原则的要求（修复与确认必须由不同的人完成），不是权限配置问题。
-                请让其他有「确认修复」权限的同事处理。
-              </p>
-            ) : null}
-
-            {wrongType ? (
-              <p className="text-xs opacity-80">
-                「确认修复」与「重新打开」只对缺陷（Bug）可用。如需改变类型，
-                请用「变更类型」（高危操作，需要二次确认）。
-              </p>
-            ) : null}
-
-            {staleState ? (
-              <p className="text-xs opacity-80">
-                已为你刷新最新状态，请确认当前状态后再操作。
-                {refreshing ? "（刷新中…）" : null}
-                <br />
-                如果这次失败的原因是「还有未完成的子任务」，后端<strong>没有</strong>返回明细，
-                请到「子任务」区块自行确认。
-              </p>
-            ) : null}
-
-            {conflict ? (
-              <p className="text-xs opacity-80">
-                你的版本号已过期。平台在错误响应里<strong>不返回最新版本号</strong>
-                ，因此只能整页重载 ——刷新后请重新确认你要执行的动作。
-                {refreshing ? "（刷新中…）" : null}
-              </p>
-            ) : null}
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      {/* 流转失败的提示在全局 toast 里（见上方的 useErrorToast） */}
 
       <TaskActionDialog
         action={dialogAction}
@@ -243,7 +234,6 @@ export function TaskActionButtons({ task, onRefresh, refreshing = false }: TaskA
         }}
         task={task}
         submitting={workflow.isPending}
-        error={dialogAction !== null && workflow.lastAction === dialogAction ? error : null}
         onConfirm={(action, reason) => {
           confirmFromDialog(action, reason);
         }}

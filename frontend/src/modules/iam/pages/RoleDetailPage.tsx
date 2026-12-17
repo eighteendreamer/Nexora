@@ -19,7 +19,6 @@ import { usePermission } from "@/app/permissions/permission-context";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { MenuPermissionTree } from "../components/MenuPermissionTree";
 import { PermissionTree } from "../components/PermissionTree";
@@ -89,6 +89,18 @@ export function RoleDetailPage() {
 
   const granted = useMemo(() => detail.data?.permissions ?? [], [detail.data]);
 
+  const invalidRoleId = !Number.isFinite(roleId) || roleId <= 0;
+  // 提示统一走全局消息：路由参数不合法、菜单目录加载失败、添加继承失败都不占页面。
+  useErrorToast(
+    invalidRoleId ? `invalid-role-id:${params.roleId ?? ""}` : undefined,
+    invalidRoleId ? "角色标识不合法" : undefined,
+  );
+  useQueryErrorToast(menuTree, (error) => `菜单目录加载失败：${String(error)}`);
+  useErrorToast(
+    addInheritance.error,
+    addInheritance.error ? `添加失败：${String(addInheritance.error)}` : undefined,
+  );
+
   // 服务端数据到达后初始化编辑态（全量替换语义要求先拿到完整集合）
   useEffect(() => {
     setDraftPermissions(detail.data ? [...detail.data.permissions] : []);
@@ -106,11 +118,7 @@ export function RoleDetailPage() {
   }, [allRoles.data, detail.data]);
 
   if (!Number.isFinite(roleId) || roleId <= 0) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>角色标识不合法</AlertTitle>
-      </Alert>
-    );
+    return null;
   }
 
   const draftSet = new Set(draftPermissions);
@@ -192,18 +200,15 @@ export function RoleDetailPage() {
                       </Can>
                     </CardHeader>
                     <CardContent>
-                      {menuTree.error ? (
-                        <p className="text-sm text-destructive">
-                          菜单目录加载失败：{String(menuTree.error)}
-                        </p>
-                      ) : (menuTree.data ?? []).length === 0 ? (
-                        <p className="text-sm text-muted-foreground">暂无可用菜单</p>
-                      ) : (
+                      {/* 加载失败已转成全局提示；失败时不能显示「暂无可用菜单」——那是假话 */}
+                      {menuTree.data && menuTree.data.length > 0 ? (
                         <MenuPermissionTree
-                          nodes={menuTree.data ?? []}
+                          nodes={menuTree.data}
                           selected={draftMenuSet}
                           onChange={setDraftMenus}
                         />
+                      ) : menuTree.isError ? null : (
+                        <p className="text-sm text-muted-foreground">暂无可用菜单</p>
                       )}
                     </CardContent>
                   </Card>
@@ -271,12 +276,6 @@ export function RoleDetailPage() {
                         </Button>
                       </Can>
                     </div>
-
-                    {addInheritance.error ? (
-                      <p className="text-xs text-destructive">
-                        添加失败：{String(addInheritance.error)}
-                      </p>
-                    ) : null}
                   </CardContent>
                 </Card>
               </TabsContent>

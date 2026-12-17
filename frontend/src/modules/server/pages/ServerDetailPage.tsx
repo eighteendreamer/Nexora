@@ -23,8 +23,9 @@
  * 因此「有变更」只能由**连接测试**的结果给出 ——
  * 本页在连接测试返回 `hostKeyChanged` 后显示告警条。
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
@@ -50,6 +51,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { ServerCommandPanel } from "../components/ServerCommandPanel";
 import { ServerCredentialDialog } from "../components/ServerCredentialDialog";
@@ -106,6 +108,59 @@ export function ServerDetailPage() {
   const [hostKeyOpen, setHostKeyOpen] = useState(false);
   const [fingerprint, setFingerprint] = useState("");
   const [reason, setReason] = useState("");
+  const testResult = testMutation.data;
+
+  // 本页的失败提示与「连接测试的结论」都走全局消息提示，页面上只留数据本身。
+  useErrorToast(
+    testMutation.error,
+    testMutation.error
+      ? `连接测试失败：${testMutation.error instanceof Error ? testMutation.error.message : "请求失败"}`
+      : undefined,
+  );
+  useErrorToast(
+    replaceTagsMutation.error,
+    replaceTagsMutation.error
+      ? `更新标签失败：${
+          replaceTagsMutation.error instanceof Error
+            ? replaceTagsMutation.error.message
+            : "未知错误"
+        }`
+      : undefined,
+  );
+  useErrorToast(
+    credentialMutation.error,
+    credentialMutation.error
+      ? `更换凭据失败：${
+          credentialMutation.error instanceof Error ? credentialMutation.error.message : "未知错误"
+        }`
+      : undefined,
+  );
+  useErrorToast(
+    confirmHostKeyMutation.error,
+    confirmHostKeyMutation.error
+      ? confirmHostKeyMutation.error instanceof Error
+        ? confirmHostKeyMutation.error.message
+        : "确认失败"
+      : undefined,
+  );
+
+  // 连接测试的结论（成功 / 失败）是一次操作的结果 —— 同样不留在页面上
+  useEffect(() => {
+    if (!testResult) {
+      return;
+    }
+    if (testResult.success) {
+      toast.success(
+        `连接成功（耗时 ${testResult.elapsedMs} ms）${testResult.firstSeen ? "，已记录主机密钥" : ""}`,
+      );
+      return;
+    }
+    toast.error(
+      `连接失败：${testResult.reason ? FAILURE_REASON_LABELS[testResult.reason] : "未知原因"}${
+        testResult.elapsedMs > 0 ? `（耗时 ${testResult.elapsedMs} ms）` : ""
+      }`,
+    );
+  }, [testResult]);
 
   if (isPending || isError || !data) {
     return (
@@ -127,7 +182,6 @@ export function ServerDetailPage() {
   const disks = parseDiskJson(metrics?.diskJson ?? null);
   const networks = parseNetJson(metrics?.netJson ?? null);
   const osInfo = parseOsInfo(data.osInfo);
-  const testResult = testMutation.data;
 
   return (
     <div className="flex flex-col gap-4">
@@ -211,28 +265,7 @@ export function ServerDetailPage() {
         </Alert>
       ) : null}
 
-      {testMutation.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            连接测试失败：
-            {testMutation.error instanceof Error ? testMutation.error.message : "请求失败"}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      {testResult ? (
-        <Alert variant={testResult.success ? "default" : "destructive"}>
-          <AlertDescription>
-            {testResult.success
-              ? `连接成功（耗时 ${testResult.elapsedMs} ms）${
-                  testResult.firstSeen ? "，已记录主机密钥" : ""
-                }`
-              : `连接失败：${
-                  testResult.reason ? FAILURE_REASON_LABELS[testResult.reason] : "未知原因"
-                }${testResult.elapsedMs > 0 ? `（耗时 ${testResult.elapsedMs} ms）` : ""}`}
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      {/* 连接测试的错误与结论都由全局消息提示承载，见上方 useErrorToast 与 useEffect */}
 
       {/* 区块 1.5：资产元数据 */}
       <section className="space-y-2 rounded-lg border p-4">
@@ -371,14 +404,6 @@ export function ServerDetailPage() {
             readOnly={!can(SERVER_PERMISSIONS.TAG_REPLACE)}
             onChange={(tagIds) => replaceTagsMutation.mutate(tagIds)}
           />
-          {replaceTagsMutation.error ? (
-            <p className="text-xs text-destructive" role="alert">
-              更新标签失败：
-              {replaceTagsMutation.error instanceof Error
-                ? replaceTagsMutation.error.message
-                : "未知错误"}
-            </p>
-          ) : null}
         </div>
         <div className="space-y-2">
           <h2 className="text-sm font-medium">凭据</h2>
@@ -407,14 +432,6 @@ export function ServerDetailPage() {
                 </Button>
               ) : null}
             </div>
-            {credentialMutation.error ? (
-              <p className="text-xs text-destructive" role="alert">
-                更换凭据失败：
-                {credentialMutation.error instanceof Error
-                  ? credentialMutation.error.message
-                  : "未知错误"}
-              </p>
-            ) : null}
           </Can>
         </div>
       </section>
@@ -499,13 +516,6 @@ export function ServerDetailPage() {
                 onChange={(event) => setReason(event.target.value)}
               />
             </div>
-            {confirmHostKeyMutation.error ? (
-              <p className="text-sm text-destructive" role="alert">
-                {confirmHostKeyMutation.error instanceof Error
-                  ? confirmHostKeyMutation.error.message
-                  : "确认失败"}
-              </p>
-            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setHostKeyOpen(false)}>

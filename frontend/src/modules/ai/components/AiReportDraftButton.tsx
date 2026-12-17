@@ -16,9 +16,9 @@ import { useState } from "react";
 
 import { Can } from "@/app/permissions/Can";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { z } from "zod";
 
 import { useDraftReport } from "../hooks/use-ai";
@@ -46,6 +46,9 @@ export function AiReportDraftButton({
 }) {
   const [open, setOpen] = useState(false);
   const draft = useDraftReport();
+
+  // 起草失败的提示走全局消息提示，弹窗里不再留红块（2026-12-17 口径）。
+  useErrorToast(draft.error, draft.isError ? describeAiError(draft.error) : undefined);
 
   return (
     <>
@@ -116,11 +119,6 @@ export function AiReportDraftButton({
                 </p>
               ) : null}
             </div>
-            {draft.isError ? (
-              <Alert variant="destructive">
-                <AlertDescription>{describeAiError(draft.error)}</AlertDescription>
-              </Alert>
-            ) : null}
           </>
         )}
       </FormDialog>

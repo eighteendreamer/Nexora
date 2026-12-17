@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 import { useProjectList } from "@/modules/project/hooks/use-projects";
 
 import { useResourceMutations } from "../hooks/use-resource-mutations";
@@ -56,11 +57,15 @@ export function LinkProjectDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [selected, setSelected] = useState<number | null>(application.projectId);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ error: unknown; text: string } | null>(null);
   const mutations = useResourceMutations();
+
+  // 对话框里的失败（校验、版本冲突、关联/取消关联）与项目列表读取失败都走全局消息提示。
+  useErrorToast(message?.error, message?.text);
 
   // ⚠️ 复用 M06 的项目列表接口（不新造一个「可选项目」端点）
   const projects = useProjectList({ page: 1, pageSize: 100 });
+  useQueryErrorToast(projects, () => "项目列表加载失败，无法关联。");
   // ⚠️ 信封 → 取 `.data`（M06 的列表接口带 `degradations`）
   const records = projects.data?.data?.records ?? [];
 
@@ -81,17 +86,19 @@ export function LinkProjectDialog({
       return false;
     }
     const snapshot = conflictSnapshot(error);
-    setMessage(
-      snapshot === null
-        ? "这个应用已被他人修改，请关闭后刷新再试。"
-        : `这个应用已被他人修改（当前版本 ${snapshot.version}），请关闭后刷新再试。`,
-    );
+    setMessage({
+      error,
+      text:
+        snapshot === null
+          ? "这个应用已被他人修改，请关闭后刷新再试。"
+          : `这个应用已被他人修改（当前版本 ${snapshot.version}），请关闭后刷新再试。`,
+    });
     return true;
   };
 
   const handleConfirm = () => {
     if (selected === null) {
-      setMessage("请先选择一个项目。");
+      setMessage({ error: null, text: "请先选择一个项目。" });
       return;
     }
     setMessage(null);
@@ -101,7 +108,7 @@ export function LinkProjectDialog({
         onSuccess: () => onOpenChange(false),
         onError: (error) => {
           if (!handleVersionConflict(error)) {
-            setMessage(error instanceof Error ? error.message : "关联失败");
+            setMessage({ error, text: error instanceof Error ? error.message : "关联失败" });
           }
         },
       },
@@ -116,7 +123,7 @@ export function LinkProjectDialog({
         onSuccess: () => onOpenChange(false),
         onError: (error) => {
           if (!handleVersionConflict(error)) {
-            setMessage(error instanceof Error ? error.message : "取消关联失败");
+            setMessage({ error, text: error instanceof Error ? error.message : "取消关联失败" });
           }
         },
       },
@@ -133,17 +140,10 @@ export function LinkProjectDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {message !== null && (
-          <Alert variant="destructive">
-            <AlertDescription>{message}</AlertDescription>
-          </Alert>
-        )}
+        {/* 失败（校验 / 版本冲突 / 关联失败）与项目列表读取失败都由全局消息提示承载 */}
 
         <div className="max-h-[50vh] space-y-1 overflow-auto">
           {projects.isPending && <p className="text-sm text-muted-foreground">加载项目中…</p>}
-          {projects.isError && (
-            <p className="text-sm text-destructive">项目列表加载失败，无法关联。</p>
-          )}
           {ordered.map((project) => {
             const isSuggestion = project.id === suggestedId;
             return (

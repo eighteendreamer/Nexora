@@ -16,6 +16,7 @@
  * `number` / `decimal` 给范围校验，见 {@link FieldTypeEditor}。
  */
 import { useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
@@ -118,7 +119,6 @@ function FieldFormDialog({
   const [validation, setValidation] = useState<ValidationDraft>(
     toValidationDraft(definition?.validation ?? null),
   );
-  const [localError, setLocalError] = useState<string | null>(null);
 
   return (
     <FormDialog<FieldFormValues>
@@ -140,17 +140,16 @@ function FieldFormDialog({
       submitting={mutation.isPending}
       error={mutation.error}
       onSubmit={(values) => {
-        setLocalError(null);
         const needsOptions = OPTION_FIELD_TYPES.includes(values.fieldType);
         const cleanedOptions = options
           .map((option) => ({ label: option.label.trim(), value: option.value.trim() }))
           .filter((option) => option.label !== "" || option.value !== "");
         if (needsOptions && cleanedOptions.length === 0) {
-          setLocalError("单选 / 多选字段必须至少有一个选项。");
+          toast.error("单选 / 多选字段必须至少有一个选项。");
           return;
         }
         if (cleanedOptions.some((option) => option.label === "" || option.value === "")) {
-          setLocalError("选项的文案与值都不能为空。");
+          toast.error("选项的文案与值都不能为空。");
           return;
         }
 
@@ -307,8 +306,6 @@ function FieldFormDialog({
               <Label htmlFor="custom-field-enabled">启用</Label>
             </div>
           </div>
-
-          {localError ? <p className="text-sm text-destructive">{localError}</p> : null}
         </>
       )}
     </FormDialog>

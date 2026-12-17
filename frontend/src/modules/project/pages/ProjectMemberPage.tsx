@@ -24,7 +24,6 @@ import { useState } from "react";
 
 import { Can } from "@/app/permissions/Can";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { ProjectMemberPicker } from "../components/ProjectMemberPicker";
 import { ProjectMemberRemoveDialog } from "../components/ProjectMemberRemoveDialog";
@@ -101,6 +101,11 @@ export function ProjectMemberPage() {
   ).length;
   const isLastOwner = (member: ProjectMember) =>
     member.status === "ACTIVE" && member.role === "OWNER" && activeOwnerCount <= 1;
+
+  // 角色变更失败走 toast（页面上不再有红条）
+  useErrorToast(changeRole.error, changeRole.error ? "角色变更失败" : undefined, {
+    description: changeRole.error ? describeProjectError(changeRole.error) : undefined,
+  });
 
   const handleQuery = () => {
     setKeyword(keywordDraft);
@@ -277,13 +282,6 @@ export function ProjectMemberPage() {
           </ProjectRoleGuard>
         </Can>
       </div>
-
-      {changeRole.error ? (
-        <Alert variant="destructive">
-          <AlertTitle>角色变更失败</AlertTitle>
-          <AlertDescription>{describeProjectError(changeRole.error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
         <div className="flex items-center gap-1.5">

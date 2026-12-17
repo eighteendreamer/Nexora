@@ -5,9 +5,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { useRequirementTree } from "../hooks/use-requirement-tree";
-import { collectSubtreeIds, flattenTree, requirementTypeLabel } from "../lib/requirement-format";
+import {
+  collectSubtreeIds,
+  describeRequirementError,
+  flattenTree,
+  requirementTypeLabel,
+} from "../lib/requirement-format";
 
 /**
  * 父需求选择器（**只列同项目、且排除自己与自己的子树**）。
@@ -68,6 +74,9 @@ export function RequirementParentPicker({
   const enabled = projectId !== null && Number.isFinite(projectId) && projectId > 0;
   const tree = useRequirementTree(projectId ?? 0, {}, enabled);
 
+  // 候选集加载失败走全局提示：下拉下方不再内联说明（2026-12-17 口径）。
+  useQueryErrorToast(tree, (error) => `需求树加载失败：${describeRequirementError(error)}`);
+
   if (!enabled) {
     return (
       <Select disabled>
@@ -116,8 +125,6 @@ export function RequirementParentPicker({
           ) : null}
         </SelectContent>
       </Select>
-
-      {tree.isError ? <p className="text-xs text-muted-foreground">需求树加载失败</p> : null}
 
       {tree.data !== undefined && (tree.data.data.total ?? 0) > 0 && nodes.length === 0 ? (
         <p className="text-xs text-muted-foreground">节点过多，仅展示顶层节点</p>

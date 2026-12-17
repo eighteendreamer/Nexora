@@ -12,7 +12,7 @@ import {
   useDeleteRequirementComment,
   useRequirementComments,
 } from "../hooks/use-requirement-comments";
-import { describeRequirementError, formatDateTime } from "../lib/requirement-format";
+import { formatDateTime } from "../lib/requirement-format";
 import { REQUIREMENT_PERMISSIONS } from "../permissions";
 import { REQUIREMENT_SUB_PAGE_SIZE, type RequirementComment } from "../types";
 
@@ -156,9 +156,7 @@ export function RequirementCommentList({ requirementId, enabled }: RequirementCo
         </>
       ) : null}
 
-      {remove.error !== null && remove.error !== undefined ? (
-        <p className="text-sm text-destructive">{describeRequirementError(remove.error)}</p>
-      ) : null}
+      {/* 删除失败的提示在全局 toast 里（由 ConfirmDialog 的 error 发） */}
 
       <ConfirmDialog
         open={pendingDelete !== null}

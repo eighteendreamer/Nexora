@@ -15,7 +15,6 @@ import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatAbsoluteTime } from "@/lib/time-format";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import {
   useBillingLimits,
@@ -103,6 +103,9 @@ export function BillingCatalogPage() {
   const activeSubscription = currentSubscription.data ?? null;
   const activeProduct = selectedProduct ?? products.data?.[0]?.id ?? null;
 
+  // 商品列表加载失败走全局提示，页面上不再有红条（列表本身会退化为空）
+  useQueryErrorToast(products, describeBillingError);
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -114,12 +117,6 @@ export function BillingCatalogPage() {
           </Button>
         </Can>
       </header>
-
-      {products.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeBillingError(products.error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
         <section className="space-y-2">

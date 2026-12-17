@@ -22,6 +22,7 @@
  */
 import { Eye, EyeOff, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -43,6 +44,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import {
   CI_PAGE_SIZE,
@@ -83,8 +85,6 @@ export function SecretsPage() {
   const [form, setForm] = useState<SecretForm>(emptyForm());
   const [revealValue, setRevealValue] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Secret | null>(null);
-  /** 保存成功后的提示（⚠️ 只说事实：值取不回来了）。 */
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const records = secrets.data?.records ?? [];
   const total = secrets.data?.total ?? 0;
@@ -110,10 +110,17 @@ export function SecretsPage() {
     setDialogOpen(false);
     setForm(emptyForm());
     setRevealValue(false);
-    setSavedNotice(`已保存「${saved.key}」（轮换 #${saved.rotationNo}），值保存后不可查看。`);
+    // 成功提示（⚠️ 只说事实：值取不回来了）走全局消息提示，不留在页面上。
+    toast.success(`已保存「${saved.key}」（轮换 #${saved.rotationNo}），值保存后不可查看。`);
   }
 
   const submitDisabled = form.key.trim() === "" || form.value === "";
+
+  // 保存失败的提示走全局消息提示，弹窗里不再留红字（2026-12-17 口径）。
+  useErrorToast(
+    createSecret.error,
+    createSecret.isError ? describeCiError(createSecret.error) : undefined,
+  );
 
   const columns: DataTableColumn<Secret>[] = [
     {
@@ -177,15 +184,6 @@ export function SecretsPage() {
           </Can>
         </div>
       </div>
-
-      {savedNotice === null ? null : (
-        <div className="flex items-start justify-between gap-3 rounded-md border border-emerald-600/30 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-          <span>{savedNotice}</span>
-          <button type="button" className="underline" onClick={() => setSavedNotice(null)}>
-            关闭
-          </button>
-        </div>
-      )}
 
       {/* 作用域筛选（⚠️ 服务端参数） */}
       <div className="w-64 space-y-1">
@@ -296,10 +294,6 @@ export function SecretsPage() {
             <div className="rounded-md border border-amber-600/30 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               保存后不可查看，请勿在构建日志中明文打印。
             </div>
-
-            {createSecret.isError ? (
-              <p className="text-destructive text-sm">{describeCiError(createSecret.error)}</p>
-            ) : null}
           </div>
 
           <DialogFooter>

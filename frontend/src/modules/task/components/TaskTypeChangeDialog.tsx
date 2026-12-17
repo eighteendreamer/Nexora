@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useChangeTaskType } from "../hooks/use-task-mutations";
 import { describeTaskError, isVersionConflict } from "../lib/task-format";
@@ -113,6 +114,23 @@ function TaskTypeChangeBody({
   const unchanged = nextType === task.taskType;
   const conflict = isVersionConflict(changeType.error);
 
+  // 变更失败走全局提示，对话框里不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    changeType.error,
+    changeType.error === null || changeType.error === undefined
+      ? undefined
+      : conflict
+        ? "这条任务已被他人修改，你的变更尚未生效。你的选择已保留——刷新最新数据后请再次确认。"
+        : describeTaskError(changeType.error),
+    {
+      id: "task-type:save",
+      description:
+        changeType.error instanceof ApiError
+          ? `错误码 ${changeType.error.code}${changeType.error.traceId ? ` · 追踪号 ${changeType.error.traceId}` : ""}`
+          : undefined,
+    },
+  );
+
   const confirm = () => {
     changeType.mutate(nextType, {
       onSuccess: () => {
@@ -157,7 +175,7 @@ function TaskTypeChangeBody({
           </AlertDescription>
         </Alert>
 
-        <MutationError error={changeType.error} conflict={conflict} />
+        {/* 变更失败的提示在全局 toast 里（见 TaskTypeChangeBody 顶部的 useErrorToast） */}
 
         <DialogFooter>
           <Button
@@ -203,7 +221,7 @@ function TaskTypeChangeBody({
         </div>
       </div>
 
-      <MutationError error={changeType.error} conflict={conflict} />
+      {/* 变更失败的提示在全局 toast 里（见 TaskTypeChangeBody 顶部的 useErrorToast） */}
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
@@ -213,29 +231,6 @@ function TaskTypeChangeBody({
           下一步：确认变更
         </Button>
       </DialogFooter>
-    </div>
-  );
-}
-
-/** 统一的错误呈现（并发冲突单独说明，其余走错误码文案）。 */
-function MutationError({ error, conflict }: { error: unknown; conflict: boolean }) {
-  if (error === null || error === undefined) {
-    return null;
-  }
-
-  return (
-    <div className="space-y-1">
-      <p className={conflict ? "text-sm" : "text-sm text-destructive"}>
-        {conflict
-          ? "这条任务已被他人修改，你的变更尚未生效。你的选择已保留——刷新最新数据后请再次确认。"
-          : describeTaskError(error)}
-      </p>
-      {error instanceof ApiError ? (
-        <p className="text-xs text-muted-foreground">
-          错误码 {error.code}
-          {error.traceId ? ` · 追踪号 ${error.traceId}` : ""}
-        </p>
-      ) : null}
     </div>
   );
 }

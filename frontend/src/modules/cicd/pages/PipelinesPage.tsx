@@ -48,6 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { TriggersForm } from "../components/TriggersForm";
 import { TriggerRunDialog, type TriggerTarget } from "../components/TriggerRunDialog";
@@ -143,6 +144,12 @@ export function PipelinesPage() {
     form.runnerServerId === null ||
     form.yamlText.trim() === "" ||
     !hasAnyTrigger(form.triggers);
+
+  // 新建失败的提示走全局消息提示，弹窗里不再留红字（2026-12-17 口径）。
+  useErrorToast(
+    createPipeline.error,
+    createPipeline.isError ? describeCiError(createPipeline.error) : undefined,
+  );
 
   async function submitCreate() {
     if (createInvalid || form.repositoryId === null || form.runnerServerId === null) {
@@ -456,10 +463,6 @@ export function PipelinesPage() {
                 onChange={(triggers) => setForm({ ...form, triggers })}
               />
             </div>
-
-            {createPipeline.isError ? (
-              <p className="text-destructive text-sm">{describeCiError(createPipeline.error)}</p>
-            ) : null}
           </div>
 
           <DialogFooter>

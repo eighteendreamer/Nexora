@@ -38,6 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import {
   CI_PAGE_SIZE,
@@ -105,6 +106,12 @@ export function VariablesPage() {
   }
 
   const submitDisabled = form.key.trim() === "" || form.value === "";
+
+  // 保存失败的提示走全局消息提示，弹窗里不再留红字（2026-12-17 口径）。
+  useErrorToast(
+    saveVariable.error,
+    saveVariable.isError ? describeCiError(saveVariable.error) : undefined,
+  );
 
   const columns: DataTableColumn<Variable>[] = [
     {
@@ -284,10 +291,6 @@ export function VariablesPage() {
                 onChange={(event) => setForm({ ...form, value: event.target.value })}
               />
             </div>
-
-            {saveVariable.isError ? (
-              <p className="text-destructive text-sm">{describeCiError(saveVariable.error)}</p>
-            ) : null}
           </div>
 
           <DialogFooter>

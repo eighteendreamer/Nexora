@@ -1,9 +1,11 @@
 import { AlertCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 import { useProjectRequirementList } from "@/modules/requirement/hooks/use-requirements";
 import { isReadOnlyRequirementStatus } from "@/modules/requirement/types";
 
+import { describeTaskError } from "../lib/task-format";
 import type { TaskRequirement } from "../types";
 import { TASK_LIMITS } from "../types";
 
@@ -67,6 +69,9 @@ export function TaskRequirementSelect({
     { statuses: SELECTABLE_STATUSES, page: 1, pageSize: REQUIREMENT_LIMIT },
     enabled,
   );
+
+  // 候选集加载失败走全局提示：列表下方不再内联说明（2026-12-17 口径）。
+  useQueryErrorToast(requirements, (error) => `需求列表加载失败：${describeTaskError(error)}`);
 
   if (!enabled) {
     return <p className="text-xs text-muted-foreground">请先选择项目</p>;
@@ -148,10 +153,6 @@ export function TaskRequirementSelect({
           <AlertCircle className="size-3" />
           已选 {selectedIds.length} 条（建议不超过 {TASK_LIMITS.REQUIREMENT_MAX_COUNT} 条）
         </p>
-      ) : null}
-
-      {requirements.isError ? (
-        <p className="text-xs text-muted-foreground">需求列表加载失败</p>
       ) : null}
     </div>
   );

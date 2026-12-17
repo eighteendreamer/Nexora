@@ -12,6 +12,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { usePermission } from "@/app/permissions/permission-context";
 import { ListPagination } from "@/components/list-pagination";
@@ -33,6 +34,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { TestCaseFormDialog } from "../components/TestCaseFormDialog";
 import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNotice";
@@ -82,14 +84,15 @@ export function ProjectTestCaseListPage() {
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
-  const [projectError, setProjectError] = useState<string | null>(null);
   const createTestProject = useCreateTestProject(projectId);
 
+  // 读取失败与写操作失败都走消息提示（页面 / 弹窗里不留红字）
+  useQueryErrorToast(casesQuery, () => "项目不存在或无权访问。");
+
   const handleCreateTestProject = async () => {
-    setProjectError(null);
     const trimmedName = projectName.trim();
     if (trimmedName === "") {
-      setProjectError("请输入测试项目名称。");
+      toast.error("请输入测试项目名称。");
       return;
     }
     try {
@@ -101,16 +104,13 @@ export function ProjectTestCaseListPage() {
       setProjectDescription("");
       setCreateProjectOpen(false);
     } catch (cause) {
-      setProjectError(cause instanceof Error ? cause.message : "创建测试项目失败");
+      toast.error(cause instanceof Error ? cause.message : "创建测试项目失败");
     }
   };
 
   if (isError) {
-    return (
-      <p className="p-6 text-sm text-destructive" role="alert">
-        项目不存在或无权访问。
-      </p>
-    );
+    // 「项目不存在或无权访问」已在 toast 上（常驻），这里没有可信数据可画
+    return null;
   }
 
   return (
@@ -123,7 +123,6 @@ export function ProjectTestCaseListPage() {
               variant="outline"
               size="sm"
               onClick={() => {
-                setProjectError(null);
                 setCreateProjectOpen(true);
               }}
             >
@@ -191,11 +190,6 @@ export function ProjectTestCaseListPage() {
                 onChange={(event) => setProjectDescription(event.target.value)}
               />
             </div>
-            {projectError && (
-              <p className="text-sm text-destructive" role="alert">
-                {projectError}
-              </p>
-            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateProjectOpen(false)}>

@@ -48,6 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { TokenRevealDialog } from "../components/TokenRevealDialog";
 import {
@@ -130,6 +131,16 @@ export function RepositoriesPage() {
     createForm.repoUrl.trim() === "" ||
     createForm.defaultBranch.trim() === "";
 
+  // 新建 / 编辑失败的提示走全局消息提示，弹窗里不再留红字（2026-12-17 口径）。
+  useErrorToast(
+    createRepository.error,
+    createRepository.isError ? describeCiError(createRepository.error) : undefined,
+  );
+  useErrorToast(
+    updateRepository.error,
+    updateRepository.isError ? describeCiError(updateRepository.error) : undefined,
+  );
+
   async function submitCreate() {
     if (createInvalid) {
       return;
@@ -153,7 +164,7 @@ export function RepositoriesPage() {
         providerKind: created.providerKind,
       });
     } catch {
-      // 错误已写入 createRepository.error，由对话框底部展示
+      // 错误已写入 createRepository.error，由全局消息提示展示
     }
   }
 
@@ -178,7 +189,7 @@ export function RepositoriesPage() {
       });
       setEditTarget(null);
     } catch {
-      // 错误已写入 updateRepository.error，由对话框底部展示
+      // 错误已写入 updateRepository.error，由全局消息提示展示
     }
   }
 
@@ -379,9 +390,6 @@ export function RepositoriesPage() {
                 </datalist>
               ) : null}
             </div>
-            {createRepository.isError ? (
-              <p className="text-destructive text-sm">{describeCiError(createRepository.error)}</p>
-            ) : null}
           </div>
 
           <DialogFooter>
@@ -439,9 +447,6 @@ export function RepositoriesPage() {
               />
               启用（停用后来自该仓库的 webhook 不再触发）
             </label>
-            {updateRepository.isError ? (
-              <p className="text-destructive text-sm">{describeCiError(updateRepository.error)}</p>
-            ) : null}
           </div>
 
           <DialogFooter>

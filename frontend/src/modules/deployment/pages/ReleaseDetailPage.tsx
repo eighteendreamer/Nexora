@@ -27,6 +27,7 @@ import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
 
 import { ReleaseStatusBadge } from "../components/ReleaseStatusBadge";
@@ -88,18 +89,18 @@ export function ReleaseDetailPage() {
   const error =
     approve.error ?? reject.error ?? cancel.error ?? start.error ?? rollback.error ?? null;
 
+  // 加载失败与写操作失败都走全局消息提示（2026-12-17 口径），页面上只留发布本身。
+  useQueryErrorToast(release, (caught) => `发布不存在：${describeDeployError(caught)}`, {
+    action: { label: "回发布列表", onClick: () => navigate("/deploy") },
+  });
+  useErrorToast(error, error ? describeDeployError(error) : undefined);
+
   if (release.isLoading) {
     return <p className="text-muted-foreground text-sm">加载中…</p>;
   }
   if (detail === undefined) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>发布不存在</AlertTitle>
-        <AlertDescription>
-          {describeDeployError(release.error)} —— 回 <Link to="/deploy">发布列表</Link>。
-        </AlertDescription>
-      </Alert>
-    );
+    // 原因与「回发布列表」的出口都由上面的常驻提示承载；没有可信数据可画。
+    return null;
   }
 
   const actionHint = describeActionHint(detail.status);
@@ -164,12 +165,6 @@ export function ReleaseDetailPage() {
           <AlertDescription>详细输出见下方阶段时间线。</AlertDescription>
         </Alert>
       )}
-
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeDeployError(error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       {/* ② 动作区（按状态渲染） */}
       <div className="flex flex-wrap items-center gap-2">

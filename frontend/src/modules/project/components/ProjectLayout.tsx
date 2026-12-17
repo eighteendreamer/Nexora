@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api-client";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { useProjectDetail } from "../hooks/use-project";
 import { useProjectTabs } from "../hooks/use-project-tabs";
@@ -67,6 +68,26 @@ export function ProjectLayout() {
     </Button>
   );
 
+  // 404 / 403 已有整页状态（说清「不存在或无权」与「找谁开通」）；
+  // 其余读取失败走 toast（带重试），页面上不再出现红字。
+  const hasPageState = isProjectNotFound(query.error) || isForbidden(query.error);
+  useQueryErrorToast(
+    {
+      isError: query.error !== null && query.error !== undefined && !hasPageState,
+      error: query.error,
+    },
+    (error) => (error instanceof ApiError ? error.message : "项目详情加载失败，请稍后重试。"),
+    {
+      description:
+        query.error instanceof ApiError
+          ? `错误码 ${query.error.code}${
+              query.error.traceId ? ` · 追踪号 ${query.error.traceId}` : ""
+            }`
+          : undefined,
+      action: { label: "重试", onClick: () => void query.refetch() },
+    },
+  );
+
   if (query.isLoading) {
     return (
       <div className="space-y-3">
@@ -102,23 +123,10 @@ export function ProjectLayout() {
       );
     }
 
+    // 非 404 / 403：失败原因与「重试」都在 toast 上，这里只留返回入口
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-24 text-center">
-        <p className="text-sm text-destructive">
-          {apiError?.message ?? "项目详情加载失败，请稍后重试。"}
-        </p>
-        {apiError ? (
-          <p className="text-xs text-muted-foreground">
-            错误码 {apiError.code}
-            {apiError.traceId ? ` · 追踪号 ${apiError.traceId}` : ""}
-          </p>
-        ) : null}
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-            重试
-          </Button>
-          {backToList}
-        </div>
+        {backToList}
       </div>
     );
   }

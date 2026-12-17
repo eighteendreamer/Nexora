@@ -22,6 +22,7 @@ import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
 
 import { useFeatureFlagList, useSetFeatureFlag } from "../hooks/use-feature-flags";
@@ -40,6 +41,12 @@ export function FeatureFlagPage() {
 
   const flags = data ?? [];
   const apiError = setFeatureFlag.error instanceof ApiError ? setFeatureFlag.error : undefined;
+
+  // 切换失败走全局提示，失败原因与错误码都不落在页面上。
+  useErrorToast(
+    setFeatureFlag.error,
+    apiError ? `${apiError.message}（${apiError.code}）` : undefined,
+  );
 
   const columns: DataTableColumn<FeatureFlag>[] = [
     {
@@ -143,12 +150,6 @@ export function FeatureFlagPage() {
         emptyText="还没有功能开关。"
         onRetry={() => void refetch()}
       />
-
-      {apiError ? (
-        <p className="text-sm text-destructive">
-          {apiError.message}（{apiError.code}）
-        </p>
-      ) : null}
     </div>
   );
 }

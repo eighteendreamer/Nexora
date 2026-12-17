@@ -11,9 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { ApiError } from "@/lib/api-client";
 
-import { describeTaskError, isVersionConflict } from "../lib/task-format";
 import { TASK_ACTION_META } from "../lib/task-status-flow";
 import { TASK_LIMITS, type TaskAction, type TaskDetail } from "../types";
 
@@ -55,6 +53,12 @@ import { TaskTextarea } from "./TaskTextarea";
  *
  * 主体只在 `action !== null` 时挂载，因此理由不会从一次操作带到下一次
  * ——不需要 `useEffect` 去 reset，也就不会引入 lint 抑制注释。
+ *
+ * ## 提交失败不在这里提示
+ *
+ * `TaskActionButtons` 持有同一个错误并给出「为什么失败 / 下一步做什么」的完整说明，
+ * 提示统一由它发到全局 toast。本组件若也发一条，会与那条重复（2026-12-17 口径：
+ * 提示只走消息提示组件，且同一件事只提示一次）。
  */
 export interface TaskActionDialogProps {
   /** 当前动作；`null` 表示关闭。 */
@@ -64,8 +68,6 @@ export interface TaskActionDialogProps {
   task: TaskDetail;
   /** 是否正在提交。 */
   submitting: boolean;
-  /** 提交失败的错误。 */
-  error: unknown;
   /** 确认回调；`reason` 在需要理由的动作上保证非空。 */
   onConfirm: (action: TaskAction, reason: string) => void;
 }
@@ -75,7 +77,6 @@ export function TaskActionDialog({
   onOpenChange,
   task,
   submitting,
-  error,
   onConfirm,
 }: TaskActionDialogProps) {
   const meta = action === null ? null : TASK_ACTION_META[action];
@@ -97,7 +98,6 @@ export function TaskActionDialog({
             task={task}
             needsReason={needsReason}
             submitting={submitting}
-            error={error}
             onConfirm={onConfirm}
             onClose={() => onOpenChange(false)}
           />
@@ -139,7 +139,6 @@ interface TaskActionBodyProps {
   task: TaskDetail;
   needsReason: boolean;
   submitting: boolean;
-  error: unknown;
   onConfirm: (action: TaskAction, reason: string) => void;
   onClose: () => void;
 }
@@ -149,7 +148,6 @@ function TaskActionBody({
   task,
   needsReason,
   submitting,
-  error,
   onConfirm,
   onClose,
 }: TaskActionBodyProps) {
@@ -158,7 +156,6 @@ function TaskActionBody({
   const meta = TASK_ACTION_META[action];
   const trimmed = reason.trim();
   const canSubmit = !needsReason || trimmed !== "";
-  const conflict = isVersionConflict(error);
 
   return (
     <div className="space-y-4">
@@ -203,21 +200,7 @@ function TaskActionBody({
         </div>
       ) : null}
 
-      {error !== null && error !== undefined ? (
-        <div className="space-y-1">
-          <p className={conflict ? "text-sm" : "text-sm text-destructive"}>
-            {conflict
-              ? "这条任务已被他人修改，你的操作尚未生效。请刷新详情后重新确认。"
-              : describeTaskError(error)}
-          </p>
-          {error instanceof ApiError ? (
-            <p className="text-xs text-muted-foreground">
-              错误码 {error.code}
-              {error.traceId ? ` · 追踪号 ${error.traceId}` : ""}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      {/* 提交失败的提示在全局 toast 里（由 TaskActionButtons 发，见该组件的 useErrorToast） */}
 
       <DialogFooter>
         <Button variant="outline" disabled={submitting} onClick={onClose}>

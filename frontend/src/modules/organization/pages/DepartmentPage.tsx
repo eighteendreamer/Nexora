@@ -10,10 +10,10 @@ import { useParams } from "react-router-dom";
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
-import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { DepartmentFormDialog } from "../components/DepartmentFormDialog";
 import { DepartmentMoveDialog } from "../components/DepartmentMoveDialog";
@@ -45,12 +45,15 @@ export function DepartmentPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
 
-  if (!Number.isFinite(organizationId) || organizationId <= 0) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>企业标识不合法</AlertTitle>
-      </Alert>
-    );
+  const invalidOrganizationId = !Number.isFinite(organizationId) || organizationId <= 0;
+  // 路由参数不合法也是「失败提示」，走 toast；此时页面没有可信数据可画。
+  useErrorToast(
+    invalidOrganizationId ? `invalid-org-id:${params.orgId ?? ""}` : undefined,
+    invalidOrganizationId ? "企业标识不合法" : undefined,
+  );
+
+  if (invalidOrganizationId) {
+    return null;
   }
 
   const nodes: DepartmentTreeNode[] = tree.data ?? [];

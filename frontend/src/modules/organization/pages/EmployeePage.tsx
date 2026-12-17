@@ -11,7 +11,6 @@ import { Link, useParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -21,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { EmployeeFormDialog } from "../components/EmployeeFormDialog";
 import { EmployeeStatusBadge } from "../components/EmployeeStatusBadge";
@@ -91,6 +91,13 @@ export function EmployeePage() {
   const departments = useDepartmentList(organizationId, "ACTIVE");
   const teams = useTeamList(organizationId, "ACTIVE");
 
+  const invalidOrganizationId = !Number.isFinite(organizationId) || organizationId <= 0;
+  // 路由参数不合法也是「失败提示」，走 toast；此时页面没有可信数据可画。
+  useErrorToast(
+    invalidOrganizationId ? `invalid-org-id:${params.orgId ?? ""}` : undefined,
+    invalidOrganizationId ? "企业标识不合法" : undefined,
+  );
+
   const { data, isLoading, error, refetch } = useEmployeeList(organizationId, {
     keyword: keyword || undefined,
     status: status === ALL ? undefined : status,
@@ -101,11 +108,7 @@ export function EmployeePage() {
   });
 
   if (!Number.isFinite(organizationId) || organizationId <= 0) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>企业标识不合法</AlertTitle>
-      </Alert>
-    );
+    return null;
   }
 
   const records = data?.records ?? [];

@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useAssignTask } from "../hooks/use-task-mutations";
 import { describeTaskError, isVersionConflict } from "../lib/task-format";
@@ -74,6 +75,19 @@ function TaskAssignBody({ task, onClose }: { task: TaskDetail; onClose: () => vo
   const error = assign.error;
   const conflict = isVersionConflict(error);
 
+  // 保存失败走全局提示，对话框里不再内联红字（2026-12-17 口径）。
+  useErrorToast(error, error ? describeTaskError(error) : undefined, {
+    id: "task-assign:save",
+    description: [
+      conflict ? "请关闭对话框、刷新页面后再试。" : undefined,
+      error instanceof ApiError
+        ? `错误码 ${error.code}${error.traceId ? ` · 追踪号 ${error.traceId}` : ""}`
+        : undefined,
+    ]
+      .filter((line): line is string => Boolean(line))
+      .join(" "),
+  });
+
   return (
     <div className="space-y-4">
       <div className="space-y-2">
@@ -92,22 +106,7 @@ function TaskAssignBody({ task, onClose }: { task: TaskDetail; onClose: () => vo
         ) : null}
       </div>
 
-      {error !== null && error !== undefined ? (
-        <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
-          <p className="text-sm text-destructive">{describeTaskError(error)}</p>
-
-          {conflict ? (
-            <p className="text-xs text-muted-foreground">请关闭对话框、刷新页面后再试。</p>
-          ) : null}
-
-          {error instanceof ApiError ? (
-            <p className="text-xs text-muted-foreground">
-              错误码 {error.code}
-              {error.traceId ? ` · 追踪号 ${error.traceId}` : ""}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      {/* 保存失败的提示在全局 toast 里（见组件顶部的 useErrorToast） */}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

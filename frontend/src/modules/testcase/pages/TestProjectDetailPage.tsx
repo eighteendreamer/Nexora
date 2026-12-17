@@ -35,6 +35,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { usePermission } from "@/app/permissions/permission-context";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 
 import {
   Table,
@@ -96,6 +97,19 @@ export function TestProjectDetailPage() {
 
   const cases = useTestProjectTestCases(testProjectId, listQuery);
 
+  // 三个失败路径（详情 / 用例列表 / 执行轮次）都走消息提示，页面上不再内联红字
+  useQueryErrorToast(testProject, () => "测试项目不存在或无权访问。");
+  useQueryErrorToast(cases, () => "用例列表加载失败。");
+  useQueryErrorToast(runs, () => "执行轮次列表加载失败。");
+  useErrorToast(
+    createRun.error,
+    createRun.error
+      ? createRun.error instanceof ApiError
+        ? createRun.error.message
+        : "创建执行轮次失败"
+      : undefined,
+  );
+
   // ⚠️ 两个读请求都返回**完整信封**（第 99 轮起后端在这两个端点上带 degradations）
   const testProjectDetail = testProject.data?.data;
   const casePage = cases.data?.data;
@@ -105,11 +119,8 @@ export function TestProjectDetailPage() {
   ];
 
   if (testProject.isError) {
-    return (
-      <p className="p-6 text-sm text-destructive" role="alert">
-        测试项目不存在或无权访问。
-      </p>
-    );
+    // 「不存在或无权访问」已在 toast 上（常驻）；此时没有可信数据可画
+    return null;
   }
 
   return (
@@ -189,11 +200,6 @@ export function TestProjectDetailPage() {
               />
 
               {cases.isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
-              {cases.isError && (
-                <p className="text-sm text-destructive" role="alert">
-                  用例列表加载失败。
-                </p>
-              )}
               {/* 降级条与空态并列：降级时列表可能整批缺失（§6.3） */}
               <TestCaseDegradationNotice degradations={degradations} />
 
@@ -268,11 +274,6 @@ export function TestProjectDetailPage() {
 
         <TabsContent value="runs" className="space-y-3">
           {runs.isPending ? <p className="text-sm text-muted-foreground">加载中…</p> : null}
-          {runs.isError ? (
-            <p className="text-sm text-destructive" role="alert">
-              执行轮次列表加载失败。
-            </p>
-          ) : null}
           {runs.data && runs.data.length === 0 ? (
             <p className="text-sm text-muted-foreground">暂无执行轮次</p>
           ) : null}
@@ -349,11 +350,6 @@ export function TestProjectDetailPage() {
                 onChange={(event) => setRunEnv(event.target.value)}
               />
             </div>
-            {createRun.error ? (
-              <p className="text-sm text-destructive" role="alert">
-                {createRun.error instanceof ApiError ? createRun.error.message : "创建执行轮次失败"}
-              </p>
-            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateRunOpen(false)}>

@@ -37,6 +37,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { useProjectRequirementList } from "@/modules/requirement/hooks/use-requirements";
 import { isReadOnlyRequirementStatus } from "@/modules/requirement/types";
 import { useProjectTaskList } from "@/modules/task/hooks/use-tasks";
@@ -76,7 +77,7 @@ export function TestCaseLinkPanel({
   taskTitle: string | null;
   disabled?: boolean;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const linkRequirement = useLinkRequirement(testCaseId);
   const linkTask = useLinkTask(testCaseId);
 
@@ -105,22 +106,25 @@ export function TestCaseLinkPanel({
   };
 
   const changeRequirement = async (next: number | null) => {
-    setError(null);
+    setFailure(null);
     try {
       await linkRequirement.mutateAsync({ requirementId: next, version });
     } catch (cause) {
-      setError(describe(cause));
+      setFailure(cause);
     }
   };
 
   const changeTask = async (next: number | null) => {
-    setError(null);
+    setFailure(null);
     try {
       await linkTask.mutateAsync({ taskId: next, version });
     } catch (cause) {
-      setError(describe(cause));
+      setFailure(cause);
     }
   };
+
+  // 关联 / 解除关联失败走 toast，面板里不再内联红字
+  useErrorToast(failure, failure ? describe(failure) : undefined);
 
   return (
     <div className="flex flex-col gap-3">
@@ -207,12 +211,6 @@ export function TestCaseLinkPanel({
           </div>
         )}
       </section>
-
-      {error && (
-        <p className="text-sm text-destructive" role="alert">
-          {error}
-        </p>
-      )}
     </div>
   );
 }

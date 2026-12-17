@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useReplaceCustomFieldValues } from "../hooks/use-project-custom-fields";
 import { describeProjectError } from "../lib/project-format";
@@ -56,6 +57,9 @@ export function ProjectCustomFieldForm({ projectId, fields }: ProjectCustomField
   }, [fields]);
 
   const mutationError = replaceValues.error;
+
+  // 保存失败（含 M04 未交付的 503）走 toast，区块里不再内联红字
+  useErrorToast(mutationError, mutationError ? describeProjectError(mutationError) : undefined);
 
   return (
     <div className="space-y-4 rounded-lg border p-4">
@@ -124,10 +128,6 @@ export function ProjectCustomFieldForm({ projectId, fields }: ProjectCustomField
           );
         })}
       </div>
-
-      {mutationError ? (
-        <p className="text-sm text-destructive">{describeProjectError(mutationError)}</p>
-      ) : null}
 
       <Button
         size="sm"

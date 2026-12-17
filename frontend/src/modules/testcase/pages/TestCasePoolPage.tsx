@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { TestCaseStatusBadge } from "../components/TestCaseStatusBadge";
 import { TestCaseDegradationNotice } from "../components/TestCaseDegradationNotice";
@@ -65,9 +66,15 @@ export function TestCasePoolPage() {
   // ⚠️ hook 返回的是**完整信封**（`data` + `degradations`）：第 99 轮起后端在
   //    9 个读端点上都会带降级记录，用 `api.get` 会在客户端这一层把它丢掉。
   const poolQuery = usePoolTestCases(query);
-  const { isPending, isError, error } = poolQuery;
+  const { isPending } = poolQuery;
   const data = poolQuery.data?.data;
   const degradations = poolQuery.data?.degradations;
+
+  // 失败提示走 toast（常驻），列表区只有数据本身
+  useQueryErrorToast(
+    poolQuery,
+    (error) => `加载失败：${error instanceof Error ? error.message : "未知错误"}`,
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -102,11 +109,6 @@ export function TestCasePoolPage() {
       </div>
 
       {isPending && <p className="text-sm text-muted-foreground">加载中…</p>}
-      {isError && (
-        <p className="text-sm text-destructive" role="alert">
-          加载失败：{error instanceof Error ? error.message : "未知错误"}
-        </p>
-      )}
 
       {/* 降级条必须与空态**并列**渲染：M06 不可用时列表是「空 + degradations」，
           只渲染空态会让用户以为用例丢了（§6.3） */}

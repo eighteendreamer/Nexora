@@ -8,6 +8,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Pencil, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
+import { toast } from "sonner";
 import { z } from "zod";
 
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password";
@@ -17,7 +18,6 @@ import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { cn } from "@/lib/utils";
 import { iamApi } from "@/modules/iam/api";
 import { IAM_PERMISSIONS } from "@/modules/iam/permissions";
@@ -62,15 +63,18 @@ const SOURCE_TEXT: Record<string, string> = {
 export function TenantDetailPage() {
   const params = useParams<{ tenantId: string }>();
   const tenantId = Number(params.tenantId);
+  const invalidTenantId = !Number.isFinite(tenantId) || tenantId <= 0;
 
   const detail = useTenantDetail(tenantId);
 
-  if (!Number.isFinite(tenantId) || tenantId <= 0) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>租户标识不合法</AlertTitle>
-      </Alert>
-    );
+  // 路由参数不合法也是「失败提示」，走 toast；此时页面没有可信数据可画。
+  useErrorToast(
+    invalidTenantId ? `invalid-tenant-id:${params.tenantId ?? ""}` : undefined,
+    invalidTenantId ? "租户标识不合法" : undefined,
+  );
+
+  if (invalidTenantId) {
+    return null;
   }
 
   return (
@@ -549,7 +553,6 @@ function MembersTab({ tenantId }: { tenantId: number }) {
   const detail = useTenantDetail(tenantId);
   const addMember = useAddMember(tenantId);
   const [provisionOpen, setProvisionOpen] = useState(false);
-  const [provisionNotice, setProvisionNotice] = useState<string | null>(null);
 
   const provisionMutation = useMutation({
     mutationFn: async (values: {
@@ -586,12 +589,14 @@ function MembersTab({ tenantId }: { tenantId: number }) {
     },
     onSuccess: ({ created, roleCode, memberSynced }) => {
       setProvisionOpen(false);
-      setProvisionNotice(
+      // 开通结果走全局提示：这段文案带着「怎么登录进去」的下一步，放宽时长让它可被读完。
+      toast.success(
         `已为租户 #${tenantId} 开通账号「${created.username}」（用户 ID ${created.id}，角色 ${roleCode}）` +
           (memberSynced
             ? "，并已加入租户成员列表。"
             : "；账号已可登录，请按需在成员表中同步登记。") +
           `退出当前会话后，在登录页填写租户标识「${tenantId}」与账号「${created.username}」即可登录该业务租户。`,
+        { duration: 12_000 },
       );
     },
   });
@@ -647,12 +652,6 @@ function MembersTab({ tenantId }: { tenantId: number }) {
           </Button>
         </Can>
       </div>
-
-      {provisionNotice ? (
-        <Alert>
-          <AlertDescription>{provisionNotice}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <DataTable
         columns={columns}

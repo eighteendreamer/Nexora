@@ -9,17 +9,18 @@
  * 计费数据不自动刷新（没有调度器，也没有「正在变化的状态」）——
  * 用户操作后由 hook 精确失效（`07` §五）。
  */
-import { AlertCircle, Receipt } from "lucide-react";
-import { useState } from "react";
+import { Receipt } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatAbsoluteTime } from "@/lib/time-format";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import {
   useCurrentSubscription,
@@ -73,18 +74,26 @@ export function BillingOverviewPage() {
   const unpaidCurrency = unpaid[0]?.currency ?? plan?.currency ?? "CNY";
   const usageTotal = (usage.data ?? []).reduce((sum, item) => sum + item.quantity, 0);
 
+  // 失败与成功都走全局提示：页面上只留数据本身（套餐、金额、账单表）。
+  useQueryErrorToast(current, describeBillingError);
+  useQueryErrorToast(invoices, describeBillingError);
+
+  // ⚠️ 不区分 201（新出）/ 200（同周期已有）：`api.post` 只交回 data，拿不到状态码。
+  //    「该周期已有账单」这句提示对两种情形都成立 —— 不为它扩展客户端。
+  useEffect(() => {
+    if (!issue.isSuccess) {
+      return;
+    }
+    toast.success(`已生成账期 ${formatAbsoluteTime(issue.data.periodStart)} 的账单`, {
+      description: "若该周期已有账单，返回的是已有那张，不会重复收钱。",
+    });
+  }, [issue.isSuccess, issue.data]);
+
   return (
     <div className="space-y-6">
       <header>
         <h1 className="text-xl font-semibold tracking-tight">计费概览</h1>
       </header>
-
-      {current.isError ? (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertDescription>{describeBillingError(current.error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       {subscriptionMissing ? (
         <NoSubscription
@@ -140,22 +149,7 @@ export function BillingOverviewPage() {
             </Can>
           </div>
 
-          {issue.isSuccess ? (
-            <Alert className="mt-3">
-              <AlertDescription>
-                {/* ⚠️ 这里**不区分** 201（新出）/ 200（同周期已有）：`api.post` 只交回 data，
-                    拿不到状态码。要区分得扩展客户端（`getEnvelope` 也不带 status），
-                    而「该周期已有账单」这句提示对两种情形都成立 —— 不为它改客户端。 */}
-                已生成账期 {formatAbsoluteTime(issue.data.periodStart)} 的账单
-                （若该周期已有账单，返回的是已有那张，不会重复收钱）。
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          {issue.isError ? (
-            <Alert variant="destructive" className="mt-3">
-              <AlertDescription>{describeBillingError(issue.error)}</AlertDescription>
-            </Alert>
-          ) : null}
+          {/* 生成账单的结果（成功 / 失败）都由全局提示承载，见上方 useEffect 与 useQueryErrorToast */}
         </section>
       ) : null}
 

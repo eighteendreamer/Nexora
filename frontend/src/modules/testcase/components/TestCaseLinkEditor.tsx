@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useReplaceTestCaseLinks } from "../hooks/use-test-case-mutations";
 import { conflictSnapshot } from "../lib/testcase-format";
@@ -65,7 +66,7 @@ export function TestCaseLinkEditor({
       url: link.url,
     })),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const replace = useReplaceTestCaseLinks(testCaseId);
 
   const update = (index: number, patch: Partial<DraftLink>) => {
@@ -73,28 +74,36 @@ export function TestCaseLinkEditor({
   };
 
   const submit = async () => {
-    setError(null);
+    setFailure(null);
     const payload = draft.map((row) => ({ title: row.title.trim(), url: row.url.trim() }));
     const badIndex = payload.findIndex(
       (link) => link.title === "" || !/^https?:\/\//i.test(link.url),
     );
     if (badIndex >= 0) {
-      setError(`第 ${badIndex + 1} 条链接的标题不能为空，且地址必须以 http:// 或 https:// 开头。`);
+      setFailure(
+        new Error(
+          `第 ${badIndex + 1} 条链接的标题不能为空，且地址必须以 http:// 或 https:// 开头。`,
+        ),
+      );
       return;
     }
     try {
       await replace.mutateAsync({ links: payload, version });
     } catch (cause) {
-      const snapshot = conflictSnapshot(cause);
-      setError(
-        snapshot
-          ? `用例已被他人修改（服务端当前版本 ${snapshot.version}），请刷新后重试`
-          : cause instanceof Error
-            ? cause.message
-            : "保存失败",
-      );
+      setFailure(cause);
     }
   };
+
+  const describeFailure = (cause: unknown): string => {
+    const snapshot = conflictSnapshot(cause);
+    if (snapshot) {
+      return `用例已被他人修改（服务端当前版本 ${snapshot.version}），请刷新后重试`;
+    }
+    return cause instanceof Error ? cause.message : "保存失败";
+  };
+
+  // 校验与保存失败都走 toast（2026-12-17 口径），表格下方不再留红字
+  useErrorToast(failure, failure ? describeFailure(failure) : undefined);
 
   return (
     <div className="flex flex-col gap-2">
@@ -143,12 +152,6 @@ export function TestCaseLinkEditor({
             ))}
           </TableBody>
         </Table>
-      )}
-
-      {error && (
-        <p className="text-sm text-destructive" role="alert">
-          {error}
-        </p>
       )}
 
       {!disabled && (

@@ -36,7 +36,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -45,6 +44,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useResourceMutations } from "../hooks/use-resource-mutations";
 import { resourceApi } from "../api";
@@ -87,7 +87,10 @@ export function ContainerActions({ container }: { container: ResourceContainerRe
   const mutations = useResourceMutations();
   const [confirming, setConfirming] = useState<ConfirmableAction | null>(null);
   const [outcome, setOutcome] = useState<OperationOutcome | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ error: unknown; text: string } | null>(null);
+
+  // 操作失败（含 502 时被管机器自己的 stderr）走全局消息提示，按钮组里不再内联红条。
+  useErrorToast(failure?.error, failure?.text);
 
   const rowId = container.rowId;
   const isCompose = container.container.composeProject !== null;
@@ -97,18 +100,19 @@ export function ContainerActions({ container }: { container: ResourceContainerRe
     const data = operationFailureData(error);
     if (data !== null) {
       // ⚠️ 失败的是**被管的机器** —— 展示它的 stderr，而不是「服务器错误」
-      setFailure(
-        `命令在被管的机器上失败了（退出码 ${data.exitCode}）${
+      setFailure({
+        error,
+        text: `命令在被管的机器上失败了（退出码 ${data.exitCode}）${
           data.stderrExcerpt === null ? "" : `：${data.stderrExcerpt}`
         }`,
-      );
+      });
       return;
     }
     if (isConfirmationRequired(error)) {
-      setFailure("这个操作需要二次确认（前端漏了确认框，请重试）。");
+      setFailure({ error, text: "这个操作需要二次确认（前端漏了确认框，请重试）。" });
       return;
     }
-    setFailure(error instanceof Error ? error.message : "操作失败");
+    setFailure({ error, text: error instanceof Error ? error.message : "操作失败" });
   };
 
   const runSimple = (
@@ -220,12 +224,6 @@ export function ContainerActions({ container }: { container: ResourceContainerRe
       >
         终端
       </Button>
-
-      {failure !== null && (
-        <Alert variant="destructive" className="w-full">
-          <AlertDescription>{failure}</AlertDescription>
-        </Alert>
-      )}
 
       <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
         <AlertDialogContent>

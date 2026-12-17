@@ -1,10 +1,12 @@
 import { Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useReplaceTaskLabels, useReplaceTaskRequirements } from "../hooks/use-task-links";
 import { describeTaskError } from "../lib/task-format";
@@ -34,13 +36,11 @@ import { TaskRequirementSelect } from "./TaskRequirementSelect";
  * 因此编辑态从详情内联的集合初始化，提交时提交整份集合
  * ——只带改动的那一个会让其它关联被悄悄解除，而用户以为自己只加了一个。
  *
- * ## 反馈用**行内结果行**，不用 Toast
+ * ## 结果反馈走全局 Toast（2026-12-17 口径）
  *
- * `07-ui-pages.md` §8 对齐点 5 要求「Toast 提示『已关联 1 条、已解除 1 条』」，
- * 但**平台没有 Toast 组件**（`src/components/ui/` 里没有，`package.json` 也没有
- * 任何 toast 库）。本次交付不新增依赖，因此改用**行内结果行**：
- * 它同样是「如实反馈影响面」，而且比 Toast 更容易被截图留档。
- * 这是一处**如实记录的偏差**。
+ * `07-ui-pages.md` §8 对齐点 5 要求「Toast 提示『已关联 1 条、已解除 1 条』」。
+ * 原先平台没有 Toast 组件，只能退化成行内结果行；现在统一走消息提示组件，
+ * 页面/面板里不再内联结果行与失败红字。
  *
  * ## 已删除的标签必须显示而不是丢弃
  *
@@ -63,23 +63,34 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
   const [requirementIds, setRequirementIds] = useState<number[]>([]);
   const [labelIds, setLabelIds] = useState<number[]>([]);
 
-  const [requirementResult, setRequirementResult] = useState<string | null>(null);
-  const [labelResult, setLabelResult] = useState<string | null>(null);
-
   const replaceRequirements = useReplaceTaskRequirements(task.id, task.version);
   const replaceLabels = useReplaceTaskLabels(task.id, task.version);
+
+  // 保存失败走全局提示：编辑区下方不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    replaceRequirements.error,
+    replaceRequirements.error !== null && replaceRequirements.error !== undefined
+      ? describeTaskError(replaceRequirements.error)
+      : undefined,
+    { id: "task-link:requirements" },
+  );
+  useErrorToast(
+    replaceLabels.error,
+    replaceLabels.error !== null && replaceLabels.error !== undefined
+      ? describeTaskError(replaceLabels.error)
+      : undefined,
+    { id: "task-link:labels" },
+  );
 
   const startEditingRequirements = () => {
     // 从详情内联的集合初始化（**不是空集**）：否则一保存就会解除全部关联
     setRequirementIds(task.requirements.map((item) => item.id));
-    setRequirementResult(null);
     replaceRequirements.reset();
     setEditingRequirements(true);
   };
 
   const startEditingLabels = () => {
     setLabelIds(task.labels.map((item) => item.id));
-    setLabelResult(null);
     replaceLabels.reset();
     setEditingLabels(true);
   };
@@ -113,7 +124,7 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
                 onClick={() => {
                   replaceRequirements.mutate(requirementIds, {
                     onSuccess: (result) => {
-                      setRequirementResult(
+                      toast.success(
                         describeReplaceResult("需求", result.added.length, result.removed.length),
                       );
                       setEditingRequirements(false);
@@ -148,11 +159,6 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
               extraRequirements={task.requirements}
               onChange={setRequirementIds}
             />
-            {replaceRequirements.error !== null && replaceRequirements.error !== undefined ? (
-              <p className="text-sm text-destructive">
-                {describeTaskError(replaceRequirements.error)}
-              </p>
-            ) : null}
           </div>
         ) : task.requirements.length === 0 ? (
           <p className="text-sm text-muted-foreground">暂无关联需求</p>
@@ -162,10 +168,6 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
               <RequirementRow key={item.id} requirement={item} />
             ))}
           </ul>
-        )}
-
-        {requirementResult === null ? null : (
-          <p className="text-xs text-muted-foreground">{requirementResult}</p>
         )}
       </section>
 
@@ -198,7 +200,7 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
                 onClick={() => {
                   replaceLabels.mutate(labelIds, {
                     onSuccess: (result) => {
-                      setLabelResult(
+                      toast.success(
                         describeReplaceResult("标签", result.added.length, result.removed.length),
                       );
                       setEditingLabels(false);
@@ -233,9 +235,6 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
               extraLabels={task.labels}
               onChange={setLabelIds}
             />
-            {replaceLabels.error !== null && replaceLabels.error !== undefined ? (
-              <p className="text-sm text-destructive">{describeTaskError(replaceLabels.error)}</p>
-            ) : null}
           </div>
         ) : task.labels.length === 0 ? (
           <p className="text-sm text-muted-foreground">暂无标签</p>
@@ -247,10 +246,6 @@ export function TaskLinkPanel({ task, disabled = false, disabledReason }: TaskLi
               </li>
             ))}
           </ul>
-        )}
-
-        {labelResult === null ? null : (
-          <p className="text-xs text-muted-foreground">{labelResult}</p>
         )}
       </section>
     </div>

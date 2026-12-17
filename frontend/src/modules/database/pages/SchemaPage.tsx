@@ -13,14 +13,12 @@
  * 2. 元数据失败（502 `DATABASE_METADATA_FAILED`）→ 错误卡 + **「去测试连接」** ——
  *    诊断动线：先把连接测通，再回来浏览。
  */
-import { ChevronDown, ChevronRight, Database, FolderTree, RefreshCw, Table2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Database, FolderTree, Table2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { DataState } from "@/components/data-state";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -30,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import {
   useColumns,
@@ -328,23 +327,17 @@ function NodeRow({
   );
 }
 
-/** 元数据失败卡（诊断动线：去连接页测这条连接）。 */
+/** 元数据读取失败（诊断动线：去连接页测这条连接）。 */
 function MetadataFailure({ connectionId, error }: { connectionId: number; error: unknown }) {
   const navigate = useNavigate();
-  return (
-    <Alert variant="destructive">
-      <AlertTitle>读取目标库结构失败</AlertTitle>
-      <AlertDescription className="space-y-2">
-        <p>{describeDatabaseError(error)}</p>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => void navigate(`/database?highlight=${connectionId}`)}
-        >
-          <RefreshCw className="mr-1 size-3.5" />
-          去测试连接
-        </Button>
-      </AlertDescription>
-    </Alert>
-  );
+  // 失败提示走全局消息组件；「去测试连接」这一步作为提示上的操作保留 ——
+  // 诊断动线（先把连接测通，再回来浏览）不能因为去掉错误卡而消失。
+  useQueryErrorToast({ isError: true, error }, () => "读取目标库结构失败", {
+    description: describeDatabaseError(error),
+    action: {
+      label: "去测试连接",
+      onClick: () => void navigate(`/database?highlight=${connectionId}`),
+    },
+  });
+  return null;
 }

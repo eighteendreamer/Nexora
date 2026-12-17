@@ -30,6 +30,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { useLabelList } from "@/modules/project/hooks/use-project-labels";
 
 import { useReplaceTestCaseTags } from "../hooks/use-test-case-mutations";
@@ -62,7 +63,7 @@ export function TestCaseTagEditor({
   disabled?: boolean;
 }) {
   const [selected, setSelected] = useState<number[]>(labelIds);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   const labels = useLabelList(projectId);
   const replace = useReplaceTestCaseTags(testCaseId);
 
@@ -78,20 +79,24 @@ export function TestCaseTagEditor({
   };
 
   const submit = async () => {
-    setError(null);
+    setFailure(null);
     try {
       await replace.mutateAsync({ labelIds: selected, version });
     } catch (cause) {
-      const snapshot = conflictSnapshot(cause);
-      setError(
-        snapshot
-          ? `用例已被他人修改（服务端当前版本 ${snapshot.version}），请刷新后重试`
-          : cause instanceof Error
-            ? cause.message
-            : "保存失败",
-      );
+      setFailure(cause);
     }
   };
+
+  const describeFailure = (cause: unknown): string => {
+    const snapshot = conflictSnapshot(cause);
+    if (snapshot) {
+      return `用例已被他人修改（服务端当前版本 ${snapshot.version}），请刷新后重试`;
+    }
+    return cause instanceof Error ? cause.message : "保存失败";
+  };
+
+  // 保存失败走 toast；「标签列表加载失败」是标签控件的数据缺失说明，仍留在控件旁
+  useErrorToast(failure, failure ? describeFailure(failure) : undefined);
 
   if (labels.isError) {
     return <p className="text-sm text-muted-foreground">标签列表加载失败</p>;
@@ -145,12 +150,6 @@ export function TestCaseTagEditor({
       {selected.length > TAG_MAX_HINT && (
         <p className="text-xs text-amber-700">
           已选 {selected.length} 个标签（建议不超过 {TAG_MAX_HINT} 个）
-        </p>
-      )}
-
-      {error && (
-        <p className="text-sm text-destructive" role="alert">
-          {error}
         </p>
       )}
 

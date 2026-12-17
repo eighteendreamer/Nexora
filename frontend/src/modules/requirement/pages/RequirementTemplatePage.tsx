@@ -131,11 +131,7 @@ export function RequirementTemplatePage() {
       {templates.isPending ? (
         <RequirementSkeleton variant="card" />
       ) : templates.isError ? (
-        <RequirementErrorState
-          error={templates.error}
-          onRetry={() => void templates.refetch()}
-          retrying={templates.isFetching}
-        />
+        <RequirementErrorState error={templates.error} onRetry={() => void templates.refetch()} />
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-12 text-center">
           <p className="text-sm font-medium">暂无模板</p>

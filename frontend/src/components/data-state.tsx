@@ -4,15 +4,23 @@
  * 实施文档 §52 要求每个数据视图都必须实现 loading / error / empty / success
  * 四种状态。这里统一封装，避免每个页面各写一套导致表现不一致。
  *
- * 错误态刻意展示 traceId —— 它是把前端现象与后端日志对上的唯一线索，
- * 用户报障时直接截图即可定位。
+ * ## 错误态走 toast，不占页面（2026-12-17 口径）
+ * 失败提示统一用消息提示组件，页面上不再出现「加载失败」红块 —— 它会把页面内容
+ * 整体挤下去，且与真正的数据区域争夺注意力。这里改为发一条**常驻** toast：
+ *
+ * - 常驻（`duration: Infinity`）：错误消失前它一直在，用户随时能看到原因，不会
+ *   在「页面空白 + 提示已消失」之间失忆；
+ * - 带「重试」操作：内联块被移除后，重试入口不能跟着消失；
+ * - 第二行给错误码与 traceId —— 它是把前端现象与后端日志对上的唯一线索。
+ *
+ * 错误期间组件本身渲染 `null`：此时没有可信数据可画，画空态会说成「没有数据」，
+ * 画骨架会说成「还在加载」，两者都是假话。
  */
 import type { ReactNode } from "react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 interface DataStateProps {
   /** 是否加载中。 */
@@ -43,6 +51,21 @@ export function DataState({
   skeletonRows = 5,
   children,
 }: DataStateProps) {
+  const apiError = error instanceof ApiError ? error : undefined;
+  useErrorToast(error, error ? (apiError?.message ?? "请求未能完成，请稍后重试。") : undefined, {
+    duration: Infinity,
+    id: error ? `data-state:${apiError?.code ?? "UNKNOWN"}` : undefined,
+    description: apiError
+      ? `错误码 ${apiError.code}${apiError.traceId ? ` · 追踪号 ${apiError.traceId}` : ""}`
+      : undefined,
+    action: onRetry
+      ? {
+          label: "重试",
+          onClick: () => onRetry(),
+        }
+      : undefined,
+  });
+
   if (loading) {
     return (
       <div className="space-y-2">
@@ -54,26 +77,7 @@ export function DataState({
   }
 
   if (error) {
-    const apiError = error instanceof ApiError ? error : undefined;
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>加载失败</AlertTitle>
-        <AlertDescription className="space-y-2">
-          <p>{apiError?.message ?? "请求未能完成，请稍后重试。"}</p>
-          {apiError ? (
-            <p className="text-xs opacity-80">
-              错误码 {apiError.code}
-              {apiError.traceId ? ` · 追踪号 ${apiError.traceId}` : ""}
-            </p>
-          ) : null}
-          {onRetry ? (
-            <Button variant="outline" size="sm" onClick={onRetry}>
-              重试
-            </Button>
-          ) : null}
-        </AlertDescription>
-      </Alert>
-    );
+    return null;
   }
 
   if (empty) {

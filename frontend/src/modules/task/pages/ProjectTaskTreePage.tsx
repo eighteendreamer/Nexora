@@ -165,11 +165,7 @@ export function ProjectTaskTreePage() {
       </div>
 
       {query.isError ? (
-        <TaskErrorState
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
+        <TaskErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <TaskTree
           nodes={nodes}

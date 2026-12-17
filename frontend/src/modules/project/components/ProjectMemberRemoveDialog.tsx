@@ -12,6 +12,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useRemoveMember } from "../hooks/use-project-members";
 import { displayEmployeeName } from "../lib/project-format";
@@ -59,6 +60,12 @@ export function ProjectMemberRemoveDialog({
   const apiError = removeMember.error instanceof ApiError ? removeMember.error : undefined;
   const displayName = displayEmployeeName(member?.employeeId ?? null, member?.employeeName ?? null);
 
+  // 移除失败走 toast（含平台错误码），对话框里不再内联红字
+  useErrorToast(
+    removeMember.error,
+    apiError ? `${apiError.message}（${apiError.code}）` : undefined,
+  );
+
   return (
     <Dialog open={member !== null} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -78,12 +85,6 @@ export function ProjectMemberRemoveDialog({
           <Switch id="member-remove-confirm" checked={confirmed} onCheckedChange={setConfirmed} />
           <Label htmlFor="member-remove-confirm">我已确认该成员将失去本项目的访问权限</Label>
         </div>
-
-        {apiError ? (
-          <p className="text-sm text-destructive">
-            {apiError.message}（{apiError.code}）
-          </p>
-        ) : null}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

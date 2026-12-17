@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { organizationApi } from "@/modules/organization/api";
 import type { Department, Employee } from "@/modules/organization/types";
 
@@ -107,6 +108,13 @@ export function ProjectMemberPicker({
   };
 
   const overLimit = memberCount + selected.length > PROJECT_LIMITS.MEMBER_MAX_COUNT;
+
+  // 批量添加失败走 toast（对话框底部不再有红字）。
+  // ⚠️ 「部门 / 员工候选加载失败」仍留在各自控件旁 —— 那是控件的可用性提示。
+  useErrorToast(
+    addMembers.error,
+    addMembers.error ? describeProjectError(addMembers.error) : undefined,
+  );
 
   return (
     <Dialog
@@ -244,10 +252,6 @@ export function ProjectMemberPicker({
           <p className="text-sm text-destructive">
             加上本次选择会超过成员上限 {PROJECT_LIMITS.MEMBER_MAX_COUNT}，请减少选择。
           </p>
-        ) : null}
-
-        {addMembers.isError ? (
-          <p className="text-sm text-destructive">{describeProjectError(addMembers.error)}</p>
         ) : null}
 
         <DialogFooter>

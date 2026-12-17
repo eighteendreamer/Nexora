@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { ChartRenderer } from "../components/ChartRenderer";
 import {
@@ -54,10 +55,13 @@ export function DashboardsPage() {
   const [selectedChartIds, setSelectedChartIds] = useState<number[]>([]);
   const [pendingDelete, setPendingDelete] = useState<Dashboard | null>(null);
   const [selected, setSelected] = useState<Dashboard | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<unknown>(null);
 
   const chartList = chartsQuery.data?.records ?? [];
   const chartMap = new Map(chartList.map((chart) => [chart.id, chart]));
+
+  // 「运行看板」失败的提示走全局消息提示（2026-12-17 口径），页面上不再出现红条。
+  useErrorToast(message, message === null ? undefined : describeReportError(message));
 
   const openCreate = () => {
     setEditing(null);
@@ -107,12 +111,6 @@ export function DashboardsPage() {
         </Can>
       </div>
 
-      {message !== null ? (
-        <Alert variant="destructive">
-          <AlertDescription>{message}</AlertDescription>
-        </Alert>
-      ) : null}
-
       <DataTable
         columns={[
           {
@@ -138,8 +136,11 @@ export function DashboardsPage() {
                       dashboardData.mutate(
                         { id: dashboard.id, params: {} },
                         {
-                          onSuccess: () => setSelected(dashboard),
-                          onError: (error) => setMessage(describeReportError(error)),
+                          onSuccess: () => {
+                            setMessage(null);
+                            setSelected(dashboard);
+                          },
+                          onError: (error) => setMessage(error),
                         },
                       )
                     }

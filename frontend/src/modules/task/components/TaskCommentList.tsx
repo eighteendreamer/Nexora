@@ -9,7 +9,7 @@ import { DataState } from "@/components/data-state";
 import { Separator } from "@/components/ui/separator";
 
 import { useDeleteTaskComment, useTaskComments } from "../hooks/use-task-comments";
-import { describeTaskError, displayEmployeeName, formatDateTime } from "../lib/task-format";
+import { displayEmployeeName, formatDateTime } from "../lib/task-format";
 import { TASK_PERMISSIONS } from "../permissions";
 import { TASK_SUB_PAGE_SIZE, type TaskComment } from "../types";
 
@@ -155,9 +155,7 @@ export function TaskCommentList({ taskId, enabled }: TaskCommentListProps) {
         </>
       ) : null}
 
-      {remove.error !== null && remove.error !== undefined ? (
-        <p className="text-sm text-destructive">{describeTaskError(remove.error)}</p>
-      ) : null}
+      {/* 删除失败的提示在全局 toast 里（由 ConfirmDialog 的 error 发） */}
 
       <ConfirmDialog
         open={pendingDelete !== null}

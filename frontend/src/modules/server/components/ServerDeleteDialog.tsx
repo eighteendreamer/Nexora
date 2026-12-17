@@ -38,6 +38,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useDeleteServer } from "../hooks/use-server-mutations";
 import { conflictSnapshot } from "../lib/server-format";
@@ -80,6 +81,18 @@ export function ServerDeleteDialog({
 
   const confirmed = !isProd || typed.trim() === server.name;
   const conflict = conflictSnapshot(mutation.error);
+
+  // 删除失败统一走消息提示，弹窗内不再内联红条。
+  useErrorToast(
+    mutation.error,
+    mutation.error
+      ? conflict
+        ? `服务器已被他人修改（当前版本 ${conflict.version}），请刷新后重试。`
+        : mutation.error instanceof ApiError
+          ? mutation.error.message
+          : "删除失败"
+      : undefined,
+  );
 
   /**
    * 提交删除。
@@ -126,18 +139,6 @@ export function ServerDeleteDialog({
               onChange={(event) => setTyped(event.target.value)}
             />
           </div>
-        ) : null}
-
-        {mutation.error ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {conflict
-                ? `服务器已被他人修改（当前版本 ${conflict.version}），请刷新后重试。`
-                : mutation.error instanceof ApiError
-                  ? mutation.error.message
-                  : "删除失败"}
-            </AlertDescription>
-          </Alert>
         ) : null}
 
         <DialogFooter>

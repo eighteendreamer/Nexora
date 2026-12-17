@@ -10,7 +10,9 @@ import type { RoleDetail } from "../types";
 import { RoleDetailPage } from "./RoleDetailPage";
 
 const apiSpies = vi.hoisted(() => ({ menuTree: vi.fn() }));
+const toastSpies = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }));
 
+vi.mock("sonner", () => ({ toast: toastSpies }));
 vi.mock("../api", () => ({ iamApi: { menuTree: apiSpies.menuTree } }));
 
 vi.mock("../hooks/use-roles", async (importOriginal) => {
@@ -69,6 +71,7 @@ function renderPage(permissions: string[]) {
 describe("RoleDetailPage 菜单权限区块", () => {
   beforeEach(() => {
     apiSpies.menuTree.mockReset();
+    toastSpies.error.mockReset();
   });
 
   it("没有角色管理权限时隐藏菜单 Tab 且不请求 M04 菜单树", async () => {
@@ -98,5 +101,20 @@ describe("RoleDetailPage 菜单权限区块", () => {
     expect(await screen.findByRole("heading", { name: "企业所有者" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "菜单权限" })).not.toBeInTheDocument();
     await waitFor(() => expect(apiSpies.menuTree).not.toHaveBeenCalled());
+  });
+
+  it("菜单树加载失败时通过全局提示报错，不把错误画进页面", async () => {
+    apiSpies.menuTree.mockRejectedValue(new Error("BOOM"));
+
+    renderPage(["iam:role:view", "iam:role:manage", "system:menu:view"]);
+
+    expect(await screen.findByRole("heading", { name: "企业所有者" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(toastSpies.error).toHaveBeenCalledWith(
+        `菜单目录加载失败：${String(new Error("BOOM"))}`,
+        expect.anything(),
+      ),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

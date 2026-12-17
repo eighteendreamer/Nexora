@@ -10,9 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { ApiError } from "@/lib/api-client";
 
-import { describeRequirementError } from "../lib/requirement-format";
 import type { RequirementDetail } from "../types";
 
 import { RequirementTextarea } from "./RequirementTextarea";
@@ -37,6 +35,11 @@ import { RequirementTextarea } from "./RequirementTextarea";
  *
  * 驳回后需求回到 `REJECTED`，创建者可以**修改后重新提交**。不写这一句会让用户
  * 以为驳回等于否决（终态），从而不敢用——而它其实是评审循环里的正常一步。
+ *
+ * ## 提交失败不在这里提示
+ *
+ * `RequirementActionBar` 持有同一个错误并给出完整说明，提示统一由它发到全局 toast
+ * （2026-12-17 口径：提示只走消息提示组件，且同一件事只提示一次）。
  */
 export interface RequirementRejectDialogProps {
   open: boolean;
@@ -44,8 +47,6 @@ export interface RequirementRejectDialogProps {
   requirement: RequirementDetail;
   /** 提交中。 */
   submitting: boolean;
-  /** 提交失败。 */
-  error: unknown;
   onConfirm: (rejectReason: string) => void;
 }
 
@@ -54,7 +55,6 @@ export function RequirementRejectDialog({
   onOpenChange,
   requirement,
   submitting,
-  error,
   onConfirm,
 }: RequirementRejectDialogProps) {
   const [reason, setReason] = useState("");
@@ -97,17 +97,6 @@ export function RequirementRejectDialog({
             onChange={(event) => setReason(event.target.value)}
           />
         </div>
-
-        {error !== null && error !== undefined ? (
-          <p className="text-sm text-destructive">{describeRequirementError(error)}</p>
-        ) : null}
-
-        {error instanceof ApiError ? (
-          <p className="text-xs text-muted-foreground">
-            错误码 {error.code}
-            {error.traceId ? ` · 追踪号 ${error.traceId}` : ""}
-          </p>
-        ) : null}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

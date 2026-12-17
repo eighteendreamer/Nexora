@@ -25,6 +25,7 @@
  * 且把 `confirmed: true` **真的传给后端**——前端确认框不是安全边界。
  */
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { FileDropzone, storageApi, type StorageObjectView } from "@/modules/storage";
@@ -81,9 +82,7 @@ export function TestCaseAttachmentList({
   attachments: TestCaseAttachment[];
   disabled?: boolean;
 }) {
-  const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<TestCaseAttachment | null>(null);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const register = useRegisterTestCaseAttachment(testCaseId);
   const confirm = useConfirmTestCaseAttachment(testCaseId);
@@ -92,7 +91,6 @@ export function TestCaseAttachmentList({
   const uploading = register.isPending || confirm.isPending;
 
   const handleUploaded = async (object: StorageObjectView, file: File) => {
-    setError(null);
     try {
       const attachmentId = await register.mutateAsync({
         fileName: file.name.slice(0, 256),
@@ -101,7 +99,7 @@ export function TestCaseAttachmentList({
       });
       await confirm.mutateAsync({ attachmentId, storageKey: object.key });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "上传附件失败");
+      toast.error(cause instanceof Error ? cause.message : "上传附件失败");
     }
   };
 
@@ -114,15 +112,14 @@ export function TestCaseAttachmentList({
    */
   const handleDownload = async (attachment: TestCaseAttachment) => {
     if (attachment.storageKey === null) {
-      setDownloadError("这条附件没有对象键（文件尚未上传），无法下载。");
+      toast.error("这条附件没有对象键（文件尚未上传），无法下载。");
       return;
     }
-    setDownloadError(null);
     try {
       const signed = await storageApi.downloadUrlByKey(attachment.storageKey, attachment.fileName);
       window.open(signed.url, "_blank", "noopener,noreferrer");
     } catch (cause) {
-      setDownloadError(cause instanceof Error ? cause.message : "下载失败");
+      toast.error(`下载失败：${cause instanceof Error ? cause.message : "下载失败"}`);
     }
   };
 
@@ -130,13 +127,12 @@ export function TestCaseAttachmentList({
     if (!deleting) {
       return;
     }
-    setError(null);
     try {
       // ⚠️ confirmed 必须真的传上去
       await remove.mutateAsync({ attachmentId: deleting.id, confirmed: true });
       setDeleting(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "删除失败");
+      toast.error(cause instanceof Error ? cause.message : "删除失败");
     }
   };
 
@@ -195,18 +191,6 @@ export function TestCaseAttachmentList({
             ))}
           </TableBody>
         </Table>
-      )}
-
-      {downloadError !== null && (
-        <p className="text-sm text-destructive" role="alert">
-          下载失败：{downloadError}
-        </p>
-      )}
-
-      {error && (
-        <p className="text-sm text-destructive" role="alert">
-          {error}
-        </p>
       )}
 
       {!disabled && (

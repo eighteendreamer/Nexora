@@ -13,12 +13,12 @@ import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { InvitationPanel } from "../components/InvitationPanel";
 import { OrganizationStatusBadge } from "../components/OrganizationStatusBadge";
@@ -202,12 +202,15 @@ export function OrganizationDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [statusAction, setStatusAction] = useState<"disable" | "enable" | null>(null);
 
-  if (!Number.isFinite(organizationId) || organizationId <= 0) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>企业标识不合法</AlertTitle>
-      </Alert>
-    );
+  const invalidOrganizationId = !Number.isFinite(organizationId) || organizationId <= 0;
+  // 路由参数不合法也是「失败提示」，走 toast；此时页面没有可信数据可画。
+  useErrorToast(
+    invalidOrganizationId ? `invalid-org-id:${params.orgId ?? ""}` : undefined,
+    invalidOrganizationId ? "企业标识不合法" : undefined,
+  );
+
+  if (invalidOrganizationId) {
+    return null;
   }
 
   return (

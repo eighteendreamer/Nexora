@@ -19,9 +19,8 @@
  */
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useTriggerRun } from "../hooks/use-cicd";
 import { describeCiError } from "../lib/ci-error-messages";
@@ -77,6 +77,15 @@ export function TriggerRunDialog({
   const [gitBranch, setGitBranch] = useState("");
   const [commitSha, setCommitSha] = useState("");
   const triggerRun = useTriggerRun();
+  const navigate = useNavigate();
+
+  // 触发失败的提示走全局消息提示，弹窗里不再留红块（2026-12-17 口径）。
+  // 「去运行列表看看」这个出口跟着提示走 —— 例如 409「已有在跑的 run」时它最有用。
+  useErrorToast(
+    triggerRun.error,
+    triggerRun.isError ? describeCiError(triggerRun.error) : undefined,
+    { action: { label: "去「运行」列表看看", onClick: () => navigate("/ci/runs") } },
+  );
 
   /** 关闭时清空覆盖行（下次打开是干净的 —— 覆盖值不落库，界面也不该留）。 */
   function handleOpenChange(next: boolean) {
@@ -202,17 +211,6 @@ export function TriggerRunDialog({
                 </div>
               ))}
             </div>
-          ) : null}
-
-          {triggerRun.isError ? (
-            <Alert variant="destructive">
-              <AlertDescription className="space-y-2">
-                <p>{describeCiError(triggerRun.error)}</p>
-                <Link className="text-xs underline" to="/ci/runs">
-                  去「运行」列表看看
-                </Link>
-              </AlertDescription>
-            </Alert>
           ) : null}
         </div>
 

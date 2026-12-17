@@ -1,9 +1,9 @@
 import { useState } from "react";
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/app/permissions/Can";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 
 import {
   useReplaceCustomFieldValues,
@@ -78,6 +78,33 @@ export function RequirementCustomFieldPanel({
 
   const concurrent = isConcurrentModification(replace.error);
 
+  // 保存失败与「重新加载」失败都走全局提示：面板里不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    replace.error,
+    replace.error === null || replace.error === undefined
+      ? undefined
+      : concurrent
+        ? "这条需求已被他人修改"
+        : describeRequirementError(replace.error),
+    {
+      id: "requirement-custom-field:save",
+      description: [
+        concurrent
+          ? "你的输入仍在表单里。请先刷新最新数据，确认没有覆盖别人的修改后再次保存。"
+          : undefined,
+        replace.error instanceof ApiError
+          ? `错误码 ${replace.error.code}${replace.error.traceId ? ` · 追踪号 ${replace.error.traceId}` : ""}`
+          : undefined,
+      ]
+        .filter((line): line is string => Boolean(line))
+        .join(" "),
+    },
+  );
+  useQueryErrorToast(
+    recovery,
+    (error) => `重新加载自定义字段失败：${describeRequirementError(error)}`,
+  );
+
   function startEditing() {
     // 草稿以**全部定义**为键初始化：替换语义下，未出现的字段会被清空，
     // 因此草稿必须是完整的而不是「只有改动」的。
@@ -118,11 +145,6 @@ export function RequirementCustomFieldPanel({
           >
             {recovery.isFetching ? "重新加载中…" : "重新加载自定义字段"}
           </Button>
-          {recovery.isError ? (
-            <span className="text-xs text-muted-foreground">
-              {describeRequirementError(recovery.error)}
-            </span>
-          ) : null}
         </div>
       </div>
     );
@@ -166,22 +188,7 @@ export function RequirementCustomFieldPanel({
             }
           />
 
-          {replace.error !== null && replace.error !== undefined ? (
-            <Alert variant={concurrent ? "default" : "destructive"}>
-              <AlertTitle>{concurrent ? "这条需求已被他人修改" : "保存失败"}</AlertTitle>
-              <AlertDescription>
-                {concurrent
-                  ? "你的输入仍在表单里。请先刷新最新数据，确认没有覆盖别人的修改后再次保存。"
-                  : describeRequirementError(replace.error)}
-                {replace.error instanceof ApiError ? (
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    错误码 {replace.error.code}
-                    {replace.error.traceId ? ` · 追踪号 ${replace.error.traceId}` : ""}
-                  </span>
-                ) : null}
-              </AlertDescription>
-            </Alert>
-          ) : null}
+          {/* 保存失败的提示在全局 toast 里（见组件顶部的 useErrorToast） */}
 
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={replace.isPending} onClick={save}>

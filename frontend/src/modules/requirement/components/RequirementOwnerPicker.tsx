@@ -9,9 +9,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 import { organizationApi } from "@/modules/organization/api";
 
-import { displayEmployeeName } from "../lib/requirement-format";
+import { describeRequirementError, displayEmployeeName } from "../lib/requirement-format";
 
 /**
  * 负责人选择器（按关键字搜员工 + 下拉选择）。
@@ -82,6 +83,9 @@ export function RequirementOwnerPicker({
     enabled,
   });
 
+  // 候选集加载失败走全局提示：下拉下方不再内联说明（2026-12-17 口径）。
+  useQueryErrorToast(employees, (error) => `员工列表加载失败：${describeRequirementError(error)}`);
+
   if (!enabled) {
     return (
       <Input
@@ -126,8 +130,6 @@ export function RequirementOwnerPicker({
           ) : null}
         </SelectContent>
       </Select>
-
-      {employees.isError ? <p className="text-xs text-muted-foreground">员工列表加载失败</p> : null}
 
       {value !== null && !rows.some((employee) => employee.id === value) ? (
         <p className="text-xs text-muted-foreground">当前已选：员工 #{value}</p>

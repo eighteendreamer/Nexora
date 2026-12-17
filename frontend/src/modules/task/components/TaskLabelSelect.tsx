@@ -1,8 +1,10 @@
 import { AlertCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 import { useLabelList } from "@/modules/project/hooks/use-project-labels";
 
+import { describeTaskError } from "../lib/task-format";
 import type { TaskLabel } from "../types";
 import { TASK_LIMITS } from "../types";
 
@@ -56,6 +58,9 @@ export function TaskLabelSelect({
 }: TaskLabelSelectProps) {
   const enabled = projectId !== null && Number.isFinite(projectId) && projectId > 0;
   const labels = useLabelList(projectId ?? 0);
+
+  // 候选集加载失败走全局提示：列表下方不再内联说明（2026-12-17 口径）。
+  useQueryErrorToast(labels, (error) => `标签列表加载失败：${describeTaskError(error)}`);
 
   if (!enabled) {
     return <p className="text-xs text-muted-foreground">请先选择项目</p>;
@@ -125,8 +130,6 @@ export function TaskLabelSelect({
           已选 {selectedIds.length} 个（建议不超过 {TASK_LIMITS.LABEL_MAX_COUNT} 个）
         </p>
       ) : null}
-
-      {labels.isError ? <p className="text-xs text-muted-foreground">标签列表加载失败</p> : null}
     </div>
   );
 }

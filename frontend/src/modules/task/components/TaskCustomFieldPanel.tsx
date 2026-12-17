@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { DataState } from "@/components/data-state";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import {
   useReplaceTaskCustomFieldValues,
@@ -70,6 +71,19 @@ export function TaskCustomFieldPanel({
 
   const fields = query.data?.items ?? [];
 
+  const conflict = isVersionConflict(replace.error);
+
+  // 保存失败走全局提示：面板下方不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    replace.error,
+    replace.error === null || replace.error === undefined
+      ? undefined
+      : conflict
+        ? "这条任务已被他人修改，你的字段修改尚未生效。你的输入仍在表单里——请关闭后刷新页面再改一次。"
+        : describeTaskError(replace.error),
+    { id: "task-custom-field:save" },
+  );
+
   // 空列表整块不渲染（M04 不可用 / 未定义字段）
   if (!query.isLoading && !query.isError && fields.length === 0) {
     return null;
@@ -84,8 +98,6 @@ export function TaskCustomFieldPanel({
     replace.reset();
     setEditing(true);
   };
-
-  const conflict = isVersionConflict(replace.error);
 
   return (
     <section className="space-y-3">
@@ -164,13 +176,7 @@ export function TaskCustomFieldPanel({
         )}
       </DataState>
 
-      {replace.error !== null && replace.error !== undefined ? (
-        <p className={conflict ? "text-sm" : "text-sm text-destructive"}>
-          {conflict
-            ? "这条任务已被他人修改，你的字段修改尚未生效。你的输入仍在表单里——请关闭后刷新页面再改一次。"
-            : describeTaskError(replace.error)}
-        </p>
-      ) : null}
+      {/* 保存失败的提示在全局 toast 里（见组件顶部的 useErrorToast） */}
     </section>
   );
 }

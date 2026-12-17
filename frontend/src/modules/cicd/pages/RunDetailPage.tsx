@@ -36,9 +36,10 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { usePermission } from "@/app/permissions/permission-context";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { useCancelRun, useRetryRun, useRun, useRunLogs } from "../hooks/use-cicd";
 import {
@@ -121,22 +122,21 @@ export function RunDetailPage() {
     setPendingNew(0);
   }
 
+  // 失败提示一律走全局消息提示（2026-12-17 口径）：页面上只留日志本身。
+  // 「返回运行列表」这个出口跟着提示走 —— 内联块被移除后它不能一起消失。
+  useQueryErrorToast(run, (error) => `无法打开这次运行：${describeCiError(error)}`, {
+    action: { label: "返回运行列表", onClick: () => navigate("/ci/runs") },
+  });
+  useErrorToast(cancelRun.error, cancelRun.isError ? describeCiError(cancelRun.error) : undefined);
+  useErrorToast(logs.error, logs.error === null ? undefined : "日志加载失败，稍后自动重试。");
+
   if (run.isLoading) {
     return <p className="text-muted-foreground text-sm">加载中…</p>;
   }
 
   if (run.isError || run.data === undefined) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>无法打开这次运行</AlertTitle>
-        <AlertDescription className="space-y-2">
-          <p>{describeCiError(run.error)}</p>
-          <Link className="text-xs underline" to="/ci/runs">
-            返回运行列表
-          </Link>
-        </AlertDescription>
-      </Alert>
-    );
+    // 原因已由上面的常驻提示给出；错误期间没有可信数据可画。
+    return null;
   }
 
   const detail = run.data;
@@ -222,12 +222,6 @@ export function RunDetailPage() {
         </Alert>
       ) : null}
 
-      {cancelRun.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeCiError(cancelRun.error)}</AlertDescription>
-        </Alert>
-      ) : null}
-
       {/* ③ 日志 */}
       <div className="relative">
         <div
@@ -239,9 +233,7 @@ export function RunDetailPage() {
         >
           {logs.loading ? (
             <p className="text-muted-foreground text-sm">正在加载日志…</p>
-          ) : logs.error !== null ? (
-            <p className="text-destructive text-sm">日志加载失败，稍后自动重试。</p>
-          ) : logs.segments.length === 0 ? (
+          ) : logs.error !== null ? null : logs.segments.length === 0 ? (
             <p className="text-muted-foreground text-sm">暂无日志</p>
           ) : (
             <div className="space-y-1">

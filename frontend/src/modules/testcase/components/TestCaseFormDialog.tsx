@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useCreateTestCase, useUpdateTestCase } from "../hooks/use-test-case-mutations";
 import { conflictSnapshot } from "../lib/testcase-format";
@@ -137,6 +138,9 @@ export function TestCaseFormDialog({
   const busy = create.isPending || update.isPending;
   const mutationError = create.error ?? update.error;
 
+  // 提交失败走消息提示（对话框里不留红字）；字段级校验仍留在各输入框下方
+  useErrorToast(mutationError, mutationError ? describeMutationError(mutationError) : undefined);
+
   const onSubmit = form.handleSubmit(async (values) => {
     try {
       if (existing) {
@@ -158,7 +162,7 @@ export function TestCaseFormDialog({
       onOpenChange(false);
       onCreated?.(id);
     } catch {
-      // 错误已写入 mutation.error，由对话框底部展示
+      // 错误已写入 mutation.error，由上方的 useErrorToast 提示
     }
   });
 
@@ -236,12 +240,6 @@ export function TestCaseFormDialog({
             />
             <FieldError message={form.formState.errors.expectedResult?.message} />
           </div>
-
-          {mutationError && (
-            <p className="text-sm text-destructive" role="alert">
-              {describeMutationError(mutationError)}
-            </p>
-          )}
 
           <DialogFooter>
             <Button type="submit" disabled={busy}>

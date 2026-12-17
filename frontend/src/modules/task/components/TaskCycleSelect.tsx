@@ -6,7 +6,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 import { useCycleList } from "@/modules/project/hooks/use-project-cycles";
+
+import { describeTaskError } from "../lib/task-format";
 
 /**
  * 迭代选择器（**数据源是 M06 的 `GET /projects/{id}/cycles`**）。
@@ -57,6 +60,9 @@ export function TaskCycleSelect({
   const enabled = projectId !== null && Number.isFinite(projectId) && projectId > 0;
   const cycles = useCycleList(projectId ?? 0);
 
+  // 候选集加载失败走全局提示：下拉下方不再内联说明（2026-12-17 口径）。
+  useQueryErrorToast(cycles, (error) => `迭代列表加载失败：${describeTaskError(error)}`);
+
   if (!enabled) {
     return (
       <Input
@@ -106,8 +112,6 @@ export function TaskCycleSelect({
           ) : null}
         </SelectContent>
       </Select>
-
-      {cycles.isError ? <p className="text-xs text-muted-foreground">迭代列表加载失败</p> : null}
     </div>
   );
 }

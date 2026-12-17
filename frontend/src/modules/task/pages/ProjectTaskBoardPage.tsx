@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -101,7 +101,6 @@ export function ProjectTaskBoardPage() {
   const [draft, setDraft] = useState<TaskFilterDraft>(applied.draft);
   const [createOpen, setCreateOpen] = useState(false);
   const [transitioningTaskId, setTransitioningTaskId] = useState<number | null>(null);
-  const [dragMessage, setDragMessage] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<TaskSummary | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
@@ -123,7 +122,6 @@ export function ProjectTaskBoardPage() {
     targetColumn: TaskBoardColumn,
     reason?: string,
   ) => {
-    setDragMessage(null);
     setTransitioningTaskId(task.id);
     try {
       const { data: detail } = await taskApi.detail(task.id);
@@ -141,7 +139,8 @@ export function ProjectTaskBoardPage() {
       }
       await queryClient.invalidateQueries({ queryKey: taskKeys.all });
     } catch (error) {
-      setDragMessage(describeTaskError(error));
+      // 流转失败走全局提示：看板上不再内联红条（2026-12-17 口径）
+      toast.error(describeTaskError(error));
     } finally {
       setTransitioningTaskId(null);
     }
@@ -159,7 +158,7 @@ export function ProjectTaskBoardPage() {
   const handleInvalidDrop = (task: TaskSummary, targetColumn: TaskBoardColumn) => {
     const fromLabel = TASK_STATUS_LABELS[task.status as TaskStatus] ?? task.status;
     const toLabel = TASK_STATUS_LABELS[targetColumn] ?? targetColumn;
-    setDragMessage(
+    toast.error(
       `${task.code} 当前为「${fromLabel}」，不可直接跨步流转至「${toLabel}」，请按状态流逐列推进。`,
     );
   };
@@ -271,18 +270,8 @@ export function ProjectTaskBoardPage() {
         </p>
       ) : null}
 
-      {dragMessage ? (
-        <Alert variant="destructive">
-          <AlertDescription>{dragMessage}</AlertDescription>
-        </Alert>
-      ) : null}
-
       {query.isError ? (
-        <TaskErrorState
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
+        <TaskErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : query.isLoading ? (
         <TaskSkeleton variant="board" />
       ) : (

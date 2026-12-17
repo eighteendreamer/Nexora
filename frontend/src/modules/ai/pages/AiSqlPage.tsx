@@ -16,7 +16,6 @@ import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -27,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { formatAbsoluteTime } from "@/lib/time-format";
 import { useConnectionOptions } from "@/modules/database/hooks/use-database";
 import type { DatabaseConnectionView } from "@/modules/database/types";
@@ -69,6 +69,10 @@ export function AiSqlPage() {
   const execute = useExecuteProposal();
   const reject = useRejectProposal();
 
+  // 执行 / 驳回失败的提示走全局消息提示（2026-12-17 口径），页面上不再出现红条。
+  useErrorToast(execute.error, execute.isError ? describeAiError(execute.error) : undefined);
+  useErrorToast(reject.error, reject.isError ? describeAiError(reject.error) : undefined);
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -80,17 +84,6 @@ export function AiSqlPage() {
           </Button>
         </Can>
       </header>
-
-      {execute.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeAiError(execute.error)}</AlertDescription>
-        </Alert>
-      ) : null}
-      {reject.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeAiError(reject.error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       {result !== null ? (
         <section className="space-y-2 rounded-lg border p-4">

@@ -21,8 +21,8 @@ import { useState } from "react";
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { ProjectMilestoneFormDialog } from "../components/ProjectMilestoneFormDialog";
 import { ProjectRoleGuard } from "../components/ProjectRoleGuard";
@@ -60,6 +60,11 @@ export function ProjectMilestonePage() {
   const { dated, undated } = splitMilestonesByTargetDate(rows);
   const writable = !archived;
   const actionError = complete.error ?? reopen.error;
+
+  // 「完成 / 重开」失败走 toast（页面上不再有红条）
+  useErrorToast(actionError, actionError ? "操作未完成" : undefined, {
+    description: actionError ? describeProjectError(actionError) : undefined,
+  });
 
   const renderRow = (milestone: ProjectMilestone, dateLabel: string) => {
     const completed = isMilestoneCompleted(milestone);
@@ -156,13 +161,6 @@ export function ProjectMilestonePage() {
           </ProjectRoleGuard>
         </Can>
       </div>
-
-      {actionError ? (
-        <Alert variant="destructive">
-          <AlertTitle>操作未完成</AlertTitle>
-          <AlertDescription>{describeProjectError(actionError)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <DataState
         loading={milestones.isLoading}

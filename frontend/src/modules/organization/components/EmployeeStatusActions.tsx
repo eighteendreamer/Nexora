@@ -19,6 +19,7 @@ import { FormDialog } from "@/components/form/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import {
   useDisableEmployee,
@@ -60,6 +61,14 @@ export function EmployeeStatusActions({
   const enable = useEnableEmployee(organizationId, employeeId);
   const resign = useResignEmployee(organizationId, employeeId);
 
+  // 启用失败走全局提示，不在按钮下方内联一块红字。
+  useErrorToast(
+    enable.error,
+    enable.error
+      ? `启用员工失败：${enable.error instanceof Error ? enable.error.message : "未知错误"}`
+      : undefined,
+  );
+
   if (status === "RESIGNED") {
     return <p className="text-sm text-muted-foreground">员工已离职，为终态，不可再变更。</p>;
   }
@@ -96,12 +105,6 @@ export function EmployeeStatusActions({
             办理离职
           </Button>
         </Can>
-      ) : null}
-
-      {enable.error ? (
-        <p className="w-full text-xs text-destructive" role="alert">
-          启用员工失败：{enable.error instanceof Error ? enable.error.message : "未知错误"}
-        </p>
       ) : null}
 
       <ConfirmDialog

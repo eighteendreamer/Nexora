@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -115,12 +116,13 @@ function SplitTaskForm({
       onCreated(created);
       onClose();
     } catch (err) {
+      // 提交失败走全局提示：对话框里只留**字段级**校验（2026-12-17 口径）
       if (err instanceof ApiError) {
-        setError(err.message);
+        toast.error(err.message);
       } else if (err instanceof Error) {
-        setError(err.message);
+        toast.error(err.message);
       } else {
-        setError("拆分任务失败，请稍后重试。");
+        toast.error("拆分任务失败，请稍后重试。");
       }
     } finally {
       setSubmitting(false);

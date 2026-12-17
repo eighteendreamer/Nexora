@@ -24,8 +24,8 @@
  * 留在组件状态里会让它出现在 React DevTools 与错误快照里。
  */
 import { useState } from "react";
+import { toast } from "sonner";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,6 +46,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import {
   useCreateCredential,
@@ -93,8 +94,10 @@ export function ServerCredentialDialog({
   const [rotating, setRotating] = useState<ServerCredential | null>(null);
   const [rotatePlaintext, setRotatePlaintext] = useState("");
   const [rotatePublicKey, setRotatePublicKey] = useState("");
-  const [message, setMessage] = useState<string | null>(null);
-  const [isErrorMessage, setIsErrorMessage] = useState(false);
+  // 失败提示走消息组件（错误对象身份变化才会重新提示），成功提示同样走 toast ——
+  // 弹窗里不再留一块「结果条」。
+  const [failure, setFailure] = useState<{ error: unknown; text: string } | null>(null);
+  useErrorToast(failure?.error, failure?.text);
 
   /** 清空表单（**尤其是明文**）。 */
   const resetForm = () => {
@@ -104,16 +107,14 @@ export function ServerCredentialDialog({
     setRotating(null);
     setRotatePlaintext("");
     setRotatePublicKey("");
-    setMessage(null);
-    setIsErrorMessage(false);
+    setFailure(null);
   };
 
   /**
    * 提交新建。
    */
   const submitCreate = () => {
-    setMessage(null);
-    setIsErrorMessage(false);
+    setFailure(null);
     createMutation.mutate(
       {
         name: name.trim(),
@@ -124,12 +125,10 @@ export function ServerCredentialDialog({
       {
         onSuccess: () => {
           resetForm();
-          setMessage("凭据已创建");
-          setIsErrorMessage(false);
+          toast.success("凭据已创建");
         },
         onError: (error) => {
-          setMessage(error instanceof ApiError ? error.message : "创建失败");
-          setIsErrorMessage(true);
+          setFailure({ error, text: error instanceof ApiError ? error.message : "创建失败" });
         },
       },
     );
@@ -142,8 +141,7 @@ export function ServerCredentialDialog({
     if (!rotating) {
       return;
     }
-    setMessage(null);
-    setIsErrorMessage(false);
+    setFailure(null);
     rotateMutation.mutate(
       {
         credentialId: rotating.id,
@@ -156,12 +154,10 @@ export function ServerCredentialDialog({
           setRotating(null);
           setRotatePlaintext("");
           setRotatePublicKey("");
-          setMessage("凭据已轮换");
-          setIsErrorMessage(false);
+          toast.success("凭据已轮换");
         },
         onError: (error) => {
-          setMessage(error instanceof ApiError ? error.message : "轮换失败");
-          setIsErrorMessage(true);
+          setFailure({ error, text: error instanceof ApiError ? error.message : "轮换失败" });
         },
       },
     );
@@ -174,18 +170,15 @@ export function ServerCredentialDialog({
    * @param version      乐观锁版本
    */
   const retire = (credentialId: number, version: number) => {
-    setMessage(null);
-    setIsErrorMessage(false);
+    setFailure(null);
     retireMutation.mutate(
       { credentialId, version },
       {
         onSuccess: () => {
-          setMessage("凭据已退役");
-          setIsErrorMessage(false);
+          toast.success("凭据已退役");
         },
         onError: (error) => {
-          setMessage(error instanceof ApiError ? error.message : "退役失败");
-          setIsErrorMessage(true);
+          setFailure({ error, text: error instanceof ApiError ? error.message : "退役失败" });
         },
       },
     );
@@ -209,11 +202,7 @@ export function ServerCredentialDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {message ? (
-          <Alert variant={isErrorMessage ? "destructive" : "default"}>
-            <AlertDescription>{message}</AlertDescription>
-          </Alert>
-        ) : null}
+        {/* 创建 / 轮换 / 退役 的结果与失败都由全局消息提示承载，弹窗内不再内联结果条 */}
 
         <div className="space-y-2">
           {isPending ? (
@@ -257,7 +246,7 @@ export function ServerCredentialDialog({
                             setRotating(credential);
                             setRotatePlaintext("");
                             setRotatePublicKey("");
-                            setMessage(null);
+                            setFailure(null);
                           }}
                         >
                           轮换

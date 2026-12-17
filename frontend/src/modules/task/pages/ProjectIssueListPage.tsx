@@ -197,11 +197,7 @@ export function ProjectIssueListPage() {
       </div>
 
       {query.isError ? (
-        <TaskErrorState
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
+        <TaskErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <TaskTable
           rows={rows}

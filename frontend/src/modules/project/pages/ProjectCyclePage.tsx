@@ -20,12 +20,12 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -43,6 +43,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { taskApi } from "@/modules/task/api";
 import { TASK_PERMISSIONS } from "@/modules/task/permissions";
 
@@ -98,9 +99,12 @@ export function ProjectCyclePage() {
   const [closing, setClosing] = useState<ProjectCycle | null>(null);
   const [rolloverAction, setRolloverAction] = useState<string>("keep");
   const [closingInProgress, setClosingInProgress] = useState(false);
-  const [rolloverError, setRolloverError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ProjectCycle | null>(null);
-  const [closeHint, setCloseHint] = useState<string | null>(null);
+
+  // 激活失败走 toast（页面上不再有红条）；关闭的失败由 handleConfirmClose 的 catch 提示
+  useErrorToast(activate.error, activate.error ? "激活失败" : undefined, {
+    description: activate.error ? describeProjectError(activate.error) : undefined,
+  });
 
   const rows = sortCyclesByStartDesc(cycles.data ?? []);
   const plannedCycles = rows.filter((row) => row.status === "PLANNED" && row.id !== closing?.id);
@@ -125,7 +129,6 @@ export function ProjectCyclePage() {
   function openCloseDialog(cycle: ProjectCycle) {
     setClosing(cycle);
     setRolloverAction("keep");
-    setRolloverError(null);
     close.reset();
   }
 
@@ -133,7 +136,6 @@ export function ProjectCyclePage() {
     if (closing === null || closingInProgress) {
       return;
     }
-    setRolloverError(null);
     setClosingInProgress(true);
     try {
       let movedCount = 0;
@@ -160,7 +162,7 @@ export function ProjectCyclePage() {
           }
         }
         if (failedCount > 0) {
-          setRolloverError(
+          toast.error(
             `未完成任务迁移部分失败（成功 ${movedCount} 个，失败 ${failedCount} 个），为防止数据不一致，迭代尚未关闭，请检查后重试。`,
           );
           return;
@@ -170,13 +172,14 @@ export function ProjectCyclePage() {
 
       const result = await close.mutateAsync(closing.id);
       setClosing(null);
-      if (movedCount > 0) {
-        setCloseHint(`本迭代已关闭，并将 ${movedCount} 个未完成任务移至「${targetLabel}」。`);
-      } else {
-        setCloseHint(result.unfinishedHint ?? "本迭代已关闭。");
-      }
+      // 关闭成功的结果（后端 `unfinishedHint`）同样走 toast，不留在页面上
+      toast.success(
+        movedCount > 0
+          ? `本迭代已关闭，并将 ${movedCount} 个未完成任务移至「${targetLabel}」。`
+          : (result.unfinishedHint ?? "本迭代已关闭。"),
+      );
     } catch (error) {
-      setRolloverError(error instanceof Error ? error.message : "关闭迭代失败，请重试。");
+      toast.error(error instanceof Error ? error.message : "关闭迭代失败，请重试。");
     } finally {
       setClosingInProgress(false);
     }
@@ -305,25 +308,6 @@ export function ProjectCyclePage() {
         </Can>
       </div>
 
-      {closeHint === null ? null : (
-        <Alert>
-          <AlertTitle>迭代已关闭</AlertTitle>
-          <AlertDescription className="space-y-2">
-            <p>{closeHint}</p>
-            <Button variant="outline" size="sm" onClick={() => setCloseHint(null)}>
-              知道了
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {activate.error ? (
-        <Alert variant="destructive">
-          <AlertTitle>激活失败</AlertTitle>
-          <AlertDescription>{describeProjectError(activate.error)}</AlertDescription>
-        </Alert>
-      ) : null}
-
       <DataTable
         columns={columns}
         rows={rows}
@@ -359,7 +343,6 @@ export function ProjectCyclePage() {
         onOpenChange={(open) => {
           if (!open && !closingInProgress) {
             setClosing(null);
-            setRolloverError(null);
           }
         }}
       >
@@ -429,17 +412,6 @@ export function ProjectCyclePage() {
                 </div>
               </div>
             )}
-
-            {rolloverError ? (
-              <Alert variant="destructive">
-                <AlertDescription>{rolloverError}</AlertDescription>
-              </Alert>
-            ) : null}
-            {close.error ? (
-              <Alert variant="destructive">
-                <AlertDescription>{describeProjectError(close.error)}</AlertDescription>
-              </Alert>
-            ) : null}
           </div>
 
           <DialogFooter>

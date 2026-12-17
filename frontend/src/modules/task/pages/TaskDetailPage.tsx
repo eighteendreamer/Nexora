@@ -1,6 +1,7 @@
 import { ArrowLeft, History, Link2, Move, UserCog } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
@@ -161,8 +162,6 @@ export function TaskDetailPage() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [createChildOpen, setCreateChildOpen] = useState(false);
-  /** 移动成功后如实反馈影响面（后端返回的 `affectedCount`）。 */
-  const [movedCount, setMovedCount] = useState<number | null>(null);
 
   const back = (
     <Button variant="outline" size="sm" onClick={() => void navigate(-1)}>
@@ -184,11 +183,7 @@ export function TaskDetailPage() {
     return (
       <div className="space-y-4">
         {back}
-        <TaskErrorState
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
+        <TaskErrorState error={query.error} onRetry={() => void query.refetch()} />
       </div>
     );
   }
@@ -310,20 +305,6 @@ export function TaskDetailPage() {
             所有写操作在后端都会被拒绝（{`TASK_PROJECT_ARCHIVED`}）。下方的写入口已禁用；
             评论与工时的输入框仍可填写，但提交时会收到同一条拒绝——这一点如实说明，
             而不是把它们伪装成可用的。
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      {movedCount !== null ? (
-        <Alert>
-          <AlertTitle>移动已完成</AlertTitle>
-          <AlertDescription className="flex items-center justify-between gap-2">
-            <span>
-              这条任务已移动，连带改动了 <strong>{movedCount}</strong> 个后代任务的层级与路径。
-            </span>
-            <Button variant="outline" size="sm" onClick={() => setMovedCount(null)}>
-              知道了
-            </Button>
           </AlertDescription>
         </Alert>
       ) : null}
@@ -644,7 +625,12 @@ export function TaskDetailPage() {
         task={task}
         onRefresh={refresh}
         refreshing={query.isFetching}
-        onMoved={setMovedCount}
+        onMoved={(affectedCount) => {
+          // 成功提示走全局消息（2026-12-17 口径），页面上不再内联结果横幅
+          toast.success("移动已完成", {
+            description: `这条任务已移动，连带改动了 ${affectedCount} 个后代任务的层级与路径。`,
+          });
+        }}
       />
 
       {/* 权限不足时的可读说明：整页不空白，也不让用户对着一堆消失的按钮猜测 */}

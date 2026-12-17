@@ -30,7 +30,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DataState } from "@/components/data-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -42,6 +41,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { DiscoveryPanel } from "../components/DiscoveryPanel";
 import { ContainerStateBadge } from "../components/ResourceBadges";
@@ -62,9 +62,12 @@ import { RESOURCE_PERMISSIONS } from "../permissions";
 export function DockerPage() {
   const [serverId, setServerId] = useState<number | null>(null);
   const [cleanOpen, setCleanOpen] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ error: unknown; text: string } | null>(null);
   const mutations = useResourceMutations();
   const { data, isPending, isError, error, refetch } = useServerResources(serverId ?? 0);
+
+  // 清理失败的提示走全局消息组件（页面上不再内联红条）。
+  useErrorToast(failure?.error, failure?.text);
 
   const handleClean = () => {
     if (serverId === null) {
@@ -78,20 +81,22 @@ export function DockerPage() {
         const detail = operationFailureData(cleanError);
         if (detail !== null) {
           // ⚠️ 失败的是**被管的机器**，不是平台 —— 展示它自己的 stderr
-          setFailure(
-            `清理命令在服务器上失败了（退出码 ${detail.exitCode}）${
+          setFailure({
+            error: cleanError,
+            text: `清理命令在服务器上失败了（退出码 ${detail.exitCode}）${
               detail.stderrExcerpt === null ? "" : `：${detail.stderrExcerpt}`
             }`,
-          );
+          });
           return;
         }
-        setFailure(
-          isConfirmationRequired(cleanError)
+        setFailure({
+          error: cleanError,
+          text: isConfirmationRequired(cleanError)
             ? "清理需要二次确认（前端漏了确认框，请重试）。"
             : cleanError instanceof Error
               ? cleanError.message
               : "清理失败",
-        );
+        });
       },
     });
   };
@@ -113,12 +118,6 @@ export function DockerPage() {
           </Can>
         </div>
       </header>
-
-      {failure !== null && (
-        <Alert variant="destructive">
-          <AlertDescription>{failure}</AlertDescription>
-        </Alert>
-      )}
 
       {serverId === null ? (
         <ServerRequiredHint />

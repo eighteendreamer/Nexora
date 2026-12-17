@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useTransferLead } from "../hooks/use-projects";
 import { displayEmployeeName } from "../lib/project-format";
@@ -75,6 +76,12 @@ export function ProjectTransferLeadDialog({
 
   const apiError = transferLead.error instanceof ApiError ? transferLead.error : undefined;
   const matched = selected !== undefined && typedName.trim() === (selectedName ?? selectedDisplay);
+
+  // 转移失败走 toast（含平台错误码），对话框里不再内联红字
+  useErrorToast(
+    transferLead.error,
+    apiError ? `${apiError.message}（${apiError.code}）` : undefined,
+  );
 
   return (
     <Dialog open={project !== null} onOpenChange={onOpenChange}>
@@ -146,12 +153,6 @@ export function ProjectTransferLeadDialog({
             onChange={(event) => setTypedName(event.target.value)}
           />
         </div>
-
-        {apiError ? (
-          <p className="text-sm text-destructive">
-            {apiError.message}（{apiError.code}）
-          </p>
-        ) : null}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

@@ -198,11 +198,7 @@ export function RequirementPoolPage() {
       </div>
 
       {query.isError ? (
-        <RequirementErrorState
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
+        <RequirementErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <RequirementTable
           rows={rows}

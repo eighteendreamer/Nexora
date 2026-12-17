@@ -37,6 +37,10 @@ const spies = vi.hoisted(() => ({
 
 vi.mock("../api", () => ({ resourceApi: spies }));
 
+/** 触发失败的提示已统一走 toast，断言点在 toast 而不是 DOM 文本上。 */
+const toastSpies = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toastSpies }));
+
 describe("DiscoveryPanel", () => {
   const renderPanel = (permissions: readonly string[] = [RESOURCE_PERMISSIONS.DISCOVER]) =>
     render(
@@ -140,13 +144,17 @@ describe("DiscoveryPanel", () => {
     expect(screen.getByText(/state: exited → running/)).toBeDefined();
   });
 
-  it("⚠️ 触发失败（非 409）→ 显示错误信息（**不静默**）", async () => {
+  it("⚠️ 触发失败（非 409）→ 弹出错误提示（**不静默**）", async () => {
     spies.triggerDiscovery.mockRejectedValue(new Error("网络不可达"));
 
     renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "立即发现" }));
 
-    expect(await screen.findByText("网络不可达")).toBeDefined();
+    // ⚠️ 提示从内联信息条搬到消息组件，信息本身一个字都没少
+    await waitFor(() =>
+      expect(toastSpies.error).toHaveBeenCalledWith("网络不可达", expect.anything()),
+    );
+    expect(screen.queryByText("网络不可达")).toBeNull();
   });
 });
 

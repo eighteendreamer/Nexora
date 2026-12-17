@@ -5,7 +5,6 @@ import { useState } from "react";
 import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time-format";
 
 import { storageApi } from "../api";
@@ -76,6 +76,9 @@ export function StorageObjectsPage() {
 
   const records = objectsQuery.data?.records ?? [];
 
+  // 下载地址签发失败的提示走全局消息提示（2026-12-17 口径），页面上不再出现红条。
+  useErrorToast(actionError, actionError ?? undefined);
+
   const handleDownload = async (item: StorageObjectView) => {
     setActionError(null);
     setDownloadingId(item.id);
@@ -115,12 +118,6 @@ export function StorageObjectsPage() {
           </Button>
         </Can>
       </div>
-
-      {actionError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{actionError}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <Select

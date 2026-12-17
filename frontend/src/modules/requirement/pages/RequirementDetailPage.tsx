@@ -1,6 +1,7 @@
 import { ArrowLeft, History, ListPlus, Move } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
@@ -92,13 +93,6 @@ export function RequirementDetailPage() {
   const [moveOpen, setMoveOpen] = useState(false);
   const [createChildOpen, setCreateChildOpen] = useState(false);
   const [splitTaskOpen, setSplitTaskOpen] = useState(false);
-  const [createdTask, setCreatedTask] = useState<{
-    id: number;
-    code: string;
-    title: string;
-  } | null>(null);
-  /** 移动成功后如实反馈影响面（后端返回的 `affectedDescendants`）。 */
-  const [movedCount, setMovedCount] = useState<number | null>(null);
 
   // 各标签的计数（只在该标签激活时请求；与标签内部组件用同一 query key，不会重复请求）
   const comments = useRequirementComments(
@@ -138,11 +132,7 @@ export function RequirementDetailPage() {
     return (
       <div className="space-y-4">
         {back}
-        <RequirementErrorState
-          error={query.error}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
+        <RequirementErrorState error={query.error} onRetry={() => void query.refetch()} />
       </div>
     );
   }
@@ -217,40 +207,6 @@ export function RequirementDetailPage() {
       ) : null}
 
       <RequirementDegradationNotice degradations={query.data?.degradations} />
-
-      {movedCount !== null ? (
-        <Alert>
-          <AlertTitle>移动已完成</AlertTitle>
-          <AlertDescription className="flex items-center justify-between gap-2">
-            <span>
-              这条需求已移动，连带改动了 <strong>{movedCount}</strong> 个后代需求的层级与路径。
-            </span>
-            <Button variant="outline" size="sm" onClick={() => setMovedCount(null)}>
-              知道了
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      {createdTask !== null ? (
-        <Alert>
-          <AlertTitle>已拆分为研发任务</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              已创建任务 <strong>{createdTask.code}</strong>「{createdTask.title}
-              」并自动关联当前需求。
-            </span>
-            <div className="flex items-center gap-2">
-              <Button variant="default" size="sm" asChild>
-                <Link to={`/tasks/${createdTask.id}`}>查看任务</Link>
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setCreatedTask(null)}>
-                关闭
-              </Button>
-            </div>
-          </AlertDescription>
-        </Alert>
-      ) : null}
 
       {requirement.status === "REJECTED" && requirement.rejectReason !== null ? (
         <Alert variant="destructive">
@@ -489,14 +445,28 @@ export function RequirementDetailPage() {
         requirement={requirement}
         onRefresh={refresh}
         refreshing={query.isFetching}
-        onMoved={setMovedCount}
+        onMoved={(affectedDescendants) => {
+          // 成功提示走全局消息（2026-12-17 口径），页面上不再内联结果横幅
+          toast.success("移动已完成", {
+            description: `这条需求已移动，连带改动了 ${affectedDescendants} 个后代需求的层级与路径。`,
+          });
+        }}
       />
 
       <RequirementSplitTaskDialog
         open={splitTaskOpen}
         onOpenChange={setSplitTaskOpen}
         requirement={requirement}
-        onCreated={(task) => setCreatedTask({ id: task.id, code: task.code, title: task.title })}
+        onCreated={(task) => {
+          // 成功提示走全局消息，并保留「去任务详情」这个下一步动作
+          toast.success("已拆分为研发任务", {
+            description: `已创建任务 ${task.code}「${task.title}」并自动关联当前需求。`,
+            action: {
+              label: "查看任务",
+              onClick: () => void navigate(`/tasks/${task.id}`),
+            },
+          });
+        }}
       />
 
       {/* 权限不足时的可读说明：整页不空白，也不让用户对着一堆消失的按钮猜测 */}

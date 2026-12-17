@@ -106,13 +106,7 @@ export function RequirementChildrenPanel({
   }
 
   if (tree.isError) {
-    return (
-      <RequirementErrorState
-        error={tree.error}
-        onRetry={() => void tree.refetch()}
-        retrying={tree.isFetching}
-      />
-    );
+    return <RequirementErrorState error={tree.error} onRetry={() => void tree.refetch()} />;
   }
 
   return (

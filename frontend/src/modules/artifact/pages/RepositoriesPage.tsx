@@ -26,7 +26,6 @@ import { usePermission } from "@/app/permissions/permission-context";
 import { DataTable } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,7 +48,6 @@ import {
   expiredCountTone,
   repositoryEnabledTone,
 } from "../lib/artifact-display";
-import { describeArtifactError } from "../lib/artifact-error-messages";
 import {
   useArtifactLimits,
   useCreateRepository,
@@ -209,12 +207,6 @@ export function RepositoriesPage() {
           </Button>
         </Can>
       </div>
-
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeArtifactError(error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <DataTable
         columns={[

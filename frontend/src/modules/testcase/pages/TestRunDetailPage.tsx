@@ -9,6 +9,7 @@
  */
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { usePermission } from "@/app/permissions/permission-context";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError } from "@/lib/api-client";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 import { taskApi } from "@/modules/task/api";
 
 import { useCompleteTestRun, useRecordTestRunItem, useTestRunDetail } from "../hooks/use-test-runs";
@@ -63,20 +65,19 @@ export function TestRunDetailPage() {
 
   const [actualDrafts, setActualDrafts] = useState<Record<number, string>>({});
   const [filingItemId, setFilingItemId] = useState<number | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
 
   const canChange = can(TESTCASE_PERMISSIONS.STATUS_CHANGE);
   const canCreateBug = can("task:create");
+
+  // 读取失败走消息提示（2026-12-17 口径）：页面上不再留红字
+  useQueryErrorToast(detail, () => "测试执行轮次不存在或无权访问。");
 
   if (detail.isPending) {
     return <p className="p-6 text-sm text-muted-foreground">加载中…</p>;
   }
   if (detail.isError || !detail.data) {
-    return (
-      <p className="p-6 text-sm text-destructive" role="alert">
-        测试执行轮次不存在或无权访问。
-      </p>
-    );
+    // 错误原因已在 toast 上（常驻），这里不渲染任何伪造的数据态
+    return null;
   }
 
   const run = detail.data;
@@ -84,7 +85,6 @@ export function TestRunDetailPage() {
   const isCompleted = run.status === "COMPLETED";
 
   const handleMarkResult = (item: TestRunItem, result: TestRunItemResult) => {
-    setActionError(null);
     const draft = actualDrafts[item.id];
     recordItem.mutate(
       {
@@ -96,14 +96,13 @@ export function TestRunDetailPage() {
       },
       {
         onError: (err) => {
-          setActionError(err instanceof ApiError ? err.message : "记录执行结果失败");
+          toast.error(err instanceof ApiError ? err.message : "记录执行结果失败");
         },
       },
     );
   };
 
   const handleFileBug = async (item: TestRunItem) => {
-    setActionError(null);
     setFilingItemId(item.id);
     try {
       const actualNote = (actualDrafts[item.id] ?? item.actualResult ?? "").trim();
@@ -120,7 +119,7 @@ export function TestRunDetailPage() {
         payload: { defectTaskId: created.id },
       });
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "一键提 Bug 失败");
+      toast.error(err instanceof ApiError ? err.message : "一键提 Bug 失败");
     } finally {
       setFilingItemId(null);
     }
@@ -157,10 +156,9 @@ export function TestRunDetailPage() {
             variant="outline"
             disabled={completeRun.isPending}
             onClick={() => {
-              setActionError(null);
               completeRun.mutate(undefined, {
                 onError: (err) => {
-                  setActionError(err instanceof ApiError ? err.message : "完结轮次失败");
+                  toast.error(err instanceof ApiError ? err.message : "完结轮次失败");
                 },
               });
             }}
@@ -178,15 +176,6 @@ export function TestRunDetailPage() {
         <StatCard label="阻塞" value={String(run.blockedCount)} tone="text-amber-600" />
         <StatCard label="待执行 / 跳过" value={`${run.pendingCount} / ${run.skippedCount}`} />
       </section>
-
-      {actionError ? (
-        <p
-          className="rounded border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-          role="alert"
-        >
-          {actionError}
-        </p>
-      ) : null}
 
       <section className="rounded-lg border">
         <Table>

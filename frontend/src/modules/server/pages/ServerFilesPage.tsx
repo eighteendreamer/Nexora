@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { serverApi } from "../api";
 import { useServerDetail } from "../hooks/use-servers";
@@ -84,6 +85,19 @@ export function ServerFilesPage() {
     setDraftPath(next);
     setPreviewPath(null);
   };
+
+  // 上传失败与预览读取失败都走全局消息提示（页面上只留文件列表本身）。
+  useErrorToast(
+    uploadMutation.error,
+    uploadMutation.error
+      ? uploadMutation.error instanceof ApiError
+        ? uploadMutation.error.message
+        : "上传失败"
+      : undefined,
+  );
+  useQueryErrorToast(previewQuery, (error) =>
+    error instanceof ApiError ? error.message : "读取失败",
+  );
 
   /** 面包屑分段。 */
   const segments = path.split("/").filter((segment) => segment !== "");
@@ -225,15 +239,6 @@ export function ServerFilesPage() {
               上传到当前目录
             </Button>
           </div>
-          {uploadMutation.error ? (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {uploadMutation.error instanceof ApiError
-                  ? uploadMutation.error.message
-                  : "上传失败"}
-              </AlertDescription>
-            </Alert>
-          ) : null}
         </section>
       </Can>
 
@@ -247,13 +252,7 @@ export function ServerFilesPage() {
           </div>
           {previewQuery.isPending ? (
             <p className="text-sm text-muted-foreground">加载中…</p>
-          ) : previewQuery.isError ? (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {previewQuery.error instanceof ApiError ? previewQuery.error.message : "读取失败"}
-              </AlertDescription>
-            </Alert>
-          ) : previewQuery.data?.binary ? (
+          ) : previewQuery.isError ? null : previewQuery.data?.binary ? (
             <p className="text-sm text-muted-foreground">
               这是二进制文件（{formatBytes(previewQuery.data.sizeBytes)}），不做文本预览。
             </p>

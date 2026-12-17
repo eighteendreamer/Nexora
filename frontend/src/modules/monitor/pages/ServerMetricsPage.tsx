@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { MetricSeriesChart } from "../components/MetricSeriesChart";
 import { useLatestSample, useMetricKinds, useMetricSeries } from "../hooks/use-monitor";
@@ -148,6 +149,11 @@ export function ServerMetricsPage() {
 
   const latest = useLatestSample(Number.isFinite(serverId) ? serverId : null);
 
+  // 三处读取失败（清单 / 曲线 / 最新样本）都走消息提示，卡片里不再内联红字
+  useQueryErrorToast(kindsQuery, (error) => `指标清单加载失败：${describeMonitorError(error)}`);
+  useQueryErrorToast(series, (error) => `曲线加载失败：${describeMonitorError(error)}`);
+  useQueryErrorToast(latest, (error) => `最新样本加载失败：${describeMonitorError(error)}`);
+
   if (!Number.isFinite(serverId)) {
     return <p className="text-destructive p-6 text-sm">服务器标识非法：{String(id)}</p>;
   }
@@ -250,19 +256,11 @@ export function ServerMetricsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {kindsQuery.isError ? (
-            <p className="text-destructive text-sm">
-              指标清单加载失败：{describeMonitorError(kindsQuery.error)}
-            </p>
-          ) : dimensionMissing ? (
+          {kindsQuery.isError ? null : dimensionMissing ? (
             <p className="text-muted-foreground py-12 text-center text-sm">请先填写维度</p>
           ) : series.isPending ? (
             <Skeleton className="h-80 w-full" />
-          ) : series.isError ? (
-            <p className="text-destructive text-sm">
-              曲线加载失败：{describeMonitorError(series.error)}
-            </p>
-          ) : (
+          ) : series.isError ? null : (
             <MetricSeriesChart
               points={series.data?.points ?? []}
               unit={series.data?.unit ?? selected?.unit ?? ""}
@@ -278,11 +276,7 @@ export function ServerMetricsPage() {
         <CardContent>
           {latest.isPending ? (
             <Skeleton className="h-16 w-full" />
-          ) : latest.isError ? (
-            <p className="text-destructive text-sm">
-              最新样本加载失败：{describeMonitorError(latest.error)}
-            </p>
-          ) : latest.data === null ? (
+          ) : latest.isError ? null : latest.data === null ? (
             // ⚠️「从未采过」是正常结果（不是错误）—— 且必须与「采到 0 值」分开说
             <p className="text-muted-foreground text-sm">暂无样本</p>
           ) : (

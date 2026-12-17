@@ -44,6 +44,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useCreateCredential } from "../hooks/use-server-credentials";
 import { useCreateServer, useUpdateServer } from "../hooks/use-server-mutations";
@@ -175,6 +176,18 @@ export function ServerFormDialog({
   const pending =
     createMutation.isPending || updateMutation.isPending || createCredentialMutation.isPending;
   const error = createCredentialMutation.error ?? createMutation.error ?? updateMutation.error;
+
+  // 提交失败统一走消息提示，表单底部不再内联红字。
+  useErrorToast(
+    error,
+    error
+      ? error instanceof ApiError
+        ? `${error.message}（${error.code}）`
+        : error instanceof Error
+          ? error.message
+          : "保存失败"
+      : undefined,
+  );
 
   /**
    * 提交（若选择了直填 SSH 密码或私钥，先加密创建凭据再绑定服务器）。
@@ -492,16 +505,6 @@ export function ServerFormDialog({
           ) : null}
 
           {inlineError ? <p className="text-sm text-destructive">{inlineError}</p> : null}
-
-          {error ? (
-            <p className="text-sm text-destructive">
-              {error instanceof ApiError
-                ? `${error.message}（${error.code}）`
-                : error instanceof Error
-                  ? error.message
-                  : "保存失败"}
-            </p>
-          ) : null}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

@@ -42,6 +42,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { notificationApi } from "../api";
 import { notificationKeys } from "../lib/notification-keys";
@@ -247,6 +248,9 @@ function WorkflowFormDialog({
     );
   };
 
+  // 保存失败的提示走全局消息提示，弹窗里不再留红块（2026-12-17 口径）。
+  useErrorToast(save.error, save.error ? describeNotificationError(save.error) : undefined);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
@@ -308,12 +312,6 @@ function WorkflowFormDialog({
               placeholder="例如 1, 2"
             />
           </div>
-
-          {save.error ? (
-            <Alert variant="destructive">
-              <AlertDescription>{describeNotificationError(save.error)}</AlertDescription>
-            </Alert>
-          ) : null}
         </div>
 
         <DialogFooter className="gap-2">

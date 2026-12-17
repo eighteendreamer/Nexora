@@ -6,6 +6,16 @@
 
 **最后更新**：2026-12-17
 
+### 2026-12-17：全站提示统一走 toast，页面不再内联错误红块
+
+- **口径**：面向用户的提示一律用消息提示组件（`sonner` toast），页面上不再出现 `<Alert variant="destructive">` 红条与 `role="alert"` 错误段落。页面只保留：数据本身、表单字段级校验、空态/加载态，以及代表**页面状态**的中性横幅（归档/只读、降级通知、权限态、无订阅、命令输出与安全拦截、一次性令牌展示）。这条口径覆盖页面级加载失败 —— 此前建议的「加载失败内联 + 操作失败 toast」分工不再成立。
+- **共享层**：`src/lib/use-error-toast.ts` 新增 `useQueryErrorToast`（常驻 `duration: Infinity`、按文案生成稳定 `id` 去重、错误消失时 `toast.dismiss`），并为 `useErrorToast` 补 `description / action / duration / id` 选项；`src/components/data-state.tsx` 的错误态不再渲染红块，改为常驻 toast + 「重试」操作 + 错误码/traceId，错误期间渲染 `null`（画空态会说成「没有数据」，画骨架会说成「还在加载」，两者都是假话）。
+- **范围**：126 个文件、12 个模块的页面与组件。典型处理：页面级查询失败 → `useQueryErrorToast`；写操作失败 → `useErrorToast`；页内「成功结果条」→ `toast.success`；**重复提示合并** —— 同一失败原先既在页面红条、又被弹窗 toast 报一次（`TargetsPage` / `EnvironmentsPage` / `ProvidersTab` / `ArtifactsPage` / `ArtifactRepositoriesPage`），保留弹窗那条；表驱动页面的红条（`ReleasesPage` / `ExtensionPointsPage` / `AiOverviewPage`）删除后由 `DataTable → DataState` 的常驻 toast 承载，不叠加第二条。
+- **不丢线索**：详情页的「返回列表」「重试」「去测试连接」等出口改成 toast 的 `action`；错误码、traceId、「去找谁」（管理员 / 项目负责人）与「列表不受影响」这类信息迁到 toast 的 `description`。
+- **守卫**：新增 `src/lib/use-error-toast.test.tsx` 5 例（查询失败常驻、同一错误不叠加、错误消失即撤销、写操作不常驻、无文本不弹）；`data-state.test.tsx` 改为断言 toast 且页面无内联错误块；`form-dialog.test.tsx`、`BillingOverviewPage.test.tsx`、`SourcesPage.test.tsx`、`ProjectCyclePage.test.tsx`、`DiscoveryPanel.test.tsx`、`TaskAttachmentList.test.tsx` 的 DOM 断言全部换成等价的 toast 断言。
+- **验证**：前端全量 **147 文件 / 1,080 项全绿**；`typecheck` 0 错误；`lint` 0 error（3 条既有 Fast Refresh 警告）；`build`、`format:check` 通过。
+- **未验证**：未启动后端做真实 HTTP 联调，toast 的视觉表现（长文案换行、多条堆叠）未在浏览器逐页确认。
+
 ### 2026-12-17：引入 toast（shadcn / sonner），开通结果不再占用页面空间
 
 - **为什么是 sonner 而不是 Base UI toast**：`components.json` 的 style 是 `radix-nova`，`shadcn add toast` 直接拒绝——`The toast component is only available for Base UI and UI SDK projects`，官方指向 sonner。装 Base UI 版等于为一个提示框再引入第二套 UI 原语库。

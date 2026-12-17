@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useArchiveProject } from "../hooks/use-projects";
 import type { ProjectDetail } from "../types";
@@ -51,6 +52,12 @@ export function ProjectArchiveDialog({ project, onOpenChange }: ProjectArchiveDi
   const apiError = archiveProject.error instanceof ApiError ? archiveProject.error : undefined;
   const matched = project !== null && typedCode.trim().toUpperCase() === project.code.toUpperCase();
 
+  // 归档失败走 toast（含平台错误码），对话框里不再内联红字
+  useErrorToast(
+    archiveProject.error,
+    apiError ? `${apiError.message}（${apiError.code}）` : undefined,
+  );
+
   return (
     <Dialog open={project !== null} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -79,12 +86,6 @@ export function ProjectArchiveDialog({ project, onOpenChange }: ProjectArchiveDi
             onChange={(event) => setTypedCode(event.target.value)}
           />
         </div>
-
-        {apiError ? (
-          <p className="text-sm text-destructive">
-            {apiError.message}（{apiError.code}）
-          </p>
-        ) : null}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

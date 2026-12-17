@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useAddRequirementComment } from "../hooks/use-requirement-comments";
 import { describeRequirementError } from "../lib/requirement-format";
@@ -59,6 +60,15 @@ export function RequirementCommentEditor({
   const tooLong = content.length > CONTENT_MAX_LENGTH;
   const canSubmit = trimmed !== "" && !tooLong && !addComment.isPending;
 
+  // 提交失败走全局提示：输入框下方不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    addComment.error,
+    addComment.error !== null && addComment.error !== undefined
+      ? describeRequirementError(addComment.error)
+      : undefined,
+    { id: `requirement-comment:${parentCommentId ?? "root"}` },
+  );
+
   const submit = () => {
     if (!canSubmit) {
       return;
@@ -107,10 +117,6 @@ export function RequirementCommentEditor({
           {content.length} / {CONTENT_MAX_LENGTH} · Ctrl + Enter 提交
         </span>
       </div>
-
-      {addComment.error !== null && addComment.error !== undefined ? (
-        <p className="text-sm text-destructive">{describeRequirementError(addComment.error)}</p>
-      ) : null}
     </div>
   );
 }

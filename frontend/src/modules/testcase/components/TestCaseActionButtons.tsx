@@ -34,6 +34,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import {
   useActivateTestCase,
@@ -56,7 +57,7 @@ type PendingAction = "archive" | null;
 export function TestCaseActionButtons({ testCase }: { testCase: TestCaseDetail }) {
   const { can } = usePermission();
   const [pending, setPending] = useState<PendingAction>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
 
   const activate = useActivateTestCase(testCase.id);
   const deprecate = useDeprecateTestCase(testCase.id);
@@ -86,7 +87,7 @@ export function TestCaseActionButtons({ testCase }: { testCase: TestCaseDetail }
   };
 
   const run = async (action: Exclude<PendingAction, null> | "activate" | "deprecate") => {
-    setError(null);
+    setFailure(null);
     try {
       if (action === "activate") {
         await activate.mutateAsync(testCase.version);
@@ -97,11 +98,13 @@ export function TestCaseActionButtons({ testCase }: { testCase: TestCaseDetail }
         await archive.mutateAsync({ version: testCase.version, confirmed: true });
       }
     } catch (cause) {
-      setError(describeError(cause));
+      setFailure(cause);
     } finally {
       setPending(null);
     }
   };
+
+  useErrorToast(failure, failure ? describeError(failure) : undefined);
 
   const busy = activate.isPending || deprecate.isPending || archive.isPending;
 
@@ -129,11 +132,6 @@ export function TestCaseActionButtons({ testCase }: { testCase: TestCaseDetail }
           </Button>
         )}
       </div>
-      {error && (
-        <p className="text-sm text-destructive" role="alert">
-          {error}
-        </p>
-      )}
 
       <AlertDialog open={pending === "archive"} onOpenChange={(open) => !open && setPending(null)}>
         <AlertDialogContent>

@@ -26,15 +26,15 @@
  *
  * 只给「重新载入」按钮（点它先二次确认「未保存的改动将丢失」）。
  */
-import { RefreshCw, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
 import { CodeEditor } from "@/components/code-editor/code-editor";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -46,6 +46,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { RunsTable } from "../components/RunsTable";
 import { TriggersForm } from "../components/TriggersForm";
@@ -125,6 +126,35 @@ export function PipelineDetailPage() {
     updatePipeline.isError &&
     (updatePipeline.error as { code?: string } | null)?.code === CI_VERSION_CONFLICT;
 
+  // 失败与保存结果都走全局消息提示（2026-12-17 口径），页面上只留 YAML 与表单本身。
+  useQueryErrorToast(detail, (error) => `无法打开这条流水线：${describeCiError(error)}`, {
+    action: { label: "返回流水线列表", onClick: () => navigate("/ci") },
+  });
+  useErrorToast(
+    updatePipeline.error,
+    updatePipeline.isError
+      ? `${
+          versionConflict ? "定义已被他人保存" : "保存失败（你的内容没有被清空）"
+        }：${describeCiError(updatePipeline.error)}`
+      : undefined,
+    {
+      action: versionConflict
+        ? { label: "重新载入", onClick: () => setReloadOpen(true) }
+        : undefined,
+    },
+  );
+
+  // 保存成功的提示只说事实（修订号已变），不假装「实时生效」。
+  useEffect(() => {
+    const saved = updatePipeline.data;
+    if (!updatePipeline.isSuccess || saved === undefined) {
+      return;
+    }
+    toast.success(
+      `已保存为修订 #${saved.revisionNo}（更新于 ${formatRelativeTime(saved.updatedAt)}）。`,
+    );
+  }, [updatePipeline.isSuccess, updatePipeline.data]);
+
   async function save() {
     const data = detail.data;
     if (data === undefined || runnerServerId === null || saveDisabled) {
@@ -161,17 +191,8 @@ export function PipelineDetailPage() {
   }
 
   if (detail.isError || detail.data === undefined) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>无法打开这条流水线</AlertTitle>
-        <AlertDescription className="space-y-2">
-          <p>{describeCiError(detail.error)}</p>
-          <Link className="text-xs underline" to="/ci">
-            返回流水线列表
-          </Link>
-        </AlertDescription>
-      </Alert>
-    );
+    // 原因与「返回流水线列表」出口都由上面的常驻提示承载；没有可信数据可画。
+    return null;
   }
 
   const data = detail.data;
@@ -254,22 +275,7 @@ export function PipelineDetailPage() {
           ariaLabel="流水线定义（YAML）"
         />
 
-        {updatePipeline.isError ? (
-          <Alert variant="destructive">
-            <AlertTitle>
-              {versionConflict ? "定义已被他人保存" : "保存失败（你的内容没有被清空）"}
-            </AlertTitle>
-            <AlertDescription className="space-y-2">
-              <p>{describeCiError(updatePipeline.error)}</p>
-              {versionConflict ? (
-                <Button size="sm" variant="outline" onClick={() => setReloadOpen(true)}>
-                  <RefreshCw className="mr-1 size-3.5" />
-                  重新载入
-                </Button>
-              ) : null}
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        {/* 保存失败（含 409 版本冲突）的原因与「重新载入」入口都在上面的提示里 */}
       </div>
 
       {/* ③ 触发区 */}
@@ -359,13 +365,6 @@ export function PipelineDetailPage() {
             .then(() => navigate("/ci"));
         }}
       />
-
-      {/* ⚠️ 保存成功的提示：只说事实（修订号已变），不假装「实时生效」 */}
-      {updatePipeline.isSuccess ? (
-        <p className="text-xs text-emerald-600">
-          已保存为修订 #{data.revisionNo}（更新于 {formatRelativeTime(data.updatedAt)}）。
-        </p>
-      ) : null}
     </div>
   );
 }

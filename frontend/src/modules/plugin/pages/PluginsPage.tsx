@@ -14,7 +14,6 @@ import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatAbsoluteTime } from "@/lib/time-format";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import {
   PLUGIN_PAGE_SIZE,
@@ -93,7 +93,12 @@ export function PluginsPage() {
   const disable = useDisablePlugin();
   const remove = useDeletePlugin();
 
-  const mutationError = validate.error ?? enable.error ?? disable.error ?? remove.error;
+  /** 校验 / 启停的失败没有对话框可承载，由本页发提示。 */
+  const actionError = validate.error ?? enable.error ?? disable.error;
+
+  // 走全局消息提示（2026-12-17 口径），页面上不再出现红条。
+  // ⚠️ 登记 / 编辑 / 删除的失败由各自的对话框承载，不在这里重复发提示。
+  useErrorToast(actionError, actionError ? describePluginError(actionError) : undefined);
 
   return (
     <div className="space-y-6">
@@ -106,12 +111,6 @@ export function PluginsPage() {
           </Button>
         </Can>
       </header>
-
-      {mutationError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describePluginError(mutationError)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">

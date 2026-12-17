@@ -17,6 +17,13 @@ const mocks = vi.hoisted(() => ({
   taskUpdate: vi.fn(),
 }));
 
+/**
+ * 关闭迭代的结果提示已统一走 toast（2026-12-17 口径），
+ * 断言点因此从「页面上的提示条」挪到 `toast.success`。
+ */
+const toastSpies = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toastSpies }));
+
 vi.mock("../project-context", () => ({
   useProjectContext: () => ({
     project: { id: 10, code: "PRJ01", name: "核心平台", status: "ACTIVE" },
@@ -153,6 +160,11 @@ describe("ProjectCyclePage 关闭迭代顺延未完成任务", () => {
     await waitFor(() => expect(mocks.closeMutateAsync).toHaveBeenCalledWith(1));
     expect(mocks.taskDetail).toHaveBeenCalledWith(101);
     expect(mocks.taskUpdate).toHaveBeenCalledWith(101, { version: 3, cycleId: 2 });
-    expect(screen.getByText(/并将 1 个未完成任务移至「Sprint 2」/)).toBeInTheDocument();
+    // 「关闭后把几个任务挪到哪儿」必须在提示里说清（原来在页面上的那条信息条）
+    await waitFor(() =>
+      expect(toastSpies.success).toHaveBeenCalledWith(
+        expect.stringContaining("并将 1 个未完成任务移至「Sprint 2」"),
+      ),
+    );
   });
 });

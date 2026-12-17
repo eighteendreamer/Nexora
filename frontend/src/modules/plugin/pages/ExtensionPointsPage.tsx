@@ -7,11 +7,9 @@
  * 而那是不可能的：没有实现者的扩展点是一个空壳。
  */
 import { DataTable } from "@/components/data-table";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useExtensionPoints } from "../hooks/use-plugin";
 import { describeExtensionPointUsage } from "../lib/plugin-display";
-import { describePluginError } from "../lib/plugin-error-messages";
 import type { ExtensionPoint } from "../types";
 
 export function ExtensionPointsPage() {
@@ -22,12 +20,6 @@ export function ExtensionPointsPage() {
       <header>
         <h1 className="text-xl font-semibold tracking-tight">扩展点</h1>
       </header>
-
-      {points.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describePluginError(points.error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <DataTable
         rows={points.data ?? []}

@@ -22,6 +22,7 @@
  */
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Move, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 
 import {
   AlertDialog,
@@ -44,6 +45,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { usePermission } from "@/app/permissions/permission-context";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { testCaseApi } from "../api";
@@ -74,7 +76,8 @@ export function TestSuiteTree({
 }) {
   const { can } = usePermission();
   const queryClient = useQueryClient();
-  const { data, isPending, isError } = useSuiteTree(testProjectId);
+  const tree = useSuiteTree(testProjectId);
+  const { data, isPending, isError } = tree;
 
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [creatingUnder, setCreatingUnder] = useState<number | null | undefined>(undefined);
@@ -83,7 +86,9 @@ export function TestSuiteTree({
   const [moving, setMoving] = useState<TestSuiteTreeNode | null>(null);
   const [draftName, setDraftName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+
+  // 读取失败与三次写操作失败都走消息提示，组件内不再内联红字
+  useQueryErrorToast(tree, () => "套件树加载失败。");
 
   const impact = useDeletionImpact(deleting?.id ?? 0, deleting !== null);
 
@@ -112,7 +117,6 @@ export function TestSuiteTree({
       return;
     }
     setBusy(true);
-    setError(null);
     try {
       await testCaseApi.createTestSuite(testProjectId, {
         parentId: creatingUnder,
@@ -122,7 +126,7 @@ export function TestSuiteTree({
       setDraftName("");
       refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "创建失败");
+      toast.error(cause instanceof Error ? cause.message : "创建失败");
     } finally {
       setBusy(false);
     }
@@ -133,7 +137,6 @@ export function TestSuiteTree({
       return;
     }
     setBusy(true);
-    setError(null);
     try {
       await testCaseApi.updateTestSuite(renaming.id, {
         name: draftName.trim(),
@@ -143,7 +146,7 @@ export function TestSuiteTree({
       setDraftName("");
       refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "重命名失败");
+      toast.error(cause instanceof Error ? cause.message : "重命名失败");
     } finally {
       setBusy(false);
     }
@@ -154,7 +157,6 @@ export function TestSuiteTree({
       return;
     }
     setBusy(true);
-    setError(null);
     try {
       await testCaseApi.deleteTestSuite(deleting.id, deleting.version, true);
       setDeleting(null);
@@ -163,7 +165,7 @@ export function TestSuiteTree({
       }
       refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "删除失败");
+      toast.error(cause instanceof Error ? cause.message : "删除失败");
     } finally {
       setBusy(false);
     }
@@ -173,11 +175,8 @@ export function TestSuiteTree({
     return <p className="text-sm text-muted-foreground">加载套件树…</p>;
   }
   if (isError || !data) {
-    return (
-      <p className="text-sm text-destructive" role="alert">
-        套件树加载失败。
-      </p>
-    );
+    // 失败原因已在 toast 上（常驻），这里没有可信的树可画
+    return null;
   }
 
   return (
@@ -203,7 +202,6 @@ export function TestSuiteTree({
             size="sm"
             onClick={() => {
               setDraftName("");
-              setError(null);
               setCreatingUnder(null);
             }}
           >
@@ -253,7 +251,6 @@ export function TestSuiteTree({
                   title="在此套件下新建子套件"
                   onClick={() => {
                     setDraftName("");
-                    setError(null);
                     setCreatingUnder(row.node.id);
                   }}
                 >
@@ -298,12 +295,6 @@ export function TestSuiteTree({
         </ul>
       )}
 
-      {error && (
-        <p className="text-xs text-destructive" role="alert">
-          {error}
-        </p>
-      )}
-
       {/* 新建 / 重命名共用一个对话框 */}
       <Dialog
         open={creatingUnder !== undefined || renaming !== null}
@@ -311,7 +302,6 @@ export function TestSuiteTree({
           if (!open) {
             setCreatingUnder(undefined);
             setRenaming(null);
-            setError(null);
           }
         }}
       >
@@ -327,11 +317,6 @@ export function TestSuiteTree({
               onChange={(event) => setDraftName(event.target.value)}
             />
           </div>
-          {error ? (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
-            </p>
-          ) : null}
           <DialogFooter>
             <Button
               disabled={busy || draftName.trim() === ""}
@@ -374,11 +359,6 @@ export function TestSuiteTree({
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {error ? (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
-            </p>
-          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction

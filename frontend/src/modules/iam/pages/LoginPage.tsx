@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { readStoredTenant } from "@/lib/tenant";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useAuthStore } from "../auth/auth-store";
 
@@ -44,6 +45,9 @@ export function LoginPage() {
     defaultValues: { tenantId: readStoredTenant(), username: "", password: "" },
   });
 
+  // 登录失败走全局提示：登录页上不再内联一块红字（重新提交时会自动撤销上一条）。
+  useErrorToast(error, error ?? undefined);
+
   // 已登录时直接回到目标页，避免停留在登录页
   if (status === "authenticated") {
     const from = (location.state as { from?: string } | null)?.from;
@@ -57,7 +61,7 @@ export function LoginPage() {
       const from = (location.state as { from?: string } | null)?.from;
       navigate(from ?? "/", { replace: true });
     } catch {
-      // 错误已写入 store，由下方统一展示
+      // 错误已写入 store，由全局提示统一展示
     } finally {
       setSubmitting(false);
     }
@@ -103,8 +107,6 @@ export function LoginPage() {
                 <p className="text-xs text-destructive">{form.formState.errors.password.message}</p>
               ) : null}
             </div>
-
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
             <Button type="submit" className="w-full" disabled={submitting}>
               {submitting ? "登录中…" : "登录"}

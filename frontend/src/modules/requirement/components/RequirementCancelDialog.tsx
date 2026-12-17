@@ -12,7 +12,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { ApiError } from "@/lib/api-client";
+import { useQueryErrorToast } from "@/lib/use-error-toast";
 
 import { useUnfinishedChildren } from "../hooks/use-requirement-tree";
 import { describeRequirementError } from "../lib/requirement-format";
@@ -41,13 +41,17 @@ import { RequirementTextarea } from "./RequirementTextarea";
  *
  * 不勾选时子需求**保持当前状态**（不会被连带取消，也不会被阻断）。
  * 这是最容易被误解的一点：用户会以为「取消父需求，子需求自然也废了」。
+ *
+ * ## 提交失败不在这里提示
+ *
+ * `RequirementActionBar` 持有同一个错误并给出完整说明，提示统一由它发到全局 toast
+ * （2026-12-17 口径：提示只走消息提示组件，且同一件事只提示一次）。
  */
 export interface RequirementCancelDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   requirement: RequirementDetail;
   submitting: boolean;
-  error: unknown;
   onConfirm: (cancelReason: string, cascadeCancel: boolean) => void;
 }
 
@@ -56,7 +60,6 @@ export function RequirementCancelDialog({
   onOpenChange,
   requirement,
   submitting,
-  error,
   onConfirm,
 }: RequirementCancelDialogProps) {
   const [reason, setReason] = useState("");
@@ -65,6 +68,12 @@ export function RequirementCancelDialog({
   // 只在打开时请求：这个列表是「影响面预览」，平时不需要
   const unfinished = useUnfinishedChildren(requirement.id, open);
   const unfinishedChildren = unfinished.data ?? [];
+
+  // 预览失败走全局提示：对话框里不再内联说明（2026-12-17 口径）。
+  useQueryErrorToast(
+    unfinished,
+    (error) => `无法预览未完成的子需求：${describeRequirementError(error)}`,
+  );
 
   // 关闭时清空并复位级联开关——避免上一次的勾选被带进下一次取消
   useEffect(() => {
@@ -127,10 +136,6 @@ export function RequirementCancelDialog({
             </Label>
           </div>
 
-          {unfinished.isError ? (
-            <p className="text-xs text-muted-foreground">无法预览未完成的子需求</p>
-          ) : null}
-
           {cascadeCancel && unfinishedChildren.length > 0 ? (
             <ul className="space-y-1">
               {unfinishedChildren.slice(0, REQUIREMENT_LIMITS.CHILDREN_MAX_COUNT).map((child) => (
@@ -145,17 +150,6 @@ export function RequirementCancelDialog({
             </ul>
           ) : null}
         </div>
-
-        {error !== null && error !== undefined ? (
-          <p className="text-sm text-destructive">{describeRequirementError(error)}</p>
-        ) : null}
-
-        {error instanceof ApiError ? (
-          <p className="text-xs text-muted-foreground">
-            错误码 {error.code}
-            {error.traceId ? ` · 追踪号 ${error.traceId}` : ""}
-          </p>
-        ) : null}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import {
   useAddTaskWorkLog,
@@ -197,9 +198,7 @@ export function TaskWorkLogPanel({ taskId, enabled, currentEmployeeId }: TaskWor
         </div>
       ) : null}
 
-      {remove.error !== null && remove.error !== undefined ? (
-        <p className="text-sm text-destructive">{describeTaskError(remove.error)}</p>
-      ) : null}
+      {/* 删除失败的提示在全局 toast 里（由 ConfirmDialog 的 error 发） */}
 
       <WorkLogFormDialog
         open={adding}
@@ -315,6 +314,15 @@ function WorkLogFormBody({
   const mutationError = add.error ?? update.error;
   const submitting = add.isPending || update.isPending;
 
+  // 登记 / 修改工时失败走全局提示，对话框里不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    mutationError,
+    mutationError !== null && mutationError !== undefined
+      ? describeTaskError(mutationError)
+      : undefined,
+    { id: "task-worklog:form" },
+  );
+
   const submit = () => {
     if (!canSubmit || employeeId === null) {
       return;
@@ -403,9 +411,7 @@ function WorkLogFormBody({
         />
       </div>
 
-      {mutationError !== null && mutationError !== undefined ? (
-        <p className="text-sm text-destructive">{describeTaskError(mutationError)}</p>
-      ) : null}
+      {/* 保存失败的提示在全局 toast 里（见组件顶部的 useErrorToast） */}
 
       <DialogFooter>
         <Button variant="outline" disabled={submitting} onClick={onClose}>

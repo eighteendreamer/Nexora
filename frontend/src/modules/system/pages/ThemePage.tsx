@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { cn } from "@/lib/utils";
 
 import { ThemeVariableEditor } from "../components/ThemeVariableEditor";
@@ -53,8 +54,15 @@ function toPayloadVariables(draft: ThemeVariables): ThemeVariables {
 function ThemeEditor({ theme }: { theme: Theme }) {
   const [draft, setDraft] = useState<ThemeVariables>(theme.variables);
   const updateTheme = useUpdateTheme();
-  // 保存失败时展示错误码：SYS_THEME_VARIABLE_NOT_ALLOWED 与网络错误要能区分开。
+  // 保存失败时提示错误码：SYS_THEME_VARIABLE_NOT_ALLOWED 与网络错误要能区分开。
   const updateError = updateTheme.error instanceof ApiError ? updateTheme.error : undefined;
+
+  useErrorToast(
+    updateTheme.error,
+    updateError
+      ? `${updateError.message}${updateError.code ? `（${updateError.code}）` : ""}`
+      : undefined,
+  );
 
   const valueOf = (key: ThemeVariableKey): string => draft[key] || THEME_VARIABLE_FALLBACKS[key];
 
@@ -92,13 +100,6 @@ function ThemeEditor({ theme }: { theme: Theme }) {
               </Button>
             </div>
           </Can>
-
-          {updateError ? (
-            <p className="text-sm text-destructive">
-              {updateError.message}
-              {updateError.code ? `（${updateError.code}）` : ""}
-            </p>
-          ) : null}
         </CardContent>
       </Card>
 

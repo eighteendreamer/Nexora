@@ -22,7 +22,6 @@ import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Can } from "@/app/permissions/Can";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -41,6 +40,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { notificationApi } from "../api";
 import { notificationKeys } from "../lib/notification-keys";
@@ -226,6 +226,11 @@ function TemplateFormDialog({
     },
   });
 
+  // 保存失败的提示走全局消息提示，弹窗里不再留红块（2026-12-17 口径）。
+  // ⚠️ 文案来自 NOTIFICATION_ERROR_MESSAGES（不是内联副本）——
+  //    两侧快照由 error-message-parity.test.ts 钉住
+  useErrorToast(save.error, save.error ? describeNotificationError(save.error) : undefined);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
@@ -263,14 +268,6 @@ function TemplateFormDialog({
               placeholder="「${taskName}」已分配给你"
             />
           </div>
-
-          {/* ⚠️ 文案来自 NOTIFICATION_ERROR_MESSAGES（不是内联副本）——
-              两侧快照由 error-message-parity.test.ts 钉住 */}
-          {save.error ? (
-            <Alert variant="destructive">
-              <AlertDescription>{describeNotificationError(save.error)}</AlertDescription>
-            </Alert>
-          ) : null}
         </div>
 
         <DialogFooter className="gap-2">

@@ -50,6 +50,7 @@ describe("FormDialog 的失败提示", () => {
 
     expect(toastSpies.error).toHaveBeenCalledWith(
       "密码不能为纯数字（IAM_PASSWORD_POLICY_VIOLATION）",
+      expect.anything(),
     );
     expect(screen.queryByText(/IAM_PASSWORD_POLICY_VIOLATION/)).not.toBeInTheDocument();
   });

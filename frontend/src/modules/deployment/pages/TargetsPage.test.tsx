@@ -123,7 +123,8 @@ describe("TargetsPage 降级接线", () => {
 
     renderPage();
 
-    // `Alert` 自带 `role="alert"`；此刻没有错误条，所以只有这一条。
+    // `Alert` 自带 `role="alert"`；查询失败 / 写操作失败的红条已改为全局消息提示
+    // （不再占页面），所以页面上只剩这一条降级提示。
     const notice = screen.getByRole("alert");
     expect(notice.textContent).toContain("服务器模块当前不可用");
     // 降级不等于「没有目标」：行必须还在。

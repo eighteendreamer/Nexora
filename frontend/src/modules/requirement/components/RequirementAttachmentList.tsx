@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
+import { toast } from "sonner";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { FileDropzone, storageApi, type StorageObjectView } from "@/modules/storage";
 
 import {
@@ -76,7 +78,6 @@ export function RequirementAttachmentList({
   enabled,
 }: RequirementAttachmentListProps) {
   const [pendingDelete, setPendingDelete] = useState<RequirementAttachment | null>(null);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const query = useRequirementAttachments(requirementId, enabled);
   const register = useRegisterRequirementAttachment(requirementId);
@@ -85,6 +86,22 @@ export function RequirementAttachmentList({
 
   const rows = query.data ?? [];
   const atLimit = rows.length >= REQUIREMENT_LIMITS.ATTACHMENT_MAX_COUNT;
+
+  // 登记元数据 / 改上传状态的失败走全局提示：列表下方不再内联红字（2026-12-17 口径）。
+  useErrorToast(
+    register.error,
+    register.error !== null && register.error !== undefined
+      ? describeRequirementError(register.error)
+      : undefined,
+    { id: "requirement-attachment:register" },
+  );
+  useErrorToast(
+    updateStatus.error,
+    updateStatus.error !== null && updateStatus.error !== undefined
+      ? describeRequirementError(updateStatus.error)
+      : undefined,
+    { id: "requirement-attachment:status" },
+  );
 
   /**
    * 上传并核实成功后登记元数据。
@@ -104,13 +121,12 @@ export function RequirementAttachmentList({
    * 让浏览器直接下载才能用上它写死的 `Content-Disposition: attachment`。
    */
   const handleDownload = async (attachment: RequirementAttachment) => {
-    setDownloadError(null);
     try {
       const signed = await storageApi.downloadUrlByKey(attachment.storageKey, attachment.fileName);
       // ⚠️ noopener：不让对象存储那个页面拿到本页的 window 引用
       window.open(signed.url, "_blank", "noopener,noreferrer");
     } catch (err) {
-      setDownloadError(describeRequirementError(err));
+      toast.error(`下载失败：${describeRequirementError(err)}`);
     }
   };
 
@@ -137,13 +153,7 @@ export function RequirementAttachmentList({
         </span>
       </div>
 
-      {register.error !== null && register.error !== undefined ? (
-        <p className="text-sm text-destructive">{describeRequirementError(register.error)}</p>
-      ) : null}
-
-      {downloadError === null ? null : (
-        <p className="text-sm text-destructive">下载失败：{downloadError}</p>
-      )}
+      {/* 登记 / 改状态 / 下载 / 删除失败的提示都在全局 toast 里（删除由 ConfirmDialog 发） */}
 
       <DataState
         loading={query.isLoading}
@@ -236,14 +246,6 @@ export function RequirementAttachmentList({
           ))}
         </ul>
       </DataState>
-
-      {updateStatus.error !== null && updateStatus.error !== undefined ? (
-        <p className="text-sm text-destructive">{describeRequirementError(updateStatus.error)}</p>
-      ) : null}
-
-      {remove.error !== null && remove.error !== undefined ? (
-        <p className="text-sm text-destructive">{describeRequirementError(remove.error)}</p>
-      ) : null}
 
       <ConfirmDialog
         open={pendingDelete !== null}

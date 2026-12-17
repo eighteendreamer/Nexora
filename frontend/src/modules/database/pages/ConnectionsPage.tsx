@@ -16,8 +16,9 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Power, Trash2, Zap } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
@@ -43,6 +44,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import { projectApi } from "@/modules/project/api";
 import { useServers } from "@/modules/server/hooks/use-servers";
@@ -118,6 +120,33 @@ export function ConnectionsPage() {
     id: number;
     result: TestConnectionResult;
   } | null>(null);
+
+  // 「测试连接」的失败与结论都走全局消息提示（页面上不再留红色错误条 / 结论信息条）。
+  useErrorToast(
+    testConnection.error,
+    testConnection.error
+      ? `测试连接失败：${
+          testConnection.error instanceof Error ? testConnection.error.message : "请求失败"
+        }`
+      : undefined,
+  );
+
+  useEffect(() => {
+    if (testResult === null) {
+      return;
+    }
+    const { result } = testResult;
+    const conclusion = describeTestConclusion(result);
+    if (result.ok) {
+      toast.success(`${conclusion.label}（${result.elapsedMillis}ms）`, {
+        description: `${conclusion.suggestion}${describeAccountReadOnly(result.accountReadOnly)}`,
+      });
+      return;
+    }
+    toast.error(conclusion.label, {
+      description: `${conclusion.suggestion} ${result.message}`,
+    });
+  }, [testResult]);
 
   // ⚠️ 服务器下拉取「世界的事实」（M13 的「鸡生蛋」教训）：直接调 M10 的既有设施，
   //    不从本模块的连接列表派生（全新租户没有连接 → 派生会把第一个连接卡死）。
@@ -378,17 +407,6 @@ export function ConnectionsPage() {
           <AlertDescription>请使用目标租户中有连接管理权限的账号登录后创建连接。</AlertDescription>
         </Alert>
       ) : null}
-
-      {testConnection.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            测试连接失败：
-            {testConnection.error instanceof Error ? testConnection.error.message : "请求失败"}
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      {testResult ? <TestResultBanner entry={testResult} /> : null}
 
       <DataState
         loading={connections.isLoading}
@@ -684,28 +702,5 @@ export function ConnectionsPage() {
         }}
       />
     </div>
-  );
-}
-
-/** 测试连接结论条（`07` §3.3 —— 信息条不是弹窗）。 */
-function TestResultBanner({ entry }: { entry: { id: number; result: TestConnectionResult } }) {
-  const { result } = entry;
-  const conclusion = describeTestConclusion(result);
-  return (
-    <Alert variant={result.ok ? "default" : "destructive"}>
-      <AlertTitle>
-        {result.ok ? "✅ " : "❌ "}
-        {conclusion.label}
-        {result.ok ? `（${result.elapsedMillis}ms）` : ""}
-      </AlertTitle>
-      <AlertDescription className="space-y-1">
-        <p>{conclusion.suggestion}</p>
-        {result.ok ? (
-          <p className="text-xs">{describeAccountReadOnly(result.accountReadOnly)}</p>
-        ) : (
-          <p className="text-xs opacity-80">{result.message}</p>
-        )}
-      </AlertDescription>
-    </Alert>
   );
 }

@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 import { useUpdateRequirement } from "../hooks/use-requirement-mutations";
 import { useRequirementPriorities } from "../hooks/use-requirement-priorities";
@@ -300,6 +301,22 @@ function RequirementFormBody({
   const submitting = create.isPending || update.isPending;
   const concurrent = isConcurrentModification(mutationError);
 
+  // 保存失败走全局提示：对话框里不再内联红字（2026-12-17 口径）。
+  // 并发冲突的处理入口仍留在原处（它是一组按钮，不是一句提示）。
+  useErrorToast(
+    mutationError,
+    mutationError !== null && mutationError !== undefined
+      ? describeRequirementError(mutationError)
+      : undefined,
+    {
+      id: "requirement-form:save",
+      description:
+        mutationError instanceof ApiError
+          ? `错误码 ${mutationError.code}${mutationError.traceId ? ` · 追踪号 ${mutationError.traceId}` : ""}`
+          : undefined,
+    },
+  );
+
   const applyTemplate = (template: RequirementTemplate) => {
     setTemplateId(template.id);
     // **已填的字段不覆盖**（决策 D110 的「用户输入优先」）
@@ -373,7 +390,7 @@ function RequirementFormBody({
       });
       onClose();
     } catch {
-      // 错误已写入 mutation.error，由下方统一展示
+      // 错误已写入 mutation.error，由全局提示统一展示
     }
   });
 
@@ -643,70 +660,61 @@ function RequirementFormBody({
         </div>
       ) : null}
 
-      {mutationError !== null && mutationError !== undefined ? (
-        <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
-          <p className="text-sm text-destructive">{describeRequirementError(mutationError)}</p>
-
-          {concurrent ? (
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                你的输入<strong>仍在表单里</strong>，没有丢失。请选择如何处理：
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={onClose}>
-                  刷新最新数据（放弃我的修改）
-                </Button>
-
-                {overrideArmed ? (
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    disabled={submitting}
-                    onClick={() => void submit()}
-                  >
-                    确认覆盖并重新提交
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    disabled={fetchingVersion || fetchLatestVersion === undefined}
-                    title={
-                      fetchLatestVersion === undefined
-                        ? "当前上下文无法获取最新版本号，请关闭后刷新页面再试"
-                        : "会先读取最新版本号，然后需要你再确认一次"
-                    }
-                    onClick={() => {
-                      if (fetchLatestVersion === undefined) {
-                        return;
-                      }
-                      setFetchingVersion(true);
-                      void fetchLatestVersion()
-                        .then((latest) => {
-                          if (latest === null) {
-                            return;
-                          }
-                          setOverrideVersion(latest);
-                          setOverrideArmed(true);
-                        })
-                        .finally(() => setFetchingVersion(false));
-                    }}
-                  >
-                    {fetchingVersion ? "读取最新版本…" : "以我的修改覆盖"}
-                  </Button>
-                )}
-              </div>
-            </div>
-          ) : null}
-
-          {mutationError instanceof ApiError ? (
+      {/* 保存失败的提示在全局 toast 里（见组件顶部的 useErrorToast）；
+          并发冲突这一组「怎么处理」的按钮仍留在原处 —— 它是操作入口，不是一句提示。 */}
+      {concurrent ? (
+        <div className="space-y-2 rounded-lg border p-3">
+          <div className="space-y-2">
             <p className="text-xs text-muted-foreground">
-              错误码 {mutationError.code}
-              {mutationError.traceId ? ` · 追踪号 ${mutationError.traceId}` : ""}
+              你的输入<strong>仍在表单里</strong>，没有丢失。请选择如何处理：
             </p>
-          ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={onClose}>
+                刷新最新数据（放弃我的修改）
+              </Button>
+
+              {overrideArmed ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => void submit()}
+                >
+                  确认覆盖并重新提交
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={fetchingVersion || fetchLatestVersion === undefined}
+                  title={
+                    fetchLatestVersion === undefined
+                      ? "当前上下文无法获取最新版本号，请关闭后刷新页面再试"
+                      : "会先读取最新版本号，然后需要你再确认一次"
+                  }
+                  onClick={() => {
+                    if (fetchLatestVersion === undefined) {
+                      return;
+                    }
+                    setFetchingVersion(true);
+                    void fetchLatestVersion()
+                      .then((latest) => {
+                        if (latest === null) {
+                          return;
+                        }
+                        setOverrideVersion(latest);
+                        setOverrideArmed(true);
+                      })
+                      .finally(() => setFetchingVersion(false));
+                  }}
+                >
+                  {fetchingVersion ? "读取最新版本…" : "以我的修改覆盖"}
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
       ) : null}
 

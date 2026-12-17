@@ -25,7 +25,6 @@ import { z } from "zod";
 import { Can } from "@/app/permissions/Can";
 import { DataTable } from "@/components/data-table";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,7 +52,6 @@ import {
   formatRelativeTime,
   isActiveStatus,
 } from "../lib/deploy-display";
-import { describeDeployError } from "../lib/deploy-error-messages";
 import { DEPLOY_PERMISSIONS } from "../permissions";
 import type { ReleaseStatus } from "../types";
 
@@ -376,12 +374,6 @@ export function ReleasesPage() {
           </>
         )}
       </FormDialog>
-
-      {releases.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeDeployError(releases.error)}</AlertDescription>
-        </Alert>
-      ) : null}
     </div>
   );
 }

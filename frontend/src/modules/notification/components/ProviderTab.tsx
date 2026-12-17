@@ -46,7 +46,7 @@ import {
 
 import { notificationApi } from "../api";
 import { notificationKeys } from "../lib/notification-keys";
-import { channelLabel, describeNotificationError } from "../lib/notification-format";
+import { channelLabel } from "../lib/notification-format";
 import { NOTIFICATION_PERMISSIONS } from "../permissions";
 import type { NotificationProviderView, SaveProviderBody } from "../types";
 
@@ -91,6 +91,7 @@ export function ProviderTab() {
   });
 
   const rows = query.data?.records ?? [];
+
   return (
     <div className="space-y-3">
       <Can permission={NOTIFICATION_PERMISSIONS.PROVIDER_MANAGE}>
@@ -169,13 +170,6 @@ export function ProviderTab() {
           </TableBody>
         </Table>
       )}
-
-      {/* ⚠️ 文案来自 NOTIFICATION_ERROR_MESSAGES —— 每个 400 都带「然后我该做什么」 */}
-      {save.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeNotificationError(save.error)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       <ProviderFormDialog
         open={creating || editing !== null}

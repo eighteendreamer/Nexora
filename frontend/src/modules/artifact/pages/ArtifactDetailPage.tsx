@@ -23,9 +23,10 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useErrorToast, useQueryErrorToast } from "@/lib/use-error-toast";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/time-format";
 import { storageApi } from "@/modules/storage";
 
@@ -84,17 +85,20 @@ export function ArtifactDetailPage() {
     }
   };
 
+  // 打不开制品与下载失败都走全局消息提示（2026-12-17 口径），页面上只留制品本身。
+  useQueryErrorToast(artifact, (error) => `打不开这个制品：${describeArtifactError(error)}`);
+  useErrorToast(
+    downloadError,
+    downloadError === null ? undefined : describeArtifactError(downloadError),
+  );
+
   if (artifact.isLoading) {
     return <p className="text-muted-foreground text-sm">加载中…</p>;
   }
 
   if (artifact.error !== null) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>打不开这个制品</AlertTitle>
-        <AlertDescription>{describeArtifactError(artifact.error)}</AlertDescription>
-      </Alert>
-    );
+    // 原因已由上面的常驻提示给出；错误期间没有可信数据可画。
+    return null;
   }
 
   if (detail === undefined) {
@@ -168,12 +172,6 @@ export function ArtifactDetailPage() {
           </Button>
         </Can>
       </div>
-
-      {downloadError !== null ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeArtifactError(downloadError)}</AlertDescription>
-        </Alert>
-      ) : null}
 
       {verifyHint !== null ? (
         <Alert>

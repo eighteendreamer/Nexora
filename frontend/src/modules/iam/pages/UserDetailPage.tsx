@@ -18,7 +18,6 @@ import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { FormDialog } from "@/components/form/form-dialog";
-import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -31,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useErrorToast } from "@/lib/use-error-toast";
 import { useDepartmentList } from "@/modules/organization/hooks/use-departments";
 import { useOrganizationList } from "@/modules/organization/hooks/use-organizations";
 
@@ -118,6 +118,13 @@ export function UserDetailPage() {
   const departments = useDepartmentList(deptOrgId, "ACTIVE");
   const deptList = departments.data ?? [];
 
+  const invalidUserId = !Number.isFinite(userId) || userId <= 0;
+  // 路由参数不合法也是「失败提示」，走 toast；此时页面没有可信数据可画。
+  useErrorToast(
+    invalidUserId ? `invalid-user-id:${params.userId ?? ""}` : undefined,
+    invalidUserId ? "用户标识不合法" : undefined,
+  );
+
   const toggleScopeTarget = (id: number) => {
     setSelectedScopeIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
@@ -125,11 +132,7 @@ export function UserDetailPage() {
   };
 
   if (!Number.isFinite(userId) || userId <= 0) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>用户标识不合法</AlertTitle>
-      </Alert>
-    );
+    return null;
   }
 
   const assignmentColumns: DataTableColumn<UserRole>[] = [

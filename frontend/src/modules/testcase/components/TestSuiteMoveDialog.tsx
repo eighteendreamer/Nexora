@@ -38,6 +38,7 @@
  * 成为**可见的事实**。
  */
 import { useState } from "react";
+import { toast } from "sonner";
 
 import {
   AlertDialog,
@@ -79,13 +80,11 @@ export function TestSuiteMoveDialog({
   const tree = useSuiteTree(testProjectId);
   const [target, setTarget] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [lastSuiteId, setLastSuiteId] = useState<number | null>(null);
 
   if (suite && suite.id !== lastSuiteId) {
     setLastSuiteId(suite.id);
     setTarget(null);
-    setError(null);
   }
 
   if (!suite) {
@@ -105,7 +104,6 @@ export function TestSuiteMoveDialog({
 
   const submit = async () => {
     setBusy(true);
-    setError(null);
     try {
       // ⚠️ confirmed 必须真的传上去——前端确认框不是安全边界
       await testCaseApi.moveTestSuite(suite.id, {
@@ -116,7 +114,7 @@ export function TestSuiteMoveDialog({
       void queryClient.invalidateQueries({ queryKey: testCaseKeys.all });
       onOpenChange(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "移动失败");
+      toast.error(cause instanceof Error ? cause.message : "移动失败");
     } finally {
       setBusy(false);
     }
@@ -156,12 +154,6 @@ export function TestSuiteMoveDialog({
             ))}
           </select>
         </div>
-
-        {error && (
-          <p className="text-sm text-destructive" role="alert">
-            {error}
-          </p>
-        )}
 
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>

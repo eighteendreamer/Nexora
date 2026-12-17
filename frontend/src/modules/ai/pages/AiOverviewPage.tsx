@@ -173,12 +173,6 @@ export function AiOverviewPage() {
         </Alert>
       ) : null}
 
-      {providers.isError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{describeAiError(providers.error)}</AlertDescription>
-        </Alert>
-      ) : null}
-
       <section className="space-y-2">
         <h2 className="text-sm font-medium">模型配置（平台级）</h2>
         <DataTable
