@@ -3,6 +3,7 @@
  *
  * 对应 docs/modules/Nexora_Tenant/07-ui-pages.md §4.1 与 §4.2。
  */
+import { CheckCircle2, CircleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { z } from "zod";
@@ -12,6 +13,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password";
 import { Can } from "@/app/permissions/Can";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { FormDialog } from "@/components/form/form-dialog";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -104,62 +106,43 @@ export function TenantListPage() {
       </div>
 
       {notice ? (
-        <div
-          role="status"
-          className={
-            notice.kind === "success"
-              ? "rounded-md border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "rounded-md border border-amber-300 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-          }
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
-              {notice.kind === "success" ? (
-                <>
-                  <p className="font-medium">
-                    租户「{notice.tenant.name}」已开通（租户 ID {notice.tenant.id}）。
-                  </p>
-                  <p>
-                    所有者账号：{notice.username}。退出当前会话后，在登录页填写租户 ID「
-                    {notice.tenant.id}」与该账号即可进入业务租户。
-                  </p>
-                  {notice.memberSynced ? null : (
-                    <p>
-                      成员表未同步（账号仍可登录）。如需「最后一个所有者」保护，请到该租户详情 →
-                      成员 补齐。
-                    </p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p className="font-medium">
-                    租户「{notice.tenant.name}」已建成（租户 ID {notice.tenant.id}
-                    ），但所有者账号未开通。
-                  </p>
-                  <p>失败原因：{notice.message}</p>
-                  <p>请到该租户详情页的「成员」页签重新开通账号，不要重复创建租户。</p>
-                </>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {notice.kind === "partial" ? (
-                <Link
-                  to={`/system/tenants/${notice.tenant.id}`}
-                  className="font-medium underline underline-offset-4"
-                >
-                  前往补齐
-                </Link>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => setNotice(null)}
-                className="underline underline-offset-4"
-              >
-                关闭
-              </button>
-            </div>
-          </div>
-        </div>
+        <Alert variant={notice.kind === "success" ? "default" : "destructive"}>
+          {notice.kind === "success" ? <CheckCircle2 /> : <CircleAlert />}
+          <AlertTitle>
+            {notice.kind === "success"
+              ? `租户「${notice.tenant.name}」已开通`
+              : `租户「${notice.tenant.name}」已建成，所有者账号未开通`}
+          </AlertTitle>
+          <AlertDescription>
+            {notice.kind === "success" ? (
+              <p>
+                租户 ID {notice.tenant.id} · 所有者账号 {notice.username}。退出当前会话后，
+                在登录页填写该租户 ID 与账号即可进入业务租户。
+              </p>
+            ) : (
+              <p>
+                {notice.message}。请到该租户详情页的「成员」页签重新开通账号，不要重复创建租户。
+              </p>
+            )}
+            {notice.kind === "success" && !notice.memberSynced ? (
+              <p>成员表未同步（账号仍可登录）；如需「最后一个所有者」保护，请到成员页签补齐。</p>
+            ) : null}
+            {notice.kind === "partial" ? (
+              <p>
+                <Link to={`/system/tenants/${notice.tenant.id}`}>前往租户详情补齐</Link>
+              </p>
+            ) : null}
+          </AlertDescription>
+          <AlertAction>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="text-xs text-muted-foreground underline underline-offset-4"
+            >
+              关闭
+            </button>
+          </AlertAction>
+        </Alert>
       ) : null}
 
       <div className="flex items-center gap-3">
