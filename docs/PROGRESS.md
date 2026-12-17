@@ -10,9 +10,10 @@
 
 - **现象**：`/billing` 概览页顶部一条红色报错 `["billing","subscription","current"] data is undefined`，但接口其实是 **200**、页面也正常显示「还没有订阅」。
 - **根因**：「没有订阅」是新租户的正常状态，后端按契约返回 `200 + data: null`（`BillingSubscriptionController#current`）；而统一响应体对 `data` 用了 `@JsonInclude(NON_NULL)`，null 时**字段直接缺席** ⇒ `api.get` 返回 `undefined`。TanStack Query **不接受 `undefined` 作为查询数据**，于是抛错。与 M02 `myEmployee` 那次是同一类问题（后端省略 data ≠ 前端可以拿到 undefined）。
-- **修复**：`billingApi.currentSubscription` 改为 `async` 并把缺席值归一到 `null`，返回类型 `Subscription | null`；`BillingOverviewPage` 的空态判定由 `=== undefined` 改为 `=== null`（`undefined` 只代表「加载中」），`BillingInvoicesPage` 改用 `!current.data` / `current.data === null` 区分「加载中」与「无订阅」。
-- **守卫**：新增 `billing/api.test.ts` 3 例 —— 后端省略 data 时返回 `null`、有订阅时原样返回、路径只写裸路径。
-- **验证**：前端全量 **144 文件 / 1,067 项全绿**；`typecheck`、`lint`（0 error，3 条既有 Fast Refresh 警告）、`build`、`format:check` 全部通过。
+- **修复（本质是三态互斥，不是补空值）**：「没有订阅」原先用 `data === undefined` 判定 —— 而它在**加载中**与**加载失败**时同样成立，于是页面上**同时**出现「加载失败」红条与「还没有订阅」空态，一句话里既说错了又说没错。判据收敛为 `isSuccess && data === null`，加载中 / 失败 / 无订阅三者互斥；`BillingInvoicesPage` 同款改动。
+- **边界仍归一到 `null`**：`billingApi.currentSubscription` 把缺席的 `data` 归一为 `null`（TanStack Query 不接受 `undefined` 作为查询数据）。这是「让客户端看到契约里的 `data: null`」，不是绕过状态判定。
+- **守卫**：新增 `billing/api.test.ts` 3 例（省略 data 返回 `null` / 有订阅原样返回 / 只写裸路径）+ `BillingOverviewPage.test.tsx` **3 例三态互斥**（失败只报错且不显示空态、加载中两者都不显示、成功且 null 只显示空态）。
+- **验证**：前端全量 **145 文件 / 1,070 项全绿**；`typecheck`、`lint`（0 error，3 条既有 Fast Refresh 警告）、`build`、`format:check` 全部通过。
 
 ### 2026-12-17：侧栏补回「工作台」入口
 

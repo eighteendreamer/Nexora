@@ -133,7 +133,7 @@ export function BillingInvoicesPage() {
         </div>
       </header>
 
-      {current.data === null ? (
+      {current.isSuccess && current.data === null ? (
         <Alert>
           <AlertDescription>当前无生效订阅，无法生成账单。</AlertDescription>
         </Alert>

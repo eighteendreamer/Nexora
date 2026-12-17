@@ -60,7 +60,12 @@ export function BillingOverviewPage() {
   const cancel = useUpdateSubscription();
   const issue = useIssueInvoice();
 
-  const subscription = current.data;
+  // ⚠️ 三个状态必须互斥：加载中 / 加载失败 / 已加载。
+  //    不能用 `data === undefined` 当作「没有订阅」—— 它在**加载中**和**加载失败**时同样成立，
+  //    于是「加载失败」与「还没有订阅」会同时渲染（2026-12-17 实测：一页上既报错又说没订阅）。
+  //    「没有订阅」的判据只能是 `isSuccess && data === null`。
+  const subscription = current.data ?? null;
+  const subscriptionMissing = current.isSuccess && subscription === null;
   const plan = plans.data?.find((item) => item.id === subscription?.planId) ?? null;
   const lastSubscription = history.data?.records[0] ?? null;
   const unpaid = (invoices.data?.records ?? []).filter((item) => item.status === "OPEN");
@@ -81,7 +86,7 @@ export function BillingOverviewPage() {
         </Alert>
       ) : null}
 
-      {subscription === null && !current.isLoading ? (
+      {subscriptionMissing ? (
         <NoSubscription
           last={lastSubscription}
           onResubscribe={() => {
