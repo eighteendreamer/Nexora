@@ -10,7 +10,7 @@
  *   <li>展开状态持久化到 `localStorage`，路由跳转时自动展开当前页面的所属分类。</li>
  * </ul>
  */
-import { Search } from "lucide-react";
+import { LayoutDashboard, Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 
@@ -28,6 +28,18 @@ import { FileTree, FileTreeFile, FileTreeFolder } from "@/components/ui/file-tre
 import { useAuthStore } from "@/modules/iam/auth/auth-store";
 import { InboxBell } from "@/modules/notification";
 import { TenantSwitcher } from "@/modules/tenant/components/TenantSwitcher";
+
+/**
+ * 工作台入口。
+ *
+ * <p>⚠️ 它**不来自任何模块**，因此不在 `navItems` 里：`navItems` 是各模块自注册的贡献项，
+ * 还要被 18 个业务分类的分组规则命中；而工作台是**跨模块聚合页**（项目/待办/告警/动态），
+ * 不属于任何一个分类。放进 `navItems` 会让它落进「其他」兜底组、并把守卫打成红色。
+ *
+ * <p>⚠️ 它必须在侧栏可见：落地页（`/`）就是工作台，缺了这个入口，
+ * 用户从任意业务页都回不到首页，只能手改地址栏。
+ */
+const HOME_ITEM = { to: "/", label: "工作台", icon: LayoutDashboard };
 
 const TREE_EXPANDED_KEY = "nexora.nav.tree.expanded";
 
@@ -143,11 +155,13 @@ export function AppLayout() {
   };
 
   const results = useMemo(() => {
+    // 工作台不在 navItems 里（见 HOME_ITEM 说明），但搜索必须能搜到它
+    const searchable = [HOME_ITEM, ...navItems];
     const keyword = query.trim().toLowerCase();
     if (!keyword) {
-      return navItems.slice(0, 8);
+      return searchable.slice(0, 8);
     }
-    return navItems
+    return searchable
       .filter(
         (item) =>
           item.label.toLowerCase().includes(keyword) || item.to.toLowerCase().includes(keyword),
@@ -193,8 +207,22 @@ export function AppLayout() {
           <FileTree
             expanded={expanded}
             onExpandedChange={handleExpandedChange}
-            selectedPath={activeItem?.to}
+            selectedPath={pathname === HOME_ITEM.to ? HOME_ITEM.to : activeItem?.to}
           >
+            <FileTreeFile
+              path={HOME_ITEM.to}
+              name={HOME_ITEM.label}
+              icon={HOME_ITEM.icon}
+              renderItem={({ className, children, isSelected }) => (
+                <Link
+                  to={HOME_ITEM.to}
+                  aria-current={isSelected ? "page" : undefined}
+                  className={className}
+                >
+                  {children}
+                </Link>
+              )}
+            />
             {renderNavNodes(navTree, 0)}
           </FileTree>
         </nav>

@@ -113,6 +113,33 @@ describe("顶栏 shadcn Breadcrumb", () => {
   });
 });
 
+describe("侧栏工作台入口", () => {
+  /** 侧栏导航（与顶栏面包屑的 `navigation` 同名，必须按 aria-label 区分）。 */
+  function sidebar() {
+    return screen.getByRole("navigation", { name: "主导航" });
+  }
+
+  it("⚠️ 首页入口必须存在于侧栏并指向 `/`（缺了它，业务页无法回到工作台）", () => {
+    renderAt("/");
+    expect(within(sidebar()).getByRole("link", { name: "工作台" })).toHaveAttribute("href", "/");
+  });
+
+  it("停留在首页时标记为当前页", () => {
+    renderAt("/");
+    expect(within(sidebar()).getByRole("link", { name: "工作台" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("离开首页后不再标记为当前页", () => {
+    renderAt("/projects");
+    expect(within(sidebar()).getByRole("link", { name: "工作台" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+});
+
 describe("平台上下文的业务页提示条", () => {
   it("⚠️ 兜底链接必须指向真实登记的路由（曾写成 `/tenants`，点进去 404）", () => {
     // 现场：平台管理员（tenantId = 0）在业务页，提示条给了一条「去开通业务租户」的捷径。
