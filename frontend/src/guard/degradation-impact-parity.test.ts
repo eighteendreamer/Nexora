@@ -198,20 +198,28 @@ function parseBackendImpacts(moduleName: string): string[] {
 }
 
 describe("降级 impact 清单守卫：前端认得的 == 后端发得出的", () => {
-  it("后端 impact 解析有效（防止解析失效导致的假绿）", () => {
-    // 解析失效（目录改名 / 常量改成另一种写法）会让下面的比对「无差异可报」而假绿。
-    // 这里钉住两条下限：每个模块至少 1 条、八个模块合计 37 条。
-    let total = 0;
-    for (const module of MODULES) {
-      const impacts = parseBackendImpacts(module.backend);
-      expect(
-        impacts.length,
-        `${module.backend} 的 impact 解析结果为 0 —— 要么目录/命名变了，要么本守卫的正则失效`,
-      ).toBeGreaterThan(0);
-      total += impacts.length;
-    }
-    expect(total).toBe(37);
-  });
+  // ⚠️ 显式放宽超时（默认 5s）：本条会逐个遍历 8 个后端模块的 Java 目录树，
+  //    而全量套件同时起 143 个 jsdom 环境、磁盘被打满时实测可到 10s+。
+  //    单独跑只需约 200ms —— 卡的是 I/O 争用，不是断言本身。
+  //    若不放宽，表现是随机一条守卫超时变红，而**断言一条都没失败**。
+  it(
+    "后端 impact 解析有效（防止解析失效导致的假绿）",
+    () => {
+      // 解析失效（目录改名 / 常量改成另一种写法）会让下面的比对「无差异可报」而假绿。
+      // 这里钉住两条下限：每个模块至少 1 条、八个模块合计 37 条。
+      let total = 0;
+      for (const module of MODULES) {
+        const impacts = parseBackendImpacts(module.backend);
+        expect(
+          impacts.length,
+          `${module.backend} 的 impact 解析结果为 0 —— 要么目录/命名变了，要么本守卫的正则失效`,
+        ).toBeGreaterThan(0);
+        total += impacts.length;
+      }
+      expect(total).toBe(37);
+    },
+    30_000,
+  );
 
   it.each(MODULES.map((module) => [module.backend, module] as const))(
     "%s：后端与前端双向一致",
