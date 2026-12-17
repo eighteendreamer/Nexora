@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 /**
  * 统一确认对话框。
@@ -75,6 +76,7 @@ export function ConfirmDialog({
           ? error
           : undefined;
   const confirmDisabled = submitting || (requireReason && !reason);
+  useErrorToast(error, errorText);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -96,7 +98,7 @@ export function ConfirmDialog({
           </div>
         ) : null}
 
-        {errorText ? <p className="text-sm text-destructive">{errorText}</p> : null}
+        {/* 失败提示统一走 toast（见表单对话框的同款处理），弹窗内不再内联红字 */}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

@@ -12,6 +12,7 @@
 - **CLI 生成物做了两处修正**：① 删掉 `next-themes` 依赖（本项目是 Vite + `applyThemeVariables` 自管 CSS 变量，没有 ThemeProvider，`useTheme()` 恒空、主题被固定成 light）→ 改用 `theme="system"`，颜色仍由 `--normal-*` 映射项目 token；② 显式 `import type { CSSProperties }`（生成物写了 `React.CSSProperties` 却没导入 React）。
 - **接入**：`<Toaster />` 挂在 `App.tsx` 的路由之外（页面切换时提示不被卸载）；`TenantListPage` 的开通结果由页内 Alert 改为 `toast.success` / `toast.error`。失败那条 `duration: Infinity` + `action: 前往补齐` —— 它带着「去哪儿补账号」的唯一线索，自动消失等于线索丢了。
 - **验证**：前端全量 **145 文件 / 1,070 项全绿**；`typecheck`、`lint`（0 error，3 条既有 Fast Refresh 警告）、`build`、`format:check` 全部通过。新增依赖仅 `sonner`（`next-themes` 已卸载）。
+- **弹窗内的失败提示一并改为 toast**：`FormDialog` / `ConfirmDialog` 原本在底部内联一块红字（例：`密码不能为纯数字（IAM_PASSWORD_POLICY_VIOLATION）`），会撑高弹窗、与字段级校验混在一起。现在统一由 `src/lib/use-error-toast.ts` 发 `toast.error`，调用方 API 不变（仍传 `error={mutation.error}`）。⚠️ 去重按 **error 对象身份**而非文本 —— 只按文本去重时，「改完再提交又踩同一条规则」会完全没有反馈。守卫：`form-dialog.test.tsx` 3 例（调用 toast 且不内联、无错误不弹、同文本的新错误仍要弹）。
 
 ### 2026-12-17：排查「单对象查询可能整体缺席 data」的同类风险
 

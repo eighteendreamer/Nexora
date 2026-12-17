@@ -26,6 +26,10 @@ vi.mock("../hooks/use-log", () => ({
 
 vi.mock("@/modules/server/hooks/use-servers", () => ({ useServers: mocks.useServers }));
 
+/** 弹窗的失败提示已统一走 toast，断言点在 toast 而不是 DOM 文本上。 */
+const toastSpies = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock("sonner", () => ({ toast: toastSpies }));
+
 /** 表单里的「类型 / 服务器」是 Radix Select —— 换成原生 select 以便直接选值。 */
 vi.mock("@/components/ui/select", async () => {
   const React = await vi.importActual<typeof import("react")>("react");
@@ -279,7 +283,9 @@ describe("SourcesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "新建源" }));
     fireEvent.click(screen.getByRole("button", { name: "创建" }));
 
-    expect(screen.getByText(/需二次确认（CONFIRMATION_REQUIRED）/)).toBeInTheDocument();
+    expect(toastSpies.error).toHaveBeenCalledWith(
+      "新建日志源属高危操作，需二次确认（CONFIRMATION_REQUIRED）",
+    );
   });
 });
 

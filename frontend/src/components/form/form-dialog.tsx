@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ApiError } from "@/lib/api-client";
+import { useErrorToast } from "@/lib/use-error-toast";
 
 /**
  * 统一表单对话框。
@@ -80,6 +81,8 @@ export function FormDialog<TValues extends FieldValues>({
           ? error
           : undefined;
 
+  useErrorToast(error, errorText);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
@@ -91,7 +94,7 @@ export function FormDialog<TValues extends FieldValues>({
         <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
           {children(form)}
 
-          {errorText ? <p className="text-sm text-destructive">{errorText}</p> : null}
+          {/* 失败提示统一走 toast（不再在表单底部内联一块红字） */}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
