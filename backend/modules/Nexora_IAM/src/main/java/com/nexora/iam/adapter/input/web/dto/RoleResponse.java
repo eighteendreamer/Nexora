@@ -7,6 +7,7 @@ import java.time.Instant;
  * 角色响应。
  *
  * @param id          角色标识
+ * @param tenantId    角色定义归属，0 表示平台
  * @param code        角色编码
  * @param name        角色名称
  * @param scope       作用域
@@ -18,6 +19,7 @@ import java.time.Instant;
  */
 public record RoleResponse(
         long id,
+        long tenantId,
         String code,
         String name,
         String scope,
@@ -36,6 +38,7 @@ public record RoleResponse(
     public static RoleResponse from(Role role) {
         return new RoleResponse(
                 role.getId(),
+                role.getTenantId(),
                 role.getCode().value(),
                 role.getName().value(),
                 role.getScope().name(),

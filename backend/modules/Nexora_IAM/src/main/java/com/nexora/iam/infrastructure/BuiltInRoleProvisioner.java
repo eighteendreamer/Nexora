@@ -1,5 +1,8 @@
 package com.nexora.iam.infrastructure;
 
+import com.nexora.core.application.CommandSupport;
+import com.nexora.core.audit.AuditEventPublisher;
+import com.nexora.iam.domain.event.RolePermissionChangedEvent;
 import com.nexora.iam.domain.model.Permission;
 import com.nexora.iam.domain.model.PermissionCode;
 import com.nexora.iam.domain.model.Role;
@@ -9,12 +12,14 @@ import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.repository.PermissionRepository;
 import com.nexora.iam.domain.repository.RolePermissionRepository;
 import com.nexora.iam.domain.repository.RoleRepository;
+import com.nexora.iam.domain.service.PermissionGrantPolicy;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,14 +58,28 @@ public class BuiltInRoleProvisioner {
     private final RoleRepository roleRepository;
     private final RolePermissionRepository rolePermissionRepository;
     private final PermissionRepository permissionRepository;
+    private final ApplicationEventPublisher eventPublisher;
+    private final AuditEventPublisher auditPublisher;
 
     public BuiltInRoleProvisioner(
             RoleRepository roleRepository,
             RolePermissionRepository rolePermissionRepository,
             PermissionRepository permissionRepository) {
+        this(roleRepository, rolePermissionRepository, permissionRepository, null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public BuiltInRoleProvisioner(
+            RoleRepository roleRepository,
+            RolePermissionRepository rolePermissionRepository,
+            PermissionRepository permissionRepository,
+            ApplicationEventPublisher eventPublisher,
+            AuditEventPublisher auditPublisher) {
         this.roleRepository = roleRepository;
         this.rolePermissionRepository = rolePermissionRepository;
         this.permissionRepository = permissionRepository;
+        this.eventPublisher = eventPublisher;
+        this.auditPublisher = auditPublisher;
     }
 
     /** 建立平台级内置角色模板（{@code tenant_id = 0}）。 */
@@ -161,7 +180,9 @@ public class BuiltInRoleProvisioner {
             //
             //    「可见的」与「自己拥有的」是两个不同的问题，仓储接口早已把两者分开
             //    （RoleRepository#findOwnedByCode 的注释逐字写过这一点）—— 本处是漏用。
-            if (roleRepository.findOwnedByCode(tenantId, code).isPresent()) {
+            Optional<Role> existing = roleRepository.findOwnedByCode(tenantId, code);
+            if (existing.isPresent()) {
+                removeOutOfScopePermissions(tenantId, existing.get(), definition);
                 continue;
             }
 
@@ -192,6 +213,32 @@ public class BuiltInRoleProvisioner {
                     definition.code(),
                     permissions.size());
         }
+    }
+
+    private void removeOutOfScopePermissions(
+            long tenantId, Role role, IamPermissionCatalog.BuiltInRoleDefinition definition) {
+        List<PermissionCode> current = rolePermissionRepository.findByRole(tenantId, role.getId());
+        List<PermissionCode> remaining = current.stream()
+                .filter(code -> PermissionGrantPolicy.scopeOf(code).level() <= role.getScope().level())
+                .toList();
+        if (remaining.size() == current.size()) {
+            return;
+        }
+        List<String> removed = current.stream()
+                .filter(code -> !remaining.contains(code))
+                .map(PermissionCode::value)
+                .toList();
+        rolePermissionRepository.replace(tenantId, role.getId(), remaining);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(RolePermissionChangedEvent.of(tenantId, role.getId()));
+        }
+        if (auditPublisher != null) {
+            CommandSupport.audit(auditPublisher, "iam", "iam.role.permissions.sanitize",
+                    String.valueOf(role.getId()), false,
+                    "内置角色 " + definition.code() + " 清理越级权限点 " + removed);
+        }
+        log.warn("存量内置角色权限已清理越级点：tenantId={} code={} removed={}",
+                tenantId, definition.code(), removed);
     }
 
     /** 已注册的权限点编码（权限点注册表是唯一可信来源）。 */

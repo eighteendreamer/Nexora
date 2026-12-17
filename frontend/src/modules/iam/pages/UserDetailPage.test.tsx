@@ -10,6 +10,7 @@ import type { Role, UserRole } from "../types";
 const 角色列表: Role[] = [
   {
     id: 1,
+    tenantId: 0,
     code: "PLATFORM_ADMIN",
     name: "平台管理员",
     scope: "PLATFORM",
@@ -21,6 +22,7 @@ const 角色列表: Role[] = [
   },
   {
     id: 2,
+    tenantId: 4,
     code: "TENANT_OWNER",
     name: "租户所有者",
     scope: "TENANT",
@@ -82,6 +84,7 @@ vi.mock("../hooks/use-users", () => ({
 
 vi.mock("../hooks/use-roles", () => ({
   useRoleList: () => ({ data: 角色列表, isLoading: false, error: null }),
+  useGrantableRoles: () => ({ data: 角色列表, isLoading: false, error: null }),
 }));
 
 vi.mock("@/modules/organization/hooks/use-organizations", () => ({

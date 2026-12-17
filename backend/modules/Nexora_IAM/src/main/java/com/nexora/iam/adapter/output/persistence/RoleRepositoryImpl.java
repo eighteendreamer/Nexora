@@ -55,6 +55,15 @@ public class RoleRepositoryImpl implements RoleRepository {
     }
 
     @Override
+    public Optional<Role> findOwnedById(long tenantId, long roleId) {
+        QueryWrapper wrapper = QueryWrapper.create()
+                .where(ROLE_ENTITY.ID.eq(roleId))
+                .and(ROLE_ENTITY.TENANT_ID.eq(tenantId));
+        return Optional.ofNullable(roleMapper.selectOneByQuery(wrapper))
+                .map(RoleRepositoryImpl::toDomain);
+    }
+
+    @Override
     public Optional<Role> findByCode(long tenantId, RoleCode code) {
         // ⚠️⚠️ **本租户优先，其次平台模板**（{@code PROGRESS.md} §M03 写明的语义：
         //    「本租户已配置权限点的角色以本租户为准（保住 D16 裁剪语义），其余回退平台默认」）。

@@ -16,6 +16,8 @@ import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
 import { usePermission } from "@/app/permissions/permission-context";
+
+import { useAuthStore } from "../auth/auth-store";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -66,9 +68,12 @@ export function RoleDetailPage() {
   const roleId = Number(params.roleId);
   const { can } = usePermission();
   const canManageRoles = can(IAM_PERMISSIONS.ROLE_MANAGE);
-  const canConfigureMenus = canManageRoles && can("system:menu:view");
+  const tenantId = useAuthStore((state) => state.tenantId) ?? 0;
 
   const detail = useRoleDetail(roleId);
+  const isTemplate = detail.data?.role.tenantId === 0 && tenantId !== 0;
+  const canEditRole = canManageRoles && !isTemplate;
+  const canConfigureMenus = canEditRole && can("system:menu:view");
   const allPermissions = usePermissions();
   const menuTree = useMenuTree(canConfigureMenus);
   const allRoles = useRoleList();
@@ -147,6 +152,7 @@ export function RoleDetailPage() {
               <h1 className="text-xl font-semibold tracking-tight">{detail.data.role.name}</h1>
               <RoleScopeBadge scope={detail.data.role.scope} />
               {detail.data.role.builtIn ? <Badge variant="outline">内置</Badge> : null}
+              {isTemplate ? <Badge variant="outline">平台模板 · 只读</Badge> : null}
               <span className="font-mono text-xs text-muted-foreground">
                 {detail.data.role.code}
               </span>
@@ -164,7 +170,11 @@ export function RoleDetailPage() {
                 <Card>
                   <CardHeader className="flex-row items-center justify-between">
                     <CardTitle className="text-sm">权限点</CardTitle>
-                    <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                    <Can
+                      permission={
+                        canEditRole ? IAM_PERMISSIONS.ROLE_MANAGE : "__role_template_readonly__"
+                      }
+                    >
                       <Button
                         size="sm"
                         disabled={!permissionsChanged || replacePermissions.isPending}
@@ -189,7 +199,11 @@ export function RoleDetailPage() {
                   <Card>
                     <CardHeader className="flex-row items-center justify-between">
                       <CardTitle className="text-sm">菜单可见性</CardTitle>
-                      <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                      <Can
+                        permission={
+                          canEditRole ? IAM_PERMISSIONS.ROLE_MANAGE : "__role_template_readonly__"
+                        }
+                      >
                         <Button
                           size="sm"
                           disabled={!menusChanged || replaceMenus.isPending}
@@ -231,7 +245,13 @@ export function RoleDetailPage() {
                             <span className="font-mono text-xs text-muted-foreground">
                               {role.code}
                             </span>
-                            <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                            <Can
+                              permission={
+                                canEditRole
+                                  ? IAM_PERMISSIONS.ROLE_MANAGE
+                                  : "__role_template_readonly__"
+                              }
+                            >
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -261,7 +281,11 @@ export function RoleDetailPage() {
                           ))}
                         </SelectContent>
                       </Select>
-                      <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                      <Can
+                        permission={
+                          canEditRole ? IAM_PERMISSIONS.ROLE_MANAGE : "__role_template_readonly__"
+                        }
+                      >
                         <Button
                           size="sm"
                           variant="outline"
@@ -284,7 +308,11 @@ export function RoleDetailPage() {
                 <Card>
                   <CardHeader className="flex-row items-center justify-between">
                     <CardTitle className="text-sm">基本信息</CardTitle>
-                    <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                    <Can
+                      permission={
+                        canEditRole ? IAM_PERMISSIONS.ROLE_MANAGE : "__role_template_readonly__"
+                      }
+                    >
                       <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
                         修改
                       </Button>
@@ -320,7 +348,11 @@ export function RoleDetailPage() {
                       <CardTitle className="text-sm text-destructive">高危操作</CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <Can permission={IAM_PERMISSIONS.ROLE_MANAGE}>
+                      <Can
+                        permission={
+                          canEditRole ? IAM_PERMISSIONS.ROLE_MANAGE : "__role_template_readonly__"
+                        }
+                      >
                         <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
                           删除角色
                         </Button>

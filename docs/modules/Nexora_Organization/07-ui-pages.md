@@ -55,7 +55,7 @@ frontend/src/modules/organization/
 | 路由 | 页面 | 说明 |
 |---|---|---|
 | `/organizations` | 企业列表 | 平台管理员视角 |
-| `/organizations/:orgId` | 企业详情 | 概览 / 部门 / 团队 / 岗位 |
+| `/organizations/:orgId` | 企业详情 | 概览 / 部门 / 团队 / 岗位 / 角色 / 邀请 |
 | `/organizations/:orgId/departments` | 部门树 | 左树右详情 |
 | `/organizations/:orgId/employees` | 员工列表 | 支持按部门/团队/状态筛选 |
 | `/organizations/:orgId/employees/:id` | 员工详情 | 档案 + 部门 + 团队 |
@@ -73,7 +73,9 @@ frontend/src/modules/organization/
 
 ### 4.2 企业详情 `/organizations/:orgId`
 
-四个 Tab：概览 / 部门 / 团队 / 岗位。
+六个 Tab：概览 / 部门 / 团队 / 岗位 / 角色 / 邀请。
+
+- **角色**：按「成员 → 角色 → 数据范围」展示当前企业的组织级角色分配；角色定义由 IAM 统一管理，入口跳转到 `/system/iam/roles?scope=ORGANIZATION&organizationId=:orgId`。
 
 - **概览**：基本信息卡片、统计卡片（部门数、团队数、岗位数、在职员工数）、
   高危操作区（停用/启用企业）

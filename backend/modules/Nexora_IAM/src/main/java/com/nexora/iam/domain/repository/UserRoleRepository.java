@@ -1,5 +1,6 @@
 package com.nexora.iam.domain.repository;
 
+import com.nexora.iam.domain.model.OrganizationRoleAssignment;
 import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.model.UserRole;
 import java.util.List;
@@ -42,6 +43,9 @@ public interface UserRoleRepository {
      * @return 分配列表
      */
     List<UserRole> findByUser(long tenantId, long userId);
+
+    /** 按成员、分配标识排序查询指定租户下的企业级分配。 */
+    List<OrganizationRoleAssignment> findByOrganization(long tenantId, long organizationId);
 
     /**
      * 按作用域查询用户的分配。

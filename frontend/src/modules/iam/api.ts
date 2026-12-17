@@ -16,6 +16,7 @@ import type {
   CreateUserPayload,
   CurrentUser,
   DisableUserPayload,
+  GrantableRole,
   LoginPayload,
   LoginResult,
   MenuNode,
@@ -104,6 +105,8 @@ export const iamApi = {
 
   /** 查询角色列表。 */
   roles: (scope?: RoleScope | "") => api.get<Role[]>(`${BASE}/roles`, { query: { scope } }),
+
+  grantableRoles: () => api.get<GrantableRole[]>(`${BASE}/roles/grantable`),
 
   /** 查询角色详情（含权限点、菜单与父角色）。 */
   role: (roleId: number) => api.get<RoleDetail>(`${BASE}/roles/${roleId}`),

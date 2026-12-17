@@ -37,6 +37,9 @@ public interface RoleRepository {
      */
     Optional<Role> findById(long tenantId, long roleId);
 
+    /** 写入和授权只允许使用本租户拥有的角色，不回落平台模板。 */
+    Optional<Role> findOwnedById(long tenantId, long roleId);
+
     /**
      * 按租户与编码查询（含平台内置角色）。
      *

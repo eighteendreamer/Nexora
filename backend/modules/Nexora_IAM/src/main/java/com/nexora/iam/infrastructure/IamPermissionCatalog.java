@@ -1,6 +1,8 @@
 package com.nexora.iam.infrastructure;
 
+import com.nexora.iam.domain.model.PermissionCode;
 import com.nexora.iam.domain.model.RoleScope;
+import com.nexora.iam.domain.service.PermissionGrantPolicy;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -52,16 +54,6 @@ public final class IamPermissionCatalog {
     }
 
     /**
-     * 权限编码里「平台级」的那一段。
-     *
-     * <p>命名契约是 {@code 模块:platform:动作}（{@code audit:platform:view} 起，
-     * {@code iam:platform:manage} / {@code tenant:platform:manage} /
-     * {@code ai:platform:manage} 沿用）—— 因此判据是「<b>第二段</b>等于 {@code platform}」，
-     * 而不是「编码里含 platform」。
-     */
-    private static final String PLATFORM_SEGMENT = "platform";
-
-    /**
      * 该权限点是否平台级（只有平台运营方该持有）。
      *
      * <h2>⚠️ 为什么这是一个共享方法而不是各处的私有判断</h2>
@@ -83,8 +75,7 @@ public final class IamPermissionCatalog {
         if (code == null) {
             return false;
         }
-        String[] segments = code.split(":");
-        return segments.length >= 3 && PLATFORM_SEGMENT.equals(segments[1]);
+        return PermissionGrantPolicy.scopeOf(PermissionCode.of(code)) == RoleScope.PLATFORM;
     }
 
     /** 本模块的权限点（{@code 05-permission-matrix.md} §2）。 */
@@ -703,21 +694,17 @@ public final class IamPermissionCatalog {
                             List.of()),
                     new BuiltInRoleDefinition(
                             "ORG_OWNER",
-                            "企业所有者",
+                            "企业负责人",
                             RoleScope.ORGANIZATION,
-                            "企业所有者，可管理本企业人员与授权",
-                            List.of(
-                                    "iam:user:view",
-                                    "iam:user:manage",
-                                    "iam:role:view",
-                                    "iam:role:assign"),
+                            "企业负责人，可管理本企业资料、组织与人员",
+                            List.of(),
                             ORG_LEVEL_CROSS),
                     new BuiltInRoleDefinition(
                             "ORG_ADMIN",
                             "企业管理员",
                             RoleScope.ORGANIZATION,
                             "企业管理员（HR / 行政），可管理本企业人员",
-                            List.of("iam:user:view", "iam:user:manage", "iam:role:view"),
+                            List.of(),
                             ORG_LEVEL_CROSS),
                     new BuiltInRoleDefinition(
                             "ORG_MEMBER",

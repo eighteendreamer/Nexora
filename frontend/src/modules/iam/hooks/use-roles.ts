@@ -3,7 +3,14 @@
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { usePermission } from "@/app/permissions/permission-context";
+import { organizationApi } from "@/modules/organization/api";
+import { organizationKeys } from "@/modules/organization/hooks/use-organizations";
+import { ORGANIZATION_PERMISSIONS } from "@/modules/organization/permissions";
+
 import { iamApi } from "../api";
+import { useAuthStore } from "../auth/auth-store";
+import { IAM_PERMISSIONS } from "../permissions";
 import type {
   CreateRolePayload,
   ReplaceRoleMenusPayload,
@@ -14,26 +21,51 @@ import type {
 
 export const roleKeys = {
   all: ["iam", "role"] as const,
-  lists: () => [...roleKeys.all, "list"] as const,
-  list: (scope?: RoleScope | "") => [...roleKeys.lists(), scope ?? "ALL"] as const,
-  details: () => [...roleKeys.all, "detail"] as const,
-  detail: (roleId: number) => [...roleKeys.details(), roleId] as const,
+  lists: (tenantId: number | null) => [...roleKeys.all, "list", tenantId] as const,
+  detail: (tenantId: number | null, roleId: number) =>
+    [...roleKeys.all, "detail", tenantId, roleId] as const,
+  grantable: (tenantId: number | null) => ["iam", "roles", "grantable", tenantId] as const,
   permissions: (resource?: string) => ["iam", "permission", resource ?? "ALL"] as const,
   menuTree: () => ["iam", "menu-tree"] as const,
 };
 
 /** 角色列表。 */
-export function useRoleList(scope?: RoleScope | "") {
+export function useRoleList(scope?: RoleScope | "", enabled = true) {
+  const tenantId = useAuthStore((state) => state.tenantId);
   return useQuery({
-    queryKey: roleKeys.list(scope),
+    queryKey: [...roleKeys.lists(tenantId), scope ?? "ALL"],
     queryFn: () => iamApi.roles(scope),
+    enabled,
+  });
+}
+
+export function useGrantableRoles(open: boolean) {
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const operatorId = useAuthStore((state) => state.user?.id);
+  const { can } = usePermission();
+  return useQuery({
+    queryKey: [...roleKeys.grantable(tenantId), operatorId],
+    queryFn: iamApi.grantableRoles,
+    enabled: open && can(IAM_PERMISSIONS.ROLE_ASSIGN),
+    select: (items) => items.filter((item) => item.grantable).map((item) => item.role),
+  });
+}
+
+export function useAssignmentOrganizations(enabled: boolean, keyword = "") {
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const { can } = usePermission();
+  return useQuery({
+    queryKey: [...organizationKeys.lists(), "iam", tenantId, keyword],
+    queryFn: () => organizationApi.list({ page: 1, pageSize: 100, keyword: keyword || undefined }),
+    enabled: enabled && can(ORGANIZATION_PERMISSIONS.VIEW),
   });
 }
 
 /** 角色详情（含权限点、菜单、父角色）。 */
 export function useRoleDetail(roleId: number) {
+  const tenantId = useAuthStore((state) => state.tenantId);
   return useQuery({
-    queryKey: roleKeys.detail(roleId),
+    queryKey: roleKeys.detail(tenantId, roleId),
     queryFn: () => iamApi.role(roleId),
     enabled: Number.isFinite(roleId) && roleId > 0,
   });
@@ -59,20 +91,22 @@ export function useMenuTree(enabled: boolean) {
 
 /** 创建角色。 */
 export function useCreateRole() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateRole();
   return useMutation({
     mutationFn: (payload: CreateRolePayload) => iamApi.createRole(payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: roleKeys.lists() });
-    },
+    onSuccess: invalidate,
   });
 }
 
-function useInvalidateRole(roleId: number) {
+function useInvalidateRole(roleId?: number) {
   const queryClient = useQueryClient();
+  const tenantId = useAuthStore((state) => state.tenantId);
   return () => {
-    void queryClient.invalidateQueries({ queryKey: roleKeys.detail(roleId) });
-    void queryClient.invalidateQueries({ queryKey: roleKeys.lists() });
+    if (roleId !== undefined) {
+      void queryClient.invalidateQueries({ queryKey: roleKeys.detail(tenantId, roleId) });
+    }
+    void queryClient.invalidateQueries({ queryKey: roleKeys.lists(tenantId) });
+    void queryClient.invalidateQueries({ queryKey: roleKeys.grantable(tenantId) });
   };
 }
 
@@ -87,12 +121,10 @@ export function useUpdateRole(roleId: number) {
 
 /** 删除角色（高危）。 */
 export function useDeleteRole(roleId: number) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateRole();
   return useMutation({
     mutationFn: (confirmed: boolean) => iamApi.deleteRole(roleId, confirmed),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: roleKeys.lists() });
-    },
+    onSuccess: invalidate,
   });
 }
 

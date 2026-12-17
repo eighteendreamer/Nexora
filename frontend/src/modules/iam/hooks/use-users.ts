@@ -4,6 +4,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { iamApi } from "../api";
+import { useAuthStore } from "../auth/auth-store";
+import { roleKeys } from "./use-roles";
 import type {
   AssignRolePayload,
   CreateUserPayload,
@@ -15,25 +17,25 @@ import type {
 
 export const userKeys = {
   all: ["iam", "user"] as const,
-  lists: () => [...userKeys.all, "list"] as const,
-  list: (params: UserListParams) => [...userKeys.lists(), params] as const,
-  details: () => [...userKeys.all, "detail"] as const,
-  detail: (userId: number) => [...userKeys.details(), userId] as const,
-  roles: (userId: number) => [...userKeys.detail(userId), "roles"] as const,
+  lists: (tenantId: number | null) => [...userKeys.all, "list", tenantId] as const,
+  detail: (tenantId: number | null, userId: number) =>
+    [...userKeys.all, "detail", tenantId, userId] as const,
 };
 
 /** 用户列表。 */
 export function useUserList(params: UserListParams) {
+  const tenantId = useAuthStore((state) => state.tenantId);
   return useQuery({
-    queryKey: userKeys.list(params),
+    queryKey: [...userKeys.lists(tenantId), params],
     queryFn: () => iamApi.users(params),
   });
 }
 
 /** 用户详情。 */
 export function useUser(userId: number) {
+  const tenantId = useAuthStore((state) => state.tenantId);
   return useQuery({
-    queryKey: userKeys.detail(userId),
+    queryKey: userKeys.detail(tenantId, userId),
     queryFn: () => iamApi.user(userId),
     enabled: Number.isFinite(userId) && userId > 0,
   });
@@ -41,21 +43,26 @@ export function useUser(userId: number) {
 
 /** 创建用户。 */
 export function useCreateUser() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateUser();
   return useMutation({
     mutationFn: (payload: CreateUserPayload) => iamApi.createUser(payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
-    },
+    onSuccess: invalidate,
   });
 }
 
 /** 以用户为单位失效缓存（详情 + 列表）。 */
-function useInvalidateUser(userId: number) {
+function useInvalidateUser(userId?: number) {
   const queryClient = useQueryClient();
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const operatorId = useAuthStore((state) => state.user?.id);
   return () => {
-    void queryClient.invalidateQueries({ queryKey: userKeys.detail(userId) });
-    void queryClient.invalidateQueries({ queryKey: userKeys.lists() });
+    if (userId !== undefined) {
+      void queryClient.invalidateQueries({ queryKey: userKeys.detail(tenantId, userId) });
+      if (userId === operatorId) {
+        void queryClient.invalidateQueries({ queryKey: roleKeys.grantable(tenantId) });
+      }
+    }
+    void queryClient.invalidateQueries({ queryKey: userKeys.lists(tenantId) });
   };
 }
 
@@ -106,8 +113,9 @@ export function useResetPassword(userId: number) {
 
 /** 用户的角色分配。 */
 export function useUserRoles(userId: number) {
+  const tenantId = useAuthStore((state) => state.tenantId);
   return useQuery({
-    queryKey: userKeys.roles(userId),
+    queryKey: [...userKeys.detail(tenantId, userId), "roles"],
     queryFn: () => iamApi.userRoles(userId),
     enabled: Number.isFinite(userId) && userId > 0,
   });

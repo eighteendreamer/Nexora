@@ -80,6 +80,12 @@ public enum IamErrorCode implements NexoraError {
     IAM_ROLE_SCOPE_VIOLATION(
             "IAM_ROLE_SCOPE_VIOLATION", "作用域越权，超出允许范围", HttpStatus.BAD_REQUEST),
 
+    IAM_ROLE_SCOPE_EXCEEDED(
+            "IAM_ROLE_SCOPE_EXCEEDED", "不能创建或分配高于自己作用域的角色", HttpStatus.FORBIDDEN),
+
+    IAM_USER_ROLE_ASSIGN_FAILED(
+            "IAM_USER_ROLE_ASSIGN_FAILED", "创建用户时角色分配失败", HttpStatus.BAD_REQUEST),
+
     // ---------------------------------------------------------------- 权限与菜单
 
     /** 权限点未注册。 */

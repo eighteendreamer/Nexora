@@ -11,6 +11,8 @@ import com.nexora.iam.adapter.input.web.dto.ResetPasswordRequest;
 import com.nexora.iam.adapter.input.web.dto.UpdateUserRequest;
 import com.nexora.iam.adapter.input.web.dto.UserResponse;
 import com.nexora.iam.application.UserCommandService;
+import com.nexora.iam.application.UserProvisioningService;
+import com.nexora.iam.application.UserProvisioningService.InitialRole;
 import com.nexora.iam.application.UserQueryService;
 import com.nexora.iam.application.command.CreateUserCommand;
 import com.nexora.iam.application.command.DisableUserCommand;
@@ -21,6 +23,7 @@ import com.nexora.iam.domain.model.UserStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -46,10 +49,14 @@ public class UserController {
     private final UserQueryService queryService;
     private final CurrentOperatorResolver operatorResolver;
 
+    private final UserProvisioningService provisioning;
+
     public UserController(
+            UserProvisioningService provisioning,
             UserCommandService commandService,
             UserQueryService queryService,
             CurrentOperatorResolver operatorResolver) {
+        this.provisioning = provisioning;
         this.commandService = commandService;
         this.queryService = queryService;
         this.operatorResolver = operatorResolver;
@@ -113,7 +120,7 @@ public class UserController {
     public Result<UserResponse> create(
             @Valid @RequestBody CreateUserRequest request) {
         User user =
-                commandService.createUser(
+                provisioning.createUser(
                         WebSupport.resolveTenantId(),
                         new CreateUserCommand(
                                 request.username(),
@@ -121,6 +128,9 @@ public class UserController {
                                 request.password(),
                                 request.email(),
                                 request.phone()),
+                        request.assignments() == null ? List.of() : request.assignments().stream()
+                                .map(item -> new InitialRole(item.roleId(), item.organizationId()))
+                                .toList(),
                         operatorResolver.resolve());
         return Result.success(UserResponse.from(user));
     }

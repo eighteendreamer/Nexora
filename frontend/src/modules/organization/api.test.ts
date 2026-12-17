@@ -71,6 +71,15 @@ describe("organizationApi 契约", () => {
     expect(JSON.parse(String(init.body))).toEqual({ reason: "恢复", confirmed: true });
   });
 
+  it("企业角色分配为 IAM GET 接口", async () => {
+    const fn = stubFetch();
+    await organizationApi.roleAssignments(3);
+
+    const { url, init } = lastCall(fn);
+    expect(init.method).toBe("GET");
+    expect(url).toBe("/api/v1/iam/organizations/3/role-assignments");
+  });
+
   it("部门树为 GET 嵌套结构接口", async () => {
     const fn = stubFetch();
     await organizationApi.departmentTree(3);

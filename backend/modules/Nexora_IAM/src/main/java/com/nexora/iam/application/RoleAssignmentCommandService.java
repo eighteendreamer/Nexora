@@ -8,20 +8,15 @@ import com.nexora.iam.domain.IamErrorCode;
 import com.nexora.iam.domain.event.DataScopeChangedEvent;
 import com.nexora.iam.domain.event.RoleAssignedEvent;
 import com.nexora.iam.domain.event.RoleRevokedEvent;
+import com.nexora.iam.domain.model.DataScope;
 import com.nexora.iam.domain.model.DataScopeType;
-import com.nexora.iam.domain.model.PermissionCode;
 import com.nexora.iam.domain.model.Role;
 import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.model.UserRole;
-import com.nexora.iam.domain.repository.RolePermissionRepository;
 import com.nexora.iam.domain.repository.RoleRepository;
 import com.nexora.iam.domain.repository.UserRepository;
 import com.nexora.iam.domain.repository.UserRoleRepository;
-import com.nexora.iam.domain.service.EffectivePermissionResolver;
-import com.nexora.iam.domain.service.PermissionGrantPolicy;
-import com.nexora.iam.domain.service.RoleInheritancePolicy;
-import java.util.List;
-import java.util.Set;
+import com.nexora.iam.domain.service.OrganizationMembershipPort;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,10 +34,8 @@ public class RoleAssignmentCommandService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
-    private final RolePermissionRepository rolePermissionRepository;
-    private final RoleInheritancePolicy roleInheritancePolicy;
-    private final PermissionGrantPolicy permissionGrantPolicy;
-    private final EffectivePermissionResolver effectivePermissionResolver;
+    private final RoleGrantPolicy grants;
+    private final OrganizationMembershipPort organizations;
     private final ApplicationEventPublisher eventPublisher;
     private final AuditEventPublisher auditPublisher;
 
@@ -51,19 +44,15 @@ public class RoleAssignmentCommandService {
             UserRepository userRepository,
             RoleRepository roleRepository,
             UserRoleRepository userRoleRepository,
-            RolePermissionRepository rolePermissionRepository,
-            RoleInheritancePolicy roleInheritancePolicy,
-            PermissionGrantPolicy permissionGrantPolicy,
-            EffectivePermissionResolver effectivePermissionResolver,
+            RoleGrantPolicy grants,
+            OrganizationMembershipPort organizations,
             ApplicationEventPublisher eventPublisher,
             AuditEventPublisher auditPublisher) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.userRoleRepository = userRoleRepository;
-        this.rolePermissionRepository = rolePermissionRepository;
-        this.roleInheritancePolicy = roleInheritancePolicy;
-        this.permissionGrantPolicy = permissionGrantPolicy;
-        this.effectivePermissionResolver = effectivePermissionResolver;
+        this.grants = grants;
+        this.organizations = organizations;
         this.eventPublisher = eventPublisher;
         this.auditPublisher = auditPublisher;
     }
@@ -124,14 +113,17 @@ public class RoleAssignmentCommandService {
             AssignRoleCommand command,
             String operatorId) {
         requireUser(tenantId, userId);
+        RoleScope scopeType = parseScope(command.scopeType());
+        if (scopeType == RoleScope.PLATFORM && tenantId != Role.PLATFORM_TENANT_ID) {
+            throw new NexoraException(IamErrorCode.IAM_ROLE_SCOPE_EXCEEDED);
+        }
         Role role = roleRepository
-                .findById(tenantId, command.roleId())
+                .findOwnedById(tenantId, command.roleId())
                 .orElseThrow(() -> new NexoraException(
                         IamErrorCode.IAM_ROLE_NOT_FOUND,
                         "角色不存在，id=" + command.roleId()));
         role.assertActive("授予角色");
 
-        RoleScope scopeType = parseScope(command.scopeType());
         if (scopeType != role.getScope()) {
             throw new NexoraException(
                     IamErrorCode.IAM_ROLE_SCOPE_VIOLATION,
@@ -145,7 +137,7 @@ public class RoleAssignmentCommandService {
                     "用户 " + userId + " 已在作用域 " + command.scopeId() + " 下持有角色 "
                             + role.getCode().value());
         }
-        assertWithinCeiling(ceilingTenantId, tenantId, role, operatorId);
+        grants.assertGrantable(tenantId, role, grants.ceiling(ceilingTenantId, operatorId));
         if (role.isPlatformScope()) {
             CommandSupport.requireConfirmed(command.confirmed(), "授予平台级角色");
         }
@@ -159,6 +151,9 @@ public class RoleAssignmentCommandService {
                 parseDataScopeType(command.dataScopeType()),
                 command.dataScopeValue(),
                 operatorId);
+        if (scopeType == RoleScope.ORGANIZATION) {
+            requireOrganizationScope(tenantId, assignment);
+        }
         UserRole saved = userRoleRepository.save(assignment);
         eventPublisher.publishEvent(
                 RoleAssignedEvent.of(tenantId, userId, role.getId(), command.scopeId()));
@@ -229,31 +224,21 @@ public class RoleAssignmentCommandService {
 
     // ------------------------------------------------------------ 内部
 
-    /**
-     * 断言操作人没有授出自己不具备的权限点。
-     *
-     * <p>两个租户维度刻意分开：<strong>待授出的权限点</strong>按角色所属租户解析
-     * （{@code roleTenantId}），<strong>操作人的权限上限</strong>按操作人自己所在的租户解析
-     * （{@code ceilingTenantId}）。正常租户内授权时两者相同；跨租户供给时前者是目标租户、
-     * 后者是平台租户——混用会让上限基准落在一个操作人没有任何角色的租户里，
-     * 把合法授权误判为提权（O-21 现象）。
-     *
-     * @param ceilingTenantId 操作人权限的解析租户
-     * @param roleTenantId    角色所属租户
-     * @param role            目标角色
-     * @param operatorId      操作人
-     */
-    private void assertWithinCeiling(
-            long ceilingTenantId, long roleTenantId, Role role, String operatorId) {
-        Set<Long> chain =
-                roleInheritancePolicy.expandAncestors(roleTenantId, List.of(role.getId()));
-        List<PermissionCode> codes = rolePermissionRepository.findByRoles(roleTenantId, chain);
-        OperatorSupport.assertWithinCeiling(
-                effectivePermissionResolver,
-                permissionGrantPolicy,
-                ceilingTenantId,
-                operatorId,
-                codes);
+    private void requireOrganizationScope(long tenantId, UserRole assignment) {
+        long organizationId = assignment.scopeId();
+        organizations.requireOwned(tenantId, organizationId);
+        boolean allowed = switch (assignment.dataScopeType()) {
+            case SELF -> true;
+            case ORGANIZATION -> DataScope.parseIds(assignment.dataScopeValue()).stream()
+                    .allMatch(id -> id == organizationId);
+            case DEPARTMENT, DEPARTMENT_AND_SUB -> !DataScope.parseIds(
+                    assignment.dataScopeValue()).isEmpty();
+            case ALL, CUSTOM -> false;
+        };
+        if (!allowed) {
+            throw new NexoraException(
+                    IamErrorCode.IAM_DATA_SCOPE_INVALID, "企业角色的数据范围必须限定在所属企业内");
+        }
     }
 
     private void requireUser(long tenantId, long userId) {

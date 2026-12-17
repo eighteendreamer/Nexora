@@ -8,6 +8,7 @@ import com.nexora.iam.domain.model.PermissionCode;
 import com.nexora.iam.domain.model.Role;
 import com.nexora.iam.domain.model.RoleCode;
 import com.nexora.iam.domain.model.RoleName;
+import com.nexora.iam.domain.model.OrganizationRoleAssignment;
 import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.model.User;
 import com.nexora.iam.domain.model.UserRole;
@@ -264,6 +265,11 @@ class EffectivePermissionResolverTest {
         }
 
         @Override
+        public List<OrganizationRoleAssignment> findByOrganization(long tenantId, long organizationId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<UserRole> findByUserAndScope(
                 long tenantId, long userId, RoleScope scope, long scopeId) {
             throw new UnsupportedOperationException();
@@ -303,6 +309,11 @@ class EffectivePermissionResolverTest {
         @Override
         public Optional<Role> findById(long tenantId, long roleId) {
             return Optional.ofNullable(roles.get(roleId));
+        }
+
+        @Override
+        public Optional<Role> findOwnedById(long tenantId, long roleId) {
+            return findById(tenantId, roleId).filter(role -> role.getTenantId() == tenantId);
         }
 
         @Override

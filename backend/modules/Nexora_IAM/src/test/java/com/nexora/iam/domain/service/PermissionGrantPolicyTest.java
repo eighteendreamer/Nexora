@@ -73,6 +73,10 @@ class PermissionGrantPolicyTest {
         repository = new StubRepository();
         repository.register("iam:user:view");
         repository.register("iam:role:manage");
+        repository.register("organization:create");
+        repository.register("organization:disable");
+        repository.register("system:config:manage");
+        repository.register("tenant:platform:manage");
         policy = new PermissionGrantPolicy(repository);
     }
 
@@ -94,6 +98,31 @@ class PermissionGrantPolicyTest {
                                 policy.assertGrantable(
                                         role(RoleScope.TENANT),
                                         List.of(PermissionCode.of("iam:user:view"))))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("企业角色不得创建或停用企业")
+    void 企业生命周期权限属于租户级() {
+        assertThatThrownBy(() -> policy.assertGrantable(role(RoleScope.ORGANIZATION),
+                List.of(PermissionCode.of("organization:create"),
+                        PermissionCode.of("organization:disable"))))
+                .isInstanceOf(NexoraException.class);
+        assertThatCode(() -> policy.assertGrantable(role(RoleScope.TENANT),
+                List.of(PermissionCode.of("organization:create"),
+                        PermissionCode.of("organization:disable"),
+                        PermissionCode.of("system:config:manage"))))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("平台级前缀与租户配置作用域准确")
+    void 平台级前缀作用域准确() {
+        assertThatThrownBy(() -> policy.assertGrantable(role(RoleScope.TENANT),
+                List.of(PermissionCode.of("tenant:platform:manage"))))
+                .isInstanceOf(NexoraException.class);
+        assertThatCode(() -> policy.assertGrantable(role(RoleScope.TENANT),
+                List.of(PermissionCode.of("system:config:manage"))))
                 .doesNotThrowAnyException();
     }
 

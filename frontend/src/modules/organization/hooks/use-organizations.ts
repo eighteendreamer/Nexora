@@ -17,6 +17,7 @@ export const organizationKeys = {
   list: (params: OrganizationListParams) => [...organizationKeys.lists(), params] as const,
   details: () => [...organizationKeys.all, "detail"] as const,
   detail: (id: number) => [...organizationKeys.details(), id] as const,
+  roleAssignments: (id: number) => [...organizationKeys.all, "role-assignments", id] as const,
 };
 
 /** 企业列表。 */
@@ -28,6 +29,14 @@ export function useOrganizationList(params: OrganizationListParams) {
 }
 
 /** 企业详情。 */
+export function useOrganizationRoleAssignments(id: number, enabled = true) {
+  return useQuery({
+    queryKey: organizationKeys.roleAssignments(id),
+    queryFn: () => organizationApi.roleAssignments(id),
+    enabled: enabled && Number.isFinite(id) && id > 0,
+  });
+}
+
 export function useOrganizationDetail(id: number) {
   return useQuery({
     queryKey: organizationKeys.detail(id),

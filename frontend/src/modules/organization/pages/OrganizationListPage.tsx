@@ -54,6 +54,9 @@ const columns: DataTableColumn<Organization>[] = [
         <Button variant="ghost" size="sm" asChild>
           <Link to={`/organizations/${row.id}/employees`}>员工</Link>
         </Button>
+        <Button variant="ghost" size="sm" asChild>
+          <Link to={`/organizations/${row.id}/departments`}>部门</Link>
+        </Button>
       </div>
     ),
   },

@@ -4,6 +4,7 @@ import com.nexora.core.common.response.Result;
 import com.nexora.core.security.CurrentOperatorResolver;
 import com.nexora.core.security.RequiresPermission;
 import com.nexora.iam.adapter.input.web.dto.CreateRoleRequest;
+import com.nexora.iam.adapter.input.web.dto.GrantableRoleResponse;
 import com.nexora.iam.adapter.input.web.dto.ReplaceRoleMenusRequest;
 import com.nexora.iam.adapter.input.web.dto.ReplaceRolePermissionsRequest;
 import com.nexora.iam.adapter.input.web.dto.RoleDetailResponse;
@@ -76,6 +77,18 @@ public class RoleController {
                         .stream()
                         .map(RoleResponse::from)
                         .toList());
+    }
+
+    /** 查询当前操作人可直接授予的角色。 */
+    @Operation(summary = "查询可授予角色")
+    @RequiresPermission("iam:role:view")
+    @GetMapping("/grantable")
+    public Result<List<GrantableRoleResponse>> grantable() {
+        return Result.success(queryService
+                .listGrantableRoles(WebSupport.resolveTenantId(), operatorResolver.resolve())
+                .stream()
+                .map(role -> new GrantableRoleResponse(RoleResponse.from(role), true, null))
+                .toList());
     }
 
     /**

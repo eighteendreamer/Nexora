@@ -6,6 +6,8 @@ import com.mybatisflex.core.query.QueryWrapper;
 import com.nexora.iam.adapter.output.persistence.entity.UserRoleEntity;
 import com.nexora.iam.adapter.output.persistence.mapper.UserRoleMapper;
 import com.nexora.iam.domain.model.DataScopeType;
+import com.nexora.iam.domain.model.OrganizationRoleAssignment;
+import com.nexora.iam.domain.model.Role;
 import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.model.UserRole;
 import com.nexora.iam.domain.repository.UserRoleRepository;
@@ -64,6 +66,11 @@ public class UserRoleRepositoryImpl implements UserRoleRepository {
         return userRoleMapper.selectListByQuery(wrapper).stream()
                 .map(UserRoleRepositoryImpl::toDomain)
                 .toList();
+    }
+
+    @Override
+    public List<OrganizationRoleAssignment> findByOrganization(long tenantId, long organizationId) {
+        return userRoleMapper.selectByOrganization(tenantId, organizationId, Role.PLATFORM_TENANT_ID);
     }
 
     @Override

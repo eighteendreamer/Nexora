@@ -36,6 +36,7 @@ vi.mock("../hooks/use-roles", async (importOriginal) => {
 const 角色详情: RoleDetail = {
   role: {
     id: 8,
+    tenantId: 4,
     code: "ORG_OWNER",
     name: "企业所有者",
     scope: "ORGANIZATION",

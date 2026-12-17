@@ -54,6 +54,22 @@ export interface OrganizationDetail extends Organization {
   activeEmployeeCount: number;
 }
 
+/** 企业角色分配视图。 */
+export interface OrganizationRoleAssignment {
+  id: number;
+  userId: number;
+  username: string;
+  roleId: number;
+  roleCode: string;
+  roleName: string;
+  scopeType: string;
+  scopeId: number;
+  dataScopeType: string;
+  dataScopeValue: string | null;
+  grantedAt: string;
+  grantedBy: string | null;
+}
+
 /** 部门（扁平）。 */
 export interface Department {
   id: number;

@@ -25,7 +25,6 @@ import com.nexora.iam.domain.repository.RoleMenuRepository;
 import com.nexora.iam.domain.repository.RolePermissionRepository;
 import com.nexora.iam.domain.repository.RoleRepository;
 import com.nexora.iam.domain.repository.UserRoleRepository;
-import com.nexora.iam.domain.service.EffectivePermissionResolver;
 import com.nexora.iam.domain.service.PermissionGrantPolicy;
 import com.nexora.iam.domain.service.RoleInheritancePolicy;
 import com.nexora.system.api.MenuCatalogFacade;
@@ -59,7 +58,7 @@ public class RoleCommandService {
     private final MenuCatalogFacade menuCatalogFacade;
     private final PermissionGrantPolicy permissionGrantPolicy;
     private final RoleInheritancePolicy roleInheritancePolicy;
-    private final EffectivePermissionResolver effectivePermissionResolver;
+    private final RoleGrantPolicy grants;
     private final ApplicationEventPublisher eventPublisher;
     private final AuditEventPublisher auditPublisher;
 
@@ -74,7 +73,7 @@ public class RoleCommandService {
             MenuCatalogFacade menuCatalogFacade,
             PermissionGrantPolicy permissionGrantPolicy,
             RoleInheritancePolicy roleInheritancePolicy,
-            EffectivePermissionResolver effectivePermissionResolver,
+            RoleGrantPolicy grants,
             ApplicationEventPublisher eventPublisher,
             AuditEventPublisher auditPublisher) {
         this.roleRepository = roleRepository;
@@ -86,7 +85,7 @@ public class RoleCommandService {
         this.menuCatalogFacade = menuCatalogFacade;
         this.permissionGrantPolicy = permissionGrantPolicy;
         this.roleInheritancePolicy = roleInheritancePolicy;
-        this.effectivePermissionResolver = effectivePermissionResolver;
+        this.grants = grants;
         this.eventPublisher = eventPublisher;
         this.auditPublisher = auditPublisher;
     }
@@ -102,6 +101,8 @@ public class RoleCommandService {
      */
     @Transactional
     public Role createRole(long tenantId, CreateRoleCommand command, String operatorId) {
+        RoleScope scope = parseScope(command.scope());
+        grants.assertScope(tenantId, operatorId, scope);
         RoleCode code = RoleCode.of(command.code());
         if (roleRepository.existsByCode(tenantId, code)) {
             throw new NexoraException(
@@ -112,7 +113,7 @@ public class RoleCommandService {
                 tenantId,
                 code,
                 RoleName.of(command.name()),
-                parseScope(command.scope()),
+                scope,
                 normalize(command.description()),
                 operatorId);
         roleRepository.save(role);
@@ -140,7 +141,7 @@ public class RoleCommandService {
     @Transactional
     public Role updateRole(
             long tenantId, long roleId, UpdateRoleCommand command, String operatorId) {
-        Role role = requireRole(tenantId, roleId);
+        Role role = requireOwnedRole(tenantId, roleId);
         role.assertCodeAndScopeMutable();
         if (command.name() != null && !command.name().isBlank()) {
             role.rename(RoleName.of(command.name()), operatorId);
@@ -169,7 +170,7 @@ public class RoleCommandService {
     public void deleteRole(
             long tenantId, long roleId, DeleteRoleCommand command, String operatorId) {
         CommandSupport.requireConfirmed(command.confirmed(), "删除角色");
-        Role role = requireRole(tenantId, roleId);
+        Role role = requireOwnedRole(tenantId, roleId);
         role.assertDeletable();
         long affected = userRoleRepository.countByRole(tenantId, roleId);
         if (affected > 0L) {
@@ -211,13 +212,12 @@ public class RoleCommandService {
             long roleId,
             ReplaceRolePermissionsCommand command,
             String operatorId) {
-        Role role = requireRole(tenantId, roleId);
+        Role role = requireOwnedRole(tenantId, roleId);
         Set<PermissionCode> codes = command.permissions().stream()
                 .map(PermissionCode::of)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         permissionGrantPolicy.assertGrantable(role, codes);
-        OperatorSupport.assertWithinCeiling(
-                effectivePermissionResolver, permissionGrantPolicy, tenantId, operatorId, codes);
+        grants.assertPermissions(tenantId, operatorId, codes);
 
         if (role.isBuiltIn() || containsHighRisk(codes)) {
             CommandSupport.requireConfirmed(command.confirmed(), "修改内置角色或含高危权限点的角色");
@@ -251,7 +251,7 @@ public class RoleCommandService {
     @Transactional
     public void replaceMenus(
             long tenantId, long roleId, ReplaceRoleMenusCommand command, String operatorId) {
-        requireRole(tenantId, roleId);
+        requireOwnedRole(tenantId, roleId);
         List<MenuCode> menuCodes = command.menuCodes().stream().map(MenuCode::of).toList();
         for (MenuCode menuCode : menuCodes) {
             if (menuCatalogFacade.findByCode(menuCode.value()).isEmpty()) {
@@ -282,14 +282,15 @@ public class RoleCommandService {
      */
     @Transactional
     public void addInheritance(long tenantId, long roleId, long parentRoleId, String operatorId) {
-        Role child = requireRole(tenantId, roleId);
-        Role parent = requireRole(tenantId, parentRoleId);
+        Role child = requireOwnedRole(tenantId, roleId);
+        Role parent = requireOwnedRole(tenantId, parentRoleId);
         child.assertActive("建立继承");
         parent.assertActive("被继承");
         roleInheritancePolicy.assertInheritable(tenantId, child, parent);
         if (roleInheritanceRepository.findParents(tenantId, roleId).contains(parentRoleId)) {
             return;
         }
+        grants.assertGrantable(tenantId, parent, grants.ceiling(tenantId, operatorId));
         roleInheritanceRepository.save(tenantId, roleId, parentRoleId);
         eventPublisher.publishEvent(
                 RoleInheritanceChangedEvent.of(tenantId, roleId, parentRoleId));
@@ -314,7 +315,8 @@ public class RoleCommandService {
     @Transactional
     public void removeInheritance(
             long tenantId, long roleId, long parentRoleId, String operatorId) {
-        requireRole(tenantId, roleId);
+        requireOwnedRole(tenantId, roleId);
+        requireOwnedRole(tenantId, parentRoleId);
         roleInheritanceRepository.delete(tenantId, roleId, parentRoleId);
         eventPublisher.publishEvent(
                 RoleInheritanceChangedEvent.of(tenantId, roleId, parentRoleId));
@@ -329,9 +331,10 @@ public class RoleCommandService {
 
     // ------------------------------------------------------------ 内部
 
-    private Role requireRole(long tenantId, long roleId) {
+    private Role requireOwnedRole(long tenantId, long roleId) {
         return roleRepository
-                .findById(tenantId, roleId)
+                .findOwnedById(tenantId, roleId)
+                .filter(role -> tenantId == Role.PLATFORM_TENANT_ID || !role.isPlatformScope())
                 .orElseThrow(() -> new NexoraException(
                         IamErrorCode.IAM_ROLE_NOT_FOUND, "角色不存在，id=" + roleId));
     }

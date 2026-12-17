@@ -41,6 +41,7 @@ public class RoleQueryService {
     private final RoleInheritanceRepository roleInheritanceRepository;
     private final PermissionRepository permissionRepository;
     private final UserRoleRepository userRoleRepository;
+    private final RoleGrantPolicy grants;
 
     @SuppressWarnings("checkstyle:ParameterNumber")
     public RoleQueryService(
@@ -49,13 +50,23 @@ public class RoleQueryService {
             RoleMenuRepository roleMenuRepository,
             RoleInheritanceRepository roleInheritanceRepository,
             PermissionRepository permissionRepository,
-            UserRoleRepository userRoleRepository) {
+            UserRoleRepository userRoleRepository,
+            RoleGrantPolicy grants) {
         this.roleRepository = roleRepository;
         this.rolePermissionRepository = rolePermissionRepository;
         this.roleMenuRepository = roleMenuRepository;
         this.roleInheritanceRepository = roleInheritanceRepository;
         this.permissionRepository = permissionRepository;
         this.userRoleRepository = userRoleRepository;
+        this.grants = grants;
+    }
+
+    /** 平台角色需单独确认，不作为普通授权候选。 */
+    public List<Role> listGrantableRoles(long tenantId, String operatorId) {
+        RoleGrantPolicy.Ceiling ceiling = grants.ceiling(tenantId, operatorId);
+        return roleRepository.findAll(tenantId, null).stream()
+                .filter(role -> grants.isCandidate(tenantId, role, ceiling))
+                .toList();
     }
 
     /**

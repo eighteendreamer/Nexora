@@ -24,24 +24,37 @@ import {
 } from "@/components/ui/select";
 
 import { UserStatusBadge } from "../components/UserStatusBadge";
+import { useAssignmentOrganizations, useGrantableRoles } from "../hooks/use-roles";
 import { useCreateUser, useUserList } from "../hooks/use-users";
 import { IAM_PERMISSIONS } from "../permissions";
 import type { User, UserStatus } from "../types";
 
 const ALL = "ALL";
 
-const createSchema = z.object({
-  username: z
-    .string()
-    .regex(/^[a-zA-Z][a-zA-Z0-9_.-]{3,31}$/, "字母开头，可含字母数字与 _ . -，长度 4–32"),
-  displayName: z.string().min(1, "请填写显示名").max(32, "显示名不能超过 32 个字符"),
-  password: z
-    .string()
-    .min(PASSWORD_MIN_LENGTH, `密码至少 ${PASSWORD_MIN_LENGTH} 位`)
-    .max(PASSWORD_MAX_LENGTH, "密码不能超过 64 个字符"),
-  email: z.union([z.literal(""), z.email("邮箱格式不合法")]),
-  phone: z.string().max(32, "手机号不能超过 32 个字符"),
-});
+const createSchema = z
+  .object({
+    username: z
+      .string()
+      .regex(/^[a-zA-Z][a-zA-Z0-9_.-]{3,31}$/, "字母开头，可含字母数字与 _ . -，长度 4–32"),
+    displayName: z.string().min(1, "请填写显示名").max(32, "显示名不能超过 32 个字符"),
+    password: z
+      .string()
+      .min(PASSWORD_MIN_LENGTH, `密码至少 ${PASSWORD_MIN_LENGTH} 位`)
+      .max(PASSWORD_MAX_LENGTH, "密码不能超过 64 个字符"),
+    email: z.union([z.literal(""), z.email("邮箱格式不合法")]),
+    phone: z.string().max(32, "手机号不能超过 32 个字符"),
+    roleIds: z.array(z.string()),
+    organizationId: z.string(),
+  })
+  .superRefine((values, ctx) => {
+    if (values.roleIds.length > 0 && values.organizationId === "") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["organizationId"],
+        message: "选择企业级角色时必须选择企业",
+      });
+    }
+  });
 
 type CreateFormValues = z.infer<typeof createSchema>;
 
@@ -53,6 +66,10 @@ function CreateUserDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const createUser = useCreateUser();
+  const grantableRoles = useGrantableRoles(open);
+  const organizations = useAssignmentOrganizations(open);
+  const roles = grantableRoles.data ?? [];
+  const organizationRoles = roles.filter((role) => role.scope === "ORGANIZATION");
 
   return (
     <FormDialog<CreateFormValues>
@@ -61,7 +78,15 @@ function CreateUserDialog({
       title="新建用户"
       description={`登录名创建后不可修改。密码至少 ${PASSWORD_MIN_LENGTH} 位且不能是纯数字或纯字母。`}
       schema={createSchema}
-      defaultValues={{ username: "", displayName: "", password: "", email: "", phone: "" }}
+      defaultValues={{
+        username: "",
+        displayName: "",
+        password: "",
+        email: "",
+        phone: "",
+        roleIds: [],
+        organizationId: "",
+      }}
       submitText="创建"
       submitting={createUser.isPending}
       error={createUser.error}
@@ -73,6 +98,12 @@ function CreateUserDialog({
             password: values.password,
             email: values.email.trim() || undefined,
             phone: values.phone.trim() || undefined,
+            assignments: values.roleIds.map((roleId) => {
+              const role = roles.find((item) => item.id === Number(roleId));
+              return role?.scope === "ORGANIZATION"
+                ? { roleId: Number(roleId), organizationId: Number(values.organizationId) }
+                : { roleId: Number(roleId) };
+            }),
           },
           { onSuccess: () => onOpenChange(false) },
         )
@@ -97,6 +128,45 @@ function CreateUserDialog({
                 </p>
               ) : null}
             </div>
+          </div>
+
+          <div className="space-y-3 rounded-md border p-3">
+            <Label>初始角色（可选）</Label>
+            {roles.map((role) => (
+              <label key={role.id} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" value={role.id} {...form.register("roleIds")} />
+                <span>
+                  {role.name}（{role.scope === "TENANT" ? "租户级" : "企业级"}）
+                </span>
+              </label>
+            ))}
+            {organizationRoles.length > 0 &&
+            form
+              .watch("roleIds")
+              .some((id) => organizationRoles.some((role) => String(role.id) === id)) ? (
+              <Select
+                value={form.watch("organizationId")}
+                onValueChange={(value) =>
+                  form.setValue("organizationId", value, { shouldValidate: true })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="选择所属企业" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(organizations.data?.records ?? []).map((org) => (
+                    <SelectItem key={org.id} value={String(org.id)}>
+                      {org.name}（{org.code}）
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
+            {form.formState.errors.organizationId ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.organizationId.message}
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">

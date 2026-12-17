@@ -4,6 +4,7 @@
  * <p>对应 {@code 07-ui-pages.md} §4.4。按作用域分组展示，内置角色带标记且不提供删除。
  */
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { z } from "zod";
 
@@ -24,6 +25,7 @@ import {
 
 import { RoleScopeBadge } from "../components/RoleScopeBadge";
 import { useCreateRole, useRoleList } from "../hooks/use-roles";
+import { useAuthStore } from "../auth/auth-store";
 import { IAM_PERMISSIONS } from "../permissions";
 import type { Role, RoleScope } from "../types";
 
@@ -119,7 +121,7 @@ function CreateRoleDialog({
   );
 }
 
-const columns: DataTableColumn<Role>[] = [
+const columns = (tenantId: number): DataTableColumn<Role>[] => [
   { key: "code", header: "编码", className: "font-mono text-xs", cell: (row) => row.code },
   {
     key: "name",
@@ -141,7 +143,12 @@ const columns: DataTableColumn<Role>[] = [
     key: "description",
     header: "描述",
     className: "text-sm text-muted-foreground",
-    cell: (row) => row.description ?? "—",
+    cell: (row) =>
+      row.tenantId === 0 && tenantId !== 0 ? (
+        <Badge variant="outline">平台模板 · 只读</Badge>
+      ) : (
+        (row.description ?? "—")
+      ),
   },
   {
     key: "actions",
@@ -157,7 +164,10 @@ const columns: DataTableColumn<Role>[] = [
 ];
 
 export function RoleListPage() {
-  const [scope, setScope] = useState<RoleScope | typeof ALL>(ALL);
+  const tenantId = useAuthStore((state) => state.tenantId) ?? 0;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialScope = searchParams.get("scope") === "ORGANIZATION" ? "ORGANIZATION" : ALL;
+  const [scope, setScope] = useState<RoleScope | typeof ALL>(initialScope);
   const [createOpen, setCreateOpen] = useState(false);
 
   const { data, isLoading, error, refetch } = useRoleList(scope === ALL ? undefined : scope);
@@ -173,13 +183,20 @@ export function RoleListPage() {
       </div>
 
       <div className="flex items-center gap-3">
-        <Select value={scope} onValueChange={(value) => setScope(value as RoleScope | typeof ALL)}>
+        <Select
+          value={scope}
+          onValueChange={(value) => {
+            const next = value as RoleScope | typeof ALL;
+            setScope(next);
+            void setSearchParams(next === ALL ? {} : { scope: next });
+          }}
+        >
           <SelectTrigger className="w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>全部作用域</SelectItem>
-            <SelectItem value="PLATFORM">平台级</SelectItem>
+            {tenantId === 0 ? <SelectItem value="PLATFORM">平台级</SelectItem> : null}
             <SelectItem value="TENANT">租户级</SelectItem>
             <SelectItem value="ORGANIZATION">企业级</SelectItem>
           </SelectContent>
@@ -187,7 +204,7 @@ export function RoleListPage() {
       </div>
 
       <DataTable
-        columns={columns}
+        columns={columns(tenantId)}
         rows={roles}
         rowKey={(row) => row.id}
         loading={isLoading}

@@ -33,6 +33,16 @@
 | `iam:role:manage` | 创建 / 修改 / 删除角色，配置权限点与菜单，变更角色继承 | **高** |
 | `iam:role:assign` | 为用户授予 / 撤销角色（含数据范围） | **高** |
 
+### 2.1 角色作用域与授权边界（2026-12-17）
+
+角色作用域按 `PLATFORM > TENANT > ORGANIZATION` 分层：平台管理员跨租户；租户所有者管理当前租户；企业负责人和企业自定义角色只在指定企业的 `scope_id = organizationId` 下生效。非平台主体不能创建或授予高于自身作用域的角色；平台模板对业务租户只读。
+
+- `ORG_OWNER` 的业务名称为「企业负责人」，不再持有 `iam:user:*` / `iam:role:*` 等租户级账号治理权限。
+- `organization:create`、`organization:disable` 属租户级能力，由租户所有者负责；企业负责人仅管理已归属企业的组织人员数据。
+- 新建用户可在同一请求携带初始角色分配；后端在同一事务内完成建号与授权，企业级角色必须携带且校验归属的 `organizationId`。
+- `GET /api/v1/iam/roles/grantable` 只返回当前操作人可授予的角色，前端不得自行复制授权上限判断。
+- `GET /api/v1/iam/organizations/{organizationId}/role-assignments` 只返回当前租户指定企业的角色分配，并先校验企业归属。
+
 **高危说明**
 
 - `iam:user:reset-password`：重置密码等于**接管账号**，是典型的横向移动手段。

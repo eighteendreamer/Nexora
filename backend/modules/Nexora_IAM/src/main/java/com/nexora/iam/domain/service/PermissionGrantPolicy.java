@@ -8,6 +8,7 @@ import com.nexora.iam.domain.model.Role;
 import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.repository.PermissionRepository;
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -26,8 +27,12 @@ import java.util.Set;
  */
 public class PermissionGrantPolicy {
 
-    /** 归属平台级的资源前缀：平台运营方的能力。 */
-    private static final Set<String> PLATFORM_RESOURCES = Set.of("platform", "system");
+    private static final Set<String> TENANT_LEVEL_CODES =
+            Set.of("organization:create", "organization:disable");
+
+    /** 租户可配置的系统能力，不应被误判为平台级。 */
+    private static final List<String> TENANT_SYSTEM_PREFIXES =
+            List.of("system:config:", "system:dictionary:", "system:custom-field:");
 
     /** 归属租户级的资源前缀：租户生命周期与租户内的身份治理。 */
     private static final Set<String> TENANT_RESOURCES = Set.of("tenant", "iam");
@@ -94,19 +99,23 @@ public class PermissionGrantPolicy {
     /**
      * 判定权限点所属的作用域级别。
      *
-     * <p>权限点编码里没有级别字段，级别由<strong>资源前缀</strong>决定：
-     * 平台级资源（{@code platform} / {@code system}）、租户级资源
-     * （{@code tenant} / {@code iam}）、其余一律视为企业级业务能力。
+     * <p>企业生命周期和租户配置按编码细分；跨租户权限遵循模块:platform:动作契约。
      * 规则集中在此处，避免各调用方各写一份分类逻辑。
      *
      * @param code 权限编码
      * @return 该权限点要求的最低角色作用域
      */
     public static RoleScope scopeOf(PermissionCode code) {
-        String resource = code.resource();
-        if (PLATFORM_RESOURCES.contains(resource)) {
+        String value = code.value();
+        if (TENANT_LEVEL_CODES.contains(value)
+                || TENANT_SYSTEM_PREFIXES.stream().anyMatch(value::startsWith)) {
+            return RoleScope.TENANT;
+        }
+        String[] segments = value.split(":");
+        if (segments.length >= 3 && segments[1].equals("platform")) {
             return RoleScope.PLATFORM;
         }
+        String resource = segments[0];
         if (TENANT_RESOURCES.contains(resource)) {
             return RoleScope.TENANT;
         }

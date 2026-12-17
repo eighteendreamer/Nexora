@@ -10,6 +10,7 @@ import { useParams } from "react-router-dom";
 import { z } from "zod";
 
 import { Can } from "@/app/permissions/Can";
+import { usePermission } from "@/app/permissions/permission-context";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -21,12 +22,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useErrorToast } from "@/lib/use-error-toast";
 
 import { InvitationPanel } from "../components/InvitationPanel";
+import { OrganizationRolesTab } from "../components/OrganizationRolesTab";
 import { OrganizationStatusBadge } from "../components/OrganizationStatusBadge";
 import { PositionPanel } from "../components/PositionPanel";
 import { TeamPanel } from "../components/TeamPanel";
 import {
   useChangeOrganizationStatus,
   useOrganizationDetail,
+  useOrganizationRoleAssignments,
   useUpdateOrganization,
 } from "../hooks/use-organizations";
 import { ORGANIZATION_PERMISSIONS } from "../permissions";
@@ -197,6 +200,9 @@ export function OrganizationDetailPage() {
   const organizationId = Number(params.orgId);
 
   const detail = useOrganizationDetail(organizationId);
+  const { can } = usePermission();
+  const canViewRoles = can("iam:user:view");
+  const roleAssignments = useOrganizationRoleAssignments(organizationId, canViewRoles);
   const changeStatus = useChangeOrganizationStatus(organizationId);
 
   const [editOpen, setEditOpen] = useState(false);
@@ -238,11 +244,15 @@ export function OrganizationDetailPage() {
                 <TabsTrigger value="teams">团队</TabsTrigger>
                 <TabsTrigger value="positions">岗位</TabsTrigger>
                 <TabsTrigger value="invitations">邀请</TabsTrigger>
+                <Can permission="iam:user:view">
+                  <TabsTrigger value="roles">角色</TabsTrigger>
+                </Can>
               </TabsList>
 
               <TabsContent value="overview" className="space-y-4">
                 <OverviewTab
                   detail={detail.data}
+                  roleCount={new Set((roleAssignments.data ?? []).map((item) => item.roleId)).size}
                   onEdit={() => setEditOpen(true)}
                   onChangeStatus={setStatusAction}
                 />
@@ -263,6 +273,12 @@ export function OrganizationDetailPage() {
               <TabsContent value="invitations">
                 <InvitationPanel organizationId={organizationId} />
               </TabsContent>
+
+              <Can permission="iam:user:view">
+                <TabsContent value="roles">
+                  <OrganizationRolesTab organizationId={organizationId} query={roleAssignments} />
+                </TabsContent>
+              </Can>
             </Tabs>
 
             <EditOrganizationDialog
@@ -312,8 +328,10 @@ function OverviewTab({
   detail,
   onEdit,
   onChangeStatus,
+  roleCount,
 }: {
   detail: OrganizationDetail;
+  roleCount: number;
   onEdit: () => void;
   onChangeStatus: (action: "disable" | "enable") => void;
 }) {
@@ -322,6 +340,7 @@ function OverviewTab({
     { label: "团队数", value: detail.teamCount },
     { label: "岗位数", value: detail.positionCount },
     { label: "在职员工", value: detail.activeEmployeeCount },
+    { label: "企业角色", value: roleCount },
   ];
 
   return (
@@ -352,7 +371,7 @@ function OverviewTab({
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         {stats.map((item) => (
           <Card key={item.label}>
             <CardContent className="pt-6">

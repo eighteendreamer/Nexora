@@ -62,6 +62,11 @@ public final class FallbackRoleRepository implements RoleRepository {
     }
 
     @Override
+    public Optional<Role> findOwnedById(long tenantId, long roleId) {
+        return findById(tenantId, roleId).filter(role -> role.getTenantId() == tenantId);
+    }
+
+    @Override
     public Optional<Role> findByCode(long tenantId, RoleCode code) {
         // ⚠️ 回退语义：本租户优先，其次平台模板 —— 这是 O-68 的触发条件本身
         Optional<Role> own = findOwnedByCode(tenantId, code);

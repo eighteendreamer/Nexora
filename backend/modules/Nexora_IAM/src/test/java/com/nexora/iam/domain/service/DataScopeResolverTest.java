@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nexora.iam.domain.model.DataScope;
 import com.nexora.iam.domain.model.DataScopeType;
+import com.nexora.iam.domain.model.OrganizationRoleAssignment;
 import com.nexora.iam.domain.model.RoleScope;
 import com.nexora.iam.domain.model.UserRole;
 import com.nexora.iam.domain.repository.UserRoleRepository;
@@ -207,6 +208,11 @@ class DataScopeResolverTest {
 
         @Override
         public Optional<UserRole> findById(long tenantId, long id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<OrganizationRoleAssignment> findByOrganization(long tenantId, long organizationId) {
             throw new UnsupportedOperationException();
         }
 

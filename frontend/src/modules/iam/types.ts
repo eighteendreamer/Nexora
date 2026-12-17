@@ -46,8 +46,15 @@ export interface User {
 }
 
 /** 角色。 */
+export interface GrantableRole {
+  role: Role;
+  grantable: boolean;
+  blockedReason: string | null;
+}
+
 export interface Role {
   id: number;
+  tenantId: number;
   code: string;
   name: string;
   scope: RoleScope;
@@ -137,6 +144,7 @@ export interface LoginPayload {
 }
 
 export interface CreateUserPayload {
+  assignments?: { roleId: number; organizationId?: number }[];
   username: string;
   displayName: string;
   password: string;

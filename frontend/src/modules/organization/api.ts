@@ -36,6 +36,7 @@ import type {
   Organization,
   OrganizationDetail,
   OrganizationListParams,
+  OrganizationRoleAssignment,
   Position,
   ResignEmployeePayload,
   SendInvitationPayload,
@@ -58,6 +59,10 @@ export const organizationApi = {
 
   /** 查询企业详情，含统计。 */
   detail: (id: number) => api.get<OrganizationDetail>(`${BASE}/${id}`),
+
+  /** 查询企业成员的角色分配视图。 */
+  roleAssignments: (organizationId: number) =>
+    api.get<OrganizationRoleAssignment[]>(`/iam/organizations/${organizationId}/role-assignments`),
 
   /** 查询当前登录用户在当前租户下的员工档案（未绑定时返回 null；后端 @JsonInclude(NON_NULL) 省略 data 时归一为 null）。 */
   myEmployee: async (): Promise<Employee | null> =>

@@ -37,7 +37,7 @@ import { useOrganizationList } from "@/modules/organization/hooks/use-organizati
 import { useAuthStore } from "../auth/auth-store";
 import { RoleScopeBadge } from "../components/RoleScopeBadge";
 import { UserStatusBadge } from "../components/UserStatusBadge";
-import { useRoleList } from "../hooks/use-roles";
+import { useGrantableRoles, useRoleList } from "../hooks/use-roles";
 import {
   useAssignRole,
   useDisableUser,
@@ -94,7 +94,7 @@ export function UserDetailPage() {
   const currentTenantId = useAuthStore((state) => state.tenantId) ?? 0;
   const detail = useUser(userId);
   const assignments = useUserRoles(userId);
-  const roles = useRoleList();
+  const allRoles = useRoleList(undefined, true);
   const organizations = useOrganizationList({ page: 1, pageSize: 100 });
   const orgList = organizations.data?.records ?? [];
   const orgMap = new Map(orgList.map((org) => [org.id, org]));
@@ -114,6 +114,7 @@ export function UserDetailPage() {
   const [deptOrgId, setDeptOrgId] = useState<number>(0);
   const [selectedScopeIds, setSelectedScopeIds] = useState<number[]>([]);
   const [revoking, setRevoking] = useState<UserRole | null>(null);
+  const roles = useGrantableRoles(assignOpen);
 
   const departments = useDepartmentList(deptOrgId, "ACTIVE");
   const deptList = departments.data ?? [];
@@ -140,7 +141,7 @@ export function UserDetailPage() {
       key: "role",
       header: "角色",
       cell: (row) => {
-        const role = (roles.data ?? []).find((item) => item.id === row.roleId);
+        const role = (allRoles.data ?? []).find((item) => item.id === row.roleId);
         return (
           <span className="flex items-center gap-2">
             <span>{role?.name ?? `#${row.roleId}`}</span>
