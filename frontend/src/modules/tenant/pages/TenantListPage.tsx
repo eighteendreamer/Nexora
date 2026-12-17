@@ -7,6 +7,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { z } from "zod";
 
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password";
+
 import { Can } from "@/app/permissions/Can";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -237,7 +239,10 @@ const createTenantSchema = z.object({
   adminUsername: z
     .string()
     .regex(/^[a-zA-Z][a-zA-Z0-9_.-]{3,31}$/, "字母开头，4–32 位，可含字母、数字、_ . -"),
-  adminPassword: z.string().min(12, "初始密码至少 12 位").max(64, "初始密码不能超过 64 位"),
+  adminPassword: z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, `初始密码至少 ${PASSWORD_MIN_LENGTH} 位`)
+    .max(PASSWORD_MAX_LENGTH, `初始密码不能超过 ${PASSWORD_MAX_LENGTH} 位`),
   adminDisplayName: z.string().trim().max(32, "显示名最多 32 个字符"),
   industry: z.string().max(64, "所属行业不能超过 64 个字符"),
   contactName: z.string().max(64, "联系人不能超过 64 个字符"),

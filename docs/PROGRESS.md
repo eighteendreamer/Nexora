@@ -6,6 +6,13 @@
 
 **最后更新**：2026-12-17
 
+### 2026-12-17：密码长度下限统一为 8 位（前后端同一口径）
+
+- **改动**：后端 `PasswordPolicy.DEFAULT_MIN_LENGTH` 12 → 8，装配默认值 `nexora.iam.password.min-length` 的缺省同步为 8（仍可配置，未硬编码）；前端新增 `src/lib/password.ts` 作为**唯一可信来源**（`PASSWORD_MIN_LENGTH` / `PASSWORD_MAX_LENGTH`），替换 5 处重复字面量：开通租户、租户详情开通账号、用户新建/重置密码、个人改密。
+- **为什么建常量**：此前 5 个 schema 各写 `min(12)`，改口径要改 5 处且漏一处就是「前端放行、后端拒绝」；现在改一处即可，且注释写明「必须与后端 `nexora.iam.password.min-length` 保持一致」。
+- **契约同步**：`Nexora_IAM/02-domain-model.md` §2.5 的「长度 ≥ 12」改为「≥ 8」，并标注变更日期。
+- **验证**：后端 `mvnw -pl modules/Nexora_IAM test` **98 项全绿**（JDK 21 + 指定 settings，含 Checkstyle）；前端全量 **145 文件 / 1,070 项全绿**，`typecheck`、`lint`（0 error）、`build`、`format:check` 全部通过。
+
 ### 2026-12-17：计费概览报 `["billing","subscription","current"] data is undefined`
 
 - **现象**：`/billing` 概览页顶部一条红色报错 `["billing","subscription","current"] data is undefined`，但接口其实是 **200**、页面也正常显示「还没有订阅」。

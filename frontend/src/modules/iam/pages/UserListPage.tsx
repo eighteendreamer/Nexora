@@ -7,6 +7,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { z } from "zod";
 
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password";
+
 import { Can } from "@/app/permissions/Can";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -33,7 +35,10 @@ const createSchema = z.object({
     .string()
     .regex(/^[a-zA-Z][a-zA-Z0-9_.-]{3,31}$/, "字母开头，可含字母数字与 _ . -，长度 4–32"),
   displayName: z.string().min(1, "请填写显示名").max(32, "显示名不能超过 32 个字符"),
-  password: z.string().min(12, "密码至少 12 位").max(64, "密码不能超过 64 个字符"),
+  password: z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, `密码至少 ${PASSWORD_MIN_LENGTH} 位`)
+    .max(PASSWORD_MAX_LENGTH, "密码不能超过 64 个字符"),
   email: z.union([z.literal(""), z.email("邮箱格式不合法")]),
   phone: z.string().max(32, "手机号不能超过 32 个字符"),
 });
@@ -54,7 +59,7 @@ function CreateUserDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="新建用户"
-      description="登录名创建后不可修改。密码至少 12 位且不能是纯数字或纯字母。"
+      description={`登录名创建后不可修改。密码至少 ${PASSWORD_MIN_LENGTH} 位且不能是纯数字或纯字母。`}
       schema={createSchema}
       defaultValues={{ username: "", displayName: "", password: "", email: "", phone: "" }}
       submitText="创建"

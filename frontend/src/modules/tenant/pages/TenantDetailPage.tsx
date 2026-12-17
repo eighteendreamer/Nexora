@@ -10,6 +10,8 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { z } from "zod";
 
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password";
+
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
@@ -528,8 +530,8 @@ const provisionUserSchema = z.object({
   displayName: z.string().trim().min(1, "显示名不能为空").max(32, "显示名最多 32 个字符"),
   password: z
     .string()
-    .min(12, "初始密码至少 12 位（且不能为纯数字或纯字母）")
-    .max(64, "初始密码不能超过 64 位"),
+    .min(PASSWORD_MIN_LENGTH, `初始密码至少 ${PASSWORD_MIN_LENGTH} 位（且不能为纯数字或纯字母）`)
+    .max(PASSWORD_MAX_LENGTH, `初始密码不能超过 ${PASSWORD_MAX_LENGTH} 位`),
   email: z.string().trim().email("邮箱格式不合法").max(128).or(z.literal("")),
   phone: z.string().trim().max(32, "手机号最多 32 个字符"),
   roleCode: z.enum(["TENANT_OWNER", "TENANT_ADMIN", "TENANT_MEMBER"]),

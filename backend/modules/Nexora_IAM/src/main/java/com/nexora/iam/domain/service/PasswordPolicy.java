@@ -8,7 +8,7 @@ import java.util.Objects;
 /**
  * 密码强度策略。
  *
- * <p>对应 {@code 02-domain-model.md} §2.5：长度 ≥ 12，且非纯数字 / 非纯字母。
+ * <p>对应 {@code 02-domain-model.md} §2.5：长度 ≥ 8，且非纯数字 / 非纯字母。
  * 长度阈值可配置（AGENTS.md：可配置项不硬编码），由装配方注入。
  *
  * <p>刻意<strong>不</strong>做复杂度字符集校验（大小写+数字+符号）：强制字符集
@@ -17,8 +17,8 @@ import java.util.Objects;
  */
 public class PasswordPolicy {
 
-    /** 密码长度下限，决策 D13/D14 口径。 */
-    public static final int DEFAULT_MIN_LENGTH = 12;
+    /** 密码长度下限，决策 D13/D14 口径（2026-12-17 由 12 调整为 8，与前端统一）。 */
+    public static final int DEFAULT_MIN_LENGTH = 8;
 
     private final int minLength;
 

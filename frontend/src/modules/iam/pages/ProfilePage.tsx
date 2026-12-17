@@ -10,6 +10,8 @@ import { KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password";
+
 import { useMutation } from "@tanstack/react-query";
 import { usePermission } from "@/app/permissions/permission-context";
 import { FormDialog } from "@/components/form/form-dialog";
@@ -30,7 +32,10 @@ import { IAM_PERMISSIONS } from "../permissions";
 const changeSchema = z
   .object({
     oldPassword: z.string().min(1, "请填写原密码"),
-    newPassword: z.string().min(12, "新密码至少 12 位").max(64, "新密码不能超过 64 个字符"),
+    newPassword: z
+      .string()
+      .min(PASSWORD_MIN_LENGTH, `新密码至少 ${PASSWORD_MIN_LENGTH} 位`)
+      .max(PASSWORD_MAX_LENGTH, "新密码不能超过 64 个字符"),
     confirmPassword: z.string().min(1, "请再次输入新密码"),
   })
   .refine((values) => values.newPassword === values.confirmPassword, {

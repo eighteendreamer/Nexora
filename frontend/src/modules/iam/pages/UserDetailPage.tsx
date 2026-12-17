@@ -11,6 +11,8 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { z } from "zod";
 
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/password";
+
 import { Can } from "@/app/permissions/Can";
 import { ConfirmDialog } from "@/components/dialog/confirm-dialog";
 import { DataState } from "@/components/data-state";
@@ -68,7 +70,10 @@ const editUserSchema = z.object({
 type EditUserFormValues = z.infer<typeof editUserSchema>;
 
 const resetSchema = z.object({
-  newPassword: z.string().min(12, "密码至少 12 位").max(64, "密码不能超过 64 个字符"),
+  newPassword: z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, `密码至少 ${PASSWORD_MIN_LENGTH} 位`)
+    .max(PASSWORD_MAX_LENGTH, "密码不能超过 64 个字符"),
 });
 
 type ResetFormValues = z.infer<typeof resetSchema>;

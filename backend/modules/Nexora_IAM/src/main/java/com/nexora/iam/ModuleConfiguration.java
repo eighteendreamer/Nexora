@@ -42,7 +42,7 @@ public class ModuleConfiguration {
      */
     @Bean
     public PasswordPolicy passwordPolicy(
-            @Value("${nexora.iam.password.min-length:12}") int minLength) {
+            @Value("${nexora.iam.password.min-length:8}") int minLength) {
         return new PasswordPolicy(minLength);
     }
 
