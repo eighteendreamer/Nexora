@@ -119,9 +119,9 @@ export function BillingInvoicesPage() {
           <Can permission={BILLING_PERMISSIONS.INVOICE}>
             <Button
               variant="outline"
-              disabled={current.data === undefined || issue.isPending}
+              disabled={!current.data || issue.isPending}
               onClick={() => {
-                if (current.data !== undefined) {
+                if (current.data) {
                   issue.mutate({ subscriptionId: current.data.id });
                 }
               }}
@@ -133,7 +133,7 @@ export function BillingInvoicesPage() {
         </div>
       </header>
 
-      {current.data === undefined ? (
+      {current.data === null ? (
         <Alert>
           <AlertDescription>当前无生效订阅，无法生成账单。</AlertDescription>
         </Alert>

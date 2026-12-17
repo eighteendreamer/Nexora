@@ -6,6 +6,14 @@
 
 **最后更新**：2026-12-17
 
+### 2026-12-17：计费概览报 `["billing","subscription","current"] data is undefined`
+
+- **现象**：`/billing` 概览页顶部一条红色报错 `["billing","subscription","current"] data is undefined`，但接口其实是 **200**、页面也正常显示「还没有订阅」。
+- **根因**：「没有订阅」是新租户的正常状态，后端按契约返回 `200 + data: null`（`BillingSubscriptionController#current`）；而统一响应体对 `data` 用了 `@JsonInclude(NON_NULL)`，null 时**字段直接缺席** ⇒ `api.get` 返回 `undefined`。TanStack Query **不接受 `undefined` 作为查询数据**，于是抛错。与 M02 `myEmployee` 那次是同一类问题（后端省略 data ≠ 前端可以拿到 undefined）。
+- **修复**：`billingApi.currentSubscription` 改为 `async` 并把缺席值归一到 `null`，返回类型 `Subscription | null`；`BillingOverviewPage` 的空态判定由 `=== undefined` 改为 `=== null`（`undefined` 只代表「加载中」），`BillingInvoicesPage` 改用 `!current.data` / `current.data === null` 区分「加载中」与「无订阅」。
+- **守卫**：新增 `billing/api.test.ts` 3 例 —— 后端省略 data 时返回 `null`、有订阅时原样返回、路径只写裸路径。
+- **验证**：前端全量 **144 文件 / 1,067 项全绿**；`typecheck`、`lint`（0 error，3 条既有 Fast Refresh 警告）、`build`、`format:check` 全部通过。
+
 ### 2026-12-17：侧栏补回「工作台」入口
 
 - **缺陷**：`/` 与 `/dashboard` 都渲染工作台（登录默认落点也是它），但 `navItems` 里**没有任何一项**指向它 —— 用户在任意业务页都回不到首页，只能手改地址栏。

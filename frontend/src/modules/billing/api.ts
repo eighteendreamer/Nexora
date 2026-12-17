@@ -63,8 +63,19 @@ export const billingApi = {
   ) => api.patch<Plan>(`/billing/plans/${id}`, { body }),
 
   // ── 订阅 ──────────────────────────────────────────────────────────
-  /** 当前订阅（⚠️ 没有订阅时后端不返回 `data` → 这里得到 `undefined`）。 */
-  currentSubscription: () => api.get<Subscription | undefined>("/billing/subscription"),
+  /**
+   * 当前订阅。
+   *
+   * <p>⚠️ 「没有订阅」是**新租户的正常状态**，后端按契约返回 `200 + data: null`
+   * （`BillingSubscriptionController#current`）。但响应体对 `data` 用了
+   * `@JsonInclude(NON_NULL)`，null 时字段直接缺席 ⇒ `api.get` 拿到的是 `undefined`。
+   *
+   * <p>⚠️ 必须归一到 `null`：TanStack Query **不接受 `undefined` 作为查询数据**，
+   * 否则整页抛 `["billing","subscription","current"] data is undefined`。
+   * 这与 M02 `myEmployee` 那次是同一类问题（后端省略 data ≠ 前端可以拿到 undefined）。
+   */
+  currentSubscription: async (): Promise<Subscription | null> =>
+    (await api.get<Subscription | null>("/billing/subscription")) ?? null,
   subscriptionHistory: (page: number, pageSize: number) =>
     api.get<PageResult<Subscription>>("/billing/subscriptions", { query: { page, pageSize } }),
   createSubscription: (body: { planId: number; confirmed: boolean }) =>

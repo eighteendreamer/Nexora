@@ -81,7 +81,7 @@ export function BillingOverviewPage() {
         </Alert>
       ) : null}
 
-      {subscription === undefined && !current.isLoading ? (
+      {subscription === null && !current.isLoading ? (
         <NoSubscription
           last={lastSubscription}
           onResubscribe={() => {
