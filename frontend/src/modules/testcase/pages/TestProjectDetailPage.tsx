@@ -72,6 +72,7 @@ export function TestProjectDetailPage() {
   const [createRunOpen, setCreateRunOpen] = useState(false);
   const [runName, setRunName] = useState("");
   const [runEnv, setRunEnv] = useState("");
+  const [selectedCaseIds, setSelectedCaseIds] = useState<Set<number>>(new Set());
 
   const testProject = useTestProject(testProjectId);
   const runs = useTestRuns(testProjectId);
@@ -113,6 +114,12 @@ export function TestProjectDetailPage() {
   // ⚠️ 两个读请求都返回**完整信封**（第 99 轮起后端在这两个端点上带 degradations）
   const testProjectDetail = testProject.data?.data;
   const casePage = cases.data?.data;
+  const selectableCases = (casePage?.records ?? []).filter(
+    (testCase) => testCase.testProjectId === testProjectId,
+  );
+  const selectedCurrentCaseIds = selectableCases
+    .filter((testCase) => selectedCaseIds.has(testCase.id))
+    .map((testCase) => testCase.id);
   const degradations = [
     ...(testProject.data?.degradations ?? []),
     ...(cases.data?.degradations ?? []),
@@ -212,6 +219,27 @@ export function TestProjectDetailPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
+                        <TableHead className="w-12">
+                          <input
+                            aria-label="选择当前查询结果全部用例"
+                            type="checkbox"
+                            checked={
+                              selectableCases.length > 0 &&
+                              selectableCases.every((testCase) => selectedCaseIds.has(testCase.id))
+                            }
+                            onChange={(event) => {
+                              setSelectedCaseIds((current) => {
+                                const next = new Set(current);
+                                selectableCases.forEach((testCase) =>
+                                  event.target.checked
+                                    ? next.add(testCase.id)
+                                    : next.delete(testCase.id),
+                                );
+                                return next;
+                              });
+                            }}
+                          />
+                        </TableHead>
                         <TableHead className="w-32">编码</TableHead>
                         <TableHead>标题</TableHead>
                         <TableHead className="w-24">状态</TableHead>
@@ -222,6 +250,22 @@ export function TestProjectDetailPage() {
                     <TableBody>
                       {casePage.records.map((testCase) => (
                         <TableRow key={testCase.id}>
+                          <TableCell>
+                            <input
+                              aria-label={`选择用例 ${testCase.code}`}
+                              type="checkbox"
+                              checked={selectedCaseIds.has(testCase.id)}
+                              disabled={testCase.testProjectId !== testProjectId}
+                              onChange={(event) => {
+                                setSelectedCaseIds((current) => {
+                                  const next = new Set(current);
+                                  if (event.target.checked) next.add(testCase.id);
+                                  else next.delete(testCase.id);
+                                  return next;
+                                });
+                              }}
+                            />
+                          </TableCell>
                           <TableCell className="font-mono text-xs">{testCase.code}</TableCell>
                           <TableCell>
                             <Link
@@ -341,6 +385,11 @@ export function TestProjectDetailPage() {
                 onChange={(event) => setRunName(event.target.value)}
               />
             </div>
+            <p className="text-sm text-muted-foreground">
+              {selectedCurrentCaseIds.length > 0
+                ? `已选择当前查询结果中的 ${selectedCurrentCaseIds.length} 条用例`
+                : "未选择用例：默认执行后端选定范围（最多100条生效用例）"}
+            </p>
             <div className="space-y-1">
               <Label htmlFor="test-run-env">执行环境</Label>
               <Input
@@ -362,6 +411,9 @@ export function TestProjectDetailPage() {
                   {
                     name: runName.trim(),
                     environment: runEnv.trim() === "" ? null : runEnv.trim(),
+                    ...(selectedCurrentCaseIds.length > 0
+                      ? { testCaseIds: selectedCurrentCaseIds.slice(0, 200) }
+                      : {}),
                   },
                   {
                     onSuccess: (created) => {

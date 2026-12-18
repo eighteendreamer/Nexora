@@ -51,6 +51,10 @@ const STATUS_OPTIONS: Array<{ value: "" | TestCaseStatus; label: string }> = [
 export function TestCasePoolPage() {
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState<"" | TestCaseStatus>("");
+  const [testProjectId, setTestProjectId] = useState("");
+  const [testSuiteId, setTestSuiteId] = useState("");
+  const [requirementId, setRequirementId] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [pageNumber, setPageNumber] = useState(1);
 
   const query = useMemo(
@@ -59,8 +63,11 @@ export function TestCasePoolPage() {
       pageSize: 20,
       ...(status === "" ? {} : { status }),
       ...(keyword.trim() === "" ? {} : { keyword: keyword.trim() }),
+      ...(testProjectId.trim() === "" ? {} : { testProjectId: Number(testProjectId) }),
+      ...(testSuiteId.trim() === "" ? {} : { testSuiteId: Number(testSuiteId) }),
+      ...(requirementId.trim() === "" ? {} : { requirementId: Number(requirementId) }),
     }),
-    [pageNumber, status, keyword],
+    [pageNumber, status, keyword, testProjectId, testSuiteId, requirementId],
   );
 
   // ⚠️ hook 返回的是**完整信封**（`data` + `degradations`）：第 99 轮起后端在
@@ -89,7 +96,44 @@ export function TestCasePoolPage() {
           value={keyword}
           onChange={(event) => {
             setKeyword(event.target.value);
+            setSelectedIds(new Set());
             setPageNumber(1);
+          }}
+        />
+        <Input
+          className="w-40"
+          type="number"
+          min="1"
+          placeholder="测试项目 ID"
+          value={testProjectId}
+          onChange={(event) => {
+            setTestProjectId(event.target.value);
+            setPageNumber(1);
+            setSelectedIds(new Set());
+          }}
+        />
+        <Input
+          className="w-40"
+          type="number"
+          min="1"
+          placeholder="测试套件 ID"
+          value={testSuiteId}
+          onChange={(event) => {
+            setTestSuiteId(event.target.value);
+            setPageNumber(1);
+            setSelectedIds(new Set());
+          }}
+        />
+        <Input
+          className="w-40"
+          type="number"
+          min="1"
+          placeholder="需求 ID"
+          value={requirementId}
+          onChange={(event) => {
+            setRequirementId(event.target.value);
+            setPageNumber(1);
+            setSelectedIds(new Set());
           }}
         />
         <select
@@ -97,6 +141,7 @@ export function TestCasePoolPage() {
           value={status}
           onChange={(event) => {
             setStatus(event.target.value as "" | TestCaseStatus);
+            setSelectedIds(new Set());
             setPageNumber(1);
           }}
         >
@@ -120,9 +165,26 @@ export function TestCasePoolPage() {
 
       {data && data.records.length > 0 && (
         <>
+          <p className="text-sm text-muted-foreground">当前页已选择 {selectedIds.size} 条用例</p>
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-12">
+                  <input
+                    aria-label="选择当前页全部用例"
+                    type="checkbox"
+                    checked={data.records.every((testCase) => selectedIds.has(testCase.id))}
+                    onChange={(event) => {
+                      setSelectedIds((current) => {
+                        const next = new Set(current);
+                        data.records.forEach((testCase) =>
+                          event.target.checked ? next.add(testCase.id) : next.delete(testCase.id),
+                        );
+                        return next;
+                      });
+                    }}
+                  />
+                </TableHead>
                 <TableHead className="w-32">编码</TableHead>
                 <TableHead>标题</TableHead>
                 <TableHead className="w-24">状态</TableHead>
@@ -134,6 +196,21 @@ export function TestCasePoolPage() {
             <TableBody>
               {data.records.map((testCase) => (
                 <TableRow key={testCase.id}>
+                  <TableCell>
+                    <input
+                      aria-label={`选择用例 ${testCase.code}`}
+                      type="checkbox"
+                      checked={selectedIds.has(testCase.id)}
+                      onChange={(event) => {
+                        setSelectedIds((current) => {
+                          const next = new Set(current);
+                          if (event.target.checked) next.add(testCase.id);
+                          else next.delete(testCase.id);
+                          return next;
+                        });
+                      }}
+                    />
+                  </TableCell>
                   <TableCell className="font-mono text-xs">{testCase.code}</TableCell>
                   <TableCell>
                     <Link className="hover:underline" to={TESTCASE_PATHS.caseDetail(testCase.id)}>
