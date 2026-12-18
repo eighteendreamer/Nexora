@@ -48,6 +48,9 @@ class TestCaseEnumConsistencyTest {
     /** 执行轮次与明细（含轮次状态与明细结果）。 */
     private static final String V904 = "db/migration/testcase/V904__test_run_execution.sql";
 
+    /** 执行轮次状态扩展迁移。 */
+    private static final String V906 = "db/migration/testcase/V906__test_run_execution_control_plane.sql";
+
     /** 匹配 {@code IN ( ... )}，捕获括号内的内容（跨行也匹配）。 */
     private static final Pattern IN_LIST = Pattern.compile("IN\\s*\\(([^)]*)\\)");
 
@@ -87,8 +90,9 @@ class TestCaseEnumConsistencyTest {
     @Test
     @DisplayName("76b TestRunStatus 与 TestRunItemResult 取值集合与 V904 CHECK 一致")
     void 执行轮次状态与结果与库层一致() {
-        assertThat(names(TestRunStatus.values()))
-                .isEqualTo(inList(V904, "ck_test_run_status"));
+        Set<String> expectedStatus = new LinkedHashSet<>(inList(V904, "ck_test_run_status"));
+        expectedStatus.addAll(inList(V906, "ck_test_run_status_v906"));
+        assertThat(names(TestRunStatus.values())).isEqualTo(expectedStatus);
         assertThat(names(TestRunItemResult.values()))
                 .isEqualTo(inList(V904, "ck_test_run_item_result"));
     }

@@ -7,12 +7,14 @@ import com.nexora.testcase.adapter.input.web.dto.RecordTestRunItemRequest;
 import com.nexora.testcase.adapter.input.web.dto.TestRunDetailResponse;
 import com.nexora.testcase.adapter.input.web.dto.TestRunItemResponse;
 import com.nexora.testcase.adapter.input.web.dto.TestRunSummaryResponse;
+import com.nexora.testcase.adapter.input.web.dto.TestRunWebhookRequest;
 import com.nexora.testcase.application.TestRunService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -117,6 +119,36 @@ public class TestRunController {
      * @param runId 轮次标识
      * @return 完结后的轮次详情
      */
+    @Operation(summary = "发起测试执行")
+    @RequiresPermission("testcase:run:execute")
+    @PostMapping("/test-runs/{runId}/execute")
+    public Result<TestRunDetailResponse> execute(@PathVariable long runId) {
+        return Result.success(TestRunDetailResponse.from(testRunService.executeRun(runId)));
+    }
+
+    @Operation(summary = "取消测试执行")
+    @RequiresPermission("testcase:run:execute")
+    @PostMapping("/test-runs/{runId}/cancel")
+    public Result<TestRunDetailResponse> cancel(@PathVariable long runId) {
+        return Result.success(TestRunDetailResponse.from(testRunService.cancelRun(runId)));
+    }
+
+    @Operation(summary = "接收外部测试执行回调")
+    @PostMapping("/test-runs/webhooks/{providerCode}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void webhook(@PathVariable String providerCode,
+            @RequestHeader("X-Nexora-Signature") String signature,
+            @RequestHeader("X-Nexora-Timestamp") String timestamp,
+            @Valid @RequestBody TestRunWebhookRequest request) {
+        testRunService.handleWebhook(providerCode, signature, timestamp,
+                new com.nexora.testcase.application.TestRunWebhookRequest(request.eventId(), request.tenantId(),
+                        request.externalRunId(), request.status(), request.startedAt(), request.finishedAt(),
+                        request.failureReason(), request.items().stream().map(item ->
+                                new com.nexora.testcase.application.TestRunWebhookRequest.Item(
+                                        item.externalItemId(), item.testCaseId(), item.result(), item.actualResult(),
+                                        item.defectTaskId())).toList()));
+    }
+
     @Operation(summary = "完结测试执行轮次")
     @RequiresPermission("testcase:status:change")
     @PostMapping("/test-runs/{runId}/complete")

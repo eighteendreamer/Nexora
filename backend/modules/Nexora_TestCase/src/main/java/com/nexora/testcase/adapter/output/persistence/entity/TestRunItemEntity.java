@@ -18,6 +18,7 @@ public class TestRunItemEntity {
     private Long testCaseId;
     private String caseCode;
     private String caseTitle;
+    private String externalItemId;
     private String result;
     private String actualResult;
     private Long defectTaskId;
@@ -71,6 +72,14 @@ public class TestRunItemEntity {
 
     public void setCaseTitle(String caseTitle) {
         this.caseTitle = caseTitle;
+    }
+
+    public String getExternalItemId() {
+        return externalItemId;
+    }
+
+    public void setExternalItemId(String externalItemId) {
+        this.externalItemId = externalItemId;
     }
 
     public String getResult() {

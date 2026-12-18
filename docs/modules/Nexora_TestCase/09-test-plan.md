@@ -1,5 +1,17 @@
 # Nexora_TestCase 测试计划
 
+## 执行控制面新增验收清单（2026-12-18）
+
+- Provider 配置缺失、外部服务不可用：本地轮次不应伪造成功，状态与审计保持一致。
+- Webhook HMAC 签名正确性、时间戳重放窗口、常量时间比较。
+- `tenant_id + event_id` 重复事件幂等；非法事件不能提前消耗幂等键。
+- Provider、租户、外部运行 ID 必须绑定；跨租户回调拒绝。
+- Webhook 明细按 `externalItemId` 或 `testCaseId` 映射当前轮次；未知、重复或不一致明细拒绝。
+- 外部状态归一化到本地 TestRun 状态，结果归一化到 `TestRunItemResult`。
+- 执行/取消权限、审计动作和租户查询隔离。
+- 架构守卫：生产代码只允许唯一 `HttpTestProvider` 实现；不允许主应用执行脚本或加载外部代码。
+
+
 > 依据：实施文档 §49（测试策略）、§50（CI 质量门禁）、§52（Definition of Done）、
 > §15（高危操作清单）、§56（数据隔离策略）、§57（Secrets）、§19（M09 TestCase）
 > 同层：`02-domain-model.md`（领域服务与状态机）、`03-database-design.md`（索引与约束）、
@@ -19,7 +31,7 @@
 | **集成** | `AbstractIntegrationTest`（`@SpringBootTest` + Testcontainers PostgreSQL，`@Tag("integration")`）+ MockMvc | 仓储、SQL 条件、库层约束、并发、事务、API、降级、**jsonb 往返** | ~112 个用例 |
 | **架构** | ArchUnit（`@Tag("architecture")`）+ `ApplicationModules.verify()` | 模块边界、分层、注解完整性、**Facade 形状守卫** | ~26 条规则 |
 | **前端** | Vitest + Testing Library | 权限常量、动作按钮、树与表、降级、契约 | ~24 个用例 |
-| **E2E** | **当前无框架**（见 §5.2） | 核心流程 | **本阶段收缩为「登记在案」**（决策 **D165**） |
+| **E2E** | **当前无框架**（见 §5.2） | 核心流程及外部执行联调 | **Runner/Agent 尚未实现；控制面契约与 Webhook 可做集成验证** |
 
 **CI 门禁顺序**（§50）：Lint → Compile → Unit Test → Architecture Test → Integration Test → Frontend Test → **E2E Smoke** → Build。
 **任一失败禁止合并。**
@@ -662,8 +674,10 @@
 | 209 | **`TestCaseVersionRepository` 没有 `update` / `delete` 方法**（**版本只追加**） | `03-database-design.md` §5.2 | 反射断言 |
 | 210 | **`TestCaseQueryFacade` 没有写方法** | `06-event-contract.md` §7.2 | 反射断言方法名前缀 ∉ `{create,update,delete,save,link,archive}` |
 | 211 | **`TestCaseQueryFacade` 的形状守卫**（`01-module-design.md` §11.3 的原则 2） | — | 反射断言方法签名集合 == 契约 §10.1 的清单 |
-| 212 | ✅ **已实现**（2026-10-27）**`TestProvider` 是接口且没有实现类** | `00-scope.md` §3.6 D6 | `TestCaseArchitectureTest#TestProvider没有实现类`：扫**生产代码**有没有 `implements/extends TestProvider` → **必须为 0**（⚠️ 必须排除 `src/test/`，否则守卫扫到自己而自指误报） |
-| 213 | ✅ **已实现**（2026-10-27）**`TestProvider` 没有调用方** | 同上 | `TestCaseArchitectureTest#TestProvider没有调用方`：扫生产代码，断言除自身定义与 `package-info` 的 javadoc 外无引用（**死代码守卫**） |
+| 212 | `HttpTestProvider` 是唯一 `TestProvider` 实现 | `01-module-design.md` §4.8 | 架构扫描断言生产代码只有一个实现，且不包含脚本执行代码 |
+| 213 | `TestRunService` 接入 `TestProvider` | `04-api-contract.md` §11.1 | 断言启动、取消路径均通过端口调用；禁止绕过 Provider |
+| 214 | Webhook 安全与幂等 | `04-api-contract.md` §11.2 | 覆盖 HMAC、timestamp replay、`(tenantId,eventId)` 幂等、tenant/provider/externalRun/item 校验 |
+| 215 | V906 执行表结构 | `03-database-design.md` / V906 | 覆盖执行关联唯一性、外部明细标识和租户事件幂等 |
 | 214 | **`TestCaseChangeType` 不出现在任何 `@RequestParam` / DTO 字段里** | `04-api-contract.md` §9.4（**O-41**） | **坑 #11 的守卫**（「要么不做、要么做全」） |
 | 215 | M09 **不定义任何 `test:` / `suite:` / `case:` 前缀的权限点** | `05-permission-matrix.md` §3.4 | 扫描注解值，断言全部以 `testcase:` 开头 |
 | 216 | **M09 的代码里没有硬编码的后端错误消息副本** | **坑 #14** | 见下 |
@@ -685,7 +699,7 @@
 > **并与 §5.2 的表比对** —— 若不一致，**要么是表错了、要么是代码错了**，
 > 而**两个数字都写进测试的硬编码**只会让错误固化。
 >
-> **★ 用例 212 / 213 是「死代码守卫」**（`00-scope.md` §5 坑 #13 的落点）：
+> **★ 用例 212–215 是执行控制面的实现边界与安全守卫**（`00-scope.md` §5 坑 #13 的落点）：
 > `TestProvider` 是**按实施文档原样定义的空接口**（用户已拍板）。
 > 它**没有实现、没有调用方** —— 这正是 M08 O-37「存在但零调用方的方法」的形态。
 > **处置方式（`00-scope.md` §3.6 D6）**：
@@ -1305,7 +1319,8 @@
 
 | # | 不测 | 理由 |
 |---|---|---|
-| 1 | **测试执行 / 结果 / 报告** | **§19 明列不实现**（`00-scope.md` §1.2）。`TestProvider` 只有空接口 |
+| 1 | **报告聚合 / 报告查询** | 当前未实现；执行轮次、明细记录、HttpTestProvider 控制面和 Webhook 归一化需测试 |
+| 2 | **Runner/Agent 脚本执行** | 外部执行服务尚未实现；主应用只测 HTTP 适配边界，不执行脚本 |
 | 2 | **附件的文件内容上传 / 下载** | M19 Storage 未交付（M09 只登记元数据） |
 | 3 | **版本回滚** | **§19 未要求**；版本表是**只追加**的（`03-database-design.md` §5.2） |
 | 4 | **覆盖率计算** | **M13 Report** 的职责（`06-event-contract.md` §7.3 已给 M13 提警告） |
@@ -1317,7 +1332,7 @@
 | 10 | **性能压测** | §49 只要求「P95 响应时间」的**目标**，不要求压测。**索引使用情况由 EXPLAIN 断言覆盖**（用例 107–109） |
 | 11 | **前端视觉回归** | 无框架 |
 | 12 | **自定义字段的完整前端支持** | 与 M07/M08 同：后端支持（M04 提供），前端本阶段**只做展示** |
-| 13 | **`TestProvider` 的行为** | 它是**空接口**（用例 212 / 213 断言它的形状，不测行为 —— **它没有行为**） |
+| 13 | **报告聚合与外部 Runner/Agent 行为** | 报告聚合尚未实现；Runner/Agent 独立部署且尚未实现。测试 `HttpTestProvider` 的请求、签名、超时和错误边界 |
 
 ---
 

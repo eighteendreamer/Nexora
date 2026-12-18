@@ -108,6 +108,18 @@ public class TestRun {
      *
      * @param now 当前时刻
      */
+    public void transition(TestRunStatus next, Instant now) {
+        Objects.requireNonNull(next, "status 不能为空");
+        if (status.isTerminal() && status != next) {
+            throw new NexoraException(TestCaseErrorCode.TEST_CASE_STATUS_TRANSITION_INVALID, "执行轮次已结束");
+        }
+        this.status = next;
+        this.updatedAt = Objects.requireNonNull(now, "now 不能为空");
+        if (next.isTerminal()) {
+            this.completedAt = this.updatedAt;
+        }
+    }
+
     public void complete(Instant now) {
         if (this.status == TestRunStatus.COMPLETED) {
             throw new NexoraException(

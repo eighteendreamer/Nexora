@@ -125,6 +125,8 @@ public final class IamPermissionCatalog {
                             "平台级：跨租户管理租户（读/改/启停/归档任意租户）",
                             true),
 
+                    // M09 Nexora_TestCase：执行外部测试运行（高危，触发外部系统动作）。
+                    new PermissionPoint("testcase:run:execute", "发起或取消外部测试执行", true),
                     // ── M11 Nexora_Resource（资源发现）─────────────────────
                     //
                     // ⚠️⚠️ 为什么**必须**在这里列一遍（而不是靠自动扫描）：

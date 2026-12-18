@@ -9,6 +9,8 @@ import com.nexora.testcase.domain.model.TestProject;
 import com.nexora.testcase.domain.model.TestRun;
 import com.nexora.testcase.domain.model.TestRunItem;
 import com.nexora.testcase.domain.model.TestRunItemResult;
+import com.nexora.testcase.domain.model.TestRunExecution;
+import com.nexora.testcase.domain.model.TestRunStatus;
 import com.nexora.testcase.domain.repository.TestCaseRepository;
 import com.nexora.testcase.domain.repository.TestRunRepository;
 import java.time.Instant;
@@ -18,6 +20,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.nexora.testcase.api.TestProvider;
+import com.nexora.testcase.domain.repository.TestRunExecutionRepository;
+import com.nexora.testcase.infrastructure.TestExecutionSettings;
+import java.util.Locale;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +47,10 @@ public class TestRunService {
     private final TestRunRepository runRepository;
     private final TestCaseRepository testCaseRepository;
     private final TestCaseWriteSupport writeSupport;
+    private TestRunExecutionRepository executionRepository;
+    private TestProvider testProvider;
+    private TestExecutionSettings settings;
+    private JsonMapper mapper;
 
     /**
      * 构造。
@@ -52,6 +69,15 @@ public class TestRunService {
         this.runRepository = runRepository;
         this.testCaseRepository = testCaseRepository;
         this.writeSupport = writeSupport;
+    }
+
+    @Autowired
+    void configureExecution(TestRunExecutionRepository repository, TestProvider provider,
+            TestExecutionSettings executionSettings, JsonMapper jsonMapper) {
+        this.executionRepository = repository;
+        this.testProvider = provider;
+        this.settings = executionSettings;
+        this.mapper = jsonMapper;
     }
 
     /**
@@ -188,6 +214,154 @@ public class TestRunService {
         List<TestRunItem> items = runRepository.findItemsByRunId(tenantId, runId);
         writeSupport.auditResource(runId, "testcase.run.complete", false, "items=" + items.size());
         return new TestRunDetailView(toSummary(saved, items), items);
+    }
+
+    @SuppressWarnings("checkstyle:IllegalCatch")
+    @Transactional
+    public TestRunDetailView executeRun(long runId) {
+        long tenantId = guard.tenantId();
+        TestRun run = requireWritableRun(tenantId, runId);
+        List<TestRunItem> items = runRepository.findItemsByRunId(tenantId, runId);
+        try {
+            TestProvider.RunStart start = testProvider.start(new TestProvider.RunRequest(
+                    tenantId, run.testProjectId(), runId, run.environment(),
+                    items.stream().map(TestRunItem::testCaseId).toList()));
+            Instant now = Instant.now();
+            TestRunExecution execution = new TestRunExecution(tenantId, runId, start.providerCode(),
+                    start.externalRunId(), start.status(), start.startedAt(), null, now, null);
+            executionRepository.save(execution);
+            run.transition(TestRunStatus.RUNNING, now);
+            TestRun saved = runRepository.updateRunWithVersion(run).orElseThrow(writeSupport::concurrent);
+            writeSupport.auditResource(runId, "testcase.run.execute", false,
+                    "provider=" + start.providerCode());
+            return new TestRunDetailView(toSummary(saved, items), items);
+        } catch (NexoraException | IllegalStateException ex) {
+            run.transition(TestRunStatus.FAILED, Instant.now());
+            runRepository.updateRunWithVersion(run);
+            writeSupport.auditResource(runId, "testcase.run.execute.failed", false, "执行服务调用失败");
+            throw ex;
+        }
+    }
+
+    @Transactional
+    public TestRunDetailView cancelRun(long runId) {
+        long tenantId = guard.tenantId();
+        TestRun run = requireWritableRun(tenantId, runId);
+        TestRunExecution execution = executionRepository.findByRun(tenantId, runId)
+                .orElseThrow(() -> new NexoraException(TestCaseErrorCode.TEST_CASE_NOT_FOUND, "执行关联不存在"));
+        testProvider.cancel(new TestProvider.RunQuery(tenantId, run.testProjectId(), runId,
+                execution.externalRunId()));
+        run.transition(TestRunStatus.CANCELLED, Instant.now());
+        TestRun saved = runRepository.updateRunWithVersion(run).orElseThrow(writeSupport::concurrent);
+        writeSupport.auditResource(runId, "testcase.run.cancel", false, "externalRunId=" + execution.externalRunId());
+        return new TestRunDetailView(toSummary(saved, runRepository.findItemsByRunId(tenantId, runId)),
+                runRepository.findItemsByRunId(tenantId, runId));
+    }
+
+    @Transactional
+    public void handleWebhook(String providerCode, String signature, String timestamp,
+            TestRunWebhookRequest request) {
+        if (request.tenantId() <= 0 || request.eventId() == null || request.eventId().isBlank()
+                || request.externalRunId() == null || request.externalRunId().isBlank()
+                || request.status() == null || request.status().isBlank()) {
+            throw new NexoraException(TestCaseErrorCode.TEST_CASE_STATUS_TRANSITION_INVALID,
+                    "Webhook 标识不合法");
+        }
+        long timestampSeconds;
+        try {
+            timestampSeconds = Long.parseLong(timestamp);
+        } catch (NumberFormatException ex) {
+            throw new NexoraException(TestCaseErrorCode.TEST_CASE_STATUS_TRANSITION_INVALID,
+                    "Webhook 时间戳不合法");
+        }
+        if (Math.abs(Instant.now().getEpochSecond() - timestampSeconds) > 300) {
+            throw new NexoraException(TestCaseErrorCode.TEST_CASE_STATUS_TRANSITION_INVALID,
+                    "Webhook 已超出重放窗口");
+        }
+        String secret = settings.webhookSecret(request.tenantId(), providerCode);
+        String expected = sign(secret, timestamp + "." + mapper.writeValueAsString(request));
+        if (signature == null || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                signature.getBytes(StandardCharsets.UTF_8))) {
+            throw new NexoraException(TestCaseErrorCode.TEST_CASE_STATUS_TRANSITION_INVALID,
+                    "Webhook 签名无效");
+        }
+        TestRunExecution execution = executionRepository.findByExternal(
+                request.tenantId(), providerCode, request.externalRunId()).orElseThrow(() ->
+                new NexoraException(TestCaseErrorCode.TEST_CASE_NOT_FOUND, "执行关联不存在"));
+        if (request.tenantId() != execution.tenantId()
+                || !providerCode.equals(execution.providerCode())) {
+            throw new NexoraException(TestCaseErrorCode.TEST_CASE_NOT_FOUND, "执行关联不存在");
+        }
+        TestRun run = runRepository.findRunById(request.tenantId(), execution.testRunId()).orElseThrow(() ->
+                new NexoraException(TestCaseErrorCode.TEST_CASE_NOT_FOUND, "执行轮次不存在"));
+        TestRunStatus status = TestRunStatus.fromExternal(request.status());
+        Instant now = Instant.now();
+        List<TestRunItem> items = runRepository.findItemsByRunId(request.tenantId(), run.id());
+        Map<String, TestRunItem> byExternal = items.stream().filter(i -> i.externalItemId() != null)
+                .collect(Collectors.toMap(TestRunItem::externalItemId, i -> i));
+        Map<Long, TestRunItem> byTestCase = items.stream()
+                .collect(Collectors.toMap(TestRunItem::testCaseId, i -> i));
+        List<WebhookItemUpdate> updates = new ArrayList<>(request.items().size());
+        Set<Long> incomingCases = new java.util.HashSet<>();
+        for (TestRunWebhookRequest.Item incoming : request.items()) {
+            TestRunItem item = incoming.externalItemId() == null || incoming.externalItemId().isBlank()
+                    ? byTestCase.get(incoming.testCaseId()) : byExternal.get(incoming.externalItemId());
+            if (item == null || item.testCaseId() != incoming.testCaseId()
+                    || !incomingCases.add(item.testCaseId())) {
+                throw new NexoraException(TestCaseErrorCode.TEST_CASE_NOT_FOUND, "Webhook 明细不属于当前执行轮次");
+            }
+            updates.add(new WebhookItemUpdate(item, incoming, mapItemResult(incoming.result())));
+        }
+        if (!executionRepository.recordWebhookEvent(request.tenantId(), request.eventId(), Instant.now())) {
+            return;
+        }
+        for (WebhookItemUpdate update : updates) {
+            TestRunWebhookRequest.Item incoming = update.incoming();
+            update.item().recordExternal(
+                    update.externalItemId() == null ? update.item().externalItemId() : update.externalItemId(),
+                    update.result(), incoming.actualResult(), incoming.defectTaskId(), now);
+            runRepository.updateItem(update.item());
+        }
+        run.transition(status, now);
+        runRepository.updateRunWithVersion(run).orElseThrow(writeSupport::concurrent);
+        executionRepository.save(new TestRunExecution(execution.tenantId(), execution.testRunId(),
+                execution.providerCode(), execution.externalRunId(), request.status(),
+                request.startedAt() == null ? execution.startedAt() : request.startedAt(),
+                request.finishedAt() == null ? (status.isTerminal() ? now : execution.finishedAt()) : request.finishedAt(),
+                now, request.failureReason()));
+        writeSupport.auditResource(run.id(), "testcase.run.webhook", false,
+                "provider=" + providerCode + ", status=" + status);
+    }
+
+    private record WebhookItemUpdate(TestRunItem item, TestRunWebhookRequest.Item incoming,
+            TestRunItemResult result) {
+        private String externalItemId() {
+            return incoming.externalItemId();
+        }
+    }
+
+    private static TestRunItemResult mapItemResult(String value) {
+        if (value == null) {
+            throw new NexoraException(TestCaseErrorCode.TEST_CASE_STATUS_TRANSITION_INVALID, "Webhook 结果不能为空");
+        }
+        return switch (value.trim().toUpperCase(Locale.ROOT)) {
+            case "PASSED", "PASS", "SUCCESS" -> TestRunItemResult.PASSED;
+            case "FAILED", "FAIL", "ERROR" -> TestRunItemResult.FAILED;
+            case "BLOCKED" -> TestRunItemResult.BLOCKED;
+            case "SKIPPED", "SKIP" -> TestRunItemResult.SKIPPED;
+            default -> throw new NexoraException(TestCaseErrorCode.TEST_CASE_STATUS_TRANSITION_INVALID,
+                    "未知 Webhook 明细结果");
+        };
+    }
+
+    static String sign(String secret, String value) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return java.util.HexFormat.of().formatHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("Webhook 签名计算失败", ex);
+        }
     }
 
     private List<TestCase> resolveCases(

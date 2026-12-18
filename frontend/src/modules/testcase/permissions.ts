@@ -31,6 +31,9 @@ export const TESTCASE_PERMISSIONS = {
   /** 状态流转（提交生效 / 标记过时）。 */
   STATUS_CHANGE: "testcase:status:change",
 
+  /** 发起或取消外部测试执行。 */
+  RUN_EXECUTE: "testcase:run:execute",
+
   /** 归档用例（**高危，不可逆**，独立权限点）。 */
   ARCHIVE: "testcase:archive",
 

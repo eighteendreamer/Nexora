@@ -6,6 +6,14 @@
 
 **最后更新**：2026-12-18
 
+### 2026-12-18：测试执行控制面与独立 Provider Webhook
+
+- **控制面**：`Nexora_TestCase` 的 `TestProvider` 从零实现字符串接口调整为结构化 Provider 端口；主应用唯一实现为配置化 `HttpTestProvider`，只调用独立执行服务，不执行脚本、不加载外部代码。
+- **执行状态与存储**：TestRun 支持 `QUEUED/RUNNING/FAILED/CANCELLED/TIMED_OUT` 等外部执行状态；V906 新增外部运行映射、外部明细标识和 Webhook event 幂等表；保留现有人工结果记录兼容性。
+- **Webhook**：新增签名回调控制面，具备 HMAC 验签、时间戳重放窗口、租户/Provider/外部运行绑定、eventId 幂等、明细归一化与未知明细拒绝；外部 Runner/Agent 服务本身不在主应用仓库实现。
+- **权限与守卫**：新增高危权限 `testcase:run:execute`；架构守卫改为要求唯一 `HttpTestProvider` 实现和调用方；测试计划同步 HMAC、重放、幂等、跨租户与结果映射验收项。
+- **验证**：TestCase 及依赖模块测试 **207 项通过**；TestCase 架构测试实际执行 **8 项通过**；Checkstyle 和 `git diff --check` 通过。外部执行服务真实联调未执行，报告聚合查询尚未实现。
+
 ### 2026-12-18：测试用例管理 P0 执行范围与筛选补齐
 
 - **闭环补充**：用例详情的已关联需求、已关联任务改为可点击跳转，分别回到 `/requirements/:id` 与 `/tasks/:id`；关联/解除关联接口和候选集逻辑保持不变。

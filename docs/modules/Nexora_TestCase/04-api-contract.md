@@ -1,5 +1,17 @@
 # Nexora_TestCase API 契约
 
+> **执行控制面增补（2026-12-18）**：`TestProvider` 的主应用侧唯一实现为配置化 `HttpTestProvider`，真正的 Runner/Agent 在独立执行服务中运行。主应用不执行脚本；下列 execute/cancel/Webhook 只负责控制面与结果归一化。
+
+## 执行控制面摘要
+
+- `POST /api/v1/test-runs/{runId}/execute`：需要 `testcase:run:execute`，调用外部执行服务并记录 Provider/外部运行 ID。
+- `POST /api/v1/test-runs/{runId}/cancel`：需要 `testcase:run:execute`，请求外部服务取消并更新本地状态。
+- `POST /api/v1/test-runs/webhooks/{providerCode}`：无登录态，使用 `X-Nexora-Timestamp` 与 `X-Nexora-Signature`；签名窗口、租户、Provider、外部运行 ID 和事件 ID 均校验。
+- Webhook 事件按 `tenant_id + event_id` 幂等；明细必须属于当前执行轮次，结果统一映射到 `TestRunItemResult`。
+- 执行状态包括 `QUEUED/RUNNING/IN_PROGRESS/COMPLETED/FAILED/CANCELLED/TIMED_OUT`；报告聚合查询尚未实现。
+
+
+
 > 依据：实施文档 §44（API 规范）、§45（返回与分页规范）、§13（M03 权限命名）、
 > §56（数据隔离）、§15（M05 的高危操作清单）、§19（M09 TestCase）
 > 同层：`01-module-design.md`（决策）、`02-domain-model.md`（不变式）、
@@ -2059,7 +2071,7 @@ public record TestCaseSnapshot(
 **日期字段用 `String`**（ISO-8601），与 M06/M07/M08 同：
 跨模块快照的字段类型越简单越好；用 `LocalDate` 会迫使调用方引入同样的类型约定。
 
-### 10.3 `TestProvider`（**仅接口，无实现**）
+### 10.3 `TestProvider`（结构化端口；唯一适配器为 `HttpTestProvider`）
 
 §19 原文：
 
@@ -2077,15 +2089,14 @@ public interface TestProvider {
 /**
  * 外部测试执行平台接入契约。
  *
- * <p><strong>第一阶段只定义接口，不实现</strong>（实施文档 §19）。
- * 本模块**不采集任何测试结果**。
+ * <p><strong>主应用通过唯一的 {@code HttpTestProvider} 适配外部 HTTP 执行服务，不执行脚本</strong>。
+ * 执行结果由签名 Webhook 归一化后写入执行轮次记录；报告聚合与报告查询尚未实现。
  *
  * <p><strong>刻意用 {@code String} 作为运行标识</strong>：
  * 引入一个 {@code TestRunSnapshot} 类型的返回值，等于暗示 M09 要存运行数据，
  * 而 §19 明确不采集测试结果。{@code String} 让「本阶段不存储运行」成为一个结构性事实。
  *
- * <p><strong>刻意没有实现类</strong>：见 {@code 09-test-plan.md} §4 的守卫测试
- * （断言 Spring 容器里不存在本类型的 bean）。
+ * <p>当前唯一实现为 {@code HttpTestProvider}；Runner/Agent 独立部署，主应用仅负责控制面。
  */
 public interface TestProvider {
 
@@ -2114,20 +2125,40 @@ public interface TestProvider {
 > ⚠️ **`tenantId` 是每个方法的第一个参数** —— 与所有 Facade 同源：
 > **不提供不带租户的方法**（否则未来的实现者会写出跨租户的运行）。
 >
-> ⚠️ **本接口零实现、零调用方** —— 与 `ROADMAP.md` §5.2.1 第 3 条
->（「零调用方的方法要么接线、要么删掉」）**表面冲突**。
-> **处置见 `01-module-design.md` §4.8 的三步**：
-> ① 留在 `api` 包（它是对外契约）② Javadoc 写明「故意无实现」
-> ③ **守卫测试断言容器里没有它的 bean**。
+> **实现边界**：`TestProvider` 已由 `TestRunService` 接入启动、状态查询和取消路径，当前实现为 `HttpTestProvider`。它不承载脚本执行；外部 Runner/Agent 尚未实现，报告聚合与查询也尚未实现。
 
 ---
 
-## 11. 明确不提供的接口
+## 11. 测试执行控制面契约
+
+### 11.1 执行轮次
+
+| 方法与路径 | 权限 | 语义 |
+|---|---|---|
+| `POST /api/v1/test-projects/{testProjectId}/runs` | `testcase:create` | 创建执行轮次；可选 `name`、`environment`、`testCaseIds`，服务端校验租户、项目可见性和最多 200 条用例 |
+| `GET /api/v1/test-projects/{testProjectId}/runs` | `testcase:view` | 查询轮次摘要及结果计数 |
+| `GET /api/v1/test-runs/{runId}` | `testcase:view` | 查询轮次详情与明细 |
+| `PATCH /api/v1/test-runs/{runId}/items/{itemId}` | `testcase:status:change` | 人工记录明细结果、实际结果和缺陷关联 |
+| `POST /api/v1/test-runs/{runId}/execute` | `testcase:run:execute` | 通过 `HttpTestProvider` 请求外部执行服务，写入执行关联并转为 `RUNNING` |
+| `POST /api/v1/test-runs/{runId}/cancel` | `testcase:run:execute` | 请求外部服务取消并转为 `CANCELLED` |
+| `POST /api/v1/test-runs/{runId}/complete` | `testcase:status:change` | 完成人工记录轮次 |
+
+### 11.2 Webhook 回调
+
+`POST /api/v1/test-runs/webhooks/{providerCode}` 无用户权限注解，由外部 Provider 使用租户级配置签名调用，返回 `204 No Content`。
+
+必需请求头：`X-Nexora-Timestamp`、`X-Nexora-Signature`。签名为 HMAC-SHA256（`timestamp + "." + JSON body`），时间戳必须在 5 分钟重放窗口内。服务端按 `(tenantId,eventId)` 幂等；并校验 `tenantId`、`providerCode`、`externalRunId`、`externalItemId/testCaseId` 均属于已登记执行轮次。通过校验后将外部状态映射为 `QUEUED`、`RUNNING`、`COMPLETED`、`FAILED`、`CANCELLED` 或 `TIMED_OUT`，并更新明细结果。
+
+V906 新增 `project.test_run_execution`、`project.test_run_webhook_event`，并为 `test_run_item` 增加 `external_item_id`；执行记录与幂等事件均按租户隔离。
+
+## 12. 明确不提供的接口
 
 | 不提供 | 理由 |
 |---|---|
 | `DELETE /test-cases/{id}` | 用例无删除，只有归档（§4.9） |
-| 任何 `*run*` / `*result*` 端点 | §19 明列不实现 |
+| 报告聚合 / 报告查询端点 | 当前未实现；执行轮次、明细和 Webhook 控制面已提供 |
+| Runner/Agent 脚本执行端点 | 外部 Runner/Agent 尚未实现，由独立服务部署 |
+| 任何未列入 §11.1 的运行控制端点 | 仅提供当前已实现的创建、查询、执行、取消、完结、明细记录契约 |
 | 用例的 `POST /clone` | §19 未列；且会搞复杂版本历史语义 |
 | 步骤的逐条增删改 | 整组替换（`02-domain-model.md` §1.1） |
 | 套件的拖拽重排 | `sortOrder` + 上/下移（`03-database-design.md` §5.3） |

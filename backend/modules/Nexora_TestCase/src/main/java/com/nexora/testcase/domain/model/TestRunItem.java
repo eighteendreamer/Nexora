@@ -19,6 +19,7 @@ public class TestRunItem {
     private final long testCaseId;
     private final String caseCode;
     private final String caseTitle;
+    private String externalItemId;
     private TestRunItemResult result;
     private String actualResult;
     private Long defectTaskId;
@@ -69,24 +70,25 @@ public class TestRunItem {
      * @param updatedAt    更新时间
      * @return 明细实体
      */
+    public static TestRunItem restore(
+            Long id, long tenantId, long testRunId, long testCaseId, String caseCode,
+            String caseTitle, TestRunItemResult result, String actualResult,
+            Long defectTaskId, String executedBy, Instant executedAt, Instant updatedAt) {
+        return restore(id, tenantId, testRunId, testCaseId, caseCode, caseTitle, null,
+                result, actualResult, defectTaskId, executedBy, executedAt, updatedAt);
+    }
+
     @SuppressWarnings("checkstyle:ParameterNumber")
     public static TestRunItem restore(
-            Long id,
-            long tenantId,
-            long testRunId,
-            long testCaseId,
-            String caseCode,
-            String caseTitle,
-            TestRunItemResult result,
-            String actualResult,
-            Long defectTaskId,
-            String executedBy,
-            Instant executedAt,
+            Long id, long tenantId, long testRunId, long testCaseId, String caseCode,
+            String caseTitle, String externalItemId, TestRunItemResult result,
+            String actualResult, Long defectTaskId, String executedBy, Instant executedAt,
             Instant updatedAt) {
         TestRunItem item = new TestRunItem(
                 tenantId, testRunId, testCaseId, caseCode, caseTitle,
                 updatedAt == null ? Instant.now() : updatedAt);
         item.id = id;
+        item.externalItemId = externalItemId;
         item.result = Objects.requireNonNull(result, "result 不能为空");
         item.actualResult = actualResult;
         item.defectTaskId = defectTaskId;
@@ -167,6 +169,24 @@ public class TestRunItem {
 
     public String caseTitle() {
         return caseTitle;
+    }
+
+    public String externalItemId() {
+        return externalItemId;
+    }
+
+    public void externalItemId(String value) {
+        this.externalItemId = value;
+    }
+
+    public void recordExternal(String externalId, TestRunItemResult newResult, String newActualResult,
+            Long newDefectTaskId, Instant now) {
+        this.externalItemId = externalId == null || externalId.isBlank() ? null : externalId;
+        this.result = Objects.requireNonNull(newResult, "result 不能为空");
+        this.actualResult = newActualResult == null ? null : normalizeActualResult(newActualResult);
+        this.defectTaskId = newDefectTaskId;
+        this.executedAt = Objects.requireNonNull(now, "executedAt 不能为空");
+        this.updatedAt = this.executedAt;
     }
 
     public TestRunItemResult result() {

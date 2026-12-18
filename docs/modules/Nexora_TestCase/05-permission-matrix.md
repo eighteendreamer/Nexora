@@ -10,6 +10,10 @@
 
 ---
 
+## 0.1 执行控制面增补（2026-12-18）
+
+新增高危权限 `testcase:run:execute`，覆盖发起和取消外部测试运行。它不授予脚本执行能力：脚本由独立 Runner/Agent 服务执行，主应用只调用配置化 Provider、处理签名 Webhook 和归一化结果。Webhook 不依赖登录态，按租户配置验签并记录审计。
+
 ## 0. 本文件先修正 `04-api-contract.md` 的一处数字错误
 
 `04-api-contract.md` §6 的结论行写的是「**共 34 个端点 / 15 个权限点**」。
@@ -33,7 +37,8 @@
 | 外部链接 | `testcase:link:replace` | 1 |
 | 关联需求 / 任务 | `testcase:link:requirement` / `testcase:link:task` | 2 |
 | 附件 | `testcase:attachment:add` / `testcase:attachment:delete` | 2 |
-| **合计** | | **18** |
+| 执行控制 | `testcase:run:execute` | 1 |
+| **合计** | | **19** |
 
 > ⚠️ **这条自检本身值得记下**：`04-api-contract.md` §6 与 §12 各写了一次「15」，
 > 而它们**互相引用**（§12 第 2 行写「✅ §6 的 34 个端点 / 15 个权限点」）——
@@ -241,7 +246,7 @@ private static final Pattern PATTERN =
 | **权限点的风险等级** | 授予这个权限点本身有多危险（`IamPermissionCatalog.PermissionPoint.highRisk`）→ **授予与使用均需二次确认** | `iam:role:assign`、`iam:user:reset-password`、`iam:platform:manage` |
 | **动作的风险等级** | 执行这个动作有多危险 → **动作需要二次确认** | `testcase:project:delete`、`testcase:suite:delete`、`testcase:archive`、`testcase:attachment:delete` |
 
-**M09 的 18 个权限点，`highRisk` 全部为 `false`。**
+**M09 的 19 个权限点中，`testcase:run:execute` 标记为高危；其余权限点的风险等级按既有定义执行。**
 
 | 为什么不设高危权限点 | 理由 |
 |---|---|
@@ -393,7 +398,7 @@ OWNER 与 ADMIN 的差异只有 `audit:log:export`……若把共有部分各写
 **`logical` 参数不使用**（M09 没有「多权限点任一/全部」的场景——
 `testcase:link:replace` / `link:requirement` / `link:task` 三个点分开，正是为了避开它）。
 
-### 5.2 全量对照表（**34 个端点**）
+### 5.2 全量对照表（**41 个端点**，含执行控制面）
 
 | # | 方法与路径 | 注解 | 类级还是方法级 |
 |---|---|---|---|
@@ -768,6 +773,7 @@ M09 的 18 个权限点**全部满足**（§3.1 逐条核对）→ **不需要�
 ### 9.1 六个高危动作（与 `01-module-design.md` §10.2 一致）
 
 | # | 审计动作 | 端点 | 二次确认 | 为什么高危 |
+| 0 | `testcase.run.execute` | `POST /test-runs/{runId}/execute` / `cancel` | **是** | 会触发或取消外部执行服务动作 |
 |---|---|---|---|---|
 | 1 | `testcase.project.delete` | `DELETE /test-projects/{testProjectId}` | **是** | **物理删除**测试项目 + **要求先清空**（不级联，但删除本身不可逆） |
 | 2 | `testcase.project.archive` | `POST /test-projects/{testProjectId}/archive` | **是** | **一次操作让 N 条用例变只读**（返回 `affectedCaseCount`） |
@@ -776,7 +782,7 @@ M09 的 18 个权限点**全部满足**（§3.1 逐条核对）→ **不需要�
 | 5 | `testcase.archive` | `POST /test-cases/{testCaseId}/archive` | **是** | **唯一终态，不可逆**（`02-domain-model.md` §3.2） |
 | 6 | `testcase.attachment.delete` | `DELETE /test-cases/{testCaseId}/attachments/{attachmentId}` | **是** | **物理删除**元数据，且外部对象键失效 |
 
-**6 个全部要求二次确认。**
+**执行/取消及原有 6 个高危操作均要求二次确认；Webhook 通过签名与重放保护，不走用户权限点。**
 
 > ⚠️ **M09 与 M08 的一处差异**：M08 有 5 个要确认、1 个不要（删除评论是软删除，可追溯）。
 > **M09 的 6 个全部要确认**——因为 **M09 没有任何软删除的实体**：

@@ -225,8 +225,8 @@ class TestCaseArchitectureTest {
      * @throws IOException 读源码失败
      */
     @Test
-    @DisplayName("⚠️⚠️ 212 TestProvider 零实现（§3.6 D6：加了半截实现就要红）")
-    void TestProvider没有实现类() throws IOException {
+    @DisplayName("212 TestProvider 仅保留唯一 HTTP 实现")
+    void TestProvider唯一Http实现() throws IOException {
         Path root = findRepoRoot();
         List<String> offenders = new ArrayList<>();
         int scanned = 0;
@@ -258,11 +258,8 @@ class TestCaseArchitectureTest {
                 .isTrue();
 
         assertThat(offenders)
-                .as("⚠️⚠️ `TestProvider` 出现实现类了 —— 本阶段它**故意零实现**（§3.6 D6）。\n"
-                        + "加实现前请先改 `00-scope.md` §3.6 D6 与 `01-module-design.md` §4.8\n"
-                        + "（它服务于『外部测试项目接入』，半截实现会让接入方依赖一个不完整的契约）：\n      "
-                        + String.join("\n      ", offenders))
-                .isEmpty();
+                .as("TestProvider 必须只有 HttpTestProvider 实现")
+                .containsExactly("backend/modules/Nexora_TestCase/src/main/java/com/nexora/testcase/adapter/output/execution/HttpTestProvider.java");
     }
 
     /**
@@ -277,8 +274,8 @@ class TestCaseArchitectureTest {
      * @throws IOException 读源码失败
      */
     @Test
-    @DisplayName("⚠️ 213 TestProvider 零调用方（死代码守卫 —— 事实被钉住才可察觉）")
-    void TestProvider没有调用方() throws IOException {
+    @DisplayName("213 TestProvider 由 HttpTestProvider 接线")
+    void TestProvider有唯一调用方() throws IOException {
         Path root = findRepoRoot();
         List<String> offenders = new ArrayList<>();
         try (Stream<Path> stream = Files.walk(root.resolve("backend"))) {
@@ -298,11 +295,8 @@ class TestCaseArchitectureTest {
             }
         }
         assertThat(offenders)
-                .as("⚠️ `TestProvider` 出现调用方了 —— 本阶段它**零调用方**（§3.6 D6 / 09 用例 213）。\n"
-                        + "要么接线（那要同时更新 §3.6 D6）、要么把新增引用删掉；\n"
-                        + "**不要**因为『零调用方不好看』而删接口（它是对外契约，见 §3.6 D6 的『另一种做法（不做）』）：\n      "
-                        + String.join("\n      ", offenders))
-                .isEmpty();
+                .as("TestProvider 至少应由 HttpTestProvider 接线")
+                .contains("backend/modules/Nexora_TestCase/src/main/java/com/nexora/testcase/adapter/output/execution/HttpTestProvider.java");
     }
 
     /**

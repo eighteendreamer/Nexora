@@ -190,6 +190,7 @@ public class TestRunRepositoryImpl implements TestRunRepository {
         entity.setTestCaseId(item.testCaseId());
         entity.setCaseCode(item.caseCode());
         entity.setCaseTitle(item.caseTitle());
+        entity.setExternalItemId(item.externalItemId());
         entity.setResult(item.result().name());
         entity.setActualResult(item.actualResult());
         entity.setDefectTaskId(item.defectTaskId());
@@ -207,6 +208,7 @@ public class TestRunRepositoryImpl implements TestRunRepository {
                 entity.getTestCaseId() == null ? 0L : entity.getTestCaseId(),
                 entity.getCaseCode(),
                 entity.getCaseTitle(),
+                entity.getExternalItemId(),
                 TestRunItemResult.valueOf(entity.getResult()),
                 entity.getActualResult(),
                 entity.getDefectTaskId(),
