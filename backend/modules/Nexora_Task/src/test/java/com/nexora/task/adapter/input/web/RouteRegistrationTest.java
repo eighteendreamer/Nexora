@@ -171,6 +171,7 @@ class RouteRegistrationTest {
                         "GET /api/v1/projects/{projectId}/tasks",
                         // 易错点 1：前缀是 /projects，内容是本模块的缺陷列表
                         "GET /api/v1/projects/{projectId}/issues",
+                        "GET /api/v1/projects/{projectId}/tasks/overview",
                         "GET /api/v1/projects/{projectId}/tasks/tree",
                         "GET /api/v1/projects/{projectId}/tasks/board"));
     }

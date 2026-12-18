@@ -21,6 +21,8 @@ import com.nexora.task.domain.model.TaskTitle;
 import com.nexora.task.domain.model.TaskType;
 import com.nexora.task.domain.model.TaskVisibility;
 import com.nexora.task.domain.repository.TaskRepository;
+import com.nexora.task.domain.repository.TaskRepository.AssigneeOverviewRow;
+import com.nexora.task.domain.repository.TaskRepository.TaskOverviewRows;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -244,6 +246,36 @@ public class TaskRepositoryImpl implements TaskRepository {
                 .and(TASK_ENTITY.PROJECT_ID.eq(projectId))
                 .and(TASK_ENTITY.CODE.eq(code));
         return taskMapper.selectCountByQuery(wrapper) > 0L;
+    }
+
+    @Override
+    public TaskOverviewRows overviewByProject(long tenantId, long projectId) {
+        String sql = "SELECT COUNT(*) total,"
+                + " COUNT(*) FILTER (WHERE status IN ('DONE','VERIFIED')) completed,"
+                + " COUNT(*) FILTER (WHERE due_date < CURRENT_DATE"
+                + " AND status NOT IN ('DONE','CANCELLED','VERIFIED')) overdue,"
+                + " assignee_employee_id,"
+                + " COUNT(*) assignee_total,"
+                + " COUNT(*) FILTER (WHERE status IN ('DONE','VERIFIED')) assignee_completed,"
+                + " COUNT(*) FILTER (WHERE due_date < CURRENT_DATE"
+                + " AND status NOT IN ('DONE','CANCELLED','VERIFIED')) assignee_overdue"
+                + " FROM project.task WHERE tenant_id = ? AND project_id = ?"
+                + " GROUP BY assignee_employee_id ORDER BY assignee_employee_id";
+        List<AssigneeOverviewRow> rows = jdbcTemplate.query(sql, (result, rowNum) ->
+                new AssigneeOverviewRow(
+                        result.getObject("assignee_employee_id", Long.class),
+                        result.getLong("assignee_total"),
+                        result.getLong("assignee_completed"),
+                        result.getLong("assignee_overdue")), tenantId, projectId);
+        String totalsSql = "SELECT COUNT(*) total,"
+                + " COUNT(*) FILTER (WHERE status IN ('DONE','VERIFIED')) completed,"
+                + " COUNT(*) FILTER (WHERE due_date < CURRENT_DATE"
+                + " AND status NOT IN ('DONE','CANCELLED','VERIFIED')) overdue"
+                + " FROM project.task WHERE tenant_id = ? AND project_id = ?";
+        return jdbcTemplate.queryForObject(totalsSql, (result, rowNum) ->
+                new TaskOverviewRows(
+                        result.getLong("total"), result.getLong("completed"),
+                        result.getLong("overdue"), rows), tenantId, projectId);
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.nexora.core.common.response.Result;
 import com.nexora.core.security.RequiresPermission;
 import com.nexora.task.adapter.input.web.dto.TaskBoardResponse;
 import com.nexora.task.adapter.input.web.dto.TaskSummaryResponse;
+import com.nexora.task.adapter.input.web.dto.TaskProjectOverviewResponse;
 import com.nexora.task.adapter.input.web.dto.TaskTreeResponse;
 import com.nexora.task.application.TaskHierarchyQueryService;
 import com.nexora.task.application.TaskQueryService;
@@ -110,6 +111,15 @@ public class TaskProjectController {
                         slice.pageNumber(),
                         slice.pageSize(),
                         slice.total()));
+    }
+
+    /** 项目任务概览。 */
+    @Operation(summary = "查询项目任务概览")
+    @RequiresPermission("task:view")
+    @GetMapping("/tasks/overview")
+    public Result<TaskProjectOverviewResponse> overview(
+            @PathVariable @Positive long projectId) {
+        return Result.success(TaskProjectOverviewResponse.from(queryService.projectOverview(projectId)));
     }
 
     /**

@@ -710,6 +710,23 @@ export interface TaskSummary {
   storyPoints?: number | null;
 }
 
+/** 项目任务聚合概览（`TaskProjectOverviewResponse`）。 */
+export interface TaskProjectOverview {
+  total: number;
+  completed: number;
+  completionRate: number;
+  overdue: number;
+  assignees: TaskAssigneeOverview[];
+}
+
+export interface TaskAssigneeOverview {
+  employeeId: number | null;
+  name: string;
+  total: number;
+  completed: number;
+  overdue: number;
+}
+
 /**
  * 任务详情（`TaskDetailResponse`）。
  *

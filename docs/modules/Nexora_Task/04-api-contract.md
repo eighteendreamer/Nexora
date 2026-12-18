@@ -1102,6 +1102,14 @@ GET /api/v1/projects/{projectId}/tasks
 
 **响应**：`PageSlice<TaskListItem>`（同 §3.2 的列表项形状）。
 
+### 5.1.1 项目任务概览
+
+```
+GET /api/v1/projects/{projectId}/tasks/overview
+```
+
+权限点为 `task:view`，租户与项目可见性由任务模块守卫校验。响应包含 `total`、`completed`、`completionRate`（0–1）、`overdue` 和 `assignees[{employeeId, name, total, completed, overdue}]`。完成状态为 `DONE`/`VERIFIED`；逾期为 `due_date < current_date` 且状态不属于 `DONE`/`CANCELLED`/`VERIFIED`。统计在数据库侧聚合，负责人仅一次批量结果，不产生 N+1。
+
 **排序固定** `updated_at DESC, id DESC`（走 `idx_task_project`）。
 
 ### 5.2 缺陷列表

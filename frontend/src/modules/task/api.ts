@@ -100,6 +100,7 @@ import type {
   TaskListParams,
   TaskMoveResult,
   TaskPageParams,
+  TaskProjectOverview,
   TaskRequirementListResult,
   TaskSummary,
   TaskTransitionResult,
@@ -215,6 +216,9 @@ export const taskApi = {
    * 因此**永不返回 `VISIBLE_SCOPE_TRUNCATED`**（项目由路径决定，
    * 没有跨项目收窄的问题）。控制器也**没有**传 `degradations`。
    */
+  projectOverview: (projectId: number) =>
+    api.get<TaskProjectOverview>(`${PROJECT_BASE}/${projectId}/tasks/overview`),
+
   projectTasks: (projectId: number, params: ProjectTaskListParams) =>
     api.get<PageResult<TaskSummary>>(`${PROJECT_BASE}/${projectId}/tasks`, {
       query: {

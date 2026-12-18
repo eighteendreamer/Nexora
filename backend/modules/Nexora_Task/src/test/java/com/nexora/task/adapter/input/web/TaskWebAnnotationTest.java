@@ -120,7 +120,7 @@ class TaskWebAnnotationTest {
     @DisplayName("权限点分布与 05-permission-matrix.md §5.2 的逐行对照一致")
     void 权限点分布与契约一致() {
         Map<String, Integer> expected = new LinkedHashMap<>();
-        expected.put("task:view", 13);
+        expected.put("task:view", 14);
         expected.put("task:create", 1);
         expected.put("task:update", 6);
         expected.put("task:assign", 1);
@@ -147,7 +147,12 @@ class TaskWebAnnotationTest {
         }
 
         assertEquals(expected, actual, "权限点的使用次数与契约 §12 的逐行对照表不一致");
-        assertEquals(35, mappedMethods().size(), "契约 §12 共 35 个端点");
+        assertEquals(36, mappedMethods().size(), "契约 §12 共 36 个端点");
+    }
+
+    @Test
+    void 项目任务概览要求查看任务权限() throws Exception {
+        assertPermission(TaskProjectController.class, "overview", "task:view");
     }
 
     @Test

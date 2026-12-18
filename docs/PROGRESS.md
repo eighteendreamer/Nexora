@@ -6,6 +6,12 @@
 
 **最后更新**：2026-12-18
 
+### 2026-12-18：Task 项目任务概览聚合
+
+- 新增 `GET /api/v1/projects/{projectId}/tasks/overview`，使用 `task:view`、租户上下文和 `TaskAccessGuard.requireProjectReadable`。
+- 数据库侧聚合任务总数、DONE/VERIFIED 完成数、逾期数及负责人汇总；项目概览页按权限展示完成率、逾期和负责人数据。
+- 前后端联调代码已完成；Task 模块及依赖测试 234 项通过，前端全量测试、typecheck、lint、format:check、build 均通过。负责人暂无批量姓名快照，界面使用 `员工 #ID` 兜底。
+
 ### 2026-12-18：测试执行控制面与独立 Provider Webhook
 
 - **控制面**：`Nexora_TestCase` 的 `TestProvider` 从零实现字符串接口调整为结构化 Provider 端口；主应用唯一实现为配置化 `HttpTestProvider`，只调用独立执行服务，不执行脚本、不加载外部代码。

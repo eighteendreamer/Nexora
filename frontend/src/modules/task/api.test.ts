@@ -262,6 +262,14 @@ describe("taskApi 的详情与写入", () => {
 });
 
 describe("taskApi 的项目内端点", () => {
+  it("概览按项目查询，不传分页或租户参数", async () => {
+    const data = { total: 0, completed: 0, completionRate: 0, overdue: 0, assignees: [] };
+    const fn = stubFetch(() => envelope(data));
+    expect(await taskApi.projectOverview(7)).toEqual(data);
+    expect(lastCall(fn).url).toBe("/api/v1/projects/7/tasks/overview");
+    expect(lastCall(fn).init.method).toBe("GET");
+  });
+
   it("项目内任务列表是 GET /projects/{id}/tasks（项目由路径决定）", async () => {
     const fn = stubFetch(() => pageEnvelope());
 

@@ -209,6 +209,15 @@ public interface TaskRepository {
      */
     long countByProject(long tenantId, long projectId, TaskStatus status);
 
+    /** 项目概览统计，查询在数据库侧完成且不受分页影响。 */
+    TaskOverviewRows overviewByProject(long tenantId, long projectId);
+
+    /** 项目概览统计的数据库投影。 */
+    record TaskOverviewRows(long total, long completed, long overdue, List<AssigneeOverviewRow> assignees) {}
+
+    /** 负责人聚合行。 */
+    record AssigneeOverviewRow(Long employeeId, long total, long completed, long overdue) {}
+
     // ── 跨模块（api 包用，**不做可见性过滤**）────────────────────────────
 
     /**

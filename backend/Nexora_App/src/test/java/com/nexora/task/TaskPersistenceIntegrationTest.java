@@ -726,6 +726,35 @@ class TaskPersistenceIntegrationTest extends AbstractIntegrationTest {
         assertThat(codeGenerator.nextTaskSeq(OTHER_TENANT)).isEqualTo(1L);
     }
 
+    @Test
+    void 项目概览按租户项目隔离并区分完成取消与逾期() {
+        driveToDone("TASK000901", TaskType.TASK);
+        Task bug = driveToDone("TASK000902", TaskType.BUG);
+        assertThat(taskRepository.update(
+                bug.verify(EMPLOYEE + 1, "system", Instant.now()).task(), bug.version())).isTrue();
+        Task cancelled = taskRepository.insert(newTask("TASK000903", "取消", null, 0, TaskType.TASK));
+        assertThat(taskRepository.update(cancelled.cancel(
+                new TaskReason("需求取消"), "system", Instant.now()).task(), cancelled.version())).isTrue();
+        taskRepository.insert(newTask("TASK000904", "逾期", null, 0, TaskType.TASK));
+        jdbcTemplate.update("UPDATE project.task SET due_date = CURRENT_DATE - 1, assignee_employee_id = ?"
+                + " WHERE tenant_id = ? AND project_id = ?", EMPLOYEE, TENANT, PROJECT);
+        Task today = taskRepository.insert(newTask("TASK000905", "今日", null, 0, TaskType.TASK));
+        jdbcTemplate.update("UPDATE project.task SET due_date = CURRENT_DATE WHERE tenant_id = ? AND id = ?",
+                TENANT, today.id());
+        taskRepository.insert(newTask("TASK000906", "无期限", null, 0, TaskType.TASK));
+
+        var result = taskRepository.overviewByProject(TENANT, PROJECT);
+        assertThat(result.total()).isEqualTo(6);
+        assertThat(result.completed()).isEqualTo(2);
+        assertThat(result.overdue()).isEqualTo(1);
+        assertThat(result.assignees()).containsExactlyInAnyOrder(
+                new TaskRepository.AssigneeOverviewRow(EMPLOYEE, 4, 2, 1),
+                new TaskRepository.AssigneeOverviewRow(null, 2, 0, 0));
+        var empty = new TaskRepository.TaskOverviewRows(0, 0, 0, List.of());
+        assertThat(taskRepository.overviewByProject(OTHER_TENANT, PROJECT)).isEqualTo(empty);
+        assertThat(taskRepository.overviewByProject(TENANT, PROJECT + 1)).isEqualTo(empty);
+    }
+
     // ── 辅助 ─────────────────────────────────────────────────────────
 
     private Task newTask(String code, String title, Long parentId, int depth, TaskType type) {

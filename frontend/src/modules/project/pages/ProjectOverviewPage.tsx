@@ -73,9 +73,9 @@ export function ProjectOverviewPage() {
     enabled: canReq,
     staleTime: 60_000,
   });
-  const taskStats = useQuery({
-    queryKey: ["project", project.id, "cross-stats", "tasks"],
-    queryFn: () => taskApi.projectTasks(project.id, { page: 1, pageSize: 1 }),
+  const taskOverview = useQuery({
+    queryKey: ["project", project.id, "cross-stats", "tasks-overview"],
+    queryFn: () => taskApi.projectOverview(project.id),
     enabled: canTask,
     staleTime: 60_000,
   });
@@ -230,7 +230,10 @@ export function ProjectOverviewPage() {
                 >
                   <p className="text-xs text-muted-foreground">任务总数</p>
                   <p className="mt-1 text-xl font-semibold tabular-nums">
-                    {taskStats.isLoading ? "…" : (taskStats.data?.total ?? "—")}
+                    {taskOverview.isLoading ? "…" : (taskOverview.data?.total ?? "—")}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    已完成 {taskOverview.data?.completed ?? "—"}
                   </p>
                 </Link>
               ) : null}
@@ -257,6 +260,49 @@ export function ProjectOverviewPage() {
                 </Link>
               ) : null}
             </div>
+            {canTask ? (
+              <DataState
+                loading={taskOverview.isLoading}
+                error={taskOverview.error}
+                empty={false}
+                emptyText=""
+                onRetry={() => void taskOverview.refetch()}
+                skeletonRows={2}
+              >
+                {taskOverview.data ? (
+                  <div className="mt-4 space-y-2 text-sm">
+                    <p>
+                      完成率：{formatPercent(taskOverview.data.completionRate)} · 逾期任务：
+                      {taskOverview.data.overdue}
+                    </p>
+                    {taskOverview.data.assignees.length > 0 ? (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="text-muted-foreground">
+                            <tr>
+                              <th className="py-1">负责人</th>
+                              <th>总数</th>
+                              <th>完成</th>
+                              <th>逾期</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {taskOverview.data.assignees.map((assignee) => (
+                              <tr key={assignee.employeeId ?? "unassigned"} className="border-t">
+                                <td className="py-1">{assignee.name}</td>
+                                <td>{assignee.total}</td>
+                                <td>{assignee.completed}</td>
+                                <td>{assignee.overdue}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </DataState>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

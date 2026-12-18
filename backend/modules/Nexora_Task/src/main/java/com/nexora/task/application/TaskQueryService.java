@@ -7,6 +7,7 @@ import com.nexora.project.api.ProjectCycleSnapshot;
 import com.nexora.task.application.query.TaskBoardView;
 import com.nexora.task.application.query.TaskCycleView;
 import com.nexora.task.application.query.TaskSummaryView;
+import com.nexora.task.application.query.TaskProjectOverviewView;
 import com.nexora.task.domain.model.Task;
 import com.nexora.task.domain.model.TaskQuery;
 import com.nexora.task.domain.model.TaskStatus;
@@ -268,6 +269,26 @@ public class TaskQueryService {
                 projectId, cycleId, normalizeKeyword(keyword), null, null, false,
                 pageNumber, pageSize);
         return page(guard.tenantId(), query, guard.visibility());
+    }
+
+    /** 项目任务概览（不受分页影响）。 */
+    @Transactional(readOnly = true)
+    public TaskProjectOverviewView projectOverview(long projectId) {
+        guard.requireProjectReadable(projectId);
+        TaskRepository.TaskOverviewRows rows = taskRepository.overviewByProject(
+                guard.tenantId(), projectId);
+        BigDecimal rate = rows.total() == 0
+                ? BigDecimal.ZERO
+                : BigDecimal.valueOf(rows.completed())
+                        .divide(BigDecimal.valueOf(rows.total()), 4, java.math.RoundingMode.HALF_UP);
+        List<TaskProjectOverviewView.AssigneeView> assignees = rows.assignees().stream()
+                .map(row -> new TaskProjectOverviewView.AssigneeView(
+                        row.employeeId(),
+                        row.employeeId() == null ? "未分配" : "员工 #" + row.employeeId(),
+                        row.total(), row.completed(), row.overdue()))
+                .toList();
+        return new TaskProjectOverviewView(
+                rows.total(), rows.completed(), rate, rows.overdue(), assignees);
     }
 
     /**
