@@ -464,13 +464,18 @@
 
 ---
 
+## 5. 历史编码前动作对账（2026-12-18）
+
+> 本节保留历史清单，但 Q8/Q16/E1/E4 已逐项核实：不再阻塞当前 Project/Organization 实现。新增 API 或跨模块改造必须以当前公开 Facade/HTTP 契约为准，不按历史假设重复建设。
+
 ## 5. 编码前必须完成的动作（**按优先级**）
 
 | 优先级 | 动作 | 依据 |
 |---|---|---|
-| **P0** | 向 M02 提需求：`searchEmployees(...)` 与 `findEmployees(Collection<Long>)`（Q8、Q16）；若无法在 M06 编码前交付，成员选择器与快照刷新必须按 §2.9 / §2.17 的降级方案实现 | Q8、Q16 均为**编码阻塞** |
-| **P0** | 修正 `05-permission-matrix.md:1001` 的 F1（E1）——否则会据此写出「防御 `CUSTOM` 越权」的无用逻辑，并向 M03 提一个不存在的缺陷 | E1 |
-| **P0** | 落实「部门 id 取 `EmployeeSnapshot.primaryDepartmentId`；`path` 经 `listDepartments` 一次建映射」（E4） | E4 为**编码阻塞** |
+| ~~P0~~ **已核实** | Q8：M02 未提供同名 `searchEmployees(...)`；成员选择器已通过 Organization HTTP 员工列表接口按企业/部门/关键字查询，Project 不新增重复 Facade API。 | Q8 设计假设过时，现有实现可用 |
+| ~~P0~~ **已核实** | Q16：M02 未提供同名 `findEmployees(Collection<Long>)`；现有公开 Facade 已提供 `findEmployeeNamesByIds(...)` 批量解析，当前 Project 用例不需要完整员工批量快照。 | Q16 设计假设过时，现有公开 API 足够 |
+| ~~P0~~ **已解决** | E1：`CUSTOM` 数据范围已按 M03 现状收紧为 `SELF`（fail-closed），Project 的防御性 `PROJECT_DATA_SCOPE_UNSUPPORTED` 保留但当前不可达。 | `05-permission-matrix.md` §7.5 / 2026-09-18 修复 |
+| ~~P0~~ **已解决** | E4：`EmployeeSnapshot` 已提供 `primaryDepartmentId` 与 `primaryDepartmentPath`；Project 成员写入和组织事件均使用快照字段，部门列表 API 仍用于名称映射。 | `EmployeeSnapshot.java`、`ProjectMemberCommandService`、`OrganizationEventListener` |
 | **P1** | 评审裁决 D42（`project` vs `core` schema）——本文档 §2.25 之外的独立阻塞项，证据支持 `project` | `03-database-design.md:29,800` |
 | **P1** | 修正 `06-event-contract.md:630` 与 `PROGRESS.md:774` 的「未引入 `spring-modulith-starter-core`」（E2） | E2 |
 | **P1** | 在 M06 监听器代码注释写明「**不得**加 `@EnableAsync`」，并保留「订阅方只操作仓储」的约束（Q5） | Q5 |

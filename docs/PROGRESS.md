@@ -14,6 +14,14 @@
 - **权限与守卫**：新增高危权限 `testcase:run:execute`；架构守卫改为要求唯一 `HttpTestProvider` 实现和调用方；测试计划同步 HMAC、重放、幂等、跨租户与结果映射验收项。
 - **验证**：TestCase 及依赖模块测试 **207 项通过**；TestCase 架构测试实际执行 **8 项通过**；Checkstyle 和 `git diff --check` 通过。外部执行服务真实联调未执行，报告聚合查询尚未实现。
 
+### 2026-12-18：Organization / Project 历史 P0 对账
+
+- **Q8**：Organization 没有同名 `searchEmployees` Facade；Project 前端成员选择器已使用组织模块 HTTP 员工列表按企业、部门和关键字查询，不新增重复跨模块 API。
+- **Q16**：Organization 没有同名 `findEmployees(Collection<Long>)`；现有公开 Facade 已提供 `findEmployeeNamesByIds` 批量解析，当前 Project 场景无需完整员工批量快照。
+- **E1**：`CUSTOM` 数据范围已由 IAM 按 fail-closed 处理为 `SELF`，Project 文档保留的 `PROJECT_DATA_SCOPE_UNSUPPORTED` 是防御性不可达分支，历史 P0 已解决。
+- **E4**：`EmployeeSnapshot` 已提供 `primaryDepartmentId` 与 `primaryDepartmentPath`；Project 成员写入和组织事件已使用快照字段，部门列表接口用于名称映射，历史 P0 已解决。
+- **结论**：Organization / Project 不新增上述历史假设 API；已同步 `Nexora_Project/10-open-questions.md`，后续改动以当前公开 Facade/HTTP 契约为准。
+
 ### 2026-12-18：测试用例管理 P0 执行范围与筛选补齐
 
 - **闭环补充**：用例详情的已关联需求、已关联任务改为可点击跳转，分别回到 `/requirements/:id` 与 `/tasks/:id`；关联/解除关联接口和候选集逻辑保持不变。
