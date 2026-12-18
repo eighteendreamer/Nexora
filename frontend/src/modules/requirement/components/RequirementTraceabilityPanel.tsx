@@ -37,6 +37,12 @@ export function RequirementTraceabilityPanel({
     enabled: enabled && canTask && requirementId > 0,
   });
 
+  const taskSummary = useQuery({
+    queryKey: ["requirement", requirementId, "traceability", "task-summary"],
+    queryFn: () => taskApi.requirementSummary(requirementId),
+    enabled: enabled && canTask && requirementId > 0,
+  });
+
   const linkedCases = useQuery({
     queryKey: ["requirement", requirementId, "traceability", "testcases"],
     queryFn: () => testCaseApi.listPoolTestCases({ requirementId, pageNumber: 1, pageSize: 50 }),
@@ -51,8 +57,13 @@ export function RequirementTraceabilityPanel({
       <section className="space-y-2 rounded-lg border p-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium">
-            关联研发任务{linkedTasks.data ? `（${linkedTasks.data.data.total}）` : ""}
+            关联研发任务{taskSummary.data ? `（${taskSummary.data.total}）` : ""}
           </h3>
+          {taskSummary.data ? (
+            <p className="text-xs text-muted-foreground">
+              已完成 {taskSummary.data.completed} / {taskSummary.data.total}
+            </p>
+          ) : null}
           {canSplitTask ? (
             <Button size="sm" variant="outline" onClick={onSplitTask}>
               拆分为任务
@@ -94,6 +105,11 @@ export function RequirementTraceabilityPanel({
         <h3 className="text-sm font-medium">
           关联测试用例{linkedCases.data ? `（${linkedCases.data.data.total}）` : ""}
         </h3>
+        {linkedCases.data ? (
+          <p className="text-xs text-muted-foreground">
+            仅展示已关联用例总数；当前没有按需求汇总 TestRun 执行结果，未显示通过率。
+          </p>
+        ) : null}
         {!canTestCase ? (
           <p className="text-xs text-muted-foreground">无测试用例查看权限（testcase:view）</p>
         ) : linkedCases.isPending ? (

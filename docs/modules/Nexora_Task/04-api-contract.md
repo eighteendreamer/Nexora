@@ -709,6 +709,11 @@ truncated = true     → 额外返回 degradations（可见范围被截断）
 
 ### 3.3 任务详情（**含 `allowedActions` 与 `governor`**）
 
+### 3.3.1 需求关联任务汇总
+
+`GET /api/v1/tasks/requirement-summary?requirementId={id}`（`task:view`）返回当前租户且当前用户可见的需求关联任务全量统计：`{ "total": 3, "completed": 2 }`。服务端先校验需求可读性，再按任务可见性过滤，不受任务列表分页影响；完成口径为 `DONE` / `VERIFIED`。
+
+
 ```
 GET /api/v1/tasks/{taskId}
 ```

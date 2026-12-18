@@ -6,6 +6,7 @@ import com.nexora.core.common.response.DegradationCollector;
 import com.nexora.requirement.api.RequirementQueryFacade;
 import com.nexora.requirement.api.RequirementSnapshot;
 import com.nexora.task.api.TaskApiErrorCode;
+import com.nexora.task.domain.TaskErrorCode;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -182,6 +183,14 @@ public class RequirementFacadeAdapter {
                     IMPACT_REQUIREMENT_READ_FAILED,
                     "需求模块本次读取关联需求失败，关联需求暂时无法解析"));
             return Map.of();
+        }
+    }
+
+    /** 断言需求存在且属于当前租户，供需求关联汇总入口做可见性前置校验。 */
+    public void requireReadable(long tenantId, long requirementId) {
+        requireAvailable();
+        if (facade().findById(tenantId, requirementId).isEmpty()) {
+            throw new NexoraException(TaskErrorCode.TASK_REQUIREMENT_NOT_FOUND, "需求不存在或无权访问：" + requirementId);
         }
     }
 

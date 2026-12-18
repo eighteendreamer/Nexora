@@ -159,6 +159,11 @@ export const taskApi = {
    * （不是 503）——「跨项目列表为空」是一个合法结果，因此这个接口的
    * `degradations` 必须被展示，否则「依赖挂了」会伪装成「没有任务」。
    */
+  requirementSummary: (requirementId: number) =>
+    api.get<{ total: number; completed: number }>(`${BASE}/requirement-summary`, {
+      query: { requirementId },
+    }),
+
   list: (params: TaskListParams) =>
     api.getEnvelope<PageResult<TaskSummary>>(BASE, {
       query: {

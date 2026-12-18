@@ -9,10 +9,12 @@ import com.nexora.task.adapter.input.web.dto.ChangeTaskTypeRequest;
 import com.nexora.task.adapter.input.web.dto.CreateTaskRequest;
 import com.nexora.task.adapter.input.web.dto.TaskDetailResponse;
 import com.nexora.task.adapter.input.web.dto.TaskSummaryResponse;
+import com.nexora.task.adapter.input.web.dto.TaskRequirementSummaryResponse;
 import com.nexora.task.adapter.input.web.dto.UpdateTaskRequest;
 import com.nexora.task.application.TaskCommandService;
 import com.nexora.task.application.TaskDetailQueryService;
 import com.nexora.task.application.TaskQueryService;
+import com.nexora.task.application.TaskRequirementSummaryQueryService;
 import com.nexora.task.application.query.TaskSummaryView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -64,6 +66,7 @@ public class TaskController {
 
     private final TaskCommandService commandService;
     private final TaskQueryService queryService;
+    private final TaskRequirementSummaryQueryService requirementSummaryQueryService;
     private final TaskDetailQueryService detailQueryService;
 
     /**
@@ -76,9 +79,11 @@ public class TaskController {
     public TaskController(
             TaskCommandService commandService,
             TaskQueryService queryService,
+            TaskRequirementSummaryQueryService requirementSummaryQueryService,
             TaskDetailQueryService detailQueryService) {
         this.commandService = commandService;
         this.queryService = queryService;
+        this.requirementSummaryQueryService = requirementSummaryQueryService;
         this.detailQueryService = detailQueryService;
     }
 
@@ -184,6 +189,15 @@ public class TaskController {
         return Result.success(
                 TaskDetailResponse.from(detailQueryService.detail(taskId)),
                 detailQueryService.degradations());
+    }
+
+    /** 查询需求关联任务的全量总数与已完成数。 */
+    @Operation(summary = "查询需求关联任务汇总")
+    @RequiresPermission("task:view")
+    @GetMapping("/requirement-summary")
+    public Result<TaskRequirementSummaryResponse> requirementSummary(@RequestParam long requirementId) {
+        return Result.success(TaskRequirementSummaryResponse.from(
+                requirementSummaryQueryService.summary(requirementId)));
     }
 
     /**

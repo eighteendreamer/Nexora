@@ -6,6 +6,12 @@
 
 **最后更新**：2026-12-18
 
+### 2026-12-18：需求详情关联溯源汇总口径
+
+- `Nexora_Task` 新增按需求、租户和当前任务可见性过滤的全量任务汇总接口，面板展示任务总数及 DONE/VERIFIED 完成数，避免用分页当前页计算完成数。
+- `Nexora_Requirement` 关联溯源面板保留关联用例总数与用例自身状态；由于 `Nexora_TestCase` 尚无按需求聚合 TestRun 结果公开查询，不显示通过率。
+- Task 模块及依赖测试 **235 项通过**，Checkstyle 和编译通过；前端 typecheck、format:check 通过。真实 TestRun 按需求聚合查询仍未实现，因此不展示通过率。
+
 ### 2026-12-18：Task 项目任务概览聚合
 
 - 新增 `GET /api/v1/projects/{projectId}/tasks/overview`，使用 `task:view`、租户上下文和 `TaskAccessGuard.requireProjectReadable`。

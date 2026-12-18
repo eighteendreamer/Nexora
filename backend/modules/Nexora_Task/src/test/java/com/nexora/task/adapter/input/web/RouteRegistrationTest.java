@@ -15,6 +15,7 @@ import com.nexora.task.application.TaskHierarchyCommandService;
 import com.nexora.task.application.TaskHierarchyQueryService;
 import com.nexora.task.application.TaskLinkCommandService;
 import com.nexora.task.application.TaskQueryService;
+import com.nexora.task.application.TaskRequirementSummaryQueryService;
 import com.nexora.task.application.TaskTransitionService;
 import com.nexora.task.application.TaskWorkLogCommandService;
 import com.nexora.task.application.TaskWorkLogQueryService;
@@ -62,6 +63,7 @@ class RouteRegistrationTest {
             return new TaskController(
                     mock(TaskCommandService.class),
                     mock(TaskQueryService.class),
+                    mock(TaskRequirementSummaryQueryService.class),
                     mock(TaskDetailQueryService.class));
         }
 
@@ -162,6 +164,11 @@ class RouteRegistrationTest {
                         "POST /api/v1/tasks/{taskId}/cancel",
                         "POST /api/v1/tasks/{taskId}/reopen",
                         "POST /api/v1/tasks/{taskId}/verify"));
+    }
+
+    @Test
+    void 需求关联汇总路由与契约一致() {
+        assertAllPresent(List.of("GET /api/v1/tasks/requirement-summary"));
     }
 
     @Test
