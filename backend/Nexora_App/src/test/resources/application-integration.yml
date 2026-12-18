@@ -6,15 +6,13 @@
 #
 # 数据源两种模式（由 com.nexora.TestcontainersConfiguration 控制）：
 #   1. 容器模式（默认，未设置 nexora.test.datasource）：
-#      Testcontainers 启动 postgres:18，@ServiceConnection 自动注入连接信息，
-#      下方 spring.datasource 配置被覆盖，无需关心。
+#      Testcontainers 启动 postgres:18，@ServiceConnection 同时为 Flyway 和 Hikari
+#      注入同一套连接信息。这里不能声明 spring.datasource.url，否则会覆盖容器连接。
 #   2. 本地模式（-Dnexora.test.datasource=local）：
-#      本配置生效，连接下方本地库。需本机已运行 Postgres 并提供 nexora_test 库。
+#      通过外部 NEXORA_DB_* 属性显式提供 spring.datasource 连接，使用本机独立测试库。
+#
+# 容器模式下不声明 spring.datasource.url/username/password，避免覆盖 @ServiceConnection。
 spring:
-  datasource:
-    url: jdbc:postgresql://${NEXORA_DB_HOST:127.0.0.1}:${NEXORA_DB_PORT:5432}/${NEXORA_TEST_DB_NAME:nexora_test}
-    username: ${NEXORA_DB_USER:postgres}
-    password: ${NEXORA_DB_PASSWORD:postgres}
   flyway:
     # 测试库允许清理后重建，保证每次运行从干净结构开始
     clean-disabled: false
