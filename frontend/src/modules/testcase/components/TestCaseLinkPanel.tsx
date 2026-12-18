@@ -35,6 +35,7 @@
  * 那种情况由后端拒绝并给出可读提示，本组件如实展示错误。
  */
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { useErrorToast } from "@/lib/use-error-toast";
@@ -154,9 +155,12 @@ export function TestCaseLinkPanel({
           )
         ) : (
           <div className="flex items-center gap-2 text-sm">
-            <span>
+            <Link
+              to={`/requirements/${requirementId}`}
+              className="text-primary underline underline-offset-2"
+            >
               #{requirementId} {requirementTitle ?? "（标题不可读）"}
-            </span>
+            </Link>
             {!disabled && (
               <Button
                 variant="outline"
@@ -195,9 +199,9 @@ export function TestCaseLinkPanel({
           )
         ) : (
           <div className="flex items-center gap-2 text-sm">
-            <span>
+            <Link to={`/tasks/${taskId}`} className="text-primary underline underline-offset-2">
               #{taskId} {taskTitle ?? "（标题不可读）"}
-            </span>
+            </Link>
             {!disabled && (
               <Button
                 variant="outline"
