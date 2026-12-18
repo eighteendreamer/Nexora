@@ -372,7 +372,8 @@ export const DEGRADATION_IMPACTS = {
 // ------------------------------------------------------------ 测试执行轮次
 
 /** 测试执行轮次状态。 */
-export type TestRunStatus = "IN_PROGRESS" | "COMPLETED";
+export type TestRunStatus =
+  "QUEUED" | "RUNNING" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "CANCELLED" | "TIMED_OUT";
 
 /** 单条用例执行结果。 */
 export type TestRunItemResult = "PENDING" | "PASSED" | "FAILED" | "BLOCKED" | "SKIPPED";
@@ -395,6 +396,20 @@ export interface TestRunSummary {
   createdAt: string;
   completedAt: string | null;
   version: number;
+}
+
+/** 测试项目全量执行报告。统计来自后端聚合，不应由分页数据推算。 */
+export interface TestProjectReport {
+  testProjectId: number;
+  runCount: number;
+  totalCount: number;
+  passedCount: number;
+  failedCount: number;
+  blockedCount: number;
+  skippedCount: number;
+  pendingCount: number;
+  passRate: number;
+  latestRun: TestRunSummary | null;
 }
 
 /** 测试执行轮次单条明细。 */

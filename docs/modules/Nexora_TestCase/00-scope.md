@@ -86,12 +86,12 @@ test_case_attachment  附件元数据
 | **性能测试** | 外部执行服务 | 结果回传仍必须遵守 TestRun/TestRunItem 归一化契约 |
 | **E2E 执行** | 外部执行服务 | M09 不直接启动进程 |
 | **测试结果采集** | **控制面已实现** | 通过唯一的 `HttpTestProvider` 对接外部执行服务；签名 Webhook、时间戳重放保护、eventId 幂等、tenant/provider/externalRun/item 校验和结果归一化已接入；执行服务本身另行部署 |
-| 测试执行记录 / 报告 | **执行记录已实现，报告聚合待后续** | `project.test_run` / `test_run_item` / `project.test_run_execution` 是人工与外部执行的统一记录；报告聚合与报告查询尚未实现 |
+| 测试执行记录 / 报告 | **执行记录与测试项目报告已实现** | `project.test_run` / `test_run_item` / `project.test_run_execution` 是人工与外部执行的统一记录；测试项目报告由 TestCase 模块按全部轮次明细聚合，需求维度报告暂未提供 |
 | 用例评审流（Review 工作流） | **不做** | §19 未列；`TestCaseStatus` 里**不放** `REVIEWING`（见 §3 D5） |
 | 测试用例目录树的操作细节（拖拽排序） | **不做** | 与 M08 §15.3「不做看板配置」同一取舍 |
 | 附件**上传**（对象存储） | M19 Storage | §19 列了「附件」，但上传能力归 M19。本阶段只登记元数据（M07/M08 同） |
 
-> **当前实现边界**：主应用不执行脚本，也不部署 Runner/Agent；它实现执行控制面、执行记录和结果回调接收。外部 Runner/Agent 仍未实现，由独立执行服务负责。报告聚合与报告查询仍未实现。
+> **当前实现边界**：主应用不执行脚本，也不部署 Runner/Agent；它实现执行控制面、执行记录、测试项目报告聚合和结果回调接收。外部 Runner/Agent 仍未实现，由独立执行服务负责；需求维度报告暂未提供。
 > V906 新增 `test_run_execution` 与 `test_run_webhook_event`，并为执行明细增加 `external_item_id`。
 
 ### 1.3 `TestCaseStep` 为什么是**内嵌集合**、`TestCaseAttachment` 为什么是**独立聚合**

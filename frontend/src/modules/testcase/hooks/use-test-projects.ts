@@ -51,6 +51,15 @@ export function useTestProject(testProjectId: number) {
   });
 }
 
+/** 测试项目全量执行报告。 */
+export function useTestProjectReport(testProjectId: number) {
+  return useQuery({
+    queryKey: testCaseKeys.testProjectReport(testProjectId),
+    queryFn: () => testCaseApi.getTestProjectReport(testProjectId),
+    enabled: Number.isFinite(testProjectId) && testProjectId > 0,
+  });
+}
+
 /**
  * 套件树。
  *

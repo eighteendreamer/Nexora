@@ -31,7 +31,7 @@ import { useCompleteTestRun, useRecordTestRunItem, useTestRunDetail } from "../h
 import { formatDateTime } from "../lib/testcase-format";
 import { TESTCASE_PATHS } from "../lib/testcase-paths";
 import { TESTCASE_PERMISSIONS } from "../permissions";
-import type { TestRunItem, TestRunItemResult } from "../types";
+import type { TestRunItem, TestRunItemResult, TestRunStatus } from "../types";
 
 const RESULT_META: Record<
   TestRunItemResult,
@@ -42,6 +42,16 @@ const RESULT_META: Record<
   FAILED: { label: "失败", variant: "destructive" },
   BLOCKED: { label: "阻塞", variant: "secondary" },
   SKIPPED: { label: "跳过", variant: "outline" },
+};
+
+const RUN_STATUS_LABELS: Record<TestRunStatus, string> = {
+  QUEUED: "排队中",
+  RUNNING: "执行中",
+  IN_PROGRESS: "执行中",
+  COMPLETED: "已完结",
+  FAILED: "执行失败",
+  CANCELLED: "已取消",
+  TIMED_OUT: "已超时",
 };
 
 const RESULT_ACTIONS: Array<{ value: TestRunItemResult; label: string }> = [
@@ -82,7 +92,7 @@ export function TestRunDetailPage() {
 
   const run = detail.data;
   const passRate = run.totalCount > 0 ? Math.round((run.passedCount / run.totalCount) * 100) : 0;
-  const isCompleted = run.status === "COMPLETED";
+  const isCompleted = run.status !== "IN_PROGRESS" && run.status !== "RUNNING";
 
   const handleMarkResult = (item: TestRunItem, result: TestRunItemResult) => {
     const draft = actualDrafts[item.id];
@@ -139,8 +149,16 @@ export function TestRunDetailPage() {
           </div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight">{run.name}</h1>
-            <Badge variant={isCompleted ? "secondary" : "default"}>
-              {isCompleted ? "已完结" : "执行中"}
+            <Badge
+              variant={
+                run.status === "COMPLETED"
+                  ? "secondary"
+                  : run.status === "FAILED"
+                    ? "destructive"
+                    : "default"
+              }
+            >
+              {RUN_STATUS_LABELS[run.status]}
             </Badge>
             {run.environment ? <Badge variant="outline">{run.environment}</Badge> : null}
           </div>

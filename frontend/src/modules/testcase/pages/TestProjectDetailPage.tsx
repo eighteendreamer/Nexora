@@ -56,10 +56,24 @@ import { useCreateTestRun, useTestRuns } from "../hooks/use-test-runs";
 import { formatDateTime } from "../lib/testcase-format";
 import { TESTCASE_PATHS } from "../lib/testcase-paths";
 import { TESTCASE_PERMISSIONS } from "../permissions";
+import type { TestRunStatus } from "../types";
 
 /**
  * 测试项目详情页。
  */
+export function runStatusLabel(status: TestRunStatus): string {
+  const labels: Record<TestRunStatus, string> = {
+    QUEUED: "排队中",
+    RUNNING: "执行中",
+    IN_PROGRESS: "执行中",
+    COMPLETED: "已完结",
+    FAILED: "执行失败",
+    CANCELLED: "已取消",
+    TIMED_OUT: "已超时",
+  };
+  return labels[status];
+}
+
 export function TestProjectDetailPage() {
   const params = useParams<{ testProjectId: string }>();
   const testProjectId = Number(params.testProjectId);
@@ -161,6 +175,9 @@ export function TestProjectDetailPage() {
             <TabsTrigger value="runs">
               执行轮次{runs.data ? `（${runs.data.length}）` : ""}
             </TabsTrigger>
+            <Button asChild size="sm" variant="ghost">
+              <Link to={TESTCASE_PATHS.testProjectReport(testProjectId)}>报告</Link>
+            </Button>
           </TabsList>
           {can(TESTCASE_PERMISSIONS.CREATE) && testProjectDetail?.status !== "ARCHIVED" ? (
             <Button size="sm" variant="outline" onClick={() => setCreateRunOpen(true)}>
@@ -347,8 +364,16 @@ export function TestProjectDetailPage() {
                         </Link>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={run.status === "COMPLETED" ? "secondary" : "default"}>
-                          {run.status === "COMPLETED" ? "已完结" : "执行中"}
+                        <Badge
+                          variant={
+                            run.status === "COMPLETED"
+                              ? "secondary"
+                              : run.status === "FAILED"
+                                ? "destructive"
+                                : "default"
+                          }
+                        >
+                          {runStatusLabel(run.status)}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-xs">{run.environment ?? "—"}</TableCell>

@@ -64,6 +64,7 @@ import type {
   TestCaseVersionDetail,
   TestCaseVersionSummary,
   TestProject,
+  TestProjectReport,
   TestProjectStatus,
   TestRunDetail,
   TestRunItem,
@@ -128,6 +129,10 @@ export const testCaseApi = {
   /** 测试项目详情。 */
   getTestProject: (testProjectId: number) =>
     api.getEnvelope<TestProject>(`/test-projects/${testProjectId}`),
+
+  /** 测试项目全量执行报告。 */
+  getTestProjectReport: (testProjectId: number) =>
+    api.get<TestProjectReport>(`/test-projects/${testProjectId}/report`),
 
   /** 更新测试项目（`PATCH` 语义）。 */
   updateTestProject: (

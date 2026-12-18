@@ -8,7 +8,9 @@ import com.nexora.testcase.adapter.input.web.dto.TestRunDetailResponse;
 import com.nexora.testcase.adapter.input.web.dto.TestRunItemResponse;
 import com.nexora.testcase.adapter.input.web.dto.TestRunSummaryResponse;
 import com.nexora.testcase.adapter.input.web.dto.TestRunWebhookRequest;
+import com.nexora.testcase.adapter.input.web.dto.TestProjectReportResponse;
 import com.nexora.testcase.application.TestRunService;
+import com.nexora.testcase.application.TestProjectReportQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,14 +35,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class TestRunController {
 
     private final TestRunService testRunService;
+    private final TestProjectReportQueryService reportQueryService;
 
     /**
      * 构造控制器。
      *
-     * @param testRunService 测试执行应用服务
+     * @param testRunService     测试执行应用服务
+     * @param reportQueryService 测试项目报告查询服务
      */
-    public TestRunController(TestRunService testRunService) {
+    public TestRunController(TestRunService testRunService, TestProjectReportQueryService reportQueryService) {
         this.testRunService = testRunService;
+        this.reportQueryService = reportQueryService;
     }
 
     /**
@@ -74,6 +79,19 @@ public class TestRunController {
         return Result.success(testRunService.listRuns(testProjectId).stream()
                 .map(TestRunSummaryResponse::from)
                 .toList());
+    }
+
+    /**
+     * 查询测试项目的执行报告。
+     *
+     * @param testProjectId 测试项目标识
+     * @return 执行报告
+     */
+    @Operation(summary = "查询测试项目执行报告")
+    @RequiresPermission("testcase:view")
+    @GetMapping("/test-projects/{testProjectId}/report")
+    public Result<TestProjectReportResponse> report(@PathVariable long testProjectId) {
+        return Result.success(TestProjectReportResponse.from(reportQueryService.getReport(testProjectId)));
     }
 
     /**

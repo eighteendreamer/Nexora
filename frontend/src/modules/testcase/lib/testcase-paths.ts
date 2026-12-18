@@ -36,6 +36,9 @@ export const TESTCASE_PATHS = {
   /** 测试执行轮次详情。 */
   testRunDetail: (runId: number | string) => `/test-runs/${runId}`,
 
+  /** 测试项目执行报告。 */
+  testProjectReport: (testProjectId: number | string) => `/test-projects/${testProjectId}/report`,
+
   /** 项目详情页内的「测试用例」Tab（由 `testcase-tabs.tsx` 贡献）。 */
   projectTab: (projectId: number | string) => `/projects/${projectId}/testcases`,
 

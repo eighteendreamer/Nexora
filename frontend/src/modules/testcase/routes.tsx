@@ -39,6 +39,7 @@ import { RequirePermission } from "@/app/permissions/RequirePermission";
 import { TestCaseDetailPage } from "./pages/TestCaseDetailPage";
 import { TestCasePoolPage } from "./pages/TestCasePoolPage";
 import { TestProjectDetailPage } from "./pages/TestProjectDetailPage";
+import { TestProjectReportPage } from "./pages/TestProjectReportPage";
 import { TestRunDetailPage } from "./pages/TestRunDetailPage";
 import { TESTCASE_PERMISSIONS } from "./permissions";
 
@@ -69,6 +70,14 @@ export const testcaseRoutes = (
       element={
         <RequirePermission permission={TESTCASE_PERMISSIONS.VIEW}>
           <TestProjectDetailPage />
+        </RequirePermission>
+      }
+    />
+    <Route
+      path="/test-projects/:testProjectId/report"
+      element={
+        <RequirePermission permission={TESTCASE_PERMISSIONS.VIEW}>
+          <TestProjectReportPage />
         </RequirePermission>
       }
     />

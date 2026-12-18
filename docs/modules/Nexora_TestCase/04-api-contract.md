@@ -8,7 +8,7 @@
 - `POST /api/v1/test-runs/{runId}/cancel`：需要 `testcase:run:execute`，请求外部服务取消并更新本地状态。
 - `POST /api/v1/test-runs/webhooks/{providerCode}`：无登录态，使用 `X-Nexora-Timestamp` 与 `X-Nexora-Signature`；签名窗口、租户、Provider、外部运行 ID 和事件 ID 均校验。
 - Webhook 事件按 `tenant_id + event_id` 幂等；明细必须属于当前执行轮次，结果统一映射到 `TestRunItemResult`。
-- 执行状态包括 `QUEUED/RUNNING/IN_PROGRESS/COMPLETED/FAILED/CANCELLED/TIMED_OUT`；报告聚合查询尚未实现。
+- 执行状态包括 `QUEUED/RUNNING/IN_PROGRESS/COMPLETED/FAILED/CANCELLED/TIMED_OUT`；测试项目报告按全部轮次明细聚合，重复执行按明细分别计数。
 
 
 
@@ -2098,10 +2098,10 @@ public interface TestProvider {
  * 外部测试执行平台接入契约。
  *
  * <p><strong>主应用通过唯一的 {@code HttpTestProvider} 适配外部 HTTP 执行服务，不执行脚本</strong>。
- * 执行结果由签名 Webhook 归一化后写入执行轮次记录；报告聚合与报告查询尚未实现。
+ * 执行结果由签名 Webhook 归一化后写入执行轮次记录；测试项目报告由本模块按全部轮次明细聚合，需求维度报告暂未实现。
  *
  * <p><strong>刻意用 {@code String} 作为运行标识</strong>：
- * 执行结果由 Webhook 归一化后写入执行轮次记录；报告聚合与报告查询仍未实现。
+ * 执行结果由 Webhook 归一化后写入执行轮次记录；测试项目报告由本模块按全部轮次明细聚合，需求维度报告暂未实现。
  *
  * <p>当前唯一实现为 {@code HttpTestProvider}；Runner/Agent 独立部署，主应用仅负责控制面。
  */
@@ -2132,7 +2132,7 @@ public interface TestProvider {
 > ⚠️ **`tenantId` 是每个方法的第一个参数** —— 与所有 Facade 同源：
 > **不提供不带租户的方法**（否则未来的实现者会写出跨租户的运行）。
 >
-> **实现边界**：`TestProvider` 已由 `TestRunService` 接入启动、状态查询和取消路径，当前实现为 `HttpTestProvider`。它不承载脚本执行；外部 Runner/Agent 尚未实现，报告聚合与查询也尚未实现。
+> **实现边界**：`TestProvider` 已由 `TestRunService` 接入启动、状态查询和取消路径，当前实现为 `HttpTestProvider`。它不承载脚本执行；外部 Runner/Agent 尚未实现。测试项目报告查询已由 §11.2 提供，需求维度报告暂未实现。
 
 ---
 
@@ -2150,7 +2150,15 @@ public interface TestProvider {
 | `POST /api/v1/test-runs/{runId}/cancel` | `testcase:run:execute` | 请求外部服务取消并转为 `CANCELLED` |
 | `POST /api/v1/test-runs/{runId}/complete` | `testcase:status:change` | 完成人工记录轮次 |
 
-### 11.2 Webhook 回调
+### 11.2 测试项目报告
+
+| 方法与路径 | 权限 | 语义 |
+|---|---|---|
+| `GET /api/v1/test-projects/{testProjectId}/report` | `testcase:view` | 返回测试项目下全部执行轮次的明细聚合、通过率和最新轮次 |
+
+报告统计口径固定为：`totalCount` 是所有轮次明细总数，重复执行同一用例按每条轮次明细分别计数；`passRate = passedCount / totalCount`，无明细时为 `0`。数据由 TestCase 模块在租户和项目可见性校验后聚合，Report 或其它模块不得直接查询 TestRun 表。
+
+### 11.3 Webhook 回调
 
 `POST /api/v1/test-runs/webhooks/{providerCode}` 无用户权限注解，由外部 Provider 使用租户级配置签名调用，返回 `204 No Content`。
 
@@ -2163,7 +2171,7 @@ V906 新增 `project.test_run_execution`、`project.test_run_webhook_event`，�
 | 不提供 | 理由 |
 |---|---|
 | `DELETE /test-cases/{id}` | 用例无删除，只有归档（§4.9） |
-| 报告聚合 / 报告查询端点 | 当前未实现；执行轮次、明细和 Webhook 控制面已提供。需求溯源面板因此只展示关联用例总数及用例自身状态，不展示通过率或按需求执行结果汇总 |
+| 需求维度的 TestRun 结果汇总 | 当前未提供；需求溯源面板继续只展示关联用例总数及用例自身状态，不展示按需求通过率。测试项目维度报告已由 §11.2 提供 |
 | Runner/Agent 脚本执行端点 | 外部 Runner/Agent 尚未实现，由独立服务部署 |
 | 任何未列入 §11.1 的运行控制端点 | 仅提供当前已实现的创建、查询、执行、取消、完结、明细记录契约 |
 | 用例的 `POST /clone` | §19 未列；且会搞复杂版本历史语义 |

@@ -42,6 +42,8 @@ export const testCaseKeys = {
     [...testCaseKeys.testProjects(), "list", projectId, query] as const,
   testProjectDetail: (testProjectId: number) =>
     [...testCaseKeys.testProjects(), "detail", testProjectId] as const,
+  testProjectReport: (testProjectId: number) =>
+    [...testCaseKeys.testProjects(), "report", testProjectId] as const,
 
   suiteTrees: () => [...testCaseKeys.all, "suite-tree"] as const,
   suiteTree: (testProjectId: number) => [...testCaseKeys.suiteTrees(), testProjectId] as const,
