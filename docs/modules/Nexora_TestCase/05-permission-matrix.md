@@ -18,7 +18,7 @@
 
 `04-api-contract.md` §6 的结论行写的是「**共 34 个端点 / 15 个权限点**」。
 
-**端点数 34 是对的；权限点数 15 是错的 —— 实际是 18 个。**
+**原有端点数 34 已增加执行控制面端点；权限点总数现为 19 个。**
 
 本文件是权限点的**定义方**，因此以本文件为准，并**回改 `04-api-contract.md` §6 与 §12 的那两处数字**（已同步修正）。
 
@@ -26,7 +26,7 @@
 而其中 `testcase:view` 一个权限点覆盖了 **10 个**端点（#2/#3/#8/#13/#14/#15/#17/#23/#24/#25）。
 把「表的行数感」误当成「权限点数感」时，很容易顺着 M08 的「15 个」写下去。
 
-**18 个权限点的完整清单**（本节即权威定义，§3.1 逐条给出段数与长度）：
+**19 个权限点的完整清单**（本节即权威定义，§3.1 逐条给出段数与长度）：
 
 | 分组 | 权限点 | 个数 |
 |---|---|---|
@@ -45,7 +45,7 @@
 > **两份自检互相确认了一个错误的数字**。
 > 这与 `MEMORY.md` 记录的「同一事实两份来源」同族：
 > **两处写同样的内容不构成交叉验证**，因为它们来自同一次抽取。
-> **正确的交叉验证是「换一种方式数一遍」**（本文件用 `grep -o 'testcase:[a-z:]*' | sort -u` 数出的 18）。
+> **正确的交叉验证是「换一种方式数一遍」**（执行控制面新增 `testcase:run:execute`，当前权限点共 19 个）。
 
 ---
 
@@ -147,7 +147,7 @@ private static final Pattern PATTERN =
 > `IAM_PERMISSION_CODE_INVALID`——这是**好事**（启动即失败），
 > 但代价是**整个应用起不来**。因此 M09 的权限点**全部**控制在三段以内。
 
-**M09 的 18 个权限点，逐条核对段数与长度**：
+**M09 的 19 个权限点，逐条核对段数与长度**：
 
 | # | 权限点 | 段数 | 长度 | 说明 |
 |---|---|---|---|---|
@@ -169,6 +169,7 @@ private static final Pattern PATTERN =
 | 16 | `testcase:link:task` | **3** | 20 | 关联 / 解除关联**任务 / 缺陷**（跨模块校验） |
 | 17 | `testcase:attachment:add` | **3** | 25 | 登记附件元数据 |
 | 18 | `testcase:attachment:delete` | **3** | 28 | 删除附件 |
+| 19 | `testcase:run:execute` | **3** | 23 | 发起或取消外部测试执行 |
 
 **最长的是 `testcase:attachment:delete`（28 字符），远低于 96 的上限。**
 **十三个三段权限点，没有四段。**
@@ -265,7 +266,7 @@ private static final Pattern PATTERN =
 
 ## 4. 角色 × 权限点矩阵
 
-### 4.1 完整矩阵（7 个内置角色 × 18 个权限点）
+### 4.1 完整矩阵（7 个内置角色 × 19 个权限点）
 
 | 权限点 | `PLATFORM_ADMIN` | `TENANT_OWNER` | `TENANT_ADMIN` | `TENANT_MEMBER` | `ORG_OWNER` | `ORG_ADMIN` | `ORG_MEMBER` |
 |---|---|---|---|---|---|---|---|
@@ -287,7 +288,8 @@ private static final Pattern PATTERN =
 | `testcase:link:task` | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | `testcase:attachment:add` | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | `testcase:attachment:delete` | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **持有数** | **18** | **18** | **18** | **1** | **0** | **0** | **0** |
+| `testcase:run:execute` | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **持有数** | **19** | **19** | **19** | **1** | **0** | **0** | **0** |
 
 **实现方式**（§8.1 会精确到行）：
 
@@ -436,6 +438,14 @@ OWNER 与 ADMIN 的差异只有 `audit:log:export`……若把共有部分各写
 | 32 | `DELETE /api/v1/test-cases/{testCaseId}/attachments/{attachmentId}` | `@RequiresPermission("testcase:attachment:delete")` | 方法级 |
 | 33 | `PUT /api/v1/test-cases/{testCaseId}/requirement` | `@RequiresPermission("testcase:link:requirement")` | 方法级 |
 | 34 | `PUT /api/v1/test-cases/{testCaseId}/task` | `@RequiresPermission("testcase:link:task")` | 方法级 |
+| 35 | `POST /api/v1/test-projects/{testProjectId}/runs` | `@RequiresPermission("testcase:create")` | 方法级 |
+| 36 | `GET /api/v1/test-projects/{testProjectId}/runs` | `@RequiresPermission("testcase:view")` | 方法级 |
+| 37 | `GET /api/v1/test-runs/{runId}` | `@RequiresPermission("testcase:view")` | 方法级 |
+| 38 | `PATCH /api/v1/test-runs/{runId}/items/{itemId}` | `@RequiresPermission("testcase:status:change")` | 方法级 |
+| 39 | `POST /api/v1/test-runs/{runId}/execute` | `@RequiresPermission("testcase:run:execute")` | 方法级 |
+| 40 | `POST /api/v1/test-runs/{runId}/cancel` | `@RequiresPermission("testcase:run:execute")` | 方法级 |
+| 41 | `POST /api/v1/test-runs/{runId}/complete` | `@RequiresPermission("testcase:status:change")` | 方法级 |
+| — | `POST /api/v1/test-runs/webhooks/{providerCode}` | 无用户权限（签名认证） | 回调入口 |
 
 **注解值的使用次数分布**（供 `09-test-plan.md` §4.2 的第 13 条断言使用）：
 
@@ -451,7 +461,7 @@ OWNER 与 ADMIN 的差异只有 `audit:log:export`……若把共有部分各写
 | `testcase:suite:create` | 1 |
 | `testcase:tag:replace` / `link:replace` / `link:requirement` / `link:task` | 各 1 |
 | `testcase:attachment:add` / `attachment:delete` | 各 1 |
-| **合计** | **34** |
+| **合计** | **41** |
 
 > ⚠️ **上表 `testcase:view` 的次数必须由实现时的架构测试给出，不要抄本表。**
 > 我在写这一行时把 #26 / #28 / #30 也数进去了，得到 13 ——

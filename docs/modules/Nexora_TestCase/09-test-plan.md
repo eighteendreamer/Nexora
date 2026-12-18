@@ -678,7 +678,9 @@
 | 213 | `TestRunService` 接入 `TestProvider` | `04-api-contract.md` §11.1 | 断言启动、取消路径均通过端口调用；禁止绕过 Provider |
 | 214 | Webhook 安全与幂等 | `04-api-contract.md` §11.2 | 覆盖 HMAC、timestamp replay、`(tenantId,eventId)` 幂等、tenant/provider/externalRun/item 校验 |
 | 215 | V906 执行表结构 | `03-database-design.md` / V906 | 覆盖执行关联唯一性、外部明细标识和租户事件幂等 |
-| 214 | **`TestCaseChangeType` 不出现在任何 `@RequestParam` / DTO 字段里** | `04-api-contract.md` §9.4（**O-41**） | **坑 #11 的守卫**（「要么不做、要么做全」） |
+| 214 | **Webhook 安全与幂等** | `04-api-contract.md` §11.2 | HMAC、timestamp replay、`(tenantId,eventId)` 幂等及 tenant/provider/externalRun/item 校验 |
+| 215 | **V906 执行表结构** | `04-api-contract.md` §11.2 | 执行关联唯一性、外部明细标识、租户事件幂等 |
+| 216 | **`TestCaseChangeType` 不出现在任何 `@RequestParam` / DTO 字段里** | `04-api-contract.md` §9.4（**O-41**） | **坑 #11 的守卫**（「要么不做、要么做全」） |
 | 215 | M09 **不定义任何 `test:` / `suite:` / `case:` 前缀的权限点** | `05-permission-matrix.md` §3.4 | 扫描注解值，断言全部以 `testcase:` 开头 |
 | 216 | **M09 的代码里没有硬编码的后端错误消息副本** | **坑 #14** | 见下 |
 
@@ -1238,14 +1240,14 @@
 | 项 | 内容 |
 |---|---|
 | **原坑** | M08 的 O-37：存在但零调用方的方法 |
-| **M09 的事实** | ⚠️ **`TestProvider` 是空接口**（按实施文档原样定义，用户已拍板）；**`TestCaseQueryFacade` 交付后一段时间内也没有调用方** |
-| **本模块怎么测** | **用例 212 / 213（架构）** + **用例 211（Facade 形状）** |
+| **M09 的事实** | `TestProvider` 已结构化，唯一实现为 `HttpTestProvider`；`TestRunService` 已接入执行控制面；Runner/Agent 与报告聚合仍未实现 |
+| **本模块怎么测** | **用例 212–215（架构/集成安全守卫）** + **用例 211（Facade 形状）** |
 | **断言方式** | **「空」必须被声明、被检查** |
 
 | # | 用例 | 断言 |
 |---|---|---|
-| 212 | **`TestProvider` 是接口且没有实现类** | 扫描 `implements TestProvider` → **必须为 0** |
-| 213 | **`TestProvider` 没有调用方** | 扫描全仓，断言除定义外无引用 |
+| 212 | **`HttpTestProvider` 是唯一 `TestProvider` 实现** | 扫描生产代码实现数量为 1，且适配器不包含脚本执行逻辑 |
+| 213 | **`TestRunService` 通过 `TestProvider` 接入启动/取消** | 断言执行与取消路径均调用端口，不绕过适配器 |
 | 211 | **`TestCaseQueryFacade` 的形状 == 契约 §10.1** | 反射断言方法签名集合 |
 
 > **★ 处置方式（`00-scope.md` §3.6 D6）**：

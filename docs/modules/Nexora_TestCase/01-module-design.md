@@ -437,7 +437,10 @@ public interface TestProvider {
 | 谁会用 | `TestRunService` 通过 `TestProvider` 发起/查询/取消；当前由 `HttpTestProvider` 适配外部执行服务 |
 | 主应用边界 | 只负责控制面、租户隔离、签名请求和 Webhook 归一化；不执行脚本，Runner/Agent 独立部署 |
 
-**一处必须说明的取舍：`...` 怎么写**
+**当前执行控制面契约（2026-12-18）**
+
+> 以下旧版 `String` 示例仅保留为历史设计记录，**不再是当前契约**。当前生产接口为结构化 `TestProvider`，唯一实现是 `HttpTestProvider`；主应用只调用独立执行服务，不执行脚本。Webhook 负责 HMAC、重放保护、租户/Provider/外部运行绑定、幂等和结果归一化；Runner/Agent 与报告聚合仍在本阶段之外。
+
 
 §19 的 `createRun(...)` 字面是**省略号**，不是可编译的 Java。**本稿的处置**：
 

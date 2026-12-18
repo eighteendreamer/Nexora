@@ -1504,8 +1504,16 @@ GET /api/v1/test-projects/{testProjectId}/test-cases?ungrouped=true&page=1&pageS
 | 32 | `DELETE /api/v1/test-cases/{testCaseId}/attachments/{attachmentId}` | `testcase:attachment:delete` | ✅ | ✅ |
 | 33 | `PUT /api/v1/test-cases/{testCaseId}/requirement` | `testcase:link:requirement` | | |
 | 34 | `PUT /api/v1/test-cases/{testCaseId}/task` | `testcase:link:task` | | |
+| 35 | `POST /api/v1/test-projects/{testProjectId}/runs` | `testcase:create` | | |
+| 36 | `GET /api/v1/test-projects/{testProjectId}/runs` | `testcase:view` | | |
+| 37 | `GET /api/v1/test-runs/{runId}` | `testcase:view` | | |
+| 38 | `PATCH /api/v1/test-runs/{runId}/items/{itemId}` | `testcase:status:change` | | |
+| 39 | `POST /api/v1/test-runs/{runId}/execute` | `testcase:run:execute` | ✅ | ✅ |
+| 40 | `POST /api/v1/test-runs/{runId}/cancel` | `testcase:run:execute` | ✅ | ✅ |
+| 41 | `POST /api/v1/test-runs/{runId}/complete` | `testcase:status:change` | | |
+| — | `POST /api/v1/test-runs/webhooks/{providerCode}` | 无用户权限（签名认证） | | |
 
-**共 34 个端点 / 18 个权限点**（`05-permission-matrix.md` §3 会逐条定义）。
+**共 41 个用户端点 / 19 个权限点，另有 1 个签名 Webhook 回调入口**（`05-permission-matrix.md` §3 会逐条定义）。
 
 > ⚠️ **本行原写「15 个权限点」，已于 2026-09-27 更正为 18**（见 `05-permission-matrix.md` §0）。
 > 原因：本表按**端点**列，而 `testcase:view` 一个权限点覆盖了 **10 个**端点
@@ -2093,8 +2101,7 @@ public interface TestProvider {
  * 执行结果由签名 Webhook 归一化后写入执行轮次记录；报告聚合与报告查询尚未实现。
  *
  * <p><strong>刻意用 {@code String} 作为运行标识</strong>：
- * 引入一个 {@code TestRunSnapshot} 类型的返回值，等于暗示 M09 要存运行数据，
- * 而 §19 明确不采集测试结果。{@code String} 让「本阶段不存储运行」成为一个结构性事实。
+ * 执行结果由 Webhook 归一化后写入执行轮次记录；报告聚合与报告查询仍未实现。
  *
  * <p>当前唯一实现为 {@code HttpTestProvider}；Runner/Agent 独立部署，主应用仅负责控制面。
  */
