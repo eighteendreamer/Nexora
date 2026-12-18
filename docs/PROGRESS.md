@@ -6,6 +6,12 @@
 
 **最后更新**：2026-12-18
 
+### 2026-12-18：直属上级、部门负责人、项目负责人边界对账
+
+- 对账确认当前代码中的四种关系保持独立：`Employee.managerEmployeeId` 表示直属上级，`Department.leaderEmployeeId` 表示部门负责人，`Project.leadEmployeeId` / 项目 `OWNER` 表示项目治理负责人，`Task.assigneeEmployeeId` 表示任务执行负责人。
+- 依据 Jira 的 Project Lead/Project Role/Permission Scheme 与 Microsoft Entra 的 Manager/管理角色作用域模型，明确直属上级和部门负责人不自动继承项目或任务写权限，任务负责人不自动获得项目治理权限。
+- 已将该口径登记为 `docs/OPEN-DECISIONS.md` 的 O-31；本次只固化契约语义，不改变现有权限行为。后续若需部门管理项目，必须新增显式部门-项目授权关系和审计。
+
 ### 2026-12-18：测试执行结果聚合与测试项目报告页
 
 - `Nexora_TestCase` 新增 `GET /api/v1/test-projects/{testProjectId}/report`，在模块内部完成租户隔离、测试项目可见性校验和全部执行轮次明细聚合。

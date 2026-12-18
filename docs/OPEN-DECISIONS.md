@@ -1304,6 +1304,29 @@ public record MoveRequirementRequest(
 
 ---
 
+### O-31　组织汇报关系与资源负责人是否自动联动
+
+**对账事实**：Nexora 当前已经存在四种不同关系，不能合并成一个“领导”字段：
+
+| 关系 | 当前字段/对象 | 责任边界 |
+|---|---|---|
+| 直属上级 | `Employee.managerEmployeeId` | 组织汇报链、员工关系与人员视图 |
+| 部门负责人 | `Department.leaderEmployeeId` | 部门治理与部门负责人展示 |
+| 项目负责人 | `Project.leadEmployeeId` 与项目 `OWNER` 成员 | 项目设置、成员、归档等项目治理 |
+| 任务负责人 | `Task.assigneeEmployeeId` | 任务执行责任，不自动获得项目治理权限 |
+
+**外部依据**：成熟研发管理系统通常将 Project Lead 与组织 Manager 分开；Jira 通过 Project Lead、Project Role 和 Permission Scheme 控制项目权限，Microsoft Entra 也将 Manager 作为组织层级关系，实际用户管理范围仍由管理角色和作用域决定，不由汇报关系自动继承。参考：
+
+- Atlassian：[Defining a project](https://confluence.atlassian.com/adminjiraserver0903/defining-a-project-1167689253.html)
+- Atlassian：[What is a Project Owner?](https://www.atlassian.com/agile/project-management/project-owner)
+- Microsoft：[Use My Staff to delegate user management](https://learn.microsoft.com/en-gb/%20entra/identity/role-based-access-control/my-staff-configure)
+
+**决策**：四种关系保持独立；直属上级、部门负责人不自动成为项目负责人，也不自动获得项目或任务写权限；任务负责人不自动获得项目治理权限。未来若需要部门管理项目，新增显式的部门-项目授权/成员关系和审计，不通过隐式继承实现。
+
+**状态**：已决（2026-12-18）。本次只固化语义，不改变现有权限行为。
+
+---
+
 ### O-29　用户详情页的 React 重复 key 警告
 
 **现状**（2026-09-23 **真实浏览器全路由扫描**发现）：打开用户详情页
