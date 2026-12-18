@@ -40,11 +40,13 @@ public class TestProjectReportQueryService {
         List<TestRunItem> items = runRepository.findItemsByRunIds(tenantId, runIds);
         int[] counts = countItems(items);
         double passRate = items.isEmpty() ? 0D : (double) counts[1] / items.size();
-        TestRunSummaryView latestRun = runs.isEmpty() ? null : new TestRunSummaryView(
-                runs.get(0), countItems(items.stream()
-                        .filter(item -> item.testRunId() == runs.get(0).id()).toList()));
+        List<TestRunSummaryView> runSummaries = runs.stream()
+                .map(run -> new TestRunSummaryView(run, countItems(items.stream()
+                        .filter(item -> item.testRunId() == run.id()).toList())))
+                .toList();
+        TestRunSummaryView latestRun = runSummaries.isEmpty() ? null : runSummaries.get(0);
         return new TestProjectReportView(testProjectId, runs.size(), items.size(), counts[1], counts[2],
-                counts[3], counts[4], counts[5], passRate, latestRun);
+                counts[3], counts[4], counts[5], passRate, latestRun, runSummaries);
     }
 
     private static int[] countItems(List<TestRunItem> items) {
@@ -79,6 +81,6 @@ public class TestProjectReportQueryService {
     public record TestProjectReportView(
             long testProjectId, int runCount, int totalCount, int passedCount,
             int failedCount, int blockedCount, int skippedCount, int pendingCount,
-            double passRate, TestRunSummaryView latestRun) {
+            double passRate, TestRunSummaryView latestRun, List<TestRunSummaryView> runs) {
     }
 }

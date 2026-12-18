@@ -410,6 +410,8 @@ export interface TestProjectReport {
   pendingCount: number;
   passRate: number;
   latestRun: TestRunSummary | null;
+  /** 全部执行轮次摘要，后端按最新在前返回。 */
+  runs: TestRunSummary[];
 }
 
 /** 测试执行轮次单条明细。 */

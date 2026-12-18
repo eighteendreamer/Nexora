@@ -1,6 +1,7 @@
 package com.nexora.testcase.adapter.input.web.dto;
 
 import com.nexora.testcase.application.TestProjectReportQueryService;
+import java.util.List;
 
 /**
  * 测试项目执行报告响应。
@@ -15,6 +16,7 @@ import com.nexora.testcase.application.TestProjectReportQueryService;
  * @param pendingCount  待执行明细数
  * @param passRate      通过明细数除以全部明细数
  * @param latestRun     最新轮次摘要，无轮次时为空
+ * @param runs          全部轮次摘要，按最新在前
  */
 public record TestProjectReportResponse(
         long testProjectId,
@@ -26,7 +28,8 @@ public record TestProjectReportResponse(
         int skippedCount,
         int pendingCount,
         double passRate,
-        TestRunSummaryResponse latestRun) {
+        TestRunSummaryResponse latestRun,
+        List<TestRunSummaryResponse> runs) {
 
     /**
      * 从读模型转换。
@@ -38,15 +41,19 @@ public record TestProjectReportResponse(
         return new TestProjectReportResponse(
                 view.testProjectId(), view.runCount(), view.totalCount(), view.passedCount(),
                 view.failedCount(), view.blockedCount(), view.skippedCount(), view.pendingCount(),
-                view.passRate(), view.latestRun() == null
-                        ? null : new TestRunSummaryResponse(
-                                view.latestRun().run().id(), view.latestRun().run().projectId(),
-                                view.latestRun().run().testProjectId(), view.latestRun().run().name(),
-                                view.latestRun().run().status().name(), view.latestRun().run().environment(),
-                                view.latestRun().totalCount(), view.latestRun().passedCount(),
-                                view.latestRun().failedCount(), view.latestRun().blockedCount(),
-                                view.latestRun().skippedCount(), view.latestRun().pendingCount(),
-                                view.latestRun().run().createdBy(), view.latestRun().run().createdAt(),
-                                view.latestRun().run().completedAt(), view.latestRun().run().version()));
+                view.passRate(), toResponse(view.latestRun()),
+                view.runs().stream().map(TestProjectReportResponse::toResponse).toList());
+    }
+
+    private static TestRunSummaryResponse toResponse(
+            TestProjectReportQueryService.TestRunSummaryView view) {
+        if (view == null) {
+            return null;
+        }
+        return new TestRunSummaryResponse(
+                view.run().id(), view.run().projectId(), view.run().testProjectId(), view.run().name(),
+                view.run().status().name(), view.run().environment(), view.totalCount(), view.passedCount(),
+                view.failedCount(), view.blockedCount(), view.skippedCount(), view.pendingCount(),
+                view.run().createdBy(), view.run().createdAt(), view.run().completedAt(), view.run().version());
     }
 }

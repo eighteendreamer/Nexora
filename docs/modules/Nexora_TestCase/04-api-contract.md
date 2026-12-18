@@ -2154,9 +2154,9 @@ public interface TestProvider {
 
 | 方法与路径 | 权限 | 语义 |
 |---|---|---|
-| `GET /api/v1/test-projects/{testProjectId}/report` | `testcase:view` | 返回测试项目下全部执行轮次的明细聚合、通过率和最新轮次 |
+| `GET /api/v1/test-projects/{testProjectId}/report` | `testcase:view` | 返回测试项目下全部执行轮次的明细聚合、通过率、最新轮次及按最新在前排列的 `runs` 轮次摘要列表 |
 
-报告统计口径固定为：`totalCount` 是所有轮次明细总数，重复执行同一用例按每条轮次明细分别计数；`passRate = passedCount / totalCount`，无明细时为 `0`。数据由 TestCase 模块在租户和项目可见性校验后聚合，Report 或其它模块不得直接查询 TestRun 表。
+报告统计口径固定为：`totalCount` 是所有轮次明细总数，重复执行同一用例按每条轮次明细分别计数；`passRate = passedCount / totalCount`，无明细时为 `0`。`runs` 返回每轮的通过率所需计数、结果分布、状态、创建时间和详情所需标识，按 `created_at DESC, id DESC` 排序；无轮次时返回空数组。数据由 TestCase 模块在租户和项目可见性校验后聚合，Report 或其它模块不得直接查询 TestRun 表。需求维度汇总暂未实现，Runner/Agent 仍未实现。
 
 ### 11.3 Webhook 回调
 

@@ -2,7 +2,7 @@
 
 ## 执行控制面与报告页增补（2026-12-18）
 
-执行轮次详情展示外部执行状态、Provider 同步时间和失败原因；发起/取消按钮受 `testcase:run:execute` 控制。测试项目工作区新增「报告」入口，页面通过 `GET /api/v1/test-projects/{testProjectId}/report` 展示后端全量聚合结果。真实 Runner/Agent 不在主应用 UI 中管理；需求维度报告暂不展示。
+执行轮次详情展示外部执行状态、Provider 同步时间和失败原因；发起/取消按钮受 `testcase:run:execute` 控制。测试项目工作区新增「报告」入口，页面通过 `GET /api/v1/test-projects/{testProjectId}/report` 展示后端全量聚合结果，并在「跨轮次趋势」区域按 `runs` 展示每轮通过率、结果分布、状态、创建时间和详情链接；空数组明确显示暂无执行轮次，不以分页数据推算或伪造结果。真实 Runner/Agent 不在主应用 UI 中管理；需求维度汇总暂未实现。
 
 > 依据：实施文档 §7（前端规范）、§19（M09 TestCase）
 > 同层：`04-api-contract.md`（接口形态）、`05-permission-matrix.md`（§11 前端权限）、

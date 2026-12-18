@@ -7,7 +7,7 @@ import { useQueryErrorToast } from "@/lib/use-error-toast";
 import { useTestProjectReport } from "../hooks/use-test-projects";
 import { formatDateTime } from "../lib/testcase-format";
 import { TESTCASE_PATHS } from "../lib/testcase-paths";
-import type { TestRunStatus } from "../types";
+import type { TestRunStatus, TestRunSummary } from "../types";
 
 const RUN_STATUS_LABELS: Record<TestRunStatus, string> = {
   QUEUED: "排队中",
@@ -80,28 +80,57 @@ export function TestProjectReportPage() {
         </CardHeader>
         <CardContent>
           {data.latestRun ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <Link
-                  to={TESTCASE_PATHS.testRunDetail(data.latestRun.id)}
-                  className="font-medium hover:underline"
-                >
-                  {data.latestRun.name}
-                </Link>
-                <p className="text-xs text-muted-foreground">
-                  创建时间：{formatDateTime(data.latestRun.createdAt)} · 用例明细：
-                  {data.latestRun.totalCount}
-                </p>
-              </div>
-              <Badge variant={data.latestRun.status === "COMPLETED" ? "secondary" : "default"}>
-                {RUN_STATUS_LABELS[data.latestRun.status]}
-              </Badge>
-            </div>
+            <RunSummary run={data.latestRun} />
           ) : (
             <p className="text-sm text-muted-foreground">暂无执行轮次</p>
           )}
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>跨轮次趋势</CardTitle>
+          <CardDescription>
+            按后端返回的最新在前顺序展示每轮执行结果，不由分页数据推算。
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {data.runs.length > 0 ? (
+            <div className="space-y-3">
+              {data.runs.map((run) => (
+                <RunSummary key={run.id} run={run} />
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              暂无执行轮次，完成执行后这里会显示趋势。
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function RunSummary({ run }: { run: TestRunSummary }) {
+  const passRate =
+    run.totalCount === 0 ? "0%" : `${Math.round((run.passedCount / run.totalCount) * 100)}%`;
+  const distribution = `通过 ${run.passedCount} · 失败 ${run.failedCount} · 阻塞 ${run.blockedCount} · 跳过 ${run.skippedCount} · 待执行 ${run.pendingCount}`;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+      <div className="min-w-0 space-y-1">
+        <Link to={TESTCASE_PATHS.testRunDetail(run.id)} className="font-medium hover:underline">
+          {run.name}
+        </Link>
+        <p className="text-xs text-muted-foreground">
+          通过率：{passRate} · 结果分布：{distribution}
+        </p>
+        <p className="text-xs text-muted-foreground">创建时间：{formatDateTime(run.createdAt)}</p>
+      </div>
+      <Badge variant={run.status === "COMPLETED" ? "secondary" : "default"}>
+        {RUN_STATUS_LABELS[run.status]}
+      </Badge>
     </div>
   );
 }

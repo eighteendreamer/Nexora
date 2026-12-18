@@ -179,3 +179,26 @@ describe("附件确认端点契约", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ storageKey: "t1/2026/demo.png" });
   });
 });
+
+describe("测试项目报告契约", () => {
+  it("保留后端返回的全量 runs", async () => {
+    stubFetch(() =>
+      envelope({
+        testProjectId: 20,
+        runCount: 1,
+        totalCount: 0,
+        passedCount: 0,
+        failedCount: 0,
+        blockedCount: 0,
+        skippedCount: 0,
+        pendingCount: 0,
+        passRate: 0,
+        latestRun: null,
+        runs: [{ id: 51 }],
+      }),
+    );
+    const result = await testCaseApi.getTestProjectReport(20);
+    expect(result.runs).toHaveLength(1);
+    expect(result.runs[0]?.id).toBe(51);
+  });
+});

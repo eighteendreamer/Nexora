@@ -56,6 +56,11 @@ class TestProjectReportQueryServiceTest {
         assertThat(report.failedCount()).isEqualTo(1);
         assertThat(report.passRate()).isEqualTo(2D / 3D);
         assertThat(report.latestRun().run().id()).isEqualTo(51L);
+        assertThat(report.runs()).extracting(summary -> summary.run().id())
+                .containsExactly(51L, 50L);
+        assertThat(report.runs().get(0).passedCount()).isEqualTo(1);
+        assertThat(report.runs().get(0).failedCount()).isEqualTo(1);
+        assertThat(report.runs().get(1).passedCount()).isEqualTo(1);
     }
 
     @Test
@@ -71,6 +76,7 @@ class TestProjectReportQueryServiceTest {
         assertThat(report.totalCount()).isZero();
         assertThat(report.passRate()).isZero();
         assertThat(report.latestRun()).isNull();
+        assertThat(report.runs()).isEmpty();
     }
 
     private TestProjectReportQueryService service() {
